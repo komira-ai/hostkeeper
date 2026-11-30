@@ -291,8 +291,9 @@ fn a_coordinator_without_an_ssh_ca_offers_no_ssh_v1() {
 }
 
 /// Proves the features a gRPC heartbeat is answered beside those it named: with an SSH user CA,
-/// `ssh-v1` and `maintenance-v1`, in [`crate::features::FEATURES`]' order, to an agent that named
-/// neither; without the CA `maintenance-v1` alone, yet `ssh-v1` still to an agent that named it; to
+/// `force-rollback-v1`, `ssh-v1` and `maintenance-v1`, in [`crate::features::FEATURES`]' order, to
+/// an agent that named none; without the CA `force-rollback-v1` and `maintenance-v1`, yet `ssh-v1`
+/// still to an agent that named it; to
 /// a coordinator that does not advertise `ssh-v1`, never `ssh-v1`, CA or not; to an agent that
 /// announced no feature, nothing.
 ///
@@ -303,24 +304,28 @@ fn ssh_v1_is_offered_unnamed_only_with_a_ca_and_while_advertised() {
     let names = |list: &[&str]| -> Vec<String> { list.iter().map(|n| (*n).to_owned()).collect() };
     let announced = names(&["halt-v1"]);
     let maintenance = crate::maintenance::FEATURE;
+    let rollback = crate::force_rollback::FEATURE;
     let world = signing("grpc-ssh-offer-rule");
     let mut coordinator = world.coordinator;
 
     assert_eq!(
         coordinator.offering(&announced, &[]),
-        names(&[FEATURE, maintenance])
+        names(&[rollback, FEATURE, maintenance])
     );
     assert_eq!(
         coordinator.offering(&announced, &names(&["halt-v1"])),
-        names(&["halt-v1", FEATURE, maintenance])
+        names(&["halt-v1", rollback, FEATURE, maintenance])
     );
     assert_eq!(coordinator.offering(&[], &[]), Vec::<String>::new());
 
     coordinator.ssh = None;
-    assert_eq!(coordinator.offering(&announced, &[]), names(&[maintenance]));
+    assert_eq!(
+        coordinator.offering(&announced, &[]),
+        names(&[rollback, maintenance])
+    );
     assert_eq!(
         coordinator.offering(&names(&[FEATURE]), &names(&[FEATURE])),
-        names(&[FEATURE, maintenance])
+        names(&[rollback, FEATURE, maintenance])
     );
 
     let world = signing("grpc-ssh-offer-unadvertised");

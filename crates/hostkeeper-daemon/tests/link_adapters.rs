@@ -143,8 +143,10 @@ fn plain(order: &Order, outcome: Outcome) -> OrderResult {
 }
 
 /// Catches a mapping that changes a field of the order on its way to the daemon: an update is
-/// decoded by the daemon as an `update` and a forced update as a `force`, each with the order's
-/// id, try, service, version and digest as they were, and a `force` with no halt generation.
+/// decoded by the daemon as an `update`, a rollback as a `force_rollback` (not an `update`, which
+/// the daemon refuses below the running version) and a forced update as a `force`, each with the
+/// order's id, try, service, version and digest as they were, and a `force` with no halt
+/// generation.
 #[test]
 fn a_link_order_is_decoded_by_the_daemon_as_the_verb_and_target_it_names() {
     let hooked = |order_try: u64, id: &str| Hooked {
@@ -164,6 +166,19 @@ fn a_link_order_is_decoded_by_the_daemon_as_the_verb_and_target_it_names() {
         Decoded::try_from(&update),
         Ok(Decoded::Update(hooked(3, "order-web-2.0.0")))
     );
+    let rollback = wire_order(&Order {
+        id: order_id("rollback-web-2.0.0"),
+        order_try: 5,
+        verb: Verb::ForceRollback(target("web", "2.0.0")),
+    });
+    assert_eq!(
+        (rollback.order_id.as_str(), rollback.r#try),
+        ("rollback-web-2.0.0", 5)
+    );
+    assert_eq!(
+        Decoded::try_from(&rollback),
+        Ok(Decoded::ForceRollback(hooked(5, "rollback-web-2.0.0")))
+    );
     let forced = wire_order(&force_order("web", "2.0.0", 4));
     assert_eq!(
         (forced.order_id.as_str(), forced.r#try),
@@ -179,9 +194,10 @@ fn a_link_order_is_decoded_by_the_daemon_as_the_verb_and_target_it_names() {
 }
 
 /// Catches an index digest of the loop's order that is dropped on its way onto the wire order, or
-/// given to the wrong verb: an update, a forced update and an install whose target holds an index
-/// digest are put on the wire with that digest beside the package digest, and one whose target
-/// holds none leaves the field empty. (The daemon reads no index; the field stays on the wire.)
+/// given to the wrong verb: an update, a rollback, a forced update and an install whose target
+/// holds an index digest are put on the wire with that digest beside the package digest, and one
+/// whose target holds none leaves the field empty. (The daemon reads no index; the field stays on
+/// the wire.)
 #[test]
 fn the_index_digest_of_a_link_order_is_put_on_the_wire_order() {
     let index = PackageDigest::new(&"cd".repeat(32)).expect("an index digest");
@@ -198,11 +214,17 @@ fn the_index_digest_of_a_link_order_is_put_on_the_wire_order() {
     };
     let index_of = |order: &Order| match wire_order(order).verb {
         Some(wire::order::Verb::Update(a)) => (a.package_digest, a.index_digest),
+        Some(wire::order::Verb::ForceRollback(a)) => (a.package_digest, a.index_digest),
         Some(wire::order::Verb::Force(a)) => (a.package_digest, a.index_digest),
         Some(wire::order::Verb::Install(a)) => (a.package_digest, a.index_digest),
         other => panic!("not a verb with a target: {other:?}"),
     };
-    for verb in [Verb::Update, Verb::Force, Verb::Install] {
+    for verb in [
+        Verb::Update,
+        Verb::ForceRollback,
+        Verb::Force,
+        Verb::Install,
+    ] {
         assert_eq!(
             index_of(&order(verb(indexed("web")))),
             (d(), wanted.clone())
@@ -855,8 +877,8 @@ fn picked() -> release::Target {
 }
 
 /// Proves the entry an order of the loop carries goes back on the wire `Order` unchanged, on
-/// the `target` of its own verb (`update`, `force` and `install`), and that an order with no
-/// entry leaves `target` unset.
+/// the `target` of its own verb (`update`, `force_rollback`, `force` and `install`), and that an
+/// order with no entry leaves `target` unset.
 ///
 /// Catches: an entry dropped on the way to the daemon, so that the daemon refuses the order for
 /// having none instead of staging the package the coordinator picked, or put on the wrong verb.
@@ -877,11 +899,17 @@ fn the_entry_of_a_link_order_is_put_back_on_the_wire_order_unchanged() {
     };
     let target_of = |order: &Order| match wire_order(order).verb {
         Some(wire::order::Verb::Update(a)) => a.target,
+        Some(wire::order::Verb::ForceRollback(a)) => a.target,
         Some(wire::order::Verb::Force(a)) => a.target,
         Some(wire::order::Verb::Install(a)) => a.target,
         other => panic!("not a verb with a target: {other:?}"),
     };
-    for verb in [Verb::Update, Verb::Force, Verb::Install] {
+    for verb in [
+        Verb::Update,
+        Verb::ForceRollback,
+        Verb::Force,
+        Verb::Install,
+    ] {
         assert_eq!(target_of(&carrying(verb)), Some(picked()));
         assert_eq!(target_of(&bare(verb)), None);
     }

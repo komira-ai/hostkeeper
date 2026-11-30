@@ -990,9 +990,12 @@ The count is kept in memory, so after a coordinator restart every host bakes aga
 With <code>rollback = "automatic"</code>, release-class failures reaching the larger of a percentage of live
 hosts and a minimum count mark the desired version bad and set desired back to the last version that
 converged and baked (<a href="https://github.com/komira-ai/hostkeeper/blob/main/crates/hostkeeper-coordinator/src/reconcile.rs">crates/hostkeeper-coordinator/src/reconcile.rs</a>).
-That rollback goes out as an ordinary <code>update</code> to the lower version. The daemon refuses an <code>update</code>
-below the version it runs (<code>below_running</code>), so a host that already took the bad version is not
-moved back by it. <code>Releases.Force</code> is the operator&rsquo;s repair.</p>
+That rollback, like any desired version set below the one a host runs, goes out as a
+<code>force_rollback</code>: the hooked update without the daemon&rsquo;s refusal of a version below the one it runs
+(<code>below_running</code>), through the update plan and every step of the service&rsquo;s hook, so a host that
+already took the bad version is moved back by it. Only a daemon that announced <code>force-rollback-v1</code>
+is sent it; a host whose daemon did not is ordered no rollback and is shown <code>unsupported</code>.
+<code>Releases.Force</code>, hookless and past the plan, stays the operator&rsquo;s repair.</p>
 <p><strong>Holds.</strong> <code>Services.Hold</code> holds one service on one host, on a role or on the whole fleet, with a
 reason (<a href="https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/holds-and-force.md">docs/operations/holds-and-force.md</a>). A held pair is
 ordered nothing, takes no slot and is never a canary. At most
@@ -1420,12 +1423,11 @@ lint holds each crate&rsquo;s dependencies. This report&rsquo;s own check is als
 <h2>What is not built yet</h2>
 <p>What is not built, plainly:</p>
 <ul>
-<li><strong>Orders the daemon takes:</strong> the heartbeat loop runs <code>update</code>, <code>force</code>, <code>install</code>, <code>uninstall</code>
+<li><strong>Orders the daemon takes:</strong> the heartbeat loop runs <code>update</code>, <code>force_rollback</code>, <code>force</code>, <code>install</code>, <code>uninstall</code>
 and <code>abort</code>, and announces <code>install-v1</code> and <code>abort-v1</code>, so the coordinator&rsquo;s install, uninstall
 and <code>Hosts.Abort</code> are sent to it over the heartbeat link, once the host has its certificate (<a href="#identity">identity and enrollment</a>). The loop
-runs no <code>force_rollback</code> or <code>clear_halt</code>, and the coordinator never orders them.</li>
-<li><strong>Rollout shape:</strong> the update plan is the host group&rsquo;s policy, which a Put changes without a restart. Automatic
-rollback cannot move a host back below the version it runs.</li>
+runs no <code>clear_halt</code>, and the coordinator never orders it.</li>
+<li><strong>Rollout shape:</strong> the update plan is the host group&rsquo;s policy, which a Put changes without a restart.</li>
 <li><strong>Identity:</strong> no BMC reader, no operator call to deny or retire a host, no CA rotation or
 revocation lists.</li>
 <li><strong>Operations:</strong> a single coordinator with no failover; on

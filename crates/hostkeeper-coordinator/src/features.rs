@@ -11,7 +11,9 @@ use crate::{halt, verdict_file};
 /// order, holds no slot and backs the host off ([`crate::defer`]). `halt-v1`: the clear
 /// generations of [`crate::halt`]. `heartbeat-v2`: selector membership ([`crate::membership`]).
 /// `forced-v1`: the `force` order of a standing force ([`crate::force`]), which a daemon runs
-/// only while this is advertised. `order-v1`: the order terms of [`crate::order_terms`], and the
+/// only while this is advertised. `force-rollback-v1`: the gate's update to a version below the
+/// one the host runs goes as a `force_rollback` to a daemon that announced it
+/// ([`crate::force_rollback`]). `order-v1`: the order terms of [`crate::order_terms`], and the
 /// agent itself, never the legacy service, as the heartbeat's top level. `verdict-acks-v1`: the
 /// acks of the verdicts stored ([`crate::verdict_file`]). `grpc-v1`: the agent API is served on
 /// the heartbeat listener ([`crate::grpc`]), so an agent may send its next heartbeat there.
@@ -37,6 +39,7 @@ pub const FEATURES: &[&str] = &[
     halt::FEATURE,
     crate::membership::HEARTBEAT_V2,
     crate::force::FEATURE,
+    crate::force_rollback::FEATURE,
     ORDER_FEATURE,
     verdict_file::FEATURE,
     crate::grpc::GRPC_FEATURE,
@@ -50,14 +53,18 @@ pub const FEATURES: &[&str] = &[
 ];
 
 /// The features of [`FEATURES`] advertised in the answer to a gRPC heartbeat of every agent that
-/// announces features, whether or not it named them: `ssh-v1` (only while the coordinator holds an
-/// SSH user CA, [`offered`]) and `maintenance-v1`. A daemon names each only once a reply has
-/// advertised it, so that the names it sends a coordinator older than `ssh-v1` stay within the 16
-/// that coordinator reads; echoed back only when named, it would never be agreed. What each gates
-/// on the coordinator's side (the `ssh` report kept and the access sent, the `maintenance` report
-/// kept and the `maintain` order) still waits for a heartbeat that announces it. An older agent
-/// drops a name it does not know.
-pub(crate) const OFFERED: &[&str] = &[crate::ssh_heartbeat::FEATURE, crate::maintenance::FEATURE];
+/// announces features, whether or not it named them: `force-rollback-v1`, `maintenance-v1` and
+/// `ssh-v1` (only while the coordinator holds an SSH user CA, [`offered`]). A daemon names each
+/// only once a reply has advertised it, so that the names it sends a coordinator older than
+/// `ssh-v1` stay within the 16 that coordinator reads; echoed back only when named, it would never
+/// be agreed. What each gates on the coordinator's side (the `force_rollback` order, the `ssh`
+/// report kept and the access sent, the `maintenance` report kept and the `maintain` order) still
+/// waits for a heartbeat that announces it. An older agent drops a name it does not know.
+pub(crate) const OFFERED: &[&str] = &[
+    crate::force_rollback::FEATURE,
+    crate::maintenance::FEATURE,
+    crate::ssh_heartbeat::FEATURE,
+];
 
 /// Whether a coordinator that holds an SSH user CA exactly when `holds_ssh_ca` offers the feature
 /// `name` to an agent that announces features without naming it: a name of [`OFFERED`], except

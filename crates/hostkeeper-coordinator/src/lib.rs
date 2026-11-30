@@ -46,8 +46,10 @@
 //!   carries no order);
 //! - [`force`]: the fleet-wide fix, a hookless `force` ordered at once past the update plan,
 //!   and [`orders`], the typed orders a heartbeat answer carries (`force`, `abort`,
-//!   `clear_record`, `install`, `uninstall`), with [`clear_record`], `Hosts.ClearRecord`, and
-//!   [`retry`], `Hosts.Retry`, which sets a host's failed report aside so it is ordered again;
+//!   `clear_record`, `install`, `uninstall`, and `force_rollback`, the gate's update to a version
+//!   below the one a host runs, from the module `force_rollback`), with [`clear_record`],
+//!   `Hosts.ClearRecord`, and [`retry`], `Hosts.Retry`, which sets a host's failed report aside
+//!   so it is ordered again;
 //! - [`operator`]: the operator's calls over the messages of `hostkeeper.operator.v1` (marks,
 //!   halts, aborts, exclusions, holds, the audit log), and [`assign`], its assignment calls
 //!   (`Services.Assign`, `Unassign`, `SetMinVersion`, `List`), [`service_repository`], its
@@ -155,6 +157,7 @@ pub(crate) mod failed_hosts;
 mod features;
 pub mod fleet;
 pub mod force;
+pub(crate) mod force_rollback;
 pub(crate) mod full_disk_access;
 pub(crate) mod graceful;
 pub(crate) mod group_converge;
@@ -362,6 +365,8 @@ mod first_heartbeat_tests;
 mod first_serving_tests;
 #[cfg(test)]
 mod fleet_retry_tests;
+#[cfg(test)]
+mod force_rollback_tests;
 #[cfg(test)]
 mod force_targets_tests;
 #[cfg(test)]
