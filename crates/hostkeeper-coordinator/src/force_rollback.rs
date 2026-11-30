@@ -19,7 +19,7 @@
 
 use hostkeeper_wire::HostId;
 use hostkeeper_wire::version::{Version, host_order};
-use hostkeeper_wire::wire::{Outcome, UpdateResult};
+use hostkeeper_wire::wire::UpdateResult;
 
 use crate::fleet::Fleet;
 use crate::orders::Order;
@@ -30,14 +30,13 @@ pub const FEATURE: &str = "force-rollback-v1";
 /// The reason a daemon refuses an `update` below the version it runs with.
 const BELOW_RUNNING: &str = "below_running";
 
-/// Whether `report` is a daemon's refusal (`below_running`) of an `update` to a version below
-/// `running`, the version it reports running: the answer to the `update` a coordinator sent for a
-/// rollback before it sent `force_rollback`. It is no failure of the version (the host ran none of
-/// it), so neither the decision nor the plan counts it as one, and the host is ordered the
-/// rollback.
+/// Whether the failed `report` (its callers ask only of one) is a daemon's refusal
+/// (`below_running`) of an `update` to a version below `running`, the version it reports running:
+/// the answer to the `update` a coordinator sent for a rollback before it sent `force_rollback`.
+/// It is no failure of the version (the host ran none of it), so neither the decision nor the
+/// plan counts it as one, and the host is ordered the rollback.
 pub(crate) fn refused_as_update(report: &UpdateResult, running: &Version) -> bool {
-    report.outcome == Outcome::Failed
-        && host_order(report.target.as_str(), running.as_str()).is_lt()
+    host_order(report.target.as_str(), running.as_str()).is_lt()
         && report
             .reason
             .as_ref()
