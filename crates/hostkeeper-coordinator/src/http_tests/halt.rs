@@ -211,35 +211,39 @@ async fn other_services_are_untouched() {
     assert_eq!(kbf, json!({"reply": "update", "version": "2.0"}));
 }
 
-/// Catches: a new desired version lifting a hook's halt, or the halt holding every host across
-/// it (komira-ai/hostkeeper#418): after CI sets 3.0 the halt of the update to 2.0 stands and the
-/// convergence still names it, the host that raised it is told nothing and held `halted`, and
-/// another host is ordered 3.0.
+/// Catches: a hook's halt that no newer desired version repairs, or that holds every host across
+/// it (komira-ai/hostkeeper#418): after CI sets 3.0 the host that raised the halt of the update to
+/// 2.0 is retried once (self-healing, [`crate::halt_heal`]): its next heartbeat is answered the
+/// update to 3.0, the halt is gone from the convergence, and the clear is the coordinator's,
+/// audited with the reason that says what was retried. The halt that stays on its host while a
+/// release newer than it is desired, narrowed to it, is the one of a group that paused
+/// self-healing (`group_halt_scope_tests`).
 #[tokio::test]
-async fn a_new_desired_version_keeps_the_halt_on_its_host_and_orders_the_others() {
+async fn a_new_desired_version_retries_the_halt_once_and_orders_the_host() {
     let rig = farm("halt-new-desired").await;
     send(&rig, "s1", "storage", &beat("1.0", HALT)).await;
+    assert_eq!(convergence(&rig, "kbf").await["state"], "halted");
     rig.set(r#"{"version":"3.0","min_up":{"storage":0,"frontend":0}}"#)
         .await;
-    let nothing = json!({"reply": "nothing"});
     assert_eq!(
         send(&rig, "s1", "storage", &beat("1.0", HALT)).await,
-        nothing
-    );
-    assert_eq!(
-        send(&rig, "d1", "daemon", &beat("1.0", "")).await,
         json!({"reply": "update", "version": "3.0"})
     );
-    let held = holds(&rig, "kbf").await;
-    assert!(
-        held.contains(&("s1".to_owned(), json!("halted"))),
-        "{held:?}"
+    assert_ne!(convergence(&rig, "kbf").await["state"], "halted");
+    let audit = status(&rig).await["ops"]["audit"].clone();
+    let cleared = audit
+        .as_array()
+        .expect("audit")
+        .iter()
+        .find(|e| e["action"] == "clear_halt")
+        .expect("a clear")
+        .clone();
+    assert_eq!(cleared["by"], "coordinator");
+    assert_eq!(cleared["node_id"], "s1");
+    assert_eq!(
+        cleared["reason"],
+        "retried once: 3.0 is desired, newer than 2.0, at which the host halted"
     );
-    let state = convergence(&rig, "kbf").await;
-    assert_eq!(state["state"], "halted");
-    assert_eq!(state["desired"], "3.0");
-    assert_eq!(state["halt"]["node_id"], "s1");
-    assert_eq!(state["halt"]["target"], "2.0");
 }
 
 /// Catches: a halt held only in memory: after a restart, before any host has said anything,
@@ -359,7 +363,13 @@ async fn a_new_halt_after_a_clear_halts_again() {
     assert_eq!(state["state"], "halted");
     assert_eq!(state["halt"]["target"], "3.0");
     clear(&rig, "kbf").await;
-    send(&rig, "s2", "storage", &beat("1.0", HALT)).await;
+    send(
+        &rig,
+        "s2",
+        "storage",
+        &beat("1.0", &HALT.replace("2.0", "3.0")),
+    )
+    .await;
     let state = convergence(&rig, "kbf").await;
     assert_eq!(state["halt"]["node_id"], "s2");
     clear(&rig, "kbf").await;
@@ -368,7 +378,7 @@ async fn a_new_halt_after_a_clear_halts_again() {
         acked,
         json!([
             {"node_id": "s1", "target": "3.0"},
-            {"node_id": "s2", "target": "2.0"}
+            {"node_id": "s2", "target": "3.0"}
         ])
     );
 }

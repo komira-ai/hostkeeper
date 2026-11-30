@@ -740,6 +740,7 @@ export namespace hostkeeper_operator_v1 {
     liveRollouts?: number;
     maintenance?: hostkeeper_operator_v1.MaintenancePolicy;
     failedHosts?: hostkeeper_operator_v1.FailedHosts;
+    selfHealPaused?: boolean;
   }
   export interface RunningService { service?: string; version?: string; installer?: string; }
   export interface ScheduleMaintenanceRequest {

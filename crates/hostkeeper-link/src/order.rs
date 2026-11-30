@@ -7,8 +7,8 @@
 //! any depth, is a free string, so an order cannot carry a command, a path or a URL; the daemon
 //! finds everything else in its own configuration and in the manifest of the package whose
 //! digest verified. The verbs are those of the protobuf `Order` the loop runs: `update`, the
-//! forced update, `install`, `uninstall`, `abort` and `clear_record`; `force_rollback` and
-//! `clear_halt` are added here when the loop runs them.
+//! forced update, `install`, `uninstall`, `abort`, `clear_record` and `restart`; `force_rollback`
+//! and `clear_halt` are added here when the loop runs them.
 
 use hostkeeper_config::names::{ServiceName, Version};
 use hostkeeper_hook::{Class, Phase};
@@ -111,6 +111,18 @@ pub enum Verb {
     /// Set aside the service's step record when it does not read. It runs no update: its
     /// verdict names the version the service runs, and it neither waits for nor ends a deferral.
     ClearRecord(ServiceName),
+    /// Stop and start each run unit of the service that is up. It runs no update: its
+    /// verdict names the version the service runs, and it neither waits for nor ends a deferral.
+    Restart(ServiceName),
+}
+
+impl Verb {
+    /// Whether the verb is an order about the host's service that runs no update (`clear_record`
+    /// and `restart`): its verdict says how the host answered the order, so it neither waits for
+    /// nor ends a deferral, and its service is not reported `updating` while it runs.
+    pub fn runs_no_update(&self) -> bool {
+        matches!(self, Verb::ClearRecord(_) | Verb::Restart(_))
+    }
 }
 
 /// One order of the coordinator.
@@ -127,16 +139,19 @@ impl Order {
     pub fn service(&self) -> &ServiceName {
         match &self.verb {
             Verb::Update(target) | Verb::Force(target) | Verb::Install(target) => &target.service,
-            Verb::Uninstall(service) | Verb::Abort(service) | Verb::ClearRecord(service) => service,
+            Verb::Uninstall(service)
+            | Verb::Abort(service)
+            | Verb::ClearRecord(service)
+            | Verb::Restart(service) => service,
         }
     }
 
-    /// The version and package the order runs; none for an `uninstall`, an `abort` and a
-    /// `clear_record`, which name only the service.
+    /// The version and package the order runs; none for an `uninstall`, an `abort`, a
+    /// `clear_record` and a `restart`, which name only the service.
     pub fn target(&self) -> Option<&Target> {
         match &self.verb {
             Verb::Update(target) | Verb::Force(target) | Verb::Install(target) => Some(target),
-            Verb::Uninstall(_) | Verb::Abort(_) | Verb::ClearRecord(_) => None,
+            Verb::Uninstall(_) | Verb::Abort(_) | Verb::ClearRecord(_) | Verb::Restart(_) => None,
         }
     }
 

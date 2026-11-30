@@ -168,11 +168,14 @@ pub enum Refusal {
     /// `hostkeeper activate` (or `pin`) of a version the host does not keep whole: there is no
     /// directory and seal of it, so nothing is fetched and nothing changes.
     NotKept,
+    /// A `restart` could not stop or start a run unit: the units it had restarted before stay as
+    /// they are, and the detail names the unit that failed.
+    RestartFailed,
 }
 
 impl Refusal {
     /// Every refusal, in the order of the enum.
-    pub const ALL: [Refusal; 54] = [
+    pub const ALL: [Refusal; 55] = [
         Refusal::InvalidOrder,
         Refusal::NotImplemented,
         Refusal::Busy,
@@ -227,6 +230,7 @@ impl Refusal {
         Refusal::Pinned,
         Refusal::PinUnreadable,
         Refusal::NotKept,
+        Refusal::RestartFailed,
     ];
 
     /// The token.
@@ -286,6 +290,7 @@ impl Refusal {
             Refusal::Pinned => "pinned",
             Refusal::PinUnreadable => "pin_unreadable",
             Refusal::NotKept => "not_kept",
+            Refusal::RestartFailed => "restart_failed",
         }
     }
 }

@@ -483,7 +483,7 @@ fn acks_are_kept_when_readable_and_dropped_otherwise() {
 
 /// Proves an `update` order is the loop's update order with its id, try and terms, a `force`
 /// order is the loop's forced one, an `install` its install with the same terms, and an
-/// `uninstall`, an `abort` and a `clear_record` the loop's of the service they name.
+/// `uninstall`, an `abort`, a `clear_record` and a `restart` the loop's of the service they name.
 #[test]
 fn every_verb_the_loop_runs_is_its_order() {
     let target = Target {
@@ -540,11 +540,15 @@ fn every_verb_the_loop_runs_is_its_order() {
     let cleared = reply(order(pb::order::Verb::ClearRecord(pb::ClearRecord {
         service: "web".to_owned(),
     })));
+    let restarted = reply(order(pb::order::Verb::Restart(pb::Restart {
+        service: "web".to_owned(),
+    })));
     let verbs = [
         (installed, Verb::Install(target)),
         (uninstalled, Verb::Uninstall(name("web"))),
         (aborted, Verb::Abort(name("web"))),
         (cleared, Verb::ClearRecord(name("web"))),
+        (restarted, Verb::Restart(name("web"))),
     ];
     for (mapped, verb) in verbs {
         assert_eq!(
@@ -722,6 +726,12 @@ fn an_order_with_an_unreadable_word_is_dropped_with_why() {
                 service: "../web".to_owned(),
             }),
             "clear_record order \"o-1\"",
+        ),
+        (
+            pb::order::Verb::Restart(pb::Restart {
+                service: "web/../".to_owned(),
+            }),
+            "restart order \"o-1\"",
         ),
     ];
     for (verb, what) in named {

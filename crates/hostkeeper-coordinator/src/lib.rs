@@ -46,8 +46,9 @@
 //!   carries no order);
 //! - [`force`]: the fleet-wide fix, a hookless `force` ordered at once past the update plan,
 //!   and [`orders`], the typed orders a heartbeat answer carries (`force`, `abort`,
-//!   `clear_record`, `install`, `uninstall`), with [`clear_record`], `Hosts.ClearRecord`, and
-//!   [`retry`], `Hosts.Retry`, which sets a host's failed report aside so it is ordered again;
+//!   `clear_record`, `restart`, `install`, `uninstall`), with [`clear_record`],
+//!   `Hosts.ClearRecord`, and [`retry`], `Hosts.Retry`, which sets a host's failed report aside
+//!   so it is ordered again;
 //! - [`operator`]: the operator's calls over the messages of `hostkeeper.operator.v1` (marks,
 //!   halts, aborts, exclusions, holds, the audit log), and [`assign`], its assignment calls
 //!   (`Services.Assign`, `Unassign`, `SetMinVersion`, `List`), [`service_repository`], its
@@ -164,6 +165,7 @@ pub(crate) mod group_scope;
 pub(crate) mod group_uninstall;
 pub mod grpc;
 pub mod halt;
+pub(crate) mod halt_heal;
 pub(crate) mod health;
 pub mod holds;
 pub(crate) mod host_group_proto;
@@ -223,6 +225,7 @@ mod plan_memo;
 pub mod prerequisites;
 pub mod proxy_protocol;
 mod queue;
+pub(crate) mod readiness_restart;
 pub mod reconcile;
 pub mod registry;
 pub(crate) mod releases;
@@ -236,6 +239,7 @@ pub(crate) mod repository_serve;
 pub mod retry;
 pub mod rollouts;
 mod running;
+pub(crate) mod self_heal;
 pub(crate) mod serial_console_report;
 pub mod service;
 mod service_errors;
@@ -399,6 +403,10 @@ mod group_uninstall_tests;
 #[cfg(test)]
 mod halt_absent_tests;
 #[cfg(test)]
+mod halt_heal_served_tests;
+#[cfg(test)]
+mod halt_heal_tests;
+#[cfg(test)]
 mod halt_membership_tests;
 #[cfg(test)]
 mod halt_race_tests;
@@ -516,6 +524,10 @@ mod priority_tests;
 mod queue_stuck_tests;
 #[cfg(test)]
 mod queue_tests;
+#[cfg(test)]
+mod readiness_restart_tests;
+#[cfg(test)]
+mod readiness_restart_verdict_tests;
 #[cfg(test)]
 mod recorded_definition_tests;
 #[cfg(test)]

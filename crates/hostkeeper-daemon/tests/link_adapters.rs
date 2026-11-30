@@ -248,6 +248,12 @@ fn an_install_uninstall_and_abort_are_decoded_as_the_verbs_they_name() {
     let abort = wire_order(&order("abort-1", Verb::Abort(name("web"))));
     assert_eq!(abort.order_id, "abort-1");
     assert_eq!(Decoded::try_from(&abort), Ok(Decoded::Abort(name("web"))));
+    let restart = wire_order(&order("restart-1", Verb::Restart(name("web"))));
+    assert_eq!(restart.order_id, "restart-1");
+    assert_eq!(
+        Decoded::try_from(&restart),
+        Ok(Decoded::Restart(name("web")))
+    );
 }
 
 /// Catches an uninstall's verdict that names no version or one of its own making: the verdict of

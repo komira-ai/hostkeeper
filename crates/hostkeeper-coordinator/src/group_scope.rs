@@ -59,6 +59,9 @@ pub(crate) struct GroupScope {
     /// What a host that failed the desired version does to the rest of its stage: the policy's
     /// `failed_hosts` ([`crate::failed_hosts`]).
     pub(crate) failed_hosts: crate::failed_hosts::FailedHosts,
+    /// Whether the group pauses self-healing ([`crate::self_heal`]): the policy's
+    /// `self_heal_paused`.
+    pub(crate) self_heal_paused: bool,
 }
 
 impl ServiceDef {
@@ -113,6 +116,7 @@ fn def_of(
             live_rollouts: policy.live_rollouts.map(|n| n as usize),
             max_updating: policy.max_updating,
             failed_hosts: policy.failed_hosts,
+            self_heal_paused: policy.self_heal_paused,
         }),
     }
 }
@@ -164,6 +168,7 @@ fn leaving_def(
             live_rollouts: listed.policy.live_rollouts.map(|n| n as usize),
             max_updating: listed.policy.max_updating,
             failed_hosts: listed.policy.failed_hosts,
+            self_heal_paused: listed.policy.self_heal_paused,
         }),
     }
 }

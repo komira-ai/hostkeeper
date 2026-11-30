@@ -92,6 +92,12 @@ pub enum Feature {
     /// ([`crate::Verb::ClearRecord`]) and reports its verdict. Like `install-v1`, it says what
     /// the loop takes.
     ClearRecordV1,
+    /// `restart-v1`: the daemon runs the `restart` order of the gRPC route
+    /// ([`crate::Verb::Restart`]) and reports its verdict. Unlike `clear-record-v1` it is
+    /// announced only once the coordinator advertised it, as `ssh-v1` is: a daemon with every
+    /// port already names 16 features, which is all a coordinator of a release before `ssh-v1`
+    /// reads, so it is not in [`ANNOUNCED`], and the loop adds it ([`RESTART`]).
+    RestartV1,
     /// `target-v1`: the daemon takes the `target` entry of an `update`, `force` or `install` of
     /// the gRPC route ([`crate::Entry`]) and lists its `installers` in the heartbeat. Like
     /// `install-v1`, it says what the loop takes.
@@ -159,6 +165,10 @@ pub const ANNOUNCED: [Feature; 11] = [
     Feature::TargetV1,
 ];
 
+/// The feature a daemon announces to a coordinator that advertises it, after [`ANNOUNCED`] and the
+/// features that follow it there: it runs the `restart` order.
+pub const RESTART: Feature = Feature::RestartV1;
+
 /// The feature a daemon with a [`crate::RepositorySink`] announces after [`ANNOUNCED`].
 pub const REPOSITORIES: Feature = Feature::RepositoriesV1;
 
@@ -194,6 +204,7 @@ impl Feature {
             Feature::InstallV1 => "install-v1",
             Feature::AbortV1 => "abort-v1",
             Feature::ClearRecordV1 => "clear-record-v1",
+            Feature::RestartV1 => "restart-v1",
             Feature::TargetV1 => "target-v1",
             Feature::RepositoriesV1 => "repositories-v1",
             Feature::FactsV1 => "facts-v1",
@@ -219,6 +230,7 @@ impl Feature {
                 SSH,
                 MAINTENANCE,
                 HOST_HEALTH,
+                RESTART,
             ])
             .find(|feature| feature.as_str() == name)
     }

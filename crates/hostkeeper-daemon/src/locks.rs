@@ -26,13 +26,15 @@ pub struct Package {
 }
 
 /// What a service's lock is held for: an order of a package, the service's uninstall, or the
-/// clearing of its halt or of its corrupt step record.
+/// clearing of its halt or of its corrupt step record, or the restart of its units.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Holder {
     Package(Package),
     Uninstall,
     ClearHalt,
     ClearRecord,
+    /// The coordinator's `restart` of the service's run units.
+    Restart,
     /// The `activate` of hostkeeper's own package after its new binary confirmed itself, tried
     /// again by the daemon while it defers ([`crate::own_package`]).
     OwnActivate,
@@ -51,6 +53,7 @@ impl fmt::Display for Holder {
             Holder::Uninstall => f.write_str("an order to uninstall it"),
             Holder::ClearHalt => f.write_str("a `clear_halt`"),
             Holder::ClearRecord => f.write_str("a `clear_record`"),
+            Holder::Restart => f.write_str("a `restart`"),
             Holder::OwnActivate => f.write_str("the activate of its own package"),
         }
     }

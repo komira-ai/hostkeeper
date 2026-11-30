@@ -32,6 +32,8 @@ use crate::{halt, verdict_file};
 /// holds one. `maintenance-v1`: the `maintenance` report of a heartbeat is read, kept with the host
 /// and shown in `Hosts.List` and `Hosts.Get` ([`crate::maintenance`]), and the host is sent the
 /// `maintain` that starts its turn of a maintenance run over gRPC ([`crate::decide_maintenance`]).
+/// `restart-v1`: a service seen running and not ready for its manifest's `readiness` window is
+/// sent the `restart` order over gRPC ([`crate::readiness_restart`]).
 pub const FEATURES: &[&str] = &[
     "deferred-v1",
     halt::FEATURE,
@@ -47,17 +49,22 @@ pub const FEATURES: &[&str] = &[
     crate::ssh_heartbeat::FEATURE,
     crate::prerequisites::FEATURE,
     crate::maintenance::FEATURE,
+    crate::readiness_restart::FEATURE,
 ];
 
 /// The features of [`FEATURES`] advertised in the answer to a gRPC heartbeat of every agent that
 /// announces features, whether or not it named them: `ssh-v1` (only while the coordinator holds an
-/// SSH user CA, [`offered`]) and `maintenance-v1`. A daemon names each only once a reply has
-/// advertised it, so that the names it sends a coordinator older than `ssh-v1` stay within the 16
-/// that coordinator reads; echoed back only when named, it would never be agreed. What each gates
-/// on the coordinator's side (the `ssh` report kept and the access sent, the `maintenance` report
-/// kept and the `maintain` order) still waits for a heartbeat that announces it. An older agent
-/// drops a name it does not know.
-pub(crate) const OFFERED: &[&str] = &[crate::ssh_heartbeat::FEATURE, crate::maintenance::FEATURE];
+/// SSH user CA, [`offered`]), `maintenance-v1` and `restart-v1`. A daemon names each only once a
+/// reply has advertised it, so that the names it sends a coordinator older than `ssh-v1` stay
+/// within the 16 that coordinator reads; echoed back only when named, it would never be agreed.
+/// What each gates on the coordinator's side (the `ssh` report kept and the access sent, the
+/// `maintenance` report kept and the `maintain` order, the `restart` order) still waits for a
+/// heartbeat that announces it. An older agent drops a name it does not know.
+pub(crate) const OFFERED: &[&str] = &[
+    crate::ssh_heartbeat::FEATURE,
+    crate::maintenance::FEATURE,
+    crate::readiness_restart::FEATURE,
+];
 
 /// Whether a coordinator that holds an SSH user CA exactly when `holds_ssh_ca` offers the feature
 /// `name` to an agent that announces features without naming it: a name of [`OFFERED`], except

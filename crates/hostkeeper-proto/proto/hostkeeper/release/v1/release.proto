@@ -30,8 +30,8 @@
 // `[A-Za-z0-9+._@-]`, a letter or digit first. An entry is at most 24 KiB encoded, its manifest
 // at most 16 KiB. Every bound is whole seconds: each step of a hook's `timeout_secs`
 // (`StepBounds`), `verify_deadline_secs`, `promotion_ceiling_secs` and each of
-// `installer_bounds`, which is 1 to 3600. A manifest holds at most 64 `run` entries, 256 `place`
-// entries, 64 params and 32 containers.
+// `installer_bounds`, which is 1 to 3600; `readiness` has its own bounds, given with its fields.
+// A manifest holds at most 64 `run` entries, 256 `place` entries, 64 params and 32 containers.
 // A `Repository`'s bounds are its fields' comments.
 //
 // Extending: add fields and messages; never renumber, rename, retype or remove one, and never
@@ -127,6 +127,21 @@ message Manifest {
   // The bounds of the installer's own steps. Required for every installer but
   // `hostkeeper-archive`.
   InstallerBounds installer_bounds = 9;
+  // When the coordinator restarts the service on a host where it runs but does not answer its
+  // health URL. Absent: never. Only with a `health_url`.
+  Readiness readiness = 10;
+}
+
+// The readiness restart of a service (docs/design/host-updates.md, section 3.9): on a host where
+// the service's units are up and its `health_url` has not answered 2xx in any heartbeat for
+// `restart_after_secs`, the coordinator orders the host to restart the units that are up (on
+// macOS `launchctl bootout` and `bootstrap`, on Linux a stop and a start), at most
+// `max_restarts_per_hour` times in any hour.
+message Readiness {
+  // How long the service is seen running and not ready before a restart: 60 to 3600.
+  uint64 restart_after_secs = 1;
+  // The most restarts of the service on one host in any hour: 1 to 12; absent: 3.
+  optional uint32 max_restarts_per_hour = 2;
 }
 
 // The service's hook, with the contract of `crates/hostkeeper-hook`.

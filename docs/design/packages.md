@@ -401,6 +401,7 @@ message Manifest {                    // the installer is the entry's (Target.in
   string min_hostkeeper = 7;          // the oldest daemon that may install it
   repeated Container containers = 8;  // oci-image only: how to run the image
   InstallerBounds installer_bounds = 9;
+  Readiness readiness = 10;           // when the coordinator restarts a running service that is not ready
 }
 message Hook {
   repeated string command = 1;        // a program in the staged tree and its leading arguments; empty: built-in steps
@@ -410,6 +411,7 @@ message Hook {
 message StepBounds { uint64 prepare = 1; uint64 cutover = 2; uint64 verify = 3; uint64 rollback = 4;
                      uint64 cleanup = 5; optional uint64 uninstall = 6; }
 message InstallerBounds { uint64 stage_secs = 1; uint64 activate_secs = 2; uint64 remove_secs = 3; }
+message Readiness { uint64 restart_after_secs = 1; optional uint32 max_restarts_per_hour = 2; }
 message Place { string kind = 1; string source = 2; string path = 3; }   // kind "unit" or "file"
 message Param { oneof value { string text = 1; int64 integer = 2; double float = 3; bool flag = 4; } }
 message Container { string unit = 1; repeated string args = 2; repeated Port ports = 3;
@@ -434,6 +436,7 @@ The service's name and version are the call's, not fields of the manifest, so th
 | `min_hostkeeper` | A manifest may use a field or installer a daemon does not know. A daemon older than this defers with `daemon_too_old`, as today, instead of misreading it |
 | `containers` | An OCI image has no units. The `oci-image` installer writes one unit per entry from a fixed template (section 5.2). Required for `oci-image`, refused for the others |
 | `installer_bounds` | The installer's steps run the format's own tools and scripts (a deb's `postinst`), which can hang. Each step needs a bound, as every hook step has one |
+| `readiness` | A service whose units are up but whose `health_url` gives no 2xx can stay so until someone restarts it. The release says how long it may (`restart_after_secs`, 60 to 3600) and how often an hour the coordinator restarts it (`max_restarts_per_hour`, 1 to 12, default 3), because only the service knows how slow its start may be (host-updates.md section 3.9). Optional: absent, the service is never restarted; refused without a `health_url` |
 
 ### 4.4 What the daemon checks before running anything
 

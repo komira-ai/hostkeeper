@@ -472,6 +472,7 @@ version, and the `targets` of the release).
 | `min_up` | 0 | 0 to 10000 |
 | `live_rollouts` | the coordinator's `--live-rollouts` | 1 to 16; can only lower the coordinator's number |
 | `maintenance` | every key at its default | the keys of [Maintenance](#maintenance) below |
+| `self_heal_paused` | false | true pauses the group's self-healing: no readiness restart, no automatic retry of a halt and no halt that clears itself ([host-updates.md](../design/host-updates.md), section 3.9); a hold of a host's service pauses it there alone |
 
 A key left out takes its default. A group put before `failed_hosts` existed reads as
 `FAILED_HOSTS_CONTINUE`: one failed host no longer holds its stage. A group that relied on one

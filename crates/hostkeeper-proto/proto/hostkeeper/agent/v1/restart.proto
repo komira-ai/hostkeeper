@@ -1,0 +1,36 @@
+// hostkeeper.agent.v1: the readiness restart (docs/design/host-updates.md, section 3.9): the
+// arguments of the `restart` order (`Order.restart`, `Restart`), which the coordinator sends a host
+// whose service runs and has not answered its health URL for as long as the service's manifest
+// says (`hostkeeper.release.v1.Readiness`). The rest of the package is agent.proto (`Heartbeat`,
+// `Enroll`, `Poll` and `Renew` of the `Coordinator` service), which imports this file; this file is
+// the same package and API, kept apart to shorten agent.proto. The coordinator sends it only to a
+// daemon that announced `restart-v1`.
+//
+// The daemon restarts, under the service's lock and never waiting for it, each unit of the
+// service's `run` that is up: on macOS `launchctl bootout` and then `bootstrap` of its plist, on
+// Linux and OpenRC a stop and a start of the unit. Nothing is signalled by process id. It refuses
+// the order when the service is not installed, is the daemon's own service, holds a halt, or has
+// an update on record that has not finished, and when none of its units is up. Its verdict is the
+// service's `last_update` under the order's id: `Succeeded` with the reason `restarted`, or
+// `Failed` with the reason `restart_failed` and the unit that did not start in the detail.
+//
+// Served by: the coordinator, on its heartbeat listener, as agent.proto says.
+//
+// Authentication: as agent.proto says; this file declares no service.
+//
+// Refusals: none; this file declares no service. A daemon's refusal of the order is a
+// `last_update` like any order's.
+//
+// Units: as agent.proto says.
+//
+// Extending: as agent.proto says: add fields, messages and enum values; never renumber, rename,
+// retype or remove one, and never reuse a number.
+syntax = "proto3";
+
+package hostkeeper.agent.v1;
+
+// The arguments of a `restart`.
+message Restart {
+  // The service whose units are restarted.
+  string service = 1;
+}

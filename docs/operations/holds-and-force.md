@@ -285,7 +285,7 @@ While it stands, the automatic rollback of the service is suspended, and the hos
 take no update slot and no place in a stage. The new desired version the force sets starts the
 service's update plan over for the hosts it does not order.
 
-The `force`, `abort` and `clear_record` orders travel only on the typed heartbeat of
+The `force`, `abort`, `clear_record` and `restart` orders travel only on the typed heartbeat of
 `hostkeeper.agent.v1`; the JSON heartbeat route carries none of them.
 
 ## Several coordinators on one database

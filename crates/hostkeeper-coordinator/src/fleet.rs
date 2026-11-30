@@ -203,6 +203,8 @@ pub struct Fleet {
     aborts: BTreeMap<(HostId, String), String>,
     /// The `clear_record` orders an operator queued ([`crate::clear_record`]).
     pub(crate) clear_records: crate::clear_record::Queue,
+    /// The readiness restarts: windows, counts and orders queued ([`crate::readiness_restart`]).
+    pub(crate) readiness: crate::readiness_restart::Tracker,
     retries: retry::Retries,
     /// The canaries that failed a release, per service and version, by node id
     /// ([`crate::reconcile::Change::CanaryFailed`]): kept in memory only, like the orders.
@@ -259,6 +261,7 @@ impl Fleet {
             marks: Marks::default(),
             aborts: BTreeMap::new(),
             clear_records: crate::clear_record::Queue::default(),
+            readiness: crate::readiness_restart::Tracker::default(),
             retries: retry::Retries::default(),
             canaries: BTreeMap::new(),
             tries: BTreeMap::new(),

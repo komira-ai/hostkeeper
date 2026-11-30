@@ -193,6 +193,18 @@ impl World {
         self.seed(group, package, version, Some(release));
     }
 
+    /// [`Self::seed_desired`] with the release of `targets` kept for the version.
+    pub(crate) fn seed_targets(
+        &self,
+        group: &str,
+        package: &str,
+        version: &str,
+        targets: crate::releases::Targets,
+    ) {
+        let release = Arc::new(Release::new(targets, None));
+        self.seed(group, package, version, Some(release));
+    }
+
     fn seed(&self, group: &str, package: &str, version: &str, release: Option<Arc<Release>>) {
         let name: GroupName = group.parse().expect("a group name");
         let at = Version::parse(version).expect("a version");

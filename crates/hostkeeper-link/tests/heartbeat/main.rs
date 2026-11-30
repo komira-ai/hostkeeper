@@ -38,6 +38,7 @@ mod reach;
 mod remote_login_probe;
 mod repositories;
 mod resend;
+mod restart;
 mod serial_console;
 mod size;
 mod tls;
@@ -148,6 +149,15 @@ pub fn clear_record(id: &str, name: &str) -> Order {
         id: order_id(id),
         order_try: 1,
         verb: Verb::ClearRecord(service(name)),
+    }
+}
+
+/// The `restart` of `name`'s units, order `id`.
+pub fn restart(id: &str, name: &str) -> Order {
+    Order {
+        id: order_id(id),
+        order_try: 1,
+        verb: Verb::Restart(service(name)),
     }
 }
 

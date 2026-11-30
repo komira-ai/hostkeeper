@@ -1,6 +1,7 @@
 //! The typed orders a heartbeat answer carries on a transport that carries them: the
 //! operator's, which go instead of the rollout gate's update (an `abort` an operator queued,
 //! `Hosts.Abort`, a `clear_record` one queued, `Hosts.ClearRecord` ([`crate::clear_record`]),
+//! the coordinator's own readiness `restart` ([`crate::readiness_restart`]),
 //! and the `force` of a standing force, [`crate::force`]); the gate's update
 //! itself, with the terms the JSON answer carries ([`Order::Update`]); the gate's own
 //! `install` and `uninstall` ([`crate::decide`]); and a maintenance run's `maintain`
@@ -9,7 +10,8 @@
 //! They go only over a transport that carries typed orders
 //! ([`crate::service::Coordinator::heartbeat_with_orders`], the `Order` of
 //! `hostkeeper.agent.v1`), and only to a daemon that announced the order's feature: [`ABORT_FEATURE`]
-//! for an abort, [`crate::clear_record::FEATURE`] for a clear-record, [`crate::force::FEATURE`]
+//! for an abort, [`crate::clear_record::FEATURE`] for a clear-record,
+//! [`crate::readiness_restart::FEATURE`] for a restart, [`crate::force::FEATURE`]
 //! for a force, [`INSTALL_FEATURE`] for an install or an uninstall, [`crate::maintenance::FEATURE`]
 //! for a `maintain`. The JSON heartbeat route
 //! carries none of the operator's orders, an install or an uninstall, so its answers never name
@@ -136,6 +138,14 @@ pub enum Order {
         service: String,
         /// The order's id: `clear-record-<n>`, the number of its audit entry
         /// ([`crate::clear_record::order_id`]).
+        order_id: String,
+    },
+    /// Restart the service's units that are up: the coordinator's readiness restart.
+    Restart {
+        /// The service.
+        service: String,
+        /// The order's id: `readiness-restart-<n>`, the number of its audit entry
+        /// ([`crate::readiness_restart::order_id`]).
         order_id: String,
     },
     /// Hookless: stop the service's units, switch to the version, link, start them, report.
@@ -309,6 +319,13 @@ impl Order {
                     service: service.clone(),
                 }),
             ),
+            Self::Restart { service, order_id } => (
+                order_id,
+                1,
+                agent::order::Verb::Restart(agent::Restart {
+                    service: service.clone(),
+                }),
+            ),
             Self::Force {
                 service,
                 version,
@@ -379,7 +396,8 @@ impl Order {
 }
 
 /// The operator's order for the host `id` at this heartbeat, if one is due: an abort queued for
-/// it first, then a clear-record queued for it (each taken, so it is sent once), then the force
+/// it first, then a clear-record queued for it, then a readiness restart queued for it (each
+/// taken, so it is sent once), then the force
 /// of the first of `names` (the order the gate goes by) whose standing force orders the host
 /// and is not done there. The force of a package of a host group stands in the group's marks, and
 /// a coordinator that holds a group reads no other.
@@ -399,6 +417,11 @@ pub(crate) fn next(
         && let Some((service, order_id)) = fleet.clear_records.take(id)
     {
         return Some(Order::ClearRecord { service, order_id });
+    }
+    if fleet.announced(id, crate::readiness_restart::FEATURE)
+        && let Some((service, order_id)) = fleet.readiness.take(id)
+    {
+        return Some(Order::Restart { service, order_id });
     }
     if !fleet.announced(id, crate::force::FEATURE) {
         return None;

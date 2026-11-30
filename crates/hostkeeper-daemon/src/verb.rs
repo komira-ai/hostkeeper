@@ -118,6 +118,8 @@ pub enum Verb {
     },
     /// The `clear_record` case of an order.
     ClearRecord(ServiceName),
+    /// The `restart` case of an order: stop and start each run unit of the service that is up.
+    Restart(ServiceName),
     /// The `maintain` case of an order: a host's turn of a maintenance run.
     Maintain(Box<Maintained>),
 }
@@ -290,6 +292,7 @@ impl TryFrom<&Order> for Verb {
                 halt_generation: a.halt_generation,
             },
             order::Verb::ClearRecord(a) => Verb::ClearRecord(service("clear_record", &a.service)?),
+            order::Verb::Restart(a) => Verb::Restart(service("restart", &a.service)?),
             order::Verb::Maintain(a) => Verb::Maintain(Box::new(maintained(a, of)?)),
         })
     }

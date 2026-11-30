@@ -156,7 +156,8 @@ pub struct Exclusion {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HaltOrigin {
-    /// A hook's check (its exit 76): only the operator's `clear_halt` lifts it. A halt read
+    /// A hook's check (its exit 76): the operator's `clear_halt` lifts it, and so do the halts that
+    /// heal themselves ([`crate::halt_heal`]). A halt read
     /// from a file that says nothing is this one, the safe side.
     #[default]
     Hook,
@@ -315,7 +316,12 @@ pub struct AuditEntry {
     /// What it was (`exclude`, `exclude_abandon`, `include`, `set_labels`, `clear_halt`, `halt`,
     /// `mark_bad`, `unmark_bad`, `abort`, `record_cleared`, `retry`, `hold`, `unhold`, `assign`, `unassign`,
     /// `set_min_version`, `set_repository`, `service_put`, `service_remove`, `trusted_publisher_put`, `trusted_publisher_remove`, `trusted_publishers_import`, `force` with the `unmark_bad`, `mark_bad` and `clear_halt` it made; the
-    /// coordinator's own: `last_good`, `clear_last_good`, `mark_bad`, `uninstalled` and
+    /// coordinator's own: `clear_halt` (of a halt that clears itself: a host that reports the
+    /// service absent, is retried once on a newer desired version, or serves the desired version),
+    /// `readiness_restart` (a restart ordered of a service that runs and does not answer its health
+    /// URL), `readiness_restart_capped` (the restarts of the hour used up) and
+    /// `readiness_restart_failed` (a restart the host refused or did not do), `last_good`,
+    /// `clear_last_good`, `mark_bad`, `uninstalled` and
     /// `uninstall_cancelled`; the update plans': `rollout_advance` (the coordinator's, when a plan
     /// enters a stage by itself, or an operator's `Rollouts.Advance`), `rollout_pause` and
     /// `rollout_resume` (an operator's); the host groups': `host_group_put`, `host_group_remove` and

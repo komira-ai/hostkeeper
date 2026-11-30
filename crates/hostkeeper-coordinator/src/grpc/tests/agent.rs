@@ -518,10 +518,10 @@ async fn a_heartbeat_is_answered_with_the_order_and_the_features_the_decision_na
     announced.installers = vec!["apt".to_owned()];
     let reply = beat(&farm.coordinator, &who, &announced).await;
     let response: proto::HeartbeatResponse = reply.decode();
-    // With the feature the coordinator offers to every agent that announces features.
+    // With the features the coordinator offers to every agent that announces features.
     assert_eq!(
         response.features,
-        ["order-v1", "target-v1", "maintenance-v1"]
+        ["order-v1", "target-v1", "maintenance-v1", "restart-v1"]
     );
     let order = response.order.expect("an update order");
     assert_eq!(order.r#try, 1);
