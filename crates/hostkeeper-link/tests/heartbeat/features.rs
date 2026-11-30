@@ -229,7 +229,7 @@ fn a_force_rollback_goes_to_the_executor_and_its_verdict_is_not_forced() {
     heartbeater.beat_once();
     assert!(rig.world.dispatch.run_next());
     heartbeater.beat_once();
-    assert_eq!(rig.world.orders.orders(), [order.clone()]);
+    assert_eq!(rig.world.orders.orders(), std::slice::from_ref(&order));
     let shown = only_service(&rig, 1).last_update.expect("the verdict");
     assert_eq!(shown, verdict(&order, Outcome::Succeeded));
     assert!(!shown.forced);

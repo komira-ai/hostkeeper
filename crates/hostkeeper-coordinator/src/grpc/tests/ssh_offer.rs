@@ -219,9 +219,11 @@ fn a_daemon_from_its_first_heartbeat_reaches_ssh_v1_and_applies_the_access() {
     );
 
     let (second, second_answer) = &exchanged[1];
-    assert_eq!(
-        second.features.last().map(String::as_str),
-        Some(SSH.as_str())
+    assert_eq!(second.features[..announced.len()], announced[..]);
+    assert!(
+        second.features[announced.len()..].contains(&SSH.as_str().to_owned()),
+        "{:?}",
+        second.features
     );
     assert_eq!(second.ssh, None, "nothing applied yet");
     assert!(has_ssh(&second_answer.features));

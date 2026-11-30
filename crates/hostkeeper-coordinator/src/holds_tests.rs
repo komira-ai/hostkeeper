@@ -739,8 +739,13 @@ async fn automatic_rollback_and_mark_bad_skip_a_held_pair_and_alert() {
         lines[0]
     );
 
+    // A daemon that takes the rollback (`force-rollback-v1`), as one of this release does.
+    let mut rolls_back = web_at("2.0");
+    rolls_back
+        .agent_features
+        .push(crate::force_rollback::FEATURE.to_owned());
     assert_eq!(
-        ask(&rig, "d2", "daemon", web_at("2.0")),
+        ask(&rig, "d2", "daemon", rolls_back),
         update(WEB, "1.0"),
         "a host that is not held is ordered off the bad version"
     );
