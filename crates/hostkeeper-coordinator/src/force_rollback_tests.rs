@@ -5,7 +5,9 @@
 //! explicit.
 
 use hostkeeper_proto::hostkeeper::agent::v1 as agent;
-use hostkeeper_wire::wire::{ORDER_FEATURE, PackageDigest, ServiceBeat, ServiceReply};
+use hostkeeper_wire::wire::{
+    ORDER_FEATURE, OrderId, Outcome, PackageDigest, ServiceBeat, ServiceReply, Token, UpdateResult,
+};
 
 use crate::assign_support::why_of;
 use crate::decide::{Gate, Skip, Why};
@@ -194,5 +196,44 @@ async fn a_held_host_is_ordered_no_rollback_until_it_is_released() {
     assert_eq!(
         told(&rig, DAEMON, vec![runs(WEB, "2.0")]),
         (update_reply("1.0"), Some(rollback_order("1.0", 7)))
+    );
+}
+
+/// A host that reports the desired version 1.0 failed with the reason `below_running` (the
+/// daemon's answer to an `update` that a coordinator from before `force_rollback` sent it) while
+/// it runs 2.0 is ordered the `force_rollback`; the same failure with any other reason holds it,
+/// told `failed_here`, as any failed update does.
+///
+/// Catches: a host left on the newer version for good by the refusal of the `update` it was sent
+/// before its coordinator sent rollbacks as `force_rollback`; and a real failure of the rollback
+/// ordered again.
+#[tokio::test]
+async fn a_refusal_below_running_does_not_hold_the_rollback_and_another_failure_does() {
+    let refused = |reason: &str| {
+        let mut one = runs(WEB, "2.0");
+        let mut verdict = UpdateResult::new(version("1.0"), Outcome::Failed);
+        verdict.reason = Token::parse(reason);
+        verdict.order_id = OrderId::parse(&order_id_text(WEB, &version("1.0")));
+        verdict.order_try = Some(1);
+        one.last_update = Some(verdict);
+        one
+    };
+    let rig_below = rig("rollback-stale-refusal", "");
+    set(&rig_below, WEB, "1.0", 7).await;
+    let Some(Order::ForceRollback { order_try, .. }) =
+        told(&rig_below, DAEMON, vec![refused("below_running")]).1
+    else {
+        panic!("no rollback ordered");
+    };
+    assert_eq!(order_try, 2);
+    let rig_failed = rig("rollback-failed-here", "");
+    set(&rig_failed, WEB, "1.0", 7).await;
+    assert_eq!(
+        told(&rig_failed, DAEMON, vec![refused("verify_failed")]),
+        (ServiceReply::Nothing, None)
+    );
+    assert_eq!(
+        why_of(&rig_failed, WEB, "d1"),
+        Some(Why::Skip(Skip::FailedHere))
     );
 }

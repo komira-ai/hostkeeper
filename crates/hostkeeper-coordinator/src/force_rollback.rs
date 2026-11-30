@@ -18,13 +18,31 @@
 //! `below_running`, and a host that failed the desired version is not ordered it again.
 
 use hostkeeper_wire::HostId;
-use hostkeeper_wire::version::host_order;
+use hostkeeper_wire::version::{Version, host_order};
+use hostkeeper_wire::wire::{Outcome, UpdateResult};
 
 use crate::fleet::Fleet;
 use crate::orders::Order;
 
 /// The feature of a daemon that takes the `force_rollback` verb.
 pub const FEATURE: &str = "force-rollback-v1";
+
+/// The reason a daemon refuses an `update` below the version it runs with.
+const BELOW_RUNNING: &str = "below_running";
+
+/// Whether `report` is a daemon's refusal (`below_running`) of an `update` to a version below
+/// `running`, the version it reports running: the answer to the `update` a coordinator sent for a
+/// rollback before it sent `force_rollback`. It is no failure of the version (the host ran none of
+/// it), so neither the decision nor the plan counts it as one, and the host is ordered the
+/// rollback.
+pub(crate) fn refused_as_update(report: &UpdateResult, running: &Version) -> bool {
+    report.outcome == Outcome::Failed
+        && host_order(report.target.as_str(), running.as_str()).is_lt()
+        && report
+            .reason
+            .as_ref()
+            .is_some_and(|reason| reason.as_str() == BELOW_RUNNING)
+}
 
 /// The typed order `order` as the host `id` is sent it: the gate's update of a service to a
 /// version below the one the host last reported running it, to a daemon that announced

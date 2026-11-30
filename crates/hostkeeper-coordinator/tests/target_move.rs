@@ -468,8 +468,8 @@ async fn a_version_first_set_without_targets_takes_its_apt_entry_and_orders_the_
 /// Proves: a host running `web` 2.0 from `apt`, when `web` goes back to 1.0 whose list has no
 /// native entry (`[hostkeeper-archive]`), is picked nothing and held `installer_dropped`, over
 /// gRPC and on the JSON route, which carries no order; when it goes back to 1.5, whose list has an
-/// `apt` entry, it is ordered that one; a host whose daemon no longer lists `apt` is held
-/// `installer_dropped` going back to 1.5.
+/// `apt` entry, a daemon that takes the rollback is ordered that one as a `force_rollback`; a host
+/// whose daemon no longer lists `apt` is held `installer_dropped` going back to 1.5.
 /// Catches: a rollback that sends a host back to archives, which no version can be activated
 /// from any more.
 #[tokio::test]
@@ -499,11 +499,18 @@ async fn a_rollback_to_a_version_with_no_native_entry_picks_the_host_nothing() {
     assert_eq!(answer["reply"], "nothing", "{answer}");
 
     back_to(&rig, "1.5", one_five).await;
-    let moved_again =
+    // A daemon of this release, which takes the rollback (`force-rollback-v1`).
+    let mut moved_again =
         Daemon::new("b3", X86, &[ARCHIVE, "apt"]).running(runs("web", "2.0", Some("apt")));
+    moved_again.features.push("force-rollback-v1".to_owned());
     assert_eq!(
         ordered(&rig, &moved_again).await,
-        Some(("update", "1.5".to_owned(), "apt".to_owned(), digest('b')))
+        Some((
+            "force_rollback",
+            "1.5".to_owned(),
+            "apt".to_owned(),
+            digest('b')
+        ))
     );
     let unlisted = Daemon::new("b5", X86, &[ARCHIVE]).running(runs("web", "2.0", Some("apt")));
     assert_eq!(said(&grpc_beat(&rig, &unlisted).await), None);

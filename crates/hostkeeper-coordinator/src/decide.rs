@@ -114,6 +114,7 @@ use serde::Serialize;
 use crate::agent_service::runs_itself;
 use crate::desired::Desired;
 use crate::fleet::{Fleet, Host};
+use crate::force_rollback::refused_as_update;
 use crate::install_order;
 use crate::membership::HEARTBEAT_V2;
 use crate::orders::INSTALL_FEATURE;
@@ -485,9 +486,18 @@ pub(crate) fn consider(
             index_digest: package.index_digest,
         })
     };
-    let failed_here = beat
-        .and_then(|b| b.last_update.as_ref())
-        .is_some_and(|r| r.outcome == Outcome::Failed && r.target == desired.version);
+    // A rollback, an update to a version below the one the host runs ([`crate::force_rollback`]).
+    let rollback =
+        beat.is_some_and(|b| host_order(desired.version.as_str(), b.version.as_str()).is_lt());
+    // A refusal of the `update` a coordinator sent for a rollback before it sent `force_rollback`
+    // is no failure of the version: the host is ordered the rollback.
+    let failed_here = beat.is_some_and(|b| {
+        b.last_update.as_ref().is_some_and(|r| {
+            r.outcome == Outcome::Failed
+                && r.target == desired.version
+                && !refused_as_update(r, &b.version)
+        })
+    });
     // The agent's own service, installed at the desired version by an agent that still runs
     // another: an agent that installs its own release without switching to it (one before the
     // install of `hostkeeper` ran its self-update) cannot take an update to the release it has
@@ -505,9 +515,8 @@ pub(crate) fn consider(
     // A rollback goes as a `force_rollback`, which only a daemon that announced it takes: an
     // `update` below the running version is refused `below_running`, and a failed update to the
     // desired version is not ordered again ([`crate::force_rollback`]).
-    let rollback_unsupported = installed
-        && beat.is_some_and(|b| host_order(desired.version.as_str(), b.version.as_str()).is_lt())
-        && !fleet.announced(id, crate::force_rollback::FEATURE);
+    let rollback_unsupported =
+        installed && rollback && !fleet.announced(id, crate::force_rollback::FEATURE);
     let rules = [
         (fleet.is_held(service, id), Decision::Gate(Gate::Held)),
         (fleet.is_quiet(now), Decision::Gate(Gate::Quiet)),
@@ -531,15 +540,15 @@ pub(crate) fn consider(
             Decision::Skip(Skip::UpToDate),
         ),
         (
-            (!installed && !fleet.announced(id, INSTALL_FEATURE))
-                || installed_not_run
-                || rollback_unsupported,
+            (!installed && !fleet.announced(id, INSTALL_FEATURE)) || installed_not_run,
             Decision::Skip(Skip::Unsupported),
         ),
         unpicked.map_or((false, Decision::Skip(Skip::NoDigest)), |why| {
             (true, Decision::Skip(why))
         }),
         (order.is_none(), Decision::Skip(Skip::NoDigest)),
+        // After the picks: a host no entry is picked for says why, whatever its daemon takes.
+        (rollback_unsupported, Decision::Skip(Skip::Unsupported)),
         (failed_here, Decision::Skip(Skip::FailedHere)),
         (
             fleet
