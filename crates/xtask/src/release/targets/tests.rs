@@ -407,7 +407,8 @@ fn the_line_is_appended_to_the_output_file() {
 fn pxe_gets_an_entry_for_each_linux_platform_and_none_for_the_mac() {
     // Proves: the answer for pxe lists linux-x86_64 and linux-arm64 with one apt entry each of
     // the testing suite, the digest of that platform's .deb, the hook command /usr/lib/pxe/pxe
-    // update-hook, no prepare bound (zero, which proto3 JSON leaves out: the step is unbounded), the one run unit, no health URL, the four params
+    // update-hook, the boot step reconcile, no prepare bound (zero, which proto3 JSON leaves out:
+    // the step is unbounded), the one run unit, no health URL, the four params
     // (the release's download URL among them), and no macos-arm64 list.
     // Catches: a platform left out or a Mac given an entry, a manifest that is not pxe's (a
     // bound, the run unit, a param, the floor), or a release URL that names another tag.
@@ -425,6 +426,7 @@ fn pxe_gets_an_entry_for_each_linux_platform_and_none_for_the_mac() {
                 "package": "pxe",
                 "hook": {
                     "command": ["/usr/lib/pxe/pxe", "update-hook"],
+                    "boot": "reconcile",
                     "timeoutSecs": {
                         "cutover": "120", "verify": "30", "rollback": "120",
                         "cleanup": "60", "uninstall": "60",
