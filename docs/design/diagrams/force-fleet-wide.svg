@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-label="Force across the fleet: the operator's Releases.Force reaches the coordinator, which orders every targeted host at once; on each host the daemon fetches and verifies if needed, stops the units, switches current, links, starts the units and reports, with no hook.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-label="Force across the fleet: the operator's Releases.Force reaches the coordinator, which orders every targeted host at once; on each host the daemon fetches and verifies if needed, stops the units, switches current, links, runs the target's boot step, starts the units and reports, with no step of an update.">
 <title>Force across the fleet</title>
-<desc>One Releases.Force call from the operator makes the coordinator order a hookless force on every targeted host in the same heartbeat round, ignoring the one-live-update slot. Each daemon fetches and verifies the target version if it is not on the host, stops the service's units, switches the current link, links units and files, runs the target's boot step, starts the units and reports. No step of an update runs, and running work may be cut.</desc>
+<desc>One Releases.Force call from the operator makes the coordinator order a force on every targeted host in the same heartbeat round, ignoring the one-live-update slot. Each daemon fetches and verifies the target version if it is not on the host, stops the service's units, switches the current link, links units and files, runs the target's boot step, starts the units and reports. No step of an update runs, and running work may be cut.</desc>
 <defs><marker id="force-fleet-wide-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0B0B0A"/></marker><marker id="force-fleet-wide-ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#FD4F1D"/></marker></defs>
 <style>
 .box{fill:#FFFFFF;stroke:#0B0B0A;stroke-width:1.4}
@@ -21,7 +21,7 @@ text{fill:#1E1E1D;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font
 .lbl{paint-order:stroke;stroke:#FFFFFF;stroke-width:4px;stroke-linejoin:round}
 </style>
 <rect x="0" y="0" width="1200" height="720" fill="#FFFFFF"/>
-<text x="20" y="28" class="b" font-size="16" text-anchor="start">Force: one coordinator call switches the version on every targeted host, with no hook</text>
+<text x="20" y="28" class="b" font-size="16" text-anchor="start">Force: one coordinator call switches the version on every targeted host, no update step</text>
 <rect x="668" y="108" width="520" height="470" rx="6" class="box" style="stroke:#FD4F1D;stroke-width:1.4"/>
 <rect x="654" y="94" width="520" height="470" rx="6" class="box" style="stroke:#FD4F1D;stroke-width:1.4"/>
 <rect x="640" y="80" width="520" height="470" rx="6" fill="#FFFFFF" class="box-t"/>

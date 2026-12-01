@@ -930,7 +930,8 @@ message Order {
     Install install = 4;
     // A hooked update to a lower version; only for a daemon that announced `force-rollback-v1`.
     ForceRollback force_rollback = 5;
-    // Hookless: stop the service's units, switch to the version, link, start the units, report.
+    // No step of an update: stop the service's units, switch to the version, link, run the
+    // target's boot step, start the units, report.
     // Refused for the service `hostkeeper`. Only for a daemon that announced `forced-v1`.
     Force force = 6;
     // Stop the service's units, run its `uninstall` hook and remove its package and placed paths.

@@ -227,7 +227,7 @@ the JSON heartbeat route; any other waits for the next heartbeat over gRPC.
 
 ## Force
 
-`Releases.Force` is the fleet-wide fix: one call orders a hookless `force` of a service to a
+`Releases.Force` is the fleet-wide fix: one call orders a `force` (no step of an update; only the target's boot step) of a service to a
 version at every targeted host's next heartbeat, past the update plan (its stages, the group's
 limits, a pause and the other services' rollouts), the canary, the bake, a deferral, a bad mark,
 a halt and a host's failure of the version. The units stop

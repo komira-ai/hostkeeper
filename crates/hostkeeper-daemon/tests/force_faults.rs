@@ -414,3 +414,21 @@ fn the_start_after_a_force_runs_the_boot_step_again_without_the_force_key() {
         Bound::Secs(NonZeroU64::new(300).expect("300"))
     );
 }
+
+/// A target whose `prepare` bound is 0 (the updater's ceiling) gives the boot step a force runs
+/// the ceiling, 3600 s, plus its `cutover` bound, 300 s.
+///
+/// Catches a force that bounds a boot step which may have to fetch what `prepare` would have by
+/// the `cutover` bound alone, or by none.
+#[test]
+fn a_force_bounds_the_boot_step_by_the_prepare_ceiling_when_prepare_is_0() {
+    let manifest = restoring("2.0.0", &[UNIT]).replace("prepare = 600", "prepare = 0");
+    let (rig, daemon) = forced_from_one("force-reconcile-ceiling", "2.0.0", &manifest);
+    assert_eq!(daemon.order(&rig.force(WEB, "2.0.0", 2, 0)), succeeded());
+    let ran = rig.launcher.additive_runs();
+    assert_eq!(ran.len(), 1, "{ran:?}");
+    assert_eq!(
+        ran[0].bound,
+        Bound::Secs(NonZeroU64::new(3900).expect("3900"))
+    );
+}
