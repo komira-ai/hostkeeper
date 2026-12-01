@@ -557,6 +557,19 @@ fn order_of(order: pb::Order) -> (Option<Order>, Option<Dropped>) {
                 }),
             ),
         ),
+        Some(pb::order::Verb::ForceRollback(a)) => (
+            "force_rollback",
+            Terms::Target(
+                Verb::ForceRollback,
+                Box::new(TargetTerms {
+                    service: a.service,
+                    version: a.version,
+                    digest: a.package_digest,
+                    index_digest: a.index_digest,
+                    entry: a.target.map(Entry::new),
+                }),
+            ),
+        ),
         Some(pb::order::Verb::Force(a)) => (
             "force",
             Terms::Target(

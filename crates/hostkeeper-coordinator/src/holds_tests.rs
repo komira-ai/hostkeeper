@@ -739,8 +739,15 @@ async fn automatic_rollback_and_mark_bad_skip_a_held_pair_and_alert() {
         lines[0]
     );
 
+    // A daemon that takes the rollback (`force-rollback-v1`), as one of this release does.
+    let rolls_back = |running: &str| {
+        let mut beat = web_at(running);
+        beat.agent_features
+            .push(crate::force_rollback::FEATURE.to_owned());
+        beat
+    };
     assert_eq!(
-        ask(&rig, "d2", "daemon", web_at("2.0")),
+        ask(&rig, "d2", "daemon", rolls_back("2.0")),
         update(WEB, "1.0"),
         "a host that is not held is ordered off the bad version"
     );
@@ -771,5 +778,8 @@ async fn automatic_rollback_and_mark_bad_skip_a_held_pair_and_alert() {
         ServiceReply::Nothing
     );
     unhold(&rig, WEB, scope_host("d1")).expect("released");
-    assert_eq!(ask(&rig, "d1", "daemon", web_at("1.5")), update(WEB, "1.0"));
+    assert_eq!(
+        ask(&rig, "d1", "daemon", rolls_back("1.5")),
+        update(WEB, "1.0")
+    );
 }

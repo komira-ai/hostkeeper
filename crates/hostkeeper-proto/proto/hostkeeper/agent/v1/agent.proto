@@ -167,9 +167,9 @@ message HeartbeatRequest {
   // `prerequisites-v1`, which asks for `HeartbeatResponse.prerequisites`, makes sure of them on
   // the host and reports `prerequisites`, `ssh-v1`, which asks for `HeartbeatResponse.ssh`,
   // sets up the host's sshd to trust the certificates it names and reports `ssh`,
-  // `maintenance-v1`, which reports `maintenance` and takes `Maintain`, announced, like `ssh-v1`,
-  // only once advertised, and `host-health-v1`, which reports `health` and asks for
-  // `HeartbeatResponse.health_written`, announced, like `ssh-v1`, only once advertised):
+  // `maintenance-v1` (reports `maintenance`, takes `Maintain`), `host-health-v1` (reports
+  // `health`, asks for `HeartbeatResponse.health_written`) and `force-rollback-v1` (takes the
+  // `ForceRollback` verb), each announced, like `ssh-v1`, only once advertised):
   // at most 32, each 1 to 32 bytes of `[a-z0-9-]`, none twice; at most 16 to a coordinator that
   // does not advertise `ssh-v1` (a coordinator of a release before it drops a longer list
   // whole), so an agent announces `ssh-v1` only once the coordinator advertised it. An agent
@@ -926,7 +926,7 @@ message Order {
     // version. Only for a daemon that announced `install-v1` and lists every service it runs
     // (`heartbeat-v2`).
     Install install = 4;
-    // A hooked update to a lower version, which automatic rollback sends.
+    // A hooked update to a lower version; only for a daemon that announced `force-rollback-v1`.
     ForceRollback force_rollback = 5;
     // Hookless: stop the service's units, switch to the version, link, start the units, report.
     // Refused for the service `hostkeeper`. Only for a daemon that announced `forced-v1`.

@@ -42,11 +42,18 @@ pub(crate) fn told(farm: &Farm, host: &str, running: &[(&str, &str)]) -> Option<
 
 /// What a host that lists the services `listed` is told ([`told`]).
 pub(crate) fn told_beats(farm: &Farm, host: &str, listed: Vec<ServiceBeat>) -> Option<String> {
-    let (reply, order) = ask_typed(&farm.world.rig, host, "storage", beat_of(INSTALLER, listed));
+    // A daemon of this release, which also takes the rollback (`force-rollback-v1`).
+    let mut beat = beat_of(INSTALLER, listed);
+    beat.agent_features
+        .push(crate::force_rollback::FEATURE.to_owned());
+    let (reply, order) = ask_typed(&farm.world.rig, host, "storage", beat);
     match (reply, order) {
         (_, Some(Order::Install { service, .. })) => Some(format!("install {service}")),
         (_, Some(Order::Uninstall { service, .. })) => Some(format!("uninstall {service}")),
         (_, Some(Order::Update { service, .. })) => Some(format!("update {service}")),
+        (_, Some(Order::ForceRollback { service, .. })) => {
+            Some(format!("force_rollback {service}"))
+        }
         (_, Some(_)) => Some("other".to_owned()),
         (ServiceReply::Update { service, .. }, None) => {
             Some(format!("update {}", service.unwrap_or_default()))
@@ -182,9 +189,10 @@ async fn a_package_both_groups_list_is_updated_to_the_new_groups_version_even_do
     farm.world.move_to("m1", "new").expect("moved");
 
     assert_eq!(told(&farm, "m1", &running), say("uninstall oldcfg"));
+    // 2.0 is below the 3.0 it runs: the hooked rollback.
     assert_eq!(
         told(&farm, "m1", &[("shared", "3.0")]),
-        say("update shared")
+        say("force_rollback shared")
     );
     assert_eq!(told(&farm, "m1", &[("shared", "2.0")]), say("install cfg"));
     assert_eq!(

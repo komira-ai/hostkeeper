@@ -10,6 +10,7 @@
 //! wrapper matches the whole string against it and [`ACCEPTED`] and [`REJECTED`] are the
 //! corpus both sides are tested with.
 
+use std::cmp::Ordering;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -159,6 +160,41 @@ impl Version {
     #[must_use]
     pub fn same_release(&self, other: &Version) -> bool {
         self.release_numbers() == other.release_numbers()
+    }
+}
+
+/// The order a host's daemon compares an order's version with the version it runs by: the
+/// `.`-separated parts in turn, two parts of digits only as whole numbers (`10` above `9`), any
+/// other two parts as bytes (`0-rc1` above `0`, `55+b2` above `55+b1`); when every part is equal,
+/// the version with fewer parts is the lower (`1.0` below `1.0.0`). The daemon refuses an `update`
+/// below the running version by it (`below_running`), and the coordinator sends a version below
+/// the running one by it as a `force_rollback`, so the two agree on which order is a downgrade.
+/// Unlike [`Version::release_numbers`], it tells apart two builds of one release.
+#[must_use]
+pub fn host_order(a: &str, b: &str) -> Ordering {
+    let mut left = a.split('.');
+    let mut right = b.split('.');
+    loop {
+        let order = match (left.next(), right.next()) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => Ordering::Less,
+            (Some(_), None) => Ordering::Greater,
+            (Some(x), Some(y)) => compare_parts(x, y),
+        };
+        if order != Ordering::Equal {
+            return order;
+        }
+    }
+}
+
+fn compare_parts(x: &str, y: &str) -> Ordering {
+    let digits = |part: &str| !part.is_empty() & part.bytes().all(|b| b.is_ascii_digit());
+    match digits(x) & digits(y) {
+        true => {
+            let (x, y) = (x.trim_start_matches('0'), y.trim_start_matches('0'));
+            x.len().cmp(&y.len()).then_with(|| x.cmp(y))
+        }
+        false => x.cmp(y),
     }
 }
 
@@ -345,5 +381,32 @@ mod tests {
             None,
             "not the end nor a -"
         );
+    }
+
+    /// Catches versions compared as text, parts of digits compared as text, two builds of one
+    /// release taken for the same version, and a shorter version taken for the higher: each pair
+    /// is in the order given, each version equals itself, and leading zeros of a number do not
+    /// count.
+    #[test]
+    fn a_host_orders_versions_part_by_part_with_whole_numbers() {
+        let ascending = [
+            ("1.9.0", "1.10.0"),
+            ("1.0", "1.0.0"),
+            ("0.9", "1"),
+            ("1.0.0", "1.0.0-rc1"),
+            ("1.2.03", "1.2.4"),
+            ("2", "10"),
+            ("1.a", "1.b"),
+            ("9", "a"),
+            ("4.54+b1", "4.55+b1"),
+            ("4.55+b1", "4.55+b2"),
+            ("99999999999999999999998", "99999999999999999999999"),
+        ];
+        for (low, high) in ascending {
+            assert_eq!(host_order(low, high), Ordering::Less, "{low} < {high}");
+            assert_eq!(host_order(high, low), Ordering::Greater, "{high} > {low}");
+            assert_eq!(host_order(low, low), Ordering::Equal, "{low}");
+        }
+        assert_eq!(host_order("1.02", "1.2"), Ordering::Equal);
     }
 }

@@ -46,7 +46,8 @@
 //!   carries no order);
 //! - [`force`]: the fleet-wide fix, a hookless `force` ordered at once past the update plan,
 //!   and [`orders`], the typed orders a heartbeat answer carries (`force`, `abort`,
-//!   `clear_record`, `install`, `uninstall`), with [`clear_record`],
+//!   `clear_record`, `install`, `uninstall`, and `force_rollback`, the gate's update to a version
+//!   below the one a host runs, from the module `force_rollback`), with [`clear_record`],
 //!   `Hosts.ClearRecord`, and [`retry`], `Hosts.Retry`, which sets a host's failed report aside
 //!   so it is ordered again, and [`auto_force`], the forces the coordinator orders by itself (the
 //!   readiness restart and the repair of a halted host);
@@ -158,6 +159,7 @@ pub(crate) mod failed_hosts;
 mod features;
 pub mod fleet;
 pub mod force;
+pub(crate) mod force_rollback;
 pub(crate) mod full_disk_access;
 pub(crate) mod graceful;
 pub(crate) mod group_converge;
@@ -368,6 +370,8 @@ mod first_heartbeat_tests;
 mod first_serving_tests;
 #[cfg(test)]
 mod fleet_retry_tests;
+#[cfg(test)]
+mod force_rollback_tests;
 #[cfg(test)]
 mod force_targets_tests;
 #[cfg(test)]

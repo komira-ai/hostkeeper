@@ -352,7 +352,9 @@ never changes the verdict; the next confirmed switch tries again.
 ## Updating hostkeeper itself
 
 hostkeeper updates itself with an `update` of the service named `hostkeeper` (design section
-6.6). A `force` or a `force_rollback` of it is refused (`self_service`). The update goes through
+6.6). A `force` of it is refused (`self_service`); a `force_rollback` of it, which the coordinator
+sends when the desired version of `hostkeeper` is set below the one a host runs, takes the same
+path as an `update`. The update goes through
 five states, and the step record of the service `hostkeeper`
 (`<state-dir>/hostkeeper/step-record.json`) says which one it is in:
 

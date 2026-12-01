@@ -12,8 +12,10 @@
 //! `hostkeeper.agent.v1`), and only to a daemon that announced the order's feature: [`ABORT_FEATURE`]
 //! for an abort, [`crate::clear_record::FEATURE`] for a clear-record, [`crate::force::FEATURE`]
 //! for a force (the coordinator's own among them), [`INSTALL_FEATURE`] for an install or an
-//! uninstall, [`crate::maintenance::FEATURE`] for a `maintain`. The JSON heartbeat route
-//! carries none of the operator's orders, an install or an uninstall, so its answers never name
+//! uninstall, [`crate::maintenance::FEATURE`] for a `maintain`. The gate's update to a version
+//! below the one the host runs goes as a `force_rollback` ([`Order::ForceRollback`]) to a daemon
+//! that announced [`crate::force_rollback::FEATURE`], and as an `update` to any other. The JSON
+//! heartbeat route carries none of the operator's orders, an install or an uninstall, so its answers never name
 //! them, and an abort or a clear-record queued for a host that cannot be sent it waits. An
 //! abort, a clear-record and a force take no update slot; an install and an uninstall take it as
 //! an update does.
@@ -117,6 +119,26 @@ pub enum Order {
         /// The digest of the release index set beside the targets; none for a set with none.
         index_digest: Option<Digest>,
         /// The order's id ([`crate::order_terms::order_id_text`]).
+        order_id: String,
+        /// The try ([`Fleet::next_try`]).
+        order_try: u64,
+        /// The entry of the release picked for the host, for a version set with targets and a
+        /// daemon that announced [`crate::picks::TARGET_FEATURE`]; its digest is `digest`.
+        target: Option<PickedTarget>,
+    },
+    /// The rollout gate's update to a version below the one the host runs, as a daemon that
+    /// announced [`crate::force_rollback::FEATURE`] is sent it ([`crate::force_rollback`]): the
+    /// hooked update that the daemon does not refuse `below_running`. Its terms are the update's.
+    ForceRollback {
+        /// The service.
+        service: String,
+        /// The version to run, below the one the host runs.
+        version: Version,
+        /// The package digest of the entry picked for the host.
+        digest: PackageDigest,
+        /// The digest of the release index set beside the targets; none for a set with none.
+        index_digest: Option<Digest>,
+        /// The order's id: the update's ([`crate::order_terms::order_id_text`]).
         order_id: String,
         /// The try ([`Fleet::next_try`]).
         order_try: u64,
@@ -289,6 +311,25 @@ impl Order {
                 order_id,
                 *order_try,
                 agent::order::Verb::Update(agent::Update {
+                    service: service.clone(),
+                    version: version.to_string(),
+                    package_digest: digest.as_str().to_owned(),
+                    index_digest: index_text(index_digest.as_ref()),
+                    target: target_of(target.as_ref()),
+                }),
+            ),
+            Self::ForceRollback {
+                service,
+                version,
+                digest,
+                index_digest,
+                order_id,
+                order_try,
+                target,
+            } => (
+                order_id,
+                *order_try,
+                agent::order::Verb::ForceRollback(agent::ForceRollback {
                     service: service.clone(),
                     version: version.to_string(),
                     package_digest: digest.as_str().to_owned(),

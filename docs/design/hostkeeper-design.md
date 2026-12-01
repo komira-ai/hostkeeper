@@ -147,7 +147,7 @@ Every table refuses unknown keys. A config that fails to load stops the daemon w
 |---|---|---|
 | `update` | service, version, try | fetch, verify, unpack, read the manifest, run the five steps; refused below the running version |
 | `install` / `uninstall` | service (+ version for install) | add a service the coordinator assigned, through the update path with no previous version; or stop its units, run its `uninstall` hook, unlink and remove its package directories, placed paths and step records, in the order of section 4.7. The daemon never deletes `/var/lib/<service>`; that is the hook's business |
-| `force_rollback` | service, version | a hooked update to a lower version (used by automatic rollback, section 5.4) |
+| `force_rollback` | service, version | a hooked update to a lower version: the update plan's order for any desired version below the one the host runs (an operator's or automatic rollback's, section 5.4), to a daemon that announced `force-rollback-v1` |
 | `force` | service, version, halt generation | hookless: stop the service's units, switch `current`, link, start the units, report (section 5.6); refused for the service `hostkeeper` |
 | `abort` (also local) | service | stop the running step and end the order `Halt` |
 | `clear_halt` | service, halt generation | lift a halt |

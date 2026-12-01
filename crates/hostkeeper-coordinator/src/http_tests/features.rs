@@ -235,7 +235,8 @@ async fn a_heartbeat_with_every_new_fact_is_accepted_and_ordered_as_without_them
 /// handled, and a name is added in the change that handles it. For each advertised name that
 /// a heartbeat can use, the heartbeat that uses it is answered differently from the same
 /// heartbeat without it; `heartbeat-v2` is not seen in a reply, so its proof is the
-/// membership one, and `forced-v1`'s is the force's, on the typed heartbeat. The table of what
+/// membership one, and `forced-v1`'s is the force's and `force-rollback-v1`'s the rollback's, on
+/// the typed heartbeat. The table of what
 /// uses a name has no entry for a name that is not advertised.
 #[tokio::test]
 async fn advertised_features_equal_the_handled_set() {
@@ -275,6 +276,9 @@ async fn advertised_features_equal_the_handled_set() {
         } else if *name == crate::force::FEATURE {
             // The force is a typed order, which only the gRPC route carries.
             crate::force_tests::forced_v1_is_acted_on().await;
+        } else if *name == crate::force_rollback::FEATURE {
+            // The rollback is a typed order, which only the gRPC route carries.
+            crate::force_rollback_tests::force_rollback_v1_is_acted_on().await;
         } else if *name == crate::picks::TARGET_FEATURE {
             // The entry picked for a host goes only in a typed order.
             crate::picks_tests::target_v1_is_acted_on().await;
@@ -312,6 +316,7 @@ async fn advertised_features_equal_the_handled_set() {
     handled.push(ORDER_FEATURE);
     handled.push(GRPC_FEATURE);
     handled.push(crate::force::FEATURE);
+    handled.push(crate::force_rollback::FEATURE);
     handled.push(crate::picks::TARGET_FEATURE);
     handled.push(crate::repository_push::FEATURE);
     handled.push(crate::facts::FEATURE);
