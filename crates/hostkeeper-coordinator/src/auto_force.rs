@@ -196,14 +196,14 @@ impl Queue {
     }
 
     /// Takes the verdict of a force of the coordinator's own out of each service entry of `beat`,
-    /// so that no rule reads it, and answers each, with its service.
-    fn take_verdicts(beat: &mut Heartbeat) -> Vec<(String, UpdateResult)> {
+    /// so that no rule reads it, and answers each, with its service and the kind of the force.
+    fn take_verdicts(beat: &mut Heartbeat) -> Vec<(String, UpdateResult, Kind)> {
         beat.services
             .iter_mut()
             .flatten()
             .filter_map(|one| {
                 let report = one.last_update.take_if(|report| is_verdict(report))?;
-                Some((one.name.clone(), report))
+                kind_of(&report).map(|kind| (one.name.clone(), report, kind))
             })
             .collect()
     }
@@ -223,12 +223,10 @@ impl Coordinator {
         beat: &mut Heartbeat,
     ) -> Vec<Heard> {
         let mut taken = fleet.clear_records.take_verdicts(id, legacy, beat);
-        for (service, report) in Queue::take_verdicts(beat) {
+        for (service, report, kind) in Queue::take_verdicts(beat) {
             let key = (id.clone(), service.clone());
             let ordered = report.order_id.as_ref().map(|id| id.as_str().to_owned());
-            let kind = kind_of(&report);
-            if let Some(kind) = kind
-                && report.outcome != Outcome::Succeeded
+            if report.outcome != Outcome::Succeeded
                 && fleet.autos.audited.get(&key) != ordered.as_ref()
             {
                 let group = basis.services.get(&service).and_then(|def| def.group());

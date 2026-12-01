@@ -1241,7 +1241,8 @@ message HaltRecord {
   // desired version, the host group when the coordinator holds groups, the host (`hosts`, through
   // `--request -` with the JSON on stdin) and a reason, quoted for a POSIX shell. The operator
   // adds their usual connection flags. Set on the standing halt and the convergence's halt; empty
-  // on a halt report that was acknowledged or seen, and when no version is desired.
+  // on a halt report that was acknowledged or seen, on an operator's halt (it names no host),
+  // and when no version is desired.
   string force_command = 5;
 }
 

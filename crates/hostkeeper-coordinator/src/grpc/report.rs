@@ -268,13 +268,17 @@ struct HaltRecordKey<'a> {
 /// desired for `group` (the service `name` without groups). The request names the host
 /// (`hosts`, which a flag cannot) and is read from stdin (`--request -`); the reason is
 /// `repair: <check> halt at <target>`. Each word and the JSON are quoted for a POSIX shell. The
-/// connection flags are the operator's to add.
+/// connection flags are the operator's to add. A halt that names no host (an operator's,
+/// `Releases.Halt`) has no command: a force of one host does not lift it for the others.
 fn force_command(
     name: &str,
     group: Option<&GroupName>,
     desired: &str,
     halt: &HaltRecordKey<'_>,
 ) -> String {
+    if halt.node_id.is_empty() {
+        return String::new();
+    }
     let request = serde_json::json!({ "hosts": { "nodeIds": [halt.node_id] } }).to_string();
     let check = if halt.check.is_empty() {
         "unspecified"
@@ -300,7 +304,7 @@ fn force_command(
 
 /// `text` as one POSIX shell word: as it is when it has only letters, digits and `._-/:@%+=,`,
 /// else in single quotes, each single quote written as `'\''`.
-fn shell_word(text: &str) -> String {
+pub(super) fn shell_word(text: &str) -> String {
     let plain = !text.is_empty()
         && text
             .chars()

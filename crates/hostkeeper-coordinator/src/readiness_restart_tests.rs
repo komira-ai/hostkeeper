@@ -699,6 +699,57 @@ async fn an_updating_or_halted_service_is_not_restarted() {
     }
 }
 
+/// Proves: a host a standing halt names only as a later report of its own (`halt_seen`, the halt
+/// raised by another host) is not restarted, and nor is a host an operator excluded from the
+/// service, though each stays unready over three windows.
+///
+/// Catches: a restart of a host whose halt an operator is to look at because another host raised
+/// the halt first, or of a host the coordinator does not count for the service.
+#[tokio::test]
+async fn a_host_a_halt_saw_or_an_excluded_host_is_not_restarted() {
+    let rig = desired("restart-seen", readiness(None)).await;
+    let halting: ServiceBeat = serde_json::from_value(json!({
+        "name": WEB, "version": "2.0", "health": "unhealthy",
+        "health_reason": "status_non_2xx",
+        "last_update": {"target": "2.1", "outcome": "failed", "phase": "halt",
+            "reason": "not_ready"}
+    }))
+    .expect("a service beat");
+    assert_eq!(
+        tell(&rig, START, "d1", &restarting(), vec![halting.clone()]).1,
+        None
+    );
+    let first = tell(&rig, START + 1, "d3", &restarting(), vec![runs(WEB, "2.0")]);
+    assert_eq!(first.1, None);
+    for at in [START + 2, START + 2 + AFTER, START + 2 + 2 * AFTER] {
+        assert_eq!(
+            tell(&rig, at, "d3", &restarting(), vec![halting.clone()]).1,
+            None
+        );
+    }
+    let marks = rig.coordinator.ops().marks(WEB);
+    assert_eq!(marks.halt.map(|halt| halt.node_id), Some("d1".to_owned()));
+    assert!(marks.halt_seen.iter().any(|seen| seen.node_id == "d3"));
+
+    let other = desired("restart-excluded", readiness(None)).await;
+    other
+        .coordinator
+        .exclude(
+            &operator(),
+            proto::ExcludeRequest {
+                service: WEB.to_owned(),
+                node_id: "d1".to_owned(),
+                reason: "a disk swap".to_owned(),
+                abandon: false,
+            },
+        )
+        .expect("excluded");
+    for at in [START, START + AFTER, START + 2 * AFTER] {
+        assert_eq!(unready_at(&other, at), None);
+    }
+    assert!(audited(&other, "readiness_restart").is_empty());
+}
+
 /// Proves: the service of the agent itself (`hostkeeper`, whose name the agent gives) is never
 /// restarted.
 ///

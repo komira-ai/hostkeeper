@@ -159,6 +159,26 @@ fn no_desired_version_and_cleared_halts_name_no_command() {
     assert_eq!(out.halt_seen[0].force_command, "");
 }
 
+/// Proves: an operator's halt, which names no host, has no force command though a version is
+/// desired, and an empty word is quoted as `''`, a word of its own.
+///
+/// Catches: a command that forces the host `""`, or an empty word a shell drops.
+#[test]
+fn an_operators_halt_names_no_command_and_an_empty_word_is_quoted() {
+    let mut operator = halt("", "operator", "3.0");
+    operator.origin = HaltOrigin::Operator;
+    let marks = ServiceOps {
+        halt: Some(operator),
+        ..Default::default()
+    };
+    let out = mapped(desired_at("3.1"), ops_with("web", marks))
+        .marks
+        .expect("marks");
+    assert_eq!(out.halt.expect("halt").force_command, "");
+    assert_eq!(crate::grpc::report::shell_word(""), "''");
+    assert_eq!(crate::grpc::report::shell_word("web"), "web");
+}
+
 /// Proves: a check, a node id and a service that need quoting are single-quoted whole, a single
 /// quote inside as `'\''`, and the JSON of the request decodes, through the proto descriptors as
 /// `hk`'s request file does, to a `ForceRequest` that targets exactly the host.
