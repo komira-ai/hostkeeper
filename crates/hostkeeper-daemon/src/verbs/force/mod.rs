@@ -529,6 +529,7 @@ fn begin(ctx: &Ctx, journal: Journal<'_>, target: &Target) -> Result<(Record, Fo
         order_try,
         forced: false,
         force: None,
+        after_force_untold: false,
     };
     Ok((rec, force))
 }

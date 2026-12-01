@@ -50,6 +50,7 @@ fn succeeded_record() -> Record {
         order_try: None,
         forced: false,
         force: None,
+        after_force_untold: false,
     }
 }
 

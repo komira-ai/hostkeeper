@@ -285,6 +285,13 @@ While it stands, the automatic rollback of the service is suspended, and the hos
 take no update slot and no place in a stage. The new desired version the force sets starts the
 service's update plan over for the hosts it does not order.
 
+On the host a force stops an update under way without its hook, so the hook's own record may
+still hold that update. The next update the host runs tells the hook so, with
+`updater.after_force` in its params file (`crates/hostkeeper-hook/README.md`, "After a force"):
+a hook that reads the key sets its record at rest and takes that update. A hook that does not
+read the key refuses the update as before (`bad_params`), and the host halts the service; the
+repair there is a second force.
+
 The `force`, `abort` and `clear_record` orders travel only on the typed heartbeat of
 `hostkeeper.agent.v1`; the JSON heartbeat route carries none of them.
 

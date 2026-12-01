@@ -382,6 +382,7 @@ A broken version must be fixable on every host with one call, with no hook, beca
 **What it costs.**
 
 - A force may cut running work: the units stop without a drain, and an update that was mid-`prepare` or mid-`cutover` is not undone by its hook, because no hook runs. This is **the one sanctioned exception to "drains never cut work"**: the farm is already broken, and the operator chose speed.
+- The hook's own record may still hold the update the force stopped, which no step finishes: the daemon cannot change that record, which the hook keeps where it chooses. So the next update's params file holds `updater.after_force = true` on every step, and so does each later update's until the hook has run one of its steps to an exit; a hook that finds another update on its record with that key sets its record at rest and takes the new update, in place of refusing it (`bad_params`) and halting the service (`crates/hostkeeper-hook/README.md`, "After a force"). Tests: `the_update_after_a_force_over_a_pending_rollback_succeeds` (`crates/hostkeeper-daemon/tests/force.rs`), `the_update_after_a_force_tells_the_hook_on_every_step` (`crates/hostkeeper-steps/tests/runner_forced.rs`).
 - The audit log records the token, the targets and which slot holders the force passed. Because a force is not limited to one host, the UI asks for confirmation naming the number of hosts.
 - A force is never held behind another service's step: it takes no step lock (section 8.7).
 

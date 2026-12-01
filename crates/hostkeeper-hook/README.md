@@ -56,6 +56,18 @@ with the hook's class, `75` `Deferred`, `76` halt.
 **A hook still validates every value it reads from this file against its own record directory and
 the manifest it shipped with**: a value read from a file is untrusted input.
 
+**After a force.** A force switches the service with no hook (design section 5.6): it stops any
+update under way, and no step of that update runs again, so the hook's record can keep an update
+that is over, in flight or committed. The updater says so with one more reserved key,
+`updater.after_force` (a boolean, `true`), in the params file of every step of the next update,
+and of the updates after it until the hook has run one of their steps to its own exit (a step
+that could not start, or was killed at its bound, has not read it). It is absent otherwise. A hook
+that finds in its record another update than the one its params name, with this key set, sets the
+record at rest from what the host runs now and goes on with the update its params name, rather
+than refusing them; without the key it decides as before. Accessor: `Params::after_force`
+(`false` when absent); `Params::parse` refuses any value but a boolean. A hook released before the
+key ignores it, as every unknown `updater.*` key, and the conformance harness does not check it.
+
 `updater.previous_release` and `updater.previous_version` go together: a first install has neither,
 an update has both (`Params::parse` and `Params::validate` refuse one without the other). The
 release paths are absolute (a relative path is refused). A hook MAY refuse an unknown key of its own

@@ -165,6 +165,7 @@ The per-step table `hook.step_capabilities` exists to narrow a hook-wide grant f
 
 | key | value |
 |---|---|
+| `updater.after_force` | `true` when a hookless force of the service ran since the hook last ran a step to its exit: any other update the hook's record holds is over, and the hook sets the record at rest instead of refusing the params; absent otherwise (`crates/hostkeeper-hook/README.md`, "After a force") |
 | `updater.staged_release` | absolute path of the verified staged tree |
 | `updater.previous_release` | absolute path of the release being replaced; absent on the first install |
 | `updater.target_version` | the version being installed |
