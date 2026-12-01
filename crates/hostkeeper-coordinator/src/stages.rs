@@ -666,11 +666,11 @@ fn state_of(
         };
     };
     let at = host.beat.health != Health::Absent && host.beat.version == want.version;
-    let failed = host
-        .beat
-        .last_update
-        .as_ref()
-        .is_some_and(|r| r.outcome == Outcome::Failed && r.target == want.version);
+    let failed = host.beat.last_update.as_ref().is_some_and(|r| {
+        r.outcome == Outcome::Failed
+            && r.target == want.version
+            && !crate::force_rollback::refused_as_update(r, &host.beat.version)
+    });
     // A halted update or install leaves the version in place without a rollback: the host
     // reports it, unhealthy (a first install: installed, never started), and is failed, not
     // updating, until it beats healthy.

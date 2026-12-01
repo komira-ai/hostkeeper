@@ -140,6 +140,12 @@ pub enum Feature {
     /// coordinator advertised it, by a daemon with a [`crate::HostHealthSource`]; no coordinator
     /// of this release advertises it. Not in [`ANNOUNCED`].
     HostHealthV1,
+    /// `force-rollback-v1`: the daemon takes the `force_rollback` order, the hooked update to a
+    /// version below the one it runs, which the coordinator sends for a desired version set back.
+    /// Announced, like `maintenance-v1`, only once the coordinator advertised it, so that the
+    /// names sent to a coordinator of a release before `ssh-v1` stay within the 16 it reads; not
+    /// in [`ANNOUNCED`] ([`FORCE_ROLLBACK`]).
+    ForceRollbackV1,
 }
 
 /// The features every heartbeat announces, in this order. Each names something the loop does:
@@ -179,6 +185,9 @@ pub const MAINTENANCE: Feature = Feature::MaintenanceV1;
 /// The feature a daemon that reads its host's hardware health announces to a coordinator that
 /// advertises it, after [`MAINTENANCE`].
 pub const HOST_HEALTH: Feature = Feature::HostHealthV1;
+/// The feature every daemon announces to a coordinator that advertises it, after
+/// [`HOST_HEALTH`]: the loop hands a `force_rollback` order to the executor.
+pub const FORCE_ROLLBACK: Feature = Feature::ForceRollbackV1;
 
 impl Feature {
     /// Its wire name.
@@ -203,6 +212,7 @@ impl Feature {
             Feature::PrerequisitesV1 => "prerequisites-v1",
             Feature::MaintenanceV1 => "maintenance-v1",
             Feature::HostHealthV1 => "host-health-v1",
+            Feature::ForceRollbackV1 => "force-rollback-v1",
         }
     }
 
@@ -219,6 +229,7 @@ impl Feature {
                 SSH,
                 MAINTENANCE,
                 HOST_HEALTH,
+                FORCE_ROLLBACK,
             ])
             .find(|feature| feature.as_str() == name)
     }

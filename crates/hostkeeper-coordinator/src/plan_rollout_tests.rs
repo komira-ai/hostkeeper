@@ -99,7 +99,11 @@ impl Farm {
                 serde_json::from_value::<ServiceBeat>(one).expect("a service beat")
             })
             .collect();
-        beat_of(NEW_DAEMON, services)
+        // A daemon of this release, which also takes the rollback (`force-rollback-v1`).
+        let mut beat = beat_of(NEW_DAEMON, services);
+        beat.agent_features
+            .push(crate::force_rollback::FEATURE.to_owned());
+        beat
     }
 
     /// One heartbeat of `host`: an update it was told the beat before has finished; the
