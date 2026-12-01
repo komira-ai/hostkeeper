@@ -41,7 +41,8 @@ impl fmt::Display for PackageDigest {
 }
 
 /// The verbs that switch a service to a package under the service's lock: those that run its
-/// hook to a verdict through the step runner, and `force`, which runs no hook.
+/// hook to a verdict through the step runner, and `force`, which runs no step of an update (only
+/// the target's `boot` step).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HookedVerb {
     /// Refused below the running version.

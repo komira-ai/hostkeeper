@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-label="Force across the fleet: the operator's Releases.Force reaches the coordinator, which orders every targeted host at once; on each host the daemon fetches and verifies if needed, stops the units, switches current, links, starts the units and reports, with no hook.">
 <title>Force across the fleet</title>
-<desc>One Releases.Force call from the operator makes the coordinator order a hookless force on every targeted host in the same heartbeat round, ignoring the one-live-update slot. Each daemon fetches and verifies the target version if it is not on the host, stops the service's units, switches the current link, links units and files, starts the units and reports. No hook runs, and running work may be cut.</desc>
+<desc>One Releases.Force call from the operator makes the coordinator order a hookless force on every targeted host in the same heartbeat round, ignoring the one-live-update slot. Each daemon fetches and verifies the target version if it is not on the host, stops the service's units, switches the current link, links units and files, runs the target's boot step, starts the units and reports. No step of an update runs, and running work may be cut.</desc>
 <defs><marker id="force-fleet-wide-ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0B0B0A"/></marker><marker id="force-fleet-wide-ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#FD4F1D"/></marker></defs>
 <style>
 .box{fill:#FFFFFF;stroke:#0B0B0A;stroke-width:1.4}
@@ -67,13 +67,13 @@ text{fill:#1E1E1D;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font
 <text x="712" y="390" class="t-m" text-anchor="start">= version left), link units and files/</text>
 <rect x="664" y="413" width="40" height="18" rx="9" fill="#FFFFFF" stroke="#0B0B0A" stroke-width="1.4"/>
 <text x="684" y="426" class="b" font-size="11" text-anchor="middle">13-16</text>
-<text x="712" y="426" class="t-m" text-anchor="start">daemon-reload, start the target's units</text>
+<text x="712" y="426" class="t-m" text-anchor="start">daemon-reload, boot step, start units</text>
 <text x="712" y="442" class="t-m" text-anchor="start">wait until active; record the verdict</text>
 <rect x="664" y="465" width="40" height="18" rx="9" fill="#FFFFFF" stroke="#0B0B0A" stroke-width="1.4"/>
 <text x="684" y="478" class="b" font-size="11" text-anchor="middle">17-18</text>
 <text x="712" y="478" class="t-m" text-anchor="start">report the verdict in the next heartbeat</text>
 <text x="712" y="494" class="t-m" text-anchor="start">then prune to current and previous</text>
-<text x="810" y="520" class="b" text-anchor="middle">no hook runs, on any step</text>
+<text x="810" y="520" class="b" text-anchor="middle">no update step runs; only the boot step</text>
 <text x="1070" y="132" class="b" text-anchor="middle">packages/&lt;service&gt;/</text>
 <rect x="990" y="146" width="160" height="40" rx="4" class="box-b"/>
 <text x="1070" y="163" class="b" text-anchor="middle">1.5.0</text>

@@ -1,6 +1,11 @@
-//! `force`: the hookless switch of a service to a version (design section 5.6, the host's half).
-//! No hook runs, the step lock is never taken, and running work is cut: a force is the one
-//! sanctioned exception to "drains never cut work".
+//! `force`: the switch of a service to a version with no step of an update (design section 5.6,
+//! the host's half). No `prepare`, `cutover`, `verify`, `rollback` or `cleanup` runs, the step
+//! lock is never taken, and running work is cut: a force is the one sanctioned exception to
+//! "drains never cut work". The one step of the hook a force runs is the target's reconcile, its
+//! `[hook] boot` step, once `current` names the target and before its units start (step 13a of
+//! [`switch`]): what a daemon's start would run, told by `updater.after_force` that an update
+//! was stopped, so that the service and what its hook keeps are put right without a restart of
+//! the daemon.
 //!
 //! In order:
 //!
@@ -32,7 +37,8 @@
 //!   service's lock, which the update's runner yields once it has closed its record
 //!   `forced_over`. A lock held for good by a step that could not be stopped is taken over.
 //! - Steps 7 to 18 under the service's lock only ([`switch`]): the force record, then the switch,
-//!   each part journaled in the record before the next begins.
+//!   each part journaled in the record before the next begins, and the target's boot step
+//!   before its units start.
 //!
 //! A force record with no verdict is the journal of a force under way. A resend of the same
 //! order, and the start pass ([`resume`]), run steps 7 to 16 again from its top with the recorded
@@ -71,7 +77,7 @@ use crate::verbs::update::{last_record, while_held};
 
 pub use crate::prune::ALERT_PRUNE;
 pub use activate::{activate, kept, listing};
-pub use switch::ALERT_FORCE_FAILED;
+pub use switch::{ALERT_FORCE_FAILED, REASON_BOOT_STEP_FAILED, REASON_HOOK_NOT_RUN};
 
 /// The service a force is refused for: hostkeeper updates itself by its own path.
 pub const SELF_SERVICE: &str = "hostkeeper";
@@ -123,11 +129,12 @@ pub fn run(ctx: &Ctx, order: Forced) -> Reply {
         digest: order.package.digest.clone(),
     };
     // The same force under way is a resend that runs nothing; another force is `busy`. A hooked
-    // order, or a step that could not be stopped, is stopped below. The record is read once the
-    // lock is had, so that a resend arriving just as the force ends reads its verdict.
+    // order, or a step that could not be stopped (a force's boot step among them), is stopped
+    // below, or its lock taken over. The record is read once the lock is had, so that a resend
+    // arriving just as the force ends reads its verdict.
     let guard = match ctx.locks.take(&service, package.clone()) {
         Ok(guard) => Some(guard),
-        Err(held) if held.is_force() => {
+        Err(held) if held.is_force() & !held.stuck => {
             return while_held(&service, &held, &Holder::Package(package));
         }
         Err(_) => None,
@@ -188,7 +195,7 @@ pub fn run(ctx: &Ctx, order: Forced) -> Reply {
         Some((rec, force)) => match locked(ctx, &service, &package, guard) {
             Ok(guard) => resume_with(
                 ctx,
-                &guard,
+                guard,
                 &service,
                 (rec, force),
                 (&package, order.package.entry.as_ref()),
@@ -217,7 +224,7 @@ pub fn resume(ctx: &Ctx, service: &ServiceName, rec: Record, force: ForceRecord)
         digest,
     };
     match locked(ctx, service, &package, None) {
-        Ok(guard) => resume_with(ctx, &guard, service, (rec, force), (&package, None)),
+        Ok(guard) => resume_with(ctx, guard, service, (rec, force), (&package, None)),
         Err(reply) => reply,
     }
 }
@@ -255,7 +262,7 @@ fn fresh<'c>(
         Ok(begun) => begun,
         Err(refused) => return refused,
     };
-    switch::run(ctx, &guard, rec, force, &target)
+    switch::run(ctx, guard, rec, force, &target)
 }
 
 /// The force under way that `journal` holds, to the version and digest of `package`, which the
@@ -263,7 +270,7 @@ fn fresh<'c>(
 /// again under the checks of steps 1 to 3 when that directory is gone or no longer whole.
 fn resume_with(
     ctx: &Ctx,
-    guard: &ServiceGuard<'_>,
+    guard: ServiceGuard<'_>,
     service: &ServiceName,
     journal: (Record, ForceRecord),
     (package, entry): (&Package, Option<&Entry>),

@@ -13,8 +13,8 @@
 //! release equals the argument of `prepare`. The params file of a `drain` or a `resume` holds,
 //! besides the manifest's own table, [`SERVICE_KEY`], [`RUN_ID_KEY`] (the maintenance run the
 //! step is part of) and, for a `drain` with a deadline, [`DRAIN_DEADLINE_KEY`]. The params file of
-//! an update holds [`AFTER_FORCE_KEY`] (`true`) when a hookless force of the service ran since the
-//! hook last ran a step to its exit: any other update the hook's record holds is over, and the
+//! the boot step a force runs after its switch holds [`AFTER_FORCE_KEY`] (`true`), and so does
+//! that of an update when a force of the service ran since the hook last ran a step to its exit: any other update the hook's record holds is over, and the
 //! hook sets its record at rest rather than refusing the params. The manifest's own `[params]` may not set any
 //! `updater.*` key: [`Params::parse_declared`] refuses it. **A hook still validates every one of
 //! these values against its own record directory and the manifest it
@@ -53,8 +53,9 @@ pub const RUN_ID_KEY: &str = "updater.run_id";
 /// the host's clock reads it or later and work is left, the hook resumes the service, cuts no
 /// work, and exits `75`. Absent: no deadline, and the `drain` waits for the work to end.
 pub const DRAIN_DEADLINE_KEY: &str = "updater.drain_deadline_unix";
-/// `true` in the params file of an update when a hookless force of the service ran since the
-/// hook last ran a step of an update to its exit; absent otherwise. The force stopped any update
+/// `true` in the params file of the boot step a force runs once it has switched the service, and
+/// in that of an update when a force of the service ran since the hook last ran a step of an
+/// update to its exit; absent otherwise. The force stopped any update
 /// the hook's record holds, and no step of it runs again: a hook that finds another update in
 /// flight or committed in its record sets the record at rest, from what the host runs now,
 /// instead of refusing the params. Any value but a boolean is refused.

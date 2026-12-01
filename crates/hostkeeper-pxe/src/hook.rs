@@ -30,6 +30,16 @@
 //! - `uninstall`: removes `boot_dir` whole. The daemon has stopped the `run` units, and `apt`
 //!   removes the unit file and its links with the package; the settings file is the operator's
 //!   and stays.
+//! - `reconcile`, the boot step (the manifest's `hook.boot`, [`RECONCILE_STEP`]), which the
+//!   daemon runs at each of its starts and after a force has switched the package, before it
+//!   starts the unit: when `current` already points at the target's directory it does nothing;
+//!   otherwise it does what `prepare` does (fetch and seal the target's boot sets, or keep them
+//!   when they are sealed already), then points `current` at the target and runs `systemctl
+//!   try-restart` of the unit, which restarts a running server on the new boot sets and starts
+//!   none (the force starts it). So the unit never serves the boot sets of another version than
+//!   the package's after a force, and a target whose boot sets cannot be fetched is refused (the
+//!   force fails `boot_step_failed` and the unit is not started). It runs with no step before it
+//!   and can be run again; `updater.after_force` changes nothing, since the hook keeps no record.
 //!
 //! `prepare` is also given the staged release directory, which must be byte for byte the params'
 //! `updater.staged_release` (a step given another is refused as `bad_params`); it is not
@@ -117,6 +127,9 @@ impl Failure {
     }
 }
 
+/// The name of the hook's boot step, the manifest's `hook.boot`.
+pub(crate) const RECONCILE_STEP: &str = "reconcile";
+
 /// Runs `step` as the params file `params` says; `staged` is the staged release directory
 /// `prepare` was given. Returns the exit status. Human text goes to `err`, the JSON report of a
 /// failed or deferred step to `out`.
@@ -128,14 +141,41 @@ pub(crate) fn run(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match execute(host, step, params, staged, err) {
+    let ran = execute(host, step, params, staged, err);
+    ended(&step.to_string(), ran, out, err)
+}
+
+/// Runs the boot step [`RECONCILE_STEP`] as the params file `params` says, and reports it as
+/// [`run`] reports a step.
+pub(crate) fn run_reconcile(
+    host: &Host<'_>,
+    params: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let ran = read_params(params)
+        .and_then(|read| HookParams::of(&read, true))
+        .and_then(|params| steps::reconcile(host, &params, err));
+    ended(RECONCILE_STEP, ran, out, err)
+}
+
+/// The exit status of the step `name` that ended as `ran`: 0, or the failure said on `err` and
+/// reported on `out`.
+fn ended(name: &str, ran: Result<(), Failure>, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    match ran {
         Ok(()) => 0,
         Err(failure) => {
-            drop(writeln!(err, "pxe {step}: {}", failure.text));
+            drop(writeln!(err, "pxe {name}: {}", failure.text));
             drop(failure.report.write_to(out));
             u8::try_from(failure.outcome.code()).unwrap_or(1)
         }
     }
+}
+
+/// The params file `params_file`, read: `bad_params` when it does not read.
+fn read_params(params_file: &Path) -> Result<Params, Failure> {
+    Params::read(params_file)
+        .map_err(|e| Failure::environment("bad_params", format!("{}: {e}", params_file.display())))
 }
 
 /// Reads the params, then runs the step.
@@ -146,9 +186,7 @@ fn execute(
     staged: Option<&Path>,
     err: &mut dyn Write,
 ) -> Result<(), Failure> {
-    let read = Params::read(params_file).map_err(|e| {
-        Failure::environment("bad_params", format!("{}: {e}", params_file.display()))
-    })?;
+    let read = read_params(params_file)?;
     if let Some(given) = staged {
         match read.staged_release() {
             Some(known) if known.as_os_str() == given.as_os_str() => {}
@@ -163,7 +201,7 @@ fn execute(
             }
         }
     }
-    let params = HookParams::of(&read, step)?;
+    let params = HookParams::of(&read, !matches!(step, Step::Verify | Step::Uninstall))?;
     match step {
         Step::Prepare => prepare::prepare(host, &params, err),
         Step::Cutover => steps::cutover(host, &params),
