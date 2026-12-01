@@ -142,7 +142,7 @@ advertises (a coordinator that predates them skips them):
 - `health_reason`: the detail (the reason token, or `not_observed` and `own_unit_not_loaded`
   below) when it is a token of `[a-z0-9_]`, 1 to 64 bytes; none when there is no detail. The
   coordinator reads it: a service unhealthy for `status_non_2xx` or `unreachable` runs and is not
-  ready, which the readiness restart answers (`docs/design/host-updates.md`, section 3.9).
+  ready, which the readiness restart answers by a force of the version the host runs (`docs/design/host-updates.md`, section 3.9).
 - `health_body`: the body of the health URL's answer that was not 2xx, as above, at most 160
   bytes.
 - `restarts`: the restarts of its run units ("Restarts in the last ten minutes" above); none

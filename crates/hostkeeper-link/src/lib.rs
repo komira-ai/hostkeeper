@@ -92,7 +92,7 @@ mod wire_map;
 pub use beat::{
     ANNOUNCED, FACTS, Feature, Features, Fitted, HOST_HEALTH, Health, Heartbeat, Liveness,
     LocalHalt, MAINTENANCE, MAX_HEARTBEAT_BYTES, Observed, OptionalFact, Oversize,
-    PRIVATE_REPOSITORY, Platform, REPOSITORIES, RESTART, Renewal, RootReason, SSH, ServiceFacts,
+    PRIVATE_REPOSITORY, Platform, REPOSITORIES, Renewal, RootReason, SSH, ServiceFacts,
     TrustedRootFacts, VerifyDeferrals, fit,
 };
 pub use bmc::BmcReport;

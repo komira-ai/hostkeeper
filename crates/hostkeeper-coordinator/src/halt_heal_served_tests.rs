@@ -23,17 +23,30 @@ async fn halted_at_desired(name: &str) -> Rig {
     rig
 }
 
-/// `WEB` as a host reports it running `running`, in `health`.
+/// `WEB` as a host reports it running `running`, in `health`, its last update a success at
+/// `running`: the update or the force that reached it.
 fn serving(running: &str, health: &str) -> ServiceBeat {
+    serving_after(
+        running,
+        health,
+        serde_json::json!({"target": running, "outcome": "succeeded"}),
+    )
+}
+
+/// `WEB` as a host reports it running `running`, in `health`, with `last_update` as its last
+/// update.
+fn serving_after(running: &str, health: &str, last_update: serde_json::Value) -> ServiceBeat {
     let mut one = runs(WEB, running);
     one.health = serde_json::from_value(serde_json::json!(health)).expect("a health");
+    one.last_update = serde_json::from_value(last_update).expect("an update");
     one
 }
 
 /// Proves: a halt whose every report is from one host is cleared by that host's heartbeat that
-/// reports, outside an update, the desired version running and healthy: one `clear_halt` by the
-/// coordinator naming the host with the reason that says why, and the generation counts; a host
-/// that is unhealthy, or runs another version, leaves it standing.
+/// reports, outside an update, the desired version running and healthy, its last update a success
+/// at that version: one `clear_halt` by the coordinator naming the host with the reason that says
+/// why, and the generation counts; a host that is unhealthy, or runs another version, leaves it
+/// standing.
 ///
 /// Catches: a halt that holds a host that is serving the desired version, or one cleared by a
 /// host that is not.
@@ -107,4 +120,33 @@ async fn a_host_that_serves_the_desired_version_lifts_its_own_halt() {
     answer(&rig, "d1", vec![held()]);
     assert_eq!(generation(&rig), 5);
     assert_eq!(entries(&rig, "clear_halt").len(), 1);
+}
+
+/// Proves: a halt raised at the desired version in the verify phase after the cutover, whose host
+/// still runs that version healthy and whose last update is the failed halt-phase report, stands
+/// over several heartbeats, whatever else the last update says that is not a success at the
+/// desired version (a success at another target, a failure at the desired one, none): nothing is
+/// audited and no generation counts.
+///
+/// Catches: a halt cleared because the host runs the desired version healthy while the report that
+/// raised the halt is its last update, which lets a host back in that an operator is to look at.
+#[tokio::test]
+async fn a_halt_raised_at_the_desired_version_after_its_cutover_stands() {
+    let rig = halted_at_desired("served-cutover").await;
+    let failed = serde_json::json!({
+        "target": "0.3.225", "outcome": "failed", "phase": "halt", "reason": "not_ready"
+    });
+    let succeeded_elsewhere = serde_json::json!({"target": "0.3.224", "outcome": "succeeded"});
+    for _ in 0..3 {
+        for last in [&failed, &succeeded_elsewhere] {
+            let one = serving_after("0.3.225", "healthy", last.clone());
+            let (_, order) = answer(&rig, "d1", vec![one]);
+            assert_eq!(order, None);
+            assert!(halt_of(&rig).is_some());
+        }
+        answer(&rig, "d1", vec![runs(WEB, "0.3.225")]);
+        assert!(halt_of(&rig).is_some());
+    }
+    assert_eq!(generation(&rig), 0);
+    assert!(entries(&rig, "clear_halt").is_empty());
 }

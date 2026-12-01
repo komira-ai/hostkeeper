@@ -1,27 +1,18 @@
 //! What the self-healing of a service adds to the wire (`docs/design/host-updates.md`, section
 //! 3.9): `Manifest.readiness` (10) with the new message `Readiness`,
-//! `RolloutPolicy.self_heal_paused` (12), and the `restart` case (12) of `Order`'s `verb` with its
-//! message `Restart` in the new file `hostkeeper/agent/v1/restart.proto`.
+//! `RolloutPolicy.self_heal_paused` (12).
 //!
 //! The committed baseline (`proto/compat/baseline.binpb`) predates `release.proto` and
 //! `hostgroups.proto`, so the release before's reader of those two is this build's descriptor set
-//! with the new field (and the message `Readiness`) taken out. The order is judged against the
-//! baseline itself. Rule B8 in both directions: that reader keeps what it does not know and writes
+//! with the new field (and the message `Readiness`) taken out. Rule B8 in both directions: that reader keeps what it does not know and writes
 //! it back byte for byte, and this build reads what that release wrote with the new data absent.
 
 use prost::Message as _;
 use prost_reflect::{DescriptorPool, DynamicMessage, MessageDescriptor, Value};
 use prost_types::FileDescriptorSet;
 
-use hostkeeper_proto::hostkeeper::agent::v1 as agent;
 use hostkeeper_proto::hostkeeper::operator::v1 as op;
 use hostkeeper_proto::hostkeeper::release::v1 as release;
-
-/// The descriptor set the last release committed: what a reader of that release knows.
-fn baseline_pool() -> DescriptorPool {
-    let bytes = include_bytes!("../proto/compat/baseline.binpb");
-    DescriptorPool::decode(&bytes[..]).expect("the baseline decodes")
-}
 
 /// The descriptor set of this build.
 fn current_pool() -> DescriptorPool {
@@ -230,91 +221,4 @@ fn self_heal_paused_is_new_and_an_older_reader_keeps_it() {
     written.set_field_by_name("min_up", Value::U32(2));
     let read = op::RolloutPolicy::decode(written.encode_to_vec().as_slice()).expect("decodes");
     assert!(!read.self_heal_paused);
-}
-
-/// Proves: `Restart` and its file `restart.proto` are new against the release before,
-/// `Order.restart` is field 12 of the `verb` oneof, and an order of the new case round trips.
-/// Catches: the verb or its message missing, renumbered, or already present in the release before.
-#[test]
-fn restart_is_a_new_message_and_a_new_verb() {
-    let older = baseline_pool();
-    let now = current_pool();
-    assert!(
-        older
-            .get_file_by_name("hostkeeper/agent/v1/restart.proto")
-            .is_none()
-    );
-    assert!(
-        now.get_file_by_name("hostkeeper/agent/v1/restart.proto")
-            .is_some()
-    );
-    assert!(
-        older
-            .get_message_by_name("hostkeeper.agent.v1.Restart")
-            .is_none()
-    );
-    let restart = message(&now, "hostkeeper.agent.v1.Restart");
-    let fields: Vec<(String, u32)> = restart
-        .fields()
-        .map(|f| (f.name().to_owned(), f.number()))
-        .collect();
-    assert_eq!(fields, [("service".to_owned(), 1)]);
-
-    let order = message(&now, "hostkeeper.agent.v1.Order");
-    let verb = order.get_field(12).expect("field 12");
-    assert_eq!(verb.name(), "restart");
-    assert_eq!(verb.containing_oneof().expect("a oneof").name(), "verb");
-    assert!(
-        message(&older, "hostkeeper.agent.v1.Order")
-            .get_field(12)
-            .is_none()
-    );
-
-    let order = agent::Order {
-        order_id: "restart-3".to_owned(),
-        r#try: 1,
-        verb: Some(agent::order::Verb::Restart(agent::Restart {
-            service: "tierstore".to_owned(),
-        })),
-    };
-    assert_eq!(
-        agent::Order::decode(order.encode_to_vec().as_slice()).expect("decodes"),
-        order
-    );
-}
-
-/// Proves: a reader of the release before reads a restart order as one with no verb it knows,
-/// keeps its id and try, and writes it back unchanged.
-/// Catches: a restart order that an older daemon reads as another verb or drops the id of, which
-/// it would then answer under no order.
-#[test]
-fn an_older_reader_reads_a_restart_order_as_no_verb_and_keeps_it() {
-    let order = agent::Order {
-        order_id: "restart-3".to_owned(),
-        r#try: 2,
-        verb: Some(agent::order::Verb::Restart(agent::Restart {
-            service: "tierstore".to_owned(),
-        })),
-    };
-    let bytes = order.encode_to_vec();
-    let older = baseline_pool();
-    let message = message(&older, "hostkeeper.agent.v1.Order");
-    let read = DynamicMessage::decode(message.clone(), bytes.as_slice()).expect("decodes");
-    let verb = message.oneofs().find(|o| o.name() == "verb").expect("verb");
-    assert!(
-        verb.fields().all(|field| !read.has_field(&field)),
-        "no verb the release before knows"
-    );
-    assert_eq!(unknown(&read), [12]);
-    assert_eq!(
-        read.get_field_by_name("order_id").as_deref(),
-        Some(&Value::String("restart-3".to_owned()))
-    );
-    assert_eq!(
-        read.get_field_by_name("try").as_deref(),
-        Some(&Value::U64(2))
-    );
-    assert_eq!(read.encode_to_vec(), bytes);
-    let back = agent::Order::decode(read.encode_to_vec().as_slice()).expect("decodes");
-    assert_eq!(back, order);
 }

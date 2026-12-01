@@ -16,6 +16,7 @@ use hostkeeper_wire::wire::{
 use serde::Serialize;
 
 use crate::accounts::AccountStore;
+use crate::auto_force::Beating;
 use crate::desired::{Desired, DesiredStore};
 use crate::enrollment::Enrollment;
 use crate::fleet::{Fleet, Node, QUIET_START};
@@ -668,10 +669,11 @@ impl Coordinator {
         };
         let announced = beat.services.clone().unwrap_or_default();
         let mut noted = halt::note(&self.ops, &basis.services, legacy, &who, &beat, &node, now);
+        let beating = Beating::new(basis, &who, &beat, (&node, orders), now);
         noted
             .cleared
-            .extend(self.heal_halts(fleet, basis, legacy, &who, &beat, &node, now));
-        self.readiness_restarts(fleet, basis, &who, &beat, &node, orders, now);
+            .extend(self.heal_halts(fleet, legacy, &beating));
+        self.readiness_restarts(fleet, &beating);
         let ops = self.ops.state();
         kept.serving = self.serves(&basis.services, &who.host_id, &node, &beat, &ops, now);
         kept.running =

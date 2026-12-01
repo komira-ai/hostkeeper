@@ -1,5 +1,7 @@
-//! Over HTTP: a host's halt report stops its service, only the operator clears it, and the
-//! clear reaches an agent that announced `halt-v1` as a generation.
+//! Over HTTP: a host's halt report stops its service, which stays stopped until the halt is
+//! cleared (the operator's clear, or the coordinator's own, once, at a newer desired version or
+//! when the host serves the desired version), and the clear reaches an agent that announced
+//! `halt-v1` as a generation.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 

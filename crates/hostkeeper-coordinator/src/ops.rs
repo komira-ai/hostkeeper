@@ -318,9 +318,10 @@ pub struct AuditEntry {
     /// `set_min_version`, `set_repository`, `service_put`, `service_remove`, `trusted_publisher_put`, `trusted_publisher_remove`, `trusted_publishers_import`, `force` with the `unmark_bad`, `mark_bad` and `clear_halt` it made; the
     /// coordinator's own: `clear_halt` (of a halt that clears itself: a host that reports the
     /// service absent, is retried once on a newer desired version, or serves the desired version),
-    /// `readiness_restart` (a restart ordered of a service that runs and does not answer its health
-    /// URL), `readiness_restart_capped` (the restarts of the hour used up) and
-    /// `readiness_restart_failed` (a restart the host refused or did not do), `last_good`,
+    /// `readiness_restart` (a force of the running version ordered of a service that runs and does
+    /// not answer its health URL), `readiness_restart_capped` (the restarts of the hour used up),
+    /// `readiness_restart_failed` (a restart the host refused or did not do),
+    /// `repair_force_failed` (a repair force the host refused or did not do), `last_good`,
     /// `clear_last_good`, `mark_bad`, `uninstalled` and
     /// `uninstall_cancelled`; the update plans': `rollout_advance` (the coordinator's, when a plan
     /// enters a stage by itself, or an operator's `Rollouts.Advance`), `rollout_pause` and

@@ -98,9 +98,6 @@
 //! verdict is sent like theirs, naming the version the service runs (a service the loop does
 //! not list is not run). It runs no update, so a deferral neither holds it back nor is ended by
 //! its verdict, and its service is not reported `updating` while it runs.
-//! **Restart.** A `restart` is a `clear_record` in all of this: one of the orders above, its
-//! verdict sent like theirs, no deferral held back or ended by it, and its service not reported
-//! `updating` while it runs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -422,11 +419,10 @@ impl Heartbeater {
                 let deferral = deferral_of(&result, now, retry_after_secs);
                 self.book.set(service, deferral, log);
             }
-            // A forced update runs no hook and a `clear_record` or a `restart` no update, so their
-            // verdicts say
+            // A forced update runs no hook and a `clear_record` no update, so their verdicts say
             // nothing about the moment a deferral was about.
             Outcome::Succeeded | Outcome::Failed
-                if !result.forced & !order.verb.runs_no_update() =>
+                if !result.forced & !matches!(order.verb, Verb::ClearRecord(_)) =>
             {
                 self.book.end(service, &result.target, now, log);
             }
@@ -530,7 +526,7 @@ impl Heartbeater {
                 .running
                 .as_ref()
                 .filter(|running| running.service == name)
-                .filter(|running| !running.order.verb.runs_no_update())
+                .filter(|running| !matches!(running.order.verb, Verb::ClearRecord(_)))
                 .map(|running| running.target.clone());
             let log = self.ports.log.as_ref();
             let deferred = self
@@ -902,7 +898,7 @@ impl Heartbeater {
         }
         let now = self.ports.clock.unix_secs();
         let log = self.ports.log.as_ref();
-        let clears = order.verb.runs_no_update();
+        let clears = matches!(order.verb, Verb::ClearRecord(_));
         let declined = (!order.is_forced() & !clears & self.advertised.has(Feature::DeferredV1))
             .then(|| self.book.get(&service, now, log))
             .flatten()

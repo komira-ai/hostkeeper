@@ -871,7 +871,6 @@ impl Daemon {
                 halt_generation,
             } => verbs::clear_halt::run(ctx, service, halt_generation),
             Verb::ClearRecord(service) => verbs::clear_record::run(ctx, &service),
-            Verb::Restart(service) => verbs::restart::run(ctx, &service),
             Verb::Maintain(order) => verbs::maintain::run(ctx, &order),
         }
     }

@@ -8,7 +8,7 @@ use hostkeeper_proto::hostkeeper::agent::v1 as pb;
 use super::Heartbeater;
 use crate::beat::{
     ANNOUNCED, FACTS, Feature, HOST_HEALTH, MAINTENANCE, OPERATOR_KEYS, PREREQUISITES,
-    PRIVATE_REPOSITORY, REPOSITORIES, RESTART, SSH,
+    PRIVATE_REPOSITORY, REPOSITORIES, SSH,
 };
 
 impl Heartbeater {
@@ -19,11 +19,10 @@ impl Heartbeater {
     /// `prerequisites-v1` when it keeps host prerequisites, and `ssh-v1` when it sets sshd up and
     /// the coordinator's last reply advertised `ssh-v1`, and `maintenance-v1` when it reads the
     /// host's maintenance and the last reply advertised `maintenance-v1`, and `host-health-v1`
-    /// when it reads the host's hardware health and the last reply advertised `host-health-v1`, and
-    /// `restart-v1` when the last reply advertised it: a
+    /// when it reads the host's hardware health and the last reply advertised `host-health-v1`: a
     /// coordinator of a release before `ssh-v1` reads at most 16 names and drops a longer list
-    /// whole, and a daemon with every port names 17 to it (up to 20 to one that advertises all
-    /// four). A daemon that reads the host's maintenance but has
+    /// whole, and a daemon with every port names 17 to it (18 or 19 to one that advertises
+    /// `maintenance-v1` and `host-health-v1`). A daemon that reads the host's maintenance but has
     /// no runner of `maintain` orders announces no `maintenance-v1`.
     pub(super) fn announced(&self) -> Vec<Feature> {
         let mut features = ANNOUNCED.to_vec();
@@ -50,9 +49,6 @@ impl Heartbeater {
         }
         if self.reads_health() {
             features.push(HOST_HEALTH);
-        }
-        if self.advertised.has(Feature::RestartV1) {
-            features.push(RESTART);
         }
         features
     }

@@ -270,6 +270,11 @@ life, for the same key and with no approval
 
 ## Force on a host
 
+When a host is halted or its service is stuck, which of `hk releases force`, `hk hosts retry` and
+`hk releases clear-halt` to use is in
+[docs/operations/holds-and-force.md](docs/operations/holds-and-force.md#force-retry-or-clear-a-halt-which-one);
+the coordinator's readiness restart and its repair of a halted host are forces of its own.
+
 A `force` order (design section 5.6) switches one service to a version with no hook, because a
 broken hook is often the thing that is broken. It names the service, the version, the package
 digest and a halt generation. **A force cuts running work**: a hooked step of the service that is

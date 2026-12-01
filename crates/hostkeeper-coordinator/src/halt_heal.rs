@@ -15,34 +15,48 @@
 //!    holds only its own halt is sent a generation past it when its `last_update` is a halt of an
 //!    older target (none: no retry). "Once" is no mark: the next halt of the host is at the
 //!    desired version, which is not older than itself.
-//! 2. **Served.** The host reports, outside an update, the desired version running and healthy:
-//!    a halt of the coordinator all the reports of which are the host's is cleared, and a host
-//!    that holds its own halt is sent a generation past it.
+//! 2. **Served.** The host reports, outside an update, the desired version running and healthy,
+//!    and its `last_update` is a success with the desired version as its target (a later update
+//!    or force reached it: a halt raised at the desired version after its cutover, with a failed
+//!    report, stands): a halt of the coordinator all the reports of which are the host's is
+//!    cleared, and a host that holds its own halt is sent a generation past it.
 //!
 //! Neither touches a halt an operator raised ([`HaltOrigin::Operator`]), the service of the
 //! agent itself, a host that is updating the service, or what [`crate::self_heal::paused`] says is
-//! paused. The services cleared are answered to the caller, which sets the host's failed report of
+//! paused; nothing is healed in the coordinator's quiet start ([`crate::fleet::Fleet::is_quiet`]),
+//! before the halts the other hosts hold are heard. The services cleared are answered to the caller, which sets the host's failed report of
 //! each aside ([`crate::fleet::Fleet::set_aside_all`]) so the host is ordered the desired version
 //! in the same reply (a host that holds its own halt is ordered once it has lifted it).
+//!
+//! **The repair is a force.** When rule 1 fires for a host whose daemon announced
+//! [`crate::force::FEATURE`] on a transport that carries typed orders, no standing force of an
+//! operator orders the host and the pick finds an entry of the desired version, the coordinator
+//! queues, after the clear, a `force` of the desired version to the host with the generation the
+//! clear issued and the order id `repair-<n>`, `n` the number of the `clear_halt` entry
+//! ([`crate::auto_force`]): the host is forced to the version in the same reply, past the halt it
+//! holds, which the generation lifts. A host that cannot be so forced, a JSON heartbeat or a
+//! version the pick finds no entry of, is ordered the hooked update by the plan, as above. The
+//! verdict of the repair force is taken out of the heartbeat; a failure is audited
+//! `repair_force_failed`, and the plan then orders the hooked update of the desired version, which
+//! a halt of its own at that version stands against.
 //!
 //! A host's own halt is sent a generation only when the one it holds is not below the one issued:
 //! below it, the host lifts at its next reply already, and a second heartbeat before it has done
 //! so does not issue another.
 
-use std::time::Duration;
-
 use hostkeeper_wire::HostId;
 use hostkeeper_wire::version::Version;
-use hostkeeper_wire::wire::{Health, Heartbeat, LocalHalt, Outcome, Phase, UpdateResult};
+use hostkeeper_wire::wire::{Health, LocalHalt, Outcome, Phase, UpdateResult};
 
-use crate::fleet::{Fleet, Node};
-use crate::group_scope::Basis;
+use crate::auto_force::{Beating, Kind, Queued};
+use crate::fleet::Fleet;
+use crate::force::FEATURE as FORCE_FEATURE;
 use crate::halt::COORDINATOR;
 use crate::host_groups::GroupName;
-use crate::identity::Identity;
 use crate::membership::{self, Standing};
 use crate::operate::{Lifted, lifted_entry, past_held};
 use crate::ops::{HaltOrigin, OpsError, ServiceOps, Write};
+use crate::picks::Ordered;
 use crate::self_heal::paused;
 use crate::service::Coordinator;
 
@@ -125,16 +139,29 @@ fn lift(
     Some(Lifted::Held)
 }
 
-/// Heals the halt of the host `node` in `marks` if a rule applies: what it lifted, and why.
-/// `held` is the highest generation any host of the fleet holds a halt of the service under.
-/// Nothing changes when it answers none.
+/// What [`mend`] did.
+struct Healed {
+    /// What was lifted.
+    lifted: Lifted,
+    /// Why, as the audit says it.
+    why: String,
+    /// Whether rule 1 (retried once) did it.
+    retried: bool,
+    /// The halt generation issued by the clear.
+    generation: u64,
+}
+
+/// Heals the halt of the host `node` in `marks` if a rule applies. `held` is the highest
+/// generation any host of the fleet holds a halt of the service under; `forced` whether the retry
+/// is a force of the desired version. Nothing changes when it answers none.
 fn mend(
     marks: &mut ServiceOps,
     node: &str,
     seen: &Seen<'_>,
     wanted: &Version,
     held: Option<u64>,
-) -> Option<(Lifted, String)> {
+    forced: bool,
+) -> Option<Healed> {
     if marks
         .halt
         .as_ref()
@@ -158,9 +185,13 @@ fn mend(
     } else {
         seen.local_target().filter(|at| older(at))
     };
+    let reached = seen
+        .last_update
+        .is_some_and(|last| last.outcome == Outcome::Succeeded && last.target == *wanted);
     let why = if let Some(at) = retried {
-        format!("retried once: {wanted} is desired, newer than {at}, at which the host halted")
-    } else if seen.version == wanted && seen.health == Health::Healthy {
+        let by = if forced { " by a force" } else { "" };
+        format!("retried once{by}: {wanted} is desired, newer than {at}, at which the host halted")
+    } else if seen.version == wanted && seen.health == Health::Healthy && reached {
         if standing && !kept.iter().all(|(host, _)| *host == node) {
             return None;
         }
@@ -168,28 +199,39 @@ fn mend(
     } else {
         return None;
     };
-    lift(marks, standing, own, held).map(|lifted| (lifted, why))
+    let retried = retried.is_some();
+    lift(marks, standing, own, held).map(|lifted| Healed {
+        lifted,
+        why,
+        retried,
+        generation: marks.halt_generation,
+    })
 }
 
 impl Coordinator {
     /// Heals the halts the heartbeat `beat` of the host `who` shows the host holds, for the
     /// `legacy` service (its top-level facts, when one is set) and for each service it lists, that
     /// `basis` counts it in ([`crate::halt_heal`]). Answers the services cleared, whose failed
-    /// report the caller sets aside. Under the fleet's lock, before the heartbeat is decided.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the fleet, the heartbeat's host and how it is counted, as `reply_to` has them"
-    )]
+    /// report the caller sets aside. A host retried once is queued a force of the desired version
+    /// when `orders` and it can be sent one (the module's doc). Under the fleet's lock, before the
+    /// heartbeat is decided.
     pub(crate) fn heal_halts(
         &self,
-        fleet: &Fleet,
-        basis: &Basis<'_>,
+        fleet: &mut Fleet,
         legacy: Option<&str>,
-        who: &Identity,
-        beat: &Heartbeat,
-        node: &Node,
-        now: Duration,
+        beating: &Beating<'_>,
     ) -> Vec<String> {
+        let Beating {
+            basis,
+            who,
+            beat,
+            node,
+            now,
+            ..
+        } = *beating;
+        if fleet.is_quiet(now) {
+            return Vec::new();
+        }
         let top = legacy.into_iter().map(|name| {
             let seen = Seen {
                 version: &beat.version,
@@ -235,16 +277,71 @@ impl Coordinator {
                 continue;
             };
             let held = held_in(fleet, service);
-            if self.heal(group, service, &who.host_id, &seen, &wanted, held) {
-                cleared.push(service.to_owned());
+            let repair = self.repair_of(fleet, beating, service, &wanted);
+            let Some(healed) = self.heal(
+                group,
+                service,
+                &who.host_id,
+                &seen,
+                &wanted,
+                (held, repair.is_some()),
+            ) else {
+                continue;
+            };
+            cleared.push(service.to_owned());
+            if healed.retried
+                && let Some(ordered) = repair
+            {
+                fleet.autos.push(
+                    &who.host_id,
+                    service,
+                    Queued {
+                        version: wanted,
+                        ordered,
+                        halt_generation: healed.generation,
+                        order_id: Kind::Repair.order_id(healed.seq),
+                    },
+                );
             }
         }
         cleared
     }
 
+    /// What a repair force of `service` at `wanted` to the host `who` would carry, when the host
+    /// can be sent one: the heartbeat is on a transport that carries typed orders, its daemon
+    /// announced [`crate::force::FEATURE`], no standing force of an operator orders it, and the
+    /// pick finds an entry of the version for it.
+    fn repair_of(
+        &self,
+        fleet: &Fleet,
+        beating: &Beating<'_>,
+        service: &str,
+        wanted: &Version,
+    ) -> Option<Ordered> {
+        let Beating {
+            basis,
+            who,
+            node,
+            orders,
+            ..
+        } = *beating;
+        let id = &who.host_id;
+        let can = orders && node.features.iter().any(|name| name == FORCE_FEATURE);
+        let operators = || {
+            self.ops.read(|state| {
+                crate::orders::force_orders(fleet, state, &basis.services, service, id)
+            })
+        };
+        if !can || operators() {
+            return None;
+        }
+        crate::picks::order_of(fleet, service, wanted, id)
+    }
+
     /// Heals the halt of `service` in `group` the host `id` holds ([`mend`]), on the marks as they
     /// stand under the writers' lock; written first, so a write that fails leaves the halt
-    /// standing. Answers whether a halt was cleared.
+    /// standing. Answers what was cleared, none when nothing was. `held` is the highest generation
+    /// a host holds the service under, and whether the retry is a force.
     fn heal(
         &self,
         group: Option<&GroupName>,
@@ -252,20 +349,26 @@ impl Coordinator {
         id: &HostId,
         seen: &Seen<'_>,
         wanted: &Version,
-        held: Option<u64>,
-    ) -> bool {
+        (held, forced): (Option<u64>, bool),
+    ) -> Option<Cleared> {
         let node = id.to_string();
+        let mut done = None;
         let changed = self.ops.decide_change(Write::BeforeMemory, |state| {
             let healed = state.edit_marks_in(group, service, |marks| {
-                mend(marks, &node, seen, wanted, held)
+                mend(marks, &node, seen, wanted, held, forced)
             });
-            let (lifted, why) = healed.ok_or(Unchanged::Nothing)?;
-            let mut entry = lifted_entry(COORDINATOR, service, group, &lifted, &why);
+            let healed = healed.ok_or(Unchanged::Nothing)?;
+            let mut entry = lifted_entry(COORDINATOR, service, group, &healed.lifted, &healed.why);
             entry.node_id = Some(node.clone());
+            done = Some((healed.retried, healed.generation));
             Ok(entry)
         });
         match changed {
-            Ok(_) => true,
+            Ok(entry) => done.map(|(retried, generation)| Cleared {
+                retried,
+                generation,
+                seq: entry.seq,
+            }),
             Err(Unchanged::Store(why)) => {
                 tracing::error!(
                     service,
@@ -273,9 +376,19 @@ impl Coordinator {
                     %why,
                     "a halt that should heal could not be cleared: it stands"
                 );
-                false
+                None
             }
-            Err(Unchanged::Nothing) => false,
+            Err(Unchanged::Nothing) => None,
         }
     }
+}
+
+/// A halt [`Coordinator::heal`] cleared.
+struct Cleared {
+    /// Whether rule 1 cleared it.
+    retried: bool,
+    /// The halt generation the clear issued.
+    generation: u64,
+    /// The number of the `clear_halt` audit entry.
+    seq: u64,
 }

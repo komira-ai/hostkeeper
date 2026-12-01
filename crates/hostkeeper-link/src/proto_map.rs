@@ -28,8 +28,8 @@
 //! services the daemon could run (a name outside its grammar names none), in the order of the
 //! service names. The `acks` are the verdicts the coordinator stored, each kept when the
 //! daemon's grammars read its service name and order id and dropped otherwise. An order is the loop's
-//! when its verb is `update`, `force`, `install`, `uninstall`, `abort`, `clear_record` or `restart`
-//! and the daemon's grammars read every word of it. The `repositories` set is kept as decoded, with no check of it: the daemon judges it. An `update`, `force` or `install` carries the `target`
+//! when its verb is `update`, `force`, `install`, `uninstall`, `abort` or `clear_record` and the
+//! daemon's grammars read every word of it. The `repositories` set is kept as decoded, with no check of it: the daemon judges it. An `update`, `force` or `install` carries the `target`
 //! entry as decoded (see [`Entry`]), with no check of it: the daemon judges it. Any other order (a verb the daemon does not run, no verb, or a word the
 //! daemon cannot read) is not run: it is returned beside the reply ([`Mapped::dropped`]), with
 //! why, for the link to log. The `facts` are kept as decoded, their labels by key, with no check
@@ -62,7 +62,7 @@ use crate::repositories::{PushedSet, RepositoriesReport};
 use crate::wire_map::acknowledged;
 
 /// Why an order whose verb the daemon does not run, or that has none, is not run.
-pub(crate) const NOT_RUN: &str = "the daemon runs only update, force, install, uninstall, abort, clear_record, restart and maintain orders";
+pub(crate) const NOT_RUN: &str = "the daemon runs only update, force, install, uninstall, abort, clear_record and maintain orders";
 /// Why an order whose words the daemon's grammars refuse is not run.
 pub(crate) const NOT_READ: &str =
     "its service, version, order id or digest is not one the daemon reads";
@@ -590,7 +590,6 @@ fn order_of(order: pb::Order) -> (Option<Order>, Option<Dropped>) {
         Some(pb::order::Verb::ClearRecord(a)) => {
             ("clear_record", Terms::Service(Verb::ClearRecord, a.service))
         }
-        Some(pb::order::Verb::Restart(a)) => ("restart", Terms::Service(Verb::Restart, a.service)),
         _ => {
             let dropped = Dropped {
                 what: format!("order {order_id:?}"),

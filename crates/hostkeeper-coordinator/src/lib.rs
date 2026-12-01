@@ -46,9 +46,10 @@
 //!   carries no order);
 //! - [`force`]: the fleet-wide fix, a hookless `force` ordered at once past the update plan,
 //!   and [`orders`], the typed orders a heartbeat answer carries (`force`, `abort`,
-//!   `clear_record`, `restart`, `install`, `uninstall`), with [`clear_record`],
+//!   `clear_record`, `install`, `uninstall`), with [`clear_record`],
 //!   `Hosts.ClearRecord`, and [`retry`], `Hosts.Retry`, which sets a host's failed report aside
-//!   so it is ordered again;
+//!   so it is ordered again, and [`auto_force`], the forces the coordinator orders by itself (the
+//!   readiness restart and the repair of a halted host);
 //! - [`operator`]: the operator's calls over the messages of `hostkeeper.operator.v1` (marks,
 //!   halts, aborts, exclusions, holds, the audit log), and [`assign`], its assignment calls
 //!   (`Services.Assign`, `Unassign`, `SetMinVersion`, `List`), [`service_repository`], its
@@ -135,6 +136,7 @@ pub mod assign;
 pub mod assignment;
 pub mod audit_actions;
 pub(crate) mod audit_file;
+pub(crate) mod auto_force;
 pub mod backup;
 pub mod bake;
 mod bmc_report;
@@ -402,6 +404,8 @@ mod group_set_desired_tests;
 mod group_uninstall_tests;
 #[cfg(test)]
 mod halt_absent_tests;
+#[cfg(test)]
+mod halt_heal_force_tests;
 #[cfg(test)]
 mod halt_heal_served_tests;
 #[cfg(test)]

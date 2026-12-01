@@ -134,8 +134,7 @@ fn hook_detail(ctx: &Ctx, order: &Order, target: &Version) -> Option<String> {
 /// `order` as the protobuf `Order` the daemon takes, every field as it is: the id, the try, and
 /// the target's service, version, digest and entry, or the service alone. An update is an `update`, a
 /// forced update a `force`, an install an `install`, an uninstall an `uninstall`, an abort an
-/// `abort`, a clear-record a `clear_record` and a restart a `restart`. The loop's order has no halt
-/// generation, so a
+/// `abort` and a clear-record a `clear_record`. The loop's order has no halt generation, so a
 /// `force` carries 0 and lifts no halt. The entry of a release the order carries goes back on the
 /// verb's `target` unchanged; an order with none leaves it unset.
 pub fn wire_order(order: &Order) -> wire::Order {
@@ -190,9 +189,6 @@ pub fn wire_order(order: &Order) -> wire::Order {
             service: service.as_str().to_owned(),
         }),
         Verb::ClearRecord(service) => wire::order::Verb::ClearRecord(wire::ClearRecord {
-            service: service.as_str().to_owned(),
-        }),
-        Verb::Restart(service) => wire::order::Verb::Restart(wire::Restart {
             service: service.as_str().to_owned(),
         }),
     };

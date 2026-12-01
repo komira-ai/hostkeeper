@@ -100,7 +100,6 @@ package hostkeeper.agent.v1;
 import "hostkeeper/options.proto";
 import "hostkeeper/agent/v1/host_health.proto";
 import "hostkeeper/agent/v1/maintenance.proto";
-import "hostkeeper/agent/v1/restart.proto";
 import "hostkeeper/release/v1/release.proto";
 
 service Coordinator {
@@ -158,8 +157,7 @@ message HeartbeatRequest {
   // `halt-v1`, `forced-v1`, which announces that the daemon takes the `Force` verb,
   // `install-v1`, which announces that it takes the `Install` and `Uninstall` verbs, `abort-v1`,
   // which announces that it takes the `Abort` verb, `clear-record-v1`, which announces that it
-  // takes the `ClearRecord` verb, `restart-v1`, which announces that it takes the `Restart` verb,
-  // `verdict-acks-v1`, which asks for `HeartbeatResponse.acks`,
+  // takes the `ClearRecord` verb, `verdict-acks-v1`, which asks for `HeartbeatResponse.acks`,
   // `target-v1`, which announces that it takes `target` in orders and lists `installers`, and
   // `repositories-v1`, which announces that it writes the repositories the coordinator sends and
   // reports them in `repositories`, `facts-v1`, which asks for `HeartbeatResponse.facts`,
@@ -657,7 +655,8 @@ enum FailurePhase {
   // After the commit point, any other failure.
   FAILURE_PHASE_AFTER_COMMIT = 4;
   // A check whose failure no version can repair. The coordinator halts the service: no host of
-  // it is ordered until an operator clears the halt (`Releases.ClearHalt`).
+  // it is ordered until the halt is cleared (an operator's `Releases.ClearHalt`, or the
+  // coordinator's own clear: host-updates design 3.9).
   FAILURE_PHASE_HALT = 5;
 }
 
@@ -950,9 +949,6 @@ message Order {
     // halted. An earlier release that announced `maintenance-v1` runs `RUN` alone and refuses the
     // other actions `invalid_order`.
     Maintain maintain = 11;
-    // Restart the service's units that are up (restart.proto). Only for a daemon that announced
-    // `restart-v1`.
-    Restart restart = 12;
   }
 }
 

@@ -23,6 +23,8 @@ use crate::registry::Digest;
 use crate::status::{AgentStatus, HostStatus, ServiceHostStatus, ServiceStatus, Status};
 use crate::testutil::{beat, version};
 
+mod halt_force_command;
+use halt_force_command::record;
 mod plan;
 
 const COMMIT: &str = "c0ffee";
@@ -423,12 +425,7 @@ fn convergence_carries_desired_halt_hosts_and_roles() {
                     ..Default::default()
                 },
             ],
-            halt: Some(proto::HaltRecord {
-                node_id: "d1".to_owned(),
-                check: "disk_full".to_owned(),
-                target: "3.0".to_owned(),
-                report: None,
-            }),
+            halt: Some(record("d1", "disk_full", "3.0", None)),
             hosts: Some(proto::HostCounts {
                 picked: 0,
                 no_target: 0,
@@ -550,11 +547,8 @@ fn service_marks_carry_halts_acks_versions_and_generations() {
         .marks
         .expect("marks");
 
-    let acked = |node: &str, check: &str, report: Option<agent::UpdateResult>| proto::HaltRecord {
-        node_id: node.to_owned(),
-        check: check.to_owned(),
-        target: "2.5".to_owned(),
-        report,
+    let acked = |node: &str, check: &str, report: Option<agent::UpdateResult>| {
+        record(node, check, "2.5", report)
     };
     let bare = |reason: &str| agent::UpdateResult {
         target: "2.5".to_owned(),
@@ -565,28 +559,23 @@ fn service_marks_carry_halts_acks_versions_and_generations() {
     assert_eq!(
         out,
         proto::ServiceMarks {
-            halt: Some(proto::HaltRecord {
-                node_id: "d1".to_owned(),
-                check: "disk_full".to_owned(),
-                target: "3.0".to_owned(),
-                report: Some(full_update_proto()),
-            }),
+            halt: Some(record("d1", "disk_full", "3.0", Some(full_update_proto()))),
             halt_acked: vec![
                 acked("d2", "bad_disk", Some(bare("bad_disk"))),
                 acked("d3", "", Some(bare(""))),
                 acked("d4", "", None),
             ],
-            halt_seen: vec![proto::HaltRecord {
-                node_id: "d5".to_owned(),
-                check: "seen_it".to_owned(),
-                target: "2.6".to_owned(),
-                report: Some(agent::UpdateResult {
+            halt_seen: vec![record(
+                "d5",
+                "seen_it",
+                "2.6",
+                Some(agent::UpdateResult {
                     target: "2.5".to_owned(),
                     outcome: agent::Outcome::Succeeded as i32,
                     reason: "seen_it".to_owned(),
                     ..Default::default()
-                }),
-            }],
+                })
+            )],
             halt_generation: 9,
             last_good: Some("2.0".to_owned()),
             bad: vec!["2.7".to_owned(), "2.8".to_owned()],
@@ -619,15 +608,7 @@ fn standing_halt_without_a_report_has_none() {
         .expect("marks")
         .halt;
 
-    assert_eq!(
-        halt,
-        Some(proto::HaltRecord {
-            node_id: "d1".to_owned(),
-            check: "disk_full".to_owned(),
-            target: "3.0".to_owned(),
-            report: None,
-        })
-    );
+    assert_eq!(halt, Some(record("d1", "disk_full", "3.0", None)));
 }
 
 /// A host not named among the members is present; the host's role, liveness, slot and the

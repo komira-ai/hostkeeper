@@ -1,7 +1,8 @@
 //! The repair update of a halted host (`docs/design/host-updates.md`, section 3.9, `halt_heal`): a
 //! halt of a service, the coordinator's and the host's own, is cleared once when a version newer
-//! than the one the host halted at is desired, audited by the coordinator, and the host is ordered
-//! the newer version. Every time is the rig's clock.
+//! than the one the host halted at is desired, audited by the coordinator, and the host is forced
+//! to the newer version (a host that cannot be forced is ordered the update). Every time is the
+//! rig's clock.
 
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use hostkeeper_wire::wire::{Agent, AgentName, Answer, ServiceBeat};
@@ -77,9 +78,15 @@ pub(crate) fn updates_to(order: &Option<Order>, to: &str) -> bool {
         if service == WEB && version.as_str() == to)
 }
 
-/// The reason of the retry of 0.3.224 by 0.3.225.
-const RETRIED: &str =
-    "retried once: 0.3.225 is desired, newer than 0.3.224, at which the host halted";
+/// The reason of the retry of 0.3.224 by 0.3.225, forced.
+pub(crate) const RETRIED: &str =
+    "retried once by a force: 0.3.225 is desired, newer than 0.3.224, at which the host halted";
+
+/// Whether `order` is the repair force of `WEB` to `to`.
+pub(crate) fn repairs_to(order: &Option<Order>, to: &str) -> bool {
+    matches!(order, Some(Order::Force { service, version, order_id, .. })
+        if service == WEB && version.as_str() == to && order_id.starts_with("repair-"))
+}
 
 /// A rig whose `d1` halted its update of `WEB` to 0.3.224 (reporting what `halting` says with
 /// `generation`), with 0.3.225 desired after it.
@@ -104,7 +111,7 @@ async fn halted_with(name: &str, generation: Option<u64>) -> Rig {
 /// once 0.3.225 is desired the next heartbeat's reply clears the halt with no operator call, as
 /// one `clear_halt` by the coordinator naming the host, with the reason that says what is retried
 /// and why, which `Releases.Status` shows in its audit, the generation counts, and the host is
-/// ordered the update to 0.3.225 in the same reply; then the host halts at 0.3.225 too, and that halt stands for an operator: it is not retried
+/// forced to 0.3.225 in the same reply; then the host halts at 0.3.225 too, and that halt stands for an operator: it is not retried
 /// again, and nothing more is audited.
 ///
 /// Catches: a halt that outlives the release that could repair it and holds the host until an
@@ -118,7 +125,7 @@ async fn a_halt_is_retried_once_when_a_newer_version_is_desired() {
     assert_eq!(halt_of(&rig), None);
     assert_eq!(generation(&rig), 1);
     assert_eq!(told.halts.get(WEB), Some(&1));
-    assert!(updates_to(&order, "0.3.225"), "{order:?}");
+    assert!(repairs_to(&order, "0.3.225"), "{order:?}");
     let cleared = entries(&rig, "clear_halt");
     assert_eq!(cleared.len(), 1);
     assert_eq!(cleared[0].by, "coordinator");
@@ -152,8 +159,8 @@ async fn a_halt_is_retried_once_when_a_newer_version_is_desired() {
 /// Proves: a host that holds a halt of its own as well as the coordinator's (the incident's:
 /// generation 5 held, a hook's halt raised by its report) is retried the same: the clear issues a
 /// generation past the one it holds, which the reply carries so that it lifts its own halt, the
-/// host (still held in that reply) is ordered 0.3.225 at its next heartbeat, and a halt of its
-/// own at 0.3.225, under the generation it was told, stands.
+/// host is forced to 0.3.225 in that reply with that generation, and a halt of its own at
+/// 0.3.225, under the generation it was told, stands.
 ///
 /// Catches: a clear that counts from the coordinator's last generation alone, which the host
 /// never lifts under.
@@ -169,7 +176,16 @@ async fn a_host_that_holds_its_own_halt_too_lifts_it_and_is_ordered_the_newer_ve
     assert_eq!(halt_of(&rig), None);
     assert_eq!(generation(&rig), 6);
     assert_eq!(told.halts.get(WEB), Some(&6));
-    assert_eq!(order, None, "still holding its own halt");
+    assert!(
+        matches!(
+            &order,
+            Some(Order::Force {
+                halt_generation: 6,
+                ..
+            })
+        ) && repairs_to(&order, "0.3.225"),
+        "the force lifts the halt it holds: {order:?}"
+    );
     assert_eq!(entries(&rig, "clear_halt").len(), 1);
 
     let (_, order) = answer(&rig, "d1", vec![halting(WEB, "0.3.223", "0.3.224", None)]);
@@ -195,8 +211,9 @@ async fn a_host_that_holds_its_own_halt_too_lifts_it_and_is_ordered_the_newer_ve
 /// Proves: a host that holds a halt of its own only (the coordinator's was cleared by an operator,
 /// and the host halted again under the generation issued) is retried when a newer version is
 /// desired: the generation issued is one past the one it holds, audited `clear_halt` by the
-/// coordinator naming the host and no other halt; a second heartbeat before it has lifted does not
-/// issue another generation, and when it has lifted it is ordered the newer version.
+/// coordinator naming the host and no other halt, and the force of the newer version carries it; a
+/// second heartbeat before it has lifted does not issue another generation, and when it has
+/// lifted it is ordered the newer version.
 ///
 /// Catches: a retry that needs the coordinator's halt, or one that counts a generation at every
 /// heartbeat for as long as the host has not lifted.
@@ -227,7 +244,16 @@ async fn a_host_that_holds_only_its_own_halt_is_sent_a_generation_once() {
     );
     assert_eq!(generation(&rig), 2);
     assert_eq!(told.halts.get(WEB), Some(&2));
-    assert_eq!(order, None);
+    assert!(
+        matches!(
+            &order,
+            Some(Order::Force {
+                halt_generation: 2,
+                ..
+            })
+        ) && repairs_to(&order, "0.3.225"),
+        "{order:?}"
+    );
     let cleared = entries(&rig, "clear_halt");
     assert_eq!(cleared.len(), 2);
     assert_eq!(cleared[1].by, "coordinator");
@@ -418,6 +444,31 @@ async fn a_host_that_is_updating_or_not_counted_is_not_retried() {
     assert!(entries(&rig, "clear_halt").is_empty());
 }
 
+/// Proves: a coordinator in its quiet start heals no halt and queues no repair force, whatever
+/// the heartbeat shows: the halt stands, nothing is audited and the host is ordered nothing; at
+/// the first heartbeat after the quiet start the halt is retried and the host is forced to the
+/// desired version.
+///
+/// Catches: a halt cleared, and a force ordered, by a coordinator that has not yet heard the
+/// hosts, while it orders nothing else.
+#[tokio::test]
+async fn a_halt_is_not_healed_in_the_quiet_start() {
+    let mut rig = halted_with("heal-quiet", None).await;
+    crate::marks_support::restart(&mut rig, "");
+    let halted = || vec![halting(WEB, "0.3.223", "0.3.224", None)];
+    let (_, order) = answer(&rig, "d1", halted());
+    assert_eq!(order, None);
+    assert!(halt_of(&rig).is_some());
+    assert_eq!(generation(&rig), 0);
+    assert!(entries(&rig, "clear_halt").is_empty());
+
+    rig.at(2_030);
+    let (_, order) = answer(&rig, "d1", halted());
+    assert_eq!(halt_of(&rig), None);
+    assert_eq!(entries(&rig, "clear_halt").len(), 1);
+    assert!(repairs_to(&order, "0.3.225"), "{order:?}");
+}
+
 /// Proves: the legacy service, reported in the heartbeat's top-level fields, is retried the same:
 /// its halting host reports it, a newer version is desired, and the halt clears; and a clear that
 /// cannot be written leaves the halt standing, with nothing audited and the host told nothing.
@@ -428,6 +479,8 @@ async fn the_legacy_service_is_retried_and_a_write_that_fails_leaves_the_halt() 
     let mut rig = legacy_rig("heal-legacy", AUTO, THREE).await;
     seed(&rig, |marks| *marks = legacy_halt());
     restart(&mut rig, AUTO);
+    // Past the quiet start of the coordinator that started now.
+    rig.at(2_100);
     rig.coordinator
         .heartbeat_native(crate::rollback_tests::who("d1"), beat("1.0"))
         .expect("a heartbeat");

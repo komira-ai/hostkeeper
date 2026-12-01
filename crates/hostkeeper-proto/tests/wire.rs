@@ -413,7 +413,7 @@ const RPCS: [(&str, &[&str]); 7] = [
 
 /// The fields of the heartbeat, enrollment, abort, retire, clear-record, audit and force-report
 /// messages, pinned by name and number.
-const FIELDS: [(&str, &[(&str, u32)]); 41] = [
+const FIELDS: [(&str, &[(&str, u32)]); 40] = [
     (
         "hostkeeper.agent.v1.HeartbeatRequest",
         &[
@@ -666,7 +666,6 @@ const FIELDS: [(&str, &[(&str, u32)]); 41] = [
         &[("order_id", 1)],
     ),
     ("hostkeeper.agent.v1.ClearRecord", &[("service", 1)]),
-    ("hostkeeper.agent.v1.Restart", &[("service", 1)]),
     (
         "hostkeeper.operator.v1.RetryRequest",
         &[("node_id", 1), ("service", 2)],
@@ -738,7 +737,6 @@ fn wire_names_are_pinned() {
         ("clear_halt", 9),
         ("clear_record", 10),
         ("maintain", 11),
-        ("restart", 12),
     ];
     assert_eq!(fields, want.map(|(name, number)| (name.to_owned(), number)));
 

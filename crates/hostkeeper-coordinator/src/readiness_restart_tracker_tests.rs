@@ -2,11 +2,25 @@
 
 use std::time::Duration;
 
-use super::{Due, Tracker, is_verdict, order_id};
+use hostkeeper_wire::HostId;
+
+use super::{Due, Tracker};
 use crate::testutil::id;
 
 fn at(secs: u64) -> Duration {
     Duration::from_secs(secs)
+}
+
+/// Looks at `service` of `host` every 30 seconds after `from` and before `to`, as a host that
+/// heartbeats does, and asserts that none of them finds a restart due.
+fn wait(tracker: &mut Tracker, host: &HostId, (from, to): (u64, u64), after: u64, max: u32) {
+    for secs in (from + 30..to).step_by(30) {
+        assert_eq!(
+            tracker.observe(host, "web", at(secs), after, max),
+            Due::Wait,
+            "at {secs}"
+        );
+    }
 }
 
 /// Proves: a window is over `after` seconds after the first heartbeat that saw the service
@@ -18,24 +32,29 @@ fn at(secs: u64) -> Duration {
 fn a_window_is_over_after_the_seconds_given_and_the_hour_is_counted() {
     let (host, mut tracker) = (id("d1"), Tracker::default());
     assert_eq!(tracker.observe(&host, "web", at(100), 60, 2), Due::Wait);
+    wait(&mut tracker, &host, (100, 159), 60, 2);
     assert_eq!(tracker.observe(&host, "web", at(159), 60, 2), Due::Wait);
     assert_eq!(
         tracker.observe(&host, "web", at(160), 60, 2),
         Due::Restart { secs: 60, nth: 1 }
     );
-    tracker.restarted(&host, "web", at(160), order_id(1));
+    tracker.restarted(&host, "web", at(160));
+    wait(&mut tracker, &host, (160, 219), 60, 2);
     assert_eq!(tracker.observe(&host, "web", at(219), 60, 2), Due::Wait);
     assert_eq!(
         tracker.observe(&host, "web", at(220), 60, 2),
         Due::Restart { secs: 60, nth: 2 }
     );
-    tracker.restarted(&host, "web", at(220), order_id(2));
+    tracker.restarted(&host, "web", at(220));
+    wait(&mut tracker, &host, (220, 280), 60, 2);
     assert_eq!(
         tracker.observe(&host, "web", at(280), 60, 2),
         Due::Capped { secs: 60 }
     );
     tracker.said_capped(&host, "web");
+    wait(&mut tracker, &host, (280, 340), 60, 2);
     assert_eq!(tracker.observe(&host, "web", at(340), 60, 2), Due::Wait);
+    wait(&mut tracker, &host, (340, 3_759), 60, 2);
     assert_eq!(tracker.observe(&host, "web", at(3_759), 60, 2), Due::Wait);
     assert_eq!(
         tracker.observe(&host, "web", at(3_760), 60, 2),
@@ -56,14 +75,17 @@ fn a_window_is_over_after_the_seconds_given_and_the_hour_is_counted() {
 fn a_reset_keeps_the_restarts_of_the_hour_and_nothing_else() {
     let (host, other, mut tracker) = (id("d1"), id("d2"), Tracker::default());
     tracker.observe(&host, "web", at(0), 60, 1);
-    tracker.restarted(&host, "web", at(60), order_id(1));
+    tracker.restarted(&host, "web", at(60));
     tracker.said_capped(&host, "web");
-    tracker.observe(&host, "db", at(0), 60, 1);
-    tracker.observe(&other, "web", at(0), 60, 1);
+    for secs in [0, 40, 80] {
+        tracker.observe(&host, "db", at(secs), 60, 1);
+        tracker.observe(&other, "web", at(secs), 60, 1);
+    }
 
     tracker.reset_unlisted(&host, &["db"], at(100));
     // `web` of the host: window and cap said are gone, the restart counts.
     assert_eq!(tracker.observe(&host, "web", at(100), 60, 1), Due::Wait);
+    assert_eq!(tracker.observe(&host, "web", at(130), 60, 1), Due::Wait);
     assert_eq!(
         tracker.observe(&host, "web", at(160), 60, 1),
         Due::Capped { secs: 60 }
@@ -85,42 +107,44 @@ fn a_reset_keeps_the_restarts_of_the_hour_and_nothing_else() {
     tracker.reset(&host, "web", at(4_002));
 }
 
-/// Proves: only `readiness-restart-` and a number is the order id of a readiness restart, and a
-/// queued restart is taken once, for its host.
+/// Proves: a silence of the host of 45 seconds or more between two looks ends the window and the
+/// cap said, so the service is unready for a whole window from the look after it; a gap of 44
+/// seconds keeps the window; the restarts of the hour are kept through a silence.
 ///
-/// Catches: a prefix match that takes the verdict of another order for a restart's.
+/// Catches: a window that counts through the time a host was silent, or a cap that is forgotten
+/// by one.
 #[test]
-fn the_order_id_of_a_restart_is_told_from_others_and_a_queued_one_is_taken_once() {
-    use hostkeeper_wire::wire::{OrderId, Outcome, UpdateResult};
-    let verdict = |text: &str| {
-        let mut report = UpdateResult::new(
-            hostkeeper_wire::version::Version::parse("1.0").expect("a version"),
-            Outcome::Succeeded,
-        );
-        report.order_id = OrderId::parse(text);
-        report
-    };
-    assert!(is_verdict(&verdict(&order_id(42))));
-    for text in [
-        "readiness-restart-",
-        "readiness-restart-4x",
-        "clear-record-4",
-    ] {
-        assert!(!is_verdict(&verdict(text)), "{text}");
-    }
-    assert!(!is_verdict(&UpdateResult::new(
-        hostkeeper_wire::version::Version::parse("1.0").expect("a version"),
-        Outcome::Succeeded
-    )));
-
+fn a_silence_of_the_host_ends_the_window_and_keeps_the_restarts_of_the_hour() {
     let (host, mut tracker) = (id("d1"), Tracker::default());
-    assert_eq!(tracker.take(&host), None);
-    tracker.restarted(&host, "web", at(0), order_id(7));
-    assert!(tracker.is_queued(&host, "web"));
-    assert_eq!(tracker.take(&id("d2")), None);
+    assert_eq!(tracker.observe(&host, "web", at(0), 60, 2), Due::Wait);
+    assert_eq!(tracker.observe(&host, "web", at(44), 60, 2), Due::Wait);
     assert_eq!(
-        tracker.take(&host),
-        Some(("web".to_owned(), "readiness-restart-7".to_owned()))
+        tracker.observe(&host, "web", at(88), 60, 2),
+        Due::Restart { secs: 88, nth: 1 }
     );
-    assert_eq!(tracker.take(&host), None);
+    tracker.restarted(&host, "web", at(88));
+
+    // The host is silent from 88 to 133, 45 seconds: the window starts again at 133.
+    assert_eq!(tracker.observe(&host, "web", at(133), 60, 2), Due::Wait);
+    assert_eq!(tracker.observe(&host, "web", at(177), 60, 2), Due::Wait);
+    assert_eq!(
+        tracker.observe(&host, "web", at(193), 60, 2),
+        Due::Restart { secs: 60, nth: 2 }
+    );
+    tracker.restarted(&host, "web", at(193));
+    assert_eq!(tracker.observe(&host, "web", at(223), 60, 2), Due::Wait);
+    assert_eq!(
+        tracker.observe(&host, "web", at(253), 60, 2),
+        Due::Capped { secs: 60 }
+    );
+    tracker.said_capped(&host, "web");
+    assert_eq!(tracker.observe(&host, "web", at(290), 60, 2), Due::Wait);
+
+    // A silence ends the cap said too, and the two restarts of the hour still count.
+    assert_eq!(tracker.observe(&host, "web", at(400), 60, 2), Due::Wait);
+    assert_eq!(tracker.observe(&host, "web", at(430), 60, 2), Due::Wait);
+    assert_eq!(
+        tracker.observe(&host, "web", at(460), 60, 2),
+        Due::Capped { secs: 60 }
+    );
 }

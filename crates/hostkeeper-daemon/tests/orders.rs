@@ -17,7 +17,7 @@ use hostkeeper_daemon::verbs::update::declared_params;
 use hostkeeper_daemon::{Refusal, Reply};
 use hostkeeper_hook::{Class, Phase, Step, Verdict};
 use hostkeeper_proto::hostkeeper::agent::v1::{
-    Abort, ClearHalt, ClearRecord, Force, Install, Maintain, Order, Restart, Uninstall, order,
+    Abort, ClearHalt, ClearRecord, Force, Install, Maintain, Order, Uninstall, order,
 };
 use hostkeeper_proto::hostkeeper::release::v1::Target;
 use hostkeeper_steps::record::{Loaded, RECORD_FILE};
@@ -188,13 +188,6 @@ fn an_unspecified_or_malformed_order_is_refused_naming_the_field() {
                 service: "-web".to_owned(),
             })),
             "clear_record.service",
-            SERVICE_RULE,
-        ),
-        (
-            with_verb(order::Verb::Restart(Restart {
-                service: "web/".to_owned(),
-            })),
-            "restart.service",
             SERVICE_RULE,
         ),
         // A `maintain` with no action is refused naming it: it is none of `RUN`, `RETRY` and
