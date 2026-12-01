@@ -29,6 +29,8 @@
 //!   daemon's job once any copy loaded before is booted out.
 //! - [`platform`]: [`Platform`], the paths and unit directory that differ between Linux under
 //!   systemd, Linux under OpenRC and macOS, and which of them the host runs ([`Platform::host`]).
+//! - [`fake_launchd`]: [`FakeLaunchd`], a launchd that keeps job state (loaded, running, runs)
+//!   and answers `launchctl` from it, with jobs that crash or are unloaded after a count of prints.
 //! - [`fake`]: [`FakeLaunchctl`], the scripted `launchctl` every test drives, and
 //!   [`FakeStdinRun`], the scripted [`StdinRun`].
 //!
@@ -39,6 +41,7 @@
 
 pub mod bootid;
 pub mod fake;
+pub mod fake_launchd;
 pub mod label;
 pub mod launchctl;
 pub mod launcher;
@@ -54,6 +57,7 @@ pub mod unit_control;
 pub use bootid::SysctlBootId;
 pub use bootid::{BOOT_SESSION_UUID, parse_boot_session_uuid};
 pub use fake::{FakeLaunchctl, FakeStdinRun, StdinCall};
+pub use fake_launchd::{Ending, FakeLaunchd, Fate, LaunchdJob};
 pub use label::{Label, LabelError, REVERSE_DNS_PREFIX};
 pub use launchctl::{
     JobInfo, JobState, JobStatus, LAUNCHCTL, Launchctl, LaunchctlError, LaunchctlOutput,

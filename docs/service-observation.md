@@ -172,6 +172,15 @@ The daemon's own service is the one exception to the first row: observed `absent
 daemon reports it `HEALTH_UNHEALTHY`, reason `own_unit_not_loaded`, running, since it is that process
 (`crates/hostkeeper-daemon/src/link_adapters.rs`); `HEALTH_ABSENT` would read as not installed to the coordinator.
 
+Every other installed service is reported the same way when it is observed `absent`: its
+`current` names a version, but the service manager knows none of its run units (a launchd job that
+is not loaded, as after a forced switch whose job nothing started, or a systemd unit file that is
+gone). The daemon reports it `HEALTH_UNHEALTHY`, liveness stopped, reason `stopped`, at the
+version its step record lists, so the coordinator shows it as installed and not running and
+never orders an install over it. `HEALTH_ABSENT` is sent only for a service the host does not
+have, as the table above lists it (`crates/hostkeeper-daemon/src/link_adapters.rs`,
+`installed_stopped`).
+
 A Mac's daemon also keeps its own launchd job from being marked disabled in launchd's override
 database, which would stop it from coming back after a reboot: at its start and after each
 heartbeat it enables the job again and logs `alert=own_job_disabled` (docs/macos.md, "The daemon

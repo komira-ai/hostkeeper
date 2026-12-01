@@ -220,6 +220,7 @@ fn config_template_loads_once_placeholders_are_filled() {
             fetch_timeout_secs: 2_100,
             attestation_timeout_secs: 60,
             force_start_secs: 60,
+            force_settle_secs: 15,
         }
     );
     let other_bound = filled(

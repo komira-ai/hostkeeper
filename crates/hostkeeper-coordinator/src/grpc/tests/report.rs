@@ -825,6 +825,22 @@ fn installed_version_is_unset_only_when_the_service_is_absent() {
     }
 }
 
+/// A service installed but not running (a daemon reports it unhealthy, `stopped`, after its
+/// launchd job is not loaded) keeps the version the host has installed, in the host's view and in
+/// its beat, and is shown unhealthy, not absent.
+#[test]
+fn a_stopped_service_keeps_its_installed_version_and_is_unhealthy() {
+    let mut b = beat("0.3.226");
+    b.health = Health::Unhealthy;
+
+    let out = plain_host(b);
+
+    let view = out.view.expect("view");
+    assert_eq!(view.installed_version.as_deref(), Some("0.3.226"));
+    assert_eq!(view.health, agent::Health::Unhealthy as i32);
+    assert_eq!(out.beat.expect("beat").version, "0.3.226");
+}
+
 /// A host that reports nothing beyond its version, health and platform has a bare service beat
 /// named for the service.
 #[test]

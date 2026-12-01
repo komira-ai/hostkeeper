@@ -1,8 +1,9 @@
 //! Steps 7 to 18 of a force (design section 5.6), under the service's lock only, each part
 //! journaled in the force record before the next begins:
 //!
-//! 9. the `run` units of the version left are stopped, those its manifest names; a unit that is
-//!    not running is no error;
+//! 9. the `run` units of the version left and those of the target are stopped (the union of the
+//!    two lists); a unit that is not running is no error, and a manifest of the version left that
+//!    cannot be read is logged and leaves the target's units to stop alone;
 //! 10. nothing: no version this daemon stages places a path of its own, so there is none to
 //!     unlink;
 //! 11. the target's installer activates it ([`crate::repository::Repository::activate_version`]):
@@ -13,9 +14,12 @@
 //! 13. `daemon-reload`;
 //! 14. and 15. the target's `run` units are started, and the run set must be seen live (one of
 //!     its units active, as the observer reads a run set; a standby unit kept inactive by design
-//!     fails nothing) within `force_start_secs`, polled on the daemon's clock;
+//!     fails nothing) within `force_start_secs`, polled on the daemon's clock; then the units seen
+//!     active are watched for `force_settle_secs` more, and one that stops is started once more
+//!     ([`crate::builtin::start_and_settle`]), the last look being the last thing before the
+//!     verdict;
 //! 16. the verdict, `Succeeded` or `Failed` with `link_failed` (steps 9 to 12),
-//!     `daemon_reload_failed` (step 13) or `start_failed` (steps 14 and 15);
+//!     `daemon_reload_failed` (step 13) or `start_failed` (steps 14 and 15, the settle included);
 //! 18. when the force switched `current` to another version, the prune, whatever the verdict
 //!     ([`crate::prune::confirmed_switch`]), after the force lock point
 //!     ([`crate::prune::ForceLockPoint`]).
@@ -169,7 +173,7 @@ fn parts(
     let service = &manifest.name;
     let placer = ctx.placer();
     journal(store, rec, force, ForcePhase::Started)?;
-    stop_left(ctx, service, force.from_version.as_deref()).map_err(link_failed)?;
+    stop_left(ctx, service, force.from_version.as_deref(), &manifest.run).map_err(link_failed)?;
     journal(store, rec, force, ForcePhase::UnitsStopped)?;
     let layout = Layout::package(&ctx.dirs.packages.join(service.as_str()));
     let dir = layout.version_path(manifest.version.as_str());
@@ -195,10 +199,46 @@ fn parts(
 }
 
 /// Step 9: stops the `run` units of the version `from`, which `current` named when the force
-/// began, those its manifest names.
-fn stop_left(ctx: &Ctx, service: &ServiceName, from: Option<&str>) -> Result<(), String> {
-    let manifest = from
-        .and_then(|from| Version::new(from).ok())
+/// began, those its manifest names, and the units of `target_run`, the target's own, that are
+/// active: a job the target's units share with the version left, or one that is running and left
+/// no manifest to name it, is stopped too, so that the start that follows is of a fresh process.
+/// A unit of the target's that the version left does not name and that is not active is not
+/// stopped (the service manager may not know it yet, and an OpenRC stop of an init script not
+/// placed fails). A manifest of `from` that cannot be read is logged, and the target's active
+/// units are stopped alone.
+fn stop_left(
+    ctx: &Ctx,
+    service: &ServiceName,
+    from: Option<&str>,
+    target_run: &[String],
+) -> Result<(), String> {
+    let mut units: BTreeSet<String> = BTreeSet::new();
+    if let Some(from) = from {
+        match left_run(ctx, service, from) {
+            Ok(run) => units.extend(run),
+            Err(why) => ctx.log(&format!(
+                "force of {service}: the manifest of {from} cannot be read ({why}); only the target's active run units are stopped"
+            )),
+        }
+    }
+    units.extend(
+        target_run
+            .iter()
+            .filter(|unit| ctx.units.is_active(unit).unwrap_or(false))
+            .cloned(),
+    );
+    for unit in &units {
+        ctx.units
+            .stop_unit(unit)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+/// The `run` units of the manifest of `version` of `service`, read from its version directory.
+fn left_run(ctx: &Ctx, service: &ServiceName, version: &str) -> Result<Vec<String>, String> {
+    Version::new(version)
+        .map_err(|e| e.to_string())
         .and_then(|version| {
             let dir = ctx
                 .dirs
@@ -210,31 +250,24 @@ fn stop_left(ctx: &Ctx, service: &ServiceName, from: Option<&str>) -> Result<(),
                 version,
                 platform: hostkeeper_config::platform::Platform::current(),
             };
-            crate::target::manifest(&dir, &expected, &ctx.own_version).ok()
-        });
-    let units: BTreeSet<String> = manifest
-        .map(|manifest| manifest.run)
-        .unwrap_or_default()
-        .into_iter()
-        .collect();
-    for unit in &units {
-        ctx.units
-            .stop_unit(unit)
-            .map_err(|error| error.to_string())?;
-    }
-    Ok(())
+            crate::target::manifest(&dir, &expected, &ctx.own_version)
+                .map(|manifest| manifest.run)
+                .map_err(|error| error.to_string())
+        })
 }
 
 /// Steps 14 and 15: starts each of `run`, then asks after them until one has been seen active
 /// (the run set is live), every [`super::FORCE_POLL_SECS`] on the daemon's clock, within
-/// `force_start_secs` of the start ([`crate::builtin::start_and_wait`]). An answer that is an error
-/// counts as not active.
+/// `force_start_secs` of the start; then watches the units seen active for `force_settle_secs`,
+/// starting one that stops once more ([`crate::builtin::start_and_settle`]). An answer that is an
+/// error counts as not active. The `Err` names the unit and what was seen.
 fn start(ctx: &Ctx, run: &[String]) -> Result<(), String> {
-    crate::builtin::start_and_wait(
+    crate::builtin::start_and_settle(
         &*ctx.units,
         &*ctx.clock,
         run,
         ctx.config.bounds.force_start_secs,
         "force_start_secs",
+        ctx.config.bounds.force_settle_secs,
     )
 }

@@ -470,7 +470,8 @@ fn force_takes_the_service_lock_only_and_a_second_order_for_the_service_is_busy_
 
 /// Catches a part of a force run out of its order (a start before `daemon-reload`, a stop after
 /// the switch): for a target that drops a `run` unit and adds one, the calls are the stop of the
-/// old `run` units, the switch of `current`, `daemon-reload`, and the starts of the target's.
+/// `run` units of both versions (the union, in name order), the switch of `current`,
+/// `daemon-reload`, and the starts of the target's.
 #[test]
 fn force_runs_the_steps_in_the_documented_order() {
     let rig = NativeHost::new("force-order");
@@ -521,9 +522,10 @@ fn force_starts_exactly_the_units_the_target_lists() {
 /// Proves the force's wait is for the run set to be live, as the observer reads it (one unit
 /// active, design 5.6): with `force_start_secs` 60 and a first unit that is never active, a second
 /// that turns active on its 61st ask passes, on its 62nd fails `start_failed`; either way both
-/// units are asked 61 times and the clock moved 60 seconds, by the force's polls alone. The same
-/// holds on a clock whose boot id cannot be read: the wait is of this process and ends at its
-/// bound, never waits forever nor ends at once.
+/// units are asked 62 times (one ask before the stop of the version left) and the clock moved 60 seconds, by the force's polls alone; a force
+/// that succeeds then watches the unit it saw active for the 15 seconds of `force_settle_secs`
+/// (16 looks, 15 more seconds on the clock). The same holds on a clock whose boot id cannot be
+/// read: the wait is of this process and ends at its bound, never waits forever nor ends at once.
 /// Catches a wait that ends before the bound with no unit active, ends late, or reads another
 /// clock.
 #[test]
@@ -531,8 +533,9 @@ fn force_waits_for_the_run_set_to_be_live_within_force_start_secs() {
     let two = unit(WEB, "two");
     let two = two.as_str();
     let failed_start = failed(Phase::AfterCommit, Class::Release, "start_failed");
-    let cases = [(60, succeeded()), (61, failed_start)];
-    for (lost, (asks, expected)) in [false, true]
+    // The settle's looks of the unit that was active: 16 over 15 seconds, only when it succeeds.
+    let cases = [(60, succeeded(), 15, 16), (61, failed_start, 0, 0)];
+    for (lost, (asks, expected, settled, settle_asks)) in [false, true]
         .into_iter()
         .flat_map(|lost| cases.clone().into_iter().map(move |case| (lost, case)))
     {
@@ -551,16 +554,20 @@ fn force_waits_for_the_run_set_to_be_live_within_force_start_secs() {
             expected,
             "{asks} {lost}"
         );
-        assert_eq!(rig.clock.mono_secs() - began, 60, "{asks} {lost}");
-        assert_eq!(asked_active(&rig, UNIT), 61, "{asks} {lost}");
-        assert_eq!(asked_active(&rig, two), 61, "{asks} {lost}");
+        assert_eq!(rig.clock.mono_secs() - began, 60 + settled, "{asks} {lost}");
+        // One more ask each, before the stop of the version left: only an active target unit is
+        // stopped.
+        assert_eq!(asked_active(&rig, UNIT), 62, "{asks} {lost}");
+        assert_eq!(asked_active(&rig, two), 62 + settle_asks, "{asks} {lost}");
     }
 }
 
 /// Proves a force over a run set with a standby, a unit kept inactive by design (one of
 /// tierstore's two instances), reports `Succeeded` as soon as the other unit is active: both
-/// units are started, the wait ends on the first ask with no poll (the standby is not asked once
-/// the first unit is active), and the record's verdict is `Succeeded`.
+/// units are started, the wait ends on the first ask with no poll (the standby is asked once, at
+/// that look, and not again: it was never seen active, so the settle leaves it out), the unit
+/// that was active is watched for the 15 seconds of the settle (16 looks), and the record's
+/// verdict is `Succeeded`.
 /// Catches a force that waits for every unit and fails `start_failed` while the host's heartbeat
 /// says Live.
 #[test]
@@ -574,17 +581,47 @@ fn force_over_a_run_set_with_an_inactive_standby() {
     rig.units.active_after(standby, 1_000);
     let began = rig.clock.mono_secs();
     assert_eq!(daemon.order(&rig.force(WEB, "2.0.0", 1, 0)), succeeded());
-    assert_eq!(rig.clock.mono_secs() - began, 0);
+    assert_eq!(rig.clock.mono_secs() - began, 15);
     assert_eq!(started(&rig), [UNIT, standby]);
-    assert_eq!(asked_active(&rig, UNIT), 1);
+    assert_eq!(asked_active(&rig, UNIT), 1 + 1 + 16);
     assert_eq!(
         asked_active(&rig, standby),
-        0,
-        "the set is live by the first unit"
+        2,
+        "asked before the stop and at the look that found the set live, not watched afterwards"
     );
     let record = rig.record(WEB).expect("the record");
     let verdict = record.force.and_then(|force| force.verdict);
     assert_eq!(verdict, Some(ForceVerdict::Succeeded));
+}
+
+/// Proves the force stops only the target's units that are running: a first force (no version
+/// left) and a force whose target adds a unit the service manager does not know both succeed when
+/// the stop of that unit would fail (an OpenRC script not placed yet), and the unit is started.
+/// Catches a stop of a target unit that is not active ending the force `link_failed` before
+/// anything is installed.
+#[test]
+fn a_force_does_not_stop_a_target_unit_that_is_not_running() {
+    let first = NativeHost::new("force-new-unit-first");
+    let two = unit(WEB, "two");
+    first.units.fail_stop(&two);
+    first.manifest(WEB, "1.0.0", &runs(WEB, "1.0.0", &[&two]));
+    first.pin(WEB, "1.0.0");
+    assert_eq!(
+        first.daemon().order(&first.force(WEB, "1.0.0", 1, 0)),
+        succeeded()
+    );
+    assert_eq!(first.units.active(), set(&[&two]));
+
+    let rig = NativeHost::new("force-new-unit-added");
+    let daemon = rig.daemon();
+    let three = unit(WEB, "three");
+    web(&rig, "1.0.0");
+    rig.forced(&daemon, "1.0.0", 1);
+    rig.units.fail_stop(&three);
+    rig.manifest(WEB, "2.0.0", &runs(WEB, "2.0.0", &[UNIT, &three]));
+    rig.pin(WEB, "2.0.0");
+    assert_eq!(daemon.order(&rig.force(WEB, "2.0.0", 2, 0)), succeeded());
+    assert_eq!(rig.units.active(), set(&[UNIT, &three]));
 }
 
 /// Catches a force that rolls back after a failed start, or fetches the version it left again
