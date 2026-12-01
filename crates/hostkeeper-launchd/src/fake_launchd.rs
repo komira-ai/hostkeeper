@@ -121,13 +121,13 @@ impl State {
             .or_else(|| self.steady.get(label).copied());
         let pid = self.next_pid;
         self.next_pid += 1;
-        if let Some(job) = self.jobs.get_mut(label) {
+        self.jobs.get_mut(label).into_iter().for_each(|job| {
             job.running = true;
             job.runs += 1;
             job.pid = pid;
             job.prints = 0;
             job.fate = fate;
-        }
+        });
         if let Some(fate) = fate.filter(|fate| fate.after_prints == 0) {
             self.end(label, fate.ending);
         }
@@ -136,13 +136,11 @@ impl State {
     /// Ends the run of `label` as `ending` says.
     fn end(&mut self, label: &str, ending: Ending) {
         match ending {
-            Ending::Crash => {
-                if let Some(job) = self.jobs.get_mut(label) {
-                    job.running = false;
-                    job.exited = true;
-                    job.fate = None;
-                }
-            }
+            Ending::Crash => self.jobs.get_mut(label).into_iter().for_each(|job| {
+                job.running = false;
+                job.exited = true;
+                job.fate = None;
+            }),
             Ending::Unload => {
                 self.jobs.remove(label);
             }
