@@ -348,7 +348,7 @@ fn the_update_after_a_force_tells_the_hook_on_every_step() {
         },
     ] {
         let rig = Rig::new("after-force-told");
-        forced(&rig, verdict.clone());
+        forced(&rig, verdict);
         rig.runner().run(&order(&rig, 3)).expect("the update");
         assert_eq!(
             told(&rig),
@@ -386,7 +386,9 @@ fn an_update_with_no_force_before_it_does_not_tell_the_hook() {
     rig.fake.say(Step::Cutover, &[FAIL]);
     rig.runner().run(&order(&rig, 2)).expect("a failed update");
     rig.fake.clear();
-    rig.runner().run(&order(&rig, 3)).expect("the update after it");
+    rig.runner()
+        .run(&order(&rig, 3))
+        .expect("the update after it");
     assert_eq!(told(&rig), STEPS.map(|step| (step, None)));
 }
 
@@ -425,7 +427,8 @@ fn a_step_killed_before_its_exit_does_not_pay_the_key() {
     assert!(!rig.fake.runs().is_empty());
     assert!(record(&rig).after_force_untold);
 
-    rig.fake.reply_with(|step| (step == Step::Prepare).then_some(FAIL));
+    rig.fake
+        .reply_with(|step| (step == Step::Prepare).then_some(FAIL));
     if let State::Finished {
         verdict: Verdict::Halt,
         ..
