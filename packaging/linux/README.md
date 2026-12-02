@@ -257,8 +257,11 @@ host at about the same time, with no drain and no `minServing`:
   (`$nrconf{restart} = 'l'`): needrestart names those services and restarts none.
   hostkeeper's maintenance install already suspends the hook for its own run
   (`NEEDRESTART_SUSPEND=1`), and its reboot check reads `needrestart -b`, which restarts nothing
-  in any mode; a host whose services run a replaced library is restarted by the maintenance run
-  that installed it, after its drain.
+  in any mode. That check reboots the host, after its drain, for a kernel only
+  (`NEEDRESTART-KSTA`, `/run/reboot-required`, a newer kernel installed): a service that still
+  runs a replaced library (`NEEDRESTART-SVC`) is not a reason to reboot
+  (`crates/hostkeeper-daemon/src/maintenance_reboot.rs`). Such a service keeps the old library
+  until its next restart: the reboot of a later kernel update, or its own update.
 
 This is what took a build-farm node out of service: unattended-upgrades upgraded `jq` and
 `libjq1` at the daily timer's time, needrestart's hook then restarted the job agent's unit (which
