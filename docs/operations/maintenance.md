@@ -1,11 +1,15 @@
 # Maintenance updates: the notice, Update, Schedule, a halted host, the Mac and Xcode
 
 Every Linux host's daemon reports, in its heartbeat, the security and kernel updates its host has
-not taken and whether it needs a restart; a Mac's, its macOS updates and Xcodes. The web UI shows that as a notice; one **Update** button,
-or a **Schedule** with choices, then takes each host out of service, updates it, restarts it if it
-needs to, checks it and puts it back, one batch of each host group at a time. A failure stops the
-run in that group and leaves the failed host out of service until an operator acts. This page is
-how to do each of those things, and what to do when one goes wrong. The design is
+not taken and whether it needs a restart; a Mac's, its macOS updates and Xcodes. The web UI shows
+that as a notice; one **Update** button, or a **Schedule** with choices, then takes each host out of
+service, updates it, restarts it if it needs to, checks it and puts it back, one batch of each host
+group at a time. A failure stops the run in that group and leaves the failed host out of service
+until an operator acts. On a Linux host with hostkeeper's deb or rpm (a farm node among them), OS updates
+come only from this maintenance: the package turns off apt's unattended upgrades and needrestart's
+service restarts, which would otherwise update and restart on every host at once, with no drain
+and no `minServing` ([packaging/linux](../../packaging/linux/README.md#os-updates-hostkeepers-maintenance-alone)).
+This page is how to do each of those things, and what to do when one goes wrong. The design is
 [maintenance-updates.md](../design/maintenance-updates.md) (sections 3, 4.2 and 5); the group's
 settings are also in [hostgroups.md](hostgroups.md#maintenance); `hk` is [cli.md](../cli.md). What
 differs on a Mac (a new Xcode pushed from an operator's Mac, the update account, FileVault, what
