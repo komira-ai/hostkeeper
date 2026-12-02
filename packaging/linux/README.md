@@ -163,8 +163,9 @@ decide whether a host stays managed and reachable:
 | `ssh.service`, `sshd.service` | drop-ins | `32M` each | none |
 | `system.slice` | drop-in | `768M` | (a slice has none) |
 
-- `MemoryMin=` (systemd.resource-control(5)) is the cgroup's `memory.min`: memory the kernel
-  does not reclaim from the unit while it can reclaim elsewhere. It protects what the unit uses
+- `MemoryMin=` (systemd.resource-control(5)) is the cgroup's `memory.min`, a hard protection:
+  the kernel does not reclaim the unit's memory within it, and runs the OOM killer rather than
+  reclaim it when nothing else is left. It protects what the unit uses
   up to the value and reserves nothing: an idle unit's unused protection is free for others.
   The daemon's value is its measured memory, 0.48 GB (`MemoryCurrent=` of `hostkeeper.service`
   on a build-farm node), and a third more; the packaging test refuses a value under the
@@ -174,15 +175,17 @@ decide whether a host stays managed and reachable:
   inherits the score of the process that starts it. A step's hook runs as a transient unit of
   its own (`systemd-run`), at systemd's default score and outside the daemon's cgroup; the
   programs the daemon starts itself inherit -900. The ssh drop-ins set no score because every
-  login would inherit it, shielding an operator's shell; logins run under `user.slice`, not in
-  the server's unit, so its `MemoryMin=` covers the listening server alone.
+  login would inherit it, shielding an operator's shell. With `pam_systemd` in sshd's PAM stack
+  (the default of Debian, Ubuntu and Fedora) a login's processes run under `user.slice`, not in
+  the server's unit, so its `MemoryMin=` covers the server and each connection's monitor.
 - `system.slice` is the parent of all three. A cgroup's `memory.min` holds only up to what its
   parent's holds (the kernel's cgroup-v2 documentation, "Effective min boundary is limited by
   memory.min values of all ancestor cgroups"), so the slice protects at least the sum of the
   children above: 640M + 64M + 32M + 32M = 768M, both ssh units counted though a host runs one.
   The packaging test holds it to that sum, computed from the files.
-- systemd mounts cgroup2 with `memory_recursiveprot`, which shares the part of a slice's
-  protection its children do not claim themselves among all of them by their usage. A large
+- systemd 247 and later, on a kernel of 5.7 or later, mount cgroup2 with
+  `memory_recursiveprot`, which shares the part of a slice's protection its children do not
+  claim themselves among them in proportion to their unprotected usage. A large
   service in `system.slice` would take most of that share, so the slice's value alone would not
   keep networkd's or ssh's few megabytes: the per-unit values are what protect the small daemons.
 - Each drop-in is named `hostkeeper-memory.conf`, so another package's drop-in for the same

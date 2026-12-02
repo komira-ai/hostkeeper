@@ -183,7 +183,7 @@ fn check_slice(text: &str, children: u64) -> Result<(), String> {
 /// neither this test nor `network_units_are_protected` checks.
 #[test]
 fn system_slice_protects_at_least_its_childrens_sum() {
-    let mut children = 0;
+    let mut children: u64 = 0;
     for kind in Kind::ALL {
         let daemon = check_daemon_memory(&kind.read()).expect("the daemon unit protects memory");
         children = children.max(daemon);
