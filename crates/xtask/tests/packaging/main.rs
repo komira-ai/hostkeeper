@@ -15,6 +15,7 @@ mod container;
 mod coordinator;
 mod daemon_flags;
 mod directories;
+mod memory;
 mod nfpm;
 mod overlay;
 mod package;
@@ -51,6 +52,15 @@ const NFPM: &str = "nfpm.yaml";
 const POSTINSTALL: &str = "scripts/postinstall.sh";
 const PREREMOVE: &str = "scripts/preremove.sh";
 const INSTALLED_UNIT: &str = "/usr/lib/systemd/system/hostkeeper.service";
+/// The file name of each drop-in the packages install for a unit of the host. It names the
+/// package, so another package's drop-in for the same unit is a file beside it, never a conflict
+/// over one path.
+const DROP_IN: &str = "hostkeeper-memory.conf";
+
+/// The source of the drop-in for `unit`, from `packaging/linux`.
+fn drop_in_source(unit: &str) -> String {
+    format!("drop-ins/{unit}.d/{DROP_IN}")
+}
 
 fn linux() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packaging/linux")
