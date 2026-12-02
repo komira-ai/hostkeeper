@@ -8,7 +8,9 @@
 # ${VERSION} and ${ARCH} and names the files hostkeeper_<version>_<arch>.deb (amd64, arm64) and
 # hostkeeper-<version>-1.<arch>.rpm (x86_64, aarch64). The packages carry the daemon, its
 # unit, its tmpfiles rules, the template of its config, the pinned `gh` and the Sigstore trusted
-# root its attestation check runs on, and one link, /etc/issue.d/hostkeeper.issue, to the console's
+# root its attestation check runs on, the drop-ins that protect the memory of
+# systemd-networkd, the ssh server and system.slice (packaging/linux/README.md, "Memory
+# protection"), and one link, /etc/issue.d/hostkeeper.issue, to the console's
 # issue file the daemon writes while the host waits for its enrollment
 # (/run/hostkeeper/enrollment.issue), and nothing else: no key, no certificate, no token and no
 # hostkeeper.toml, which whoever installs the package places (packaging/linux/README.md). The
@@ -56,6 +58,30 @@ contents:
       group: root
   - src: packaging/linux/hostkeeper.tmpfiles.conf
     dst: /usr/lib/tmpfiles.d/hostkeeper.conf
+    file_info:
+      mode: 0644
+      owner: root
+      group: root
+  - src: packaging/linux/drop-ins/ssh.service.d/hostkeeper-memory.conf
+    dst: /usr/lib/systemd/system/ssh.service.d/hostkeeper-memory.conf
+    file_info:
+      mode: 0644
+      owner: root
+      group: root
+  - src: packaging/linux/drop-ins/sshd.service.d/hostkeeper-memory.conf
+    dst: /usr/lib/systemd/system/sshd.service.d/hostkeeper-memory.conf
+    file_info:
+      mode: 0644
+      owner: root
+      group: root
+  - src: packaging/linux/drop-ins/system.slice.d/hostkeeper-memory.conf
+    dst: /usr/lib/systemd/system/system.slice.d/hostkeeper-memory.conf
+    file_info:
+      mode: 0644
+      owner: root
+      group: root
+  - src: packaging/linux/drop-ins/systemd-networkd.service.d/hostkeeper-memory.conf
+    dst: /usr/lib/systemd/system/systemd-networkd.service.d/hostkeeper-memory.conf
     file_info:
       mode: 0644
       owner: root

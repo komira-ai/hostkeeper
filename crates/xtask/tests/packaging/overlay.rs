@@ -7,14 +7,29 @@ use std::path::{Component, Path, PathBuf};
 
 use hostkeeper_daemon::console::{ENROLLMENT_ISSUE, ISSUE_LINK};
 
-use crate::{INSTALLED_UNIT, TEMPLATE, TMPFILES, UNIT, config, linux};
+use crate::{
+    DROP_IN_UNITS, INSTALLED_UNIT, TEMPLATE, TMPFILES, UNIT, config, drop_in_installed,
+    drop_in_source, linux,
+};
 
-/// The overlay's files and the source each is a copy of.
-const OVERLAY_FILES: [(&str, &str); 3] = [
-    ("usr/lib/systemd/system/hostkeeper.service", UNIT),
-    ("usr/lib/tmpfiles.d/hostkeeper.conf", TMPFILES),
-    ("etc/hostkeeper/hostkeeper.toml.template", TEMPLATE),
-];
+/// The overlay's files and the source each is a copy of: the unit, the tmpfiles rules, the
+/// config template, and each drop-in where the packages install it.
+fn overlay_files() -> Vec<(String, String)> {
+    let mut files: Vec<(String, String)> = [
+        ("usr/lib/systemd/system/hostkeeper.service", UNIT),
+        ("usr/lib/tmpfiles.d/hostkeeper.conf", TMPFILES),
+        ("etc/hostkeeper/hostkeeper.toml.template", TEMPLATE),
+    ]
+    .iter()
+    .map(|(path, src)| ((*path).to_owned(), (*src).to_owned()))
+    .collect();
+    for unit in DROP_IN_UNITS {
+        let installed = drop_in_installed(unit);
+        let path = installed.trim_start_matches('/').to_owned();
+        files.push((path, drop_in_source(unit)));
+    }
+    files
+}
 const ENABLE_LINK: &str = "etc/systemd/system/multi-user.target.wants/hostkeeper.service";
 /// The console's issue link, which points at the issue file the daemon writes.
 const ISSUE: &str = "etc/issue.d/hostkeeper.issue";
@@ -82,16 +97,17 @@ fn check_overlay(
             return Err(format!("the overlay holds a program, {path}"));
         }
     }
-    let wanted: BTreeSet<&str> = OVERLAY_FILES
+    let files = overlay_files();
+    let wanted: BTreeSet<&str> = files
         .iter()
-        .map(|(path, _)| *path)
+        .map(|(path, _)| path.as_str())
         .chain([ENABLE_LINK, ISSUE])
         .collect();
     let found: BTreeSet<&str> = tree.keys().map(String::as_str).collect();
     if found != wanted {
         return Err(format!("the overlay holds {found:?}, not {wanted:?}"));
     }
-    for (path, src) in OVERLAY_FILES {
+    for (path, src) in &files {
         if tree.get(path) != Some(&Item::File(source(src))) {
             return Err(format!("{path} is not a copy of packaging/linux/{src}"));
         }
@@ -163,6 +179,10 @@ fn overlay_files_equal_their_sources_and_the_enable_link_points_at_the_unit() {
     };
     let mut drifted = fs::read(linux().join(UNIT)).expect("the unit");
     drifted.extend_from_slice(b"# drifted\n");
+    let networkd = drop_in_source("systemd-networkd.service");
+    let mut drifted_drop_in = fs::read(linux().join(&networkd)).expect("networkd's drop-in");
+    drifted_drop_in.extend_from_slice(b"MemoryMax=1G\n");
+    let drop_in_refused = format!("is not a copy of packaging/linux/{networkd}");
     // A relative issue link to the same file is as good as the absolute one.
     let mut relative = tree.clone();
     relative.insert(
@@ -176,8 +196,15 @@ fn overlay_files_equal_their_sources_and_the_enable_link_points_at_the_unit() {
     assert!(refused.starts_with("the overlay holds"), "{refused:?}");
     let cases = [
         (
-            with(OVERLAY_FILES[0].0, Item::File(drifted)),
+            with(&overlay_files()[0].0, Item::File(drifted)),
             "is not a copy of packaging/linux/hostkeeper.service",
+        ),
+        (
+            with(
+                drop_in_installed("systemd-networkd.service").trim_start_matches('/'),
+                Item::File(drifted_drop_in),
+            ),
+            drop_in_refused.as_str(),
         ),
         (
             with(
