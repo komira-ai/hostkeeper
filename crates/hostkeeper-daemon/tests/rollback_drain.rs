@@ -7,6 +7,7 @@
 //! `verify` failed.
 
 mod support;
+mod support_apt;
 
 use std::ffi::OsString;
 use std::fs;
@@ -14,12 +15,12 @@ use std::io::{self, Write};
 use std::sync::Arc;
 
 use hostkeeper_config::names::Version;
-use hostkeeper_daemon::Ports;
 use hostkeeper_daemon::link_adapters::{DaemonHalts, DaemonObserver, DaemonOrders, DaemonRecords};
 use hostkeeper_daemon::testing::ScriptedLauncher;
+use hostkeeper_daemon::{Daemon, Ports};
 use hostkeeper_hook::{Class, Phase, Step};
 use hostkeeper_link::{
-    Health, HeldHalts, Order, OrderId, OrderResult, OrderSink, Outcome, PackageDigest,
+    Entry, Health, HeldHalts, Order, OrderId, OrderResult, OrderSink, Outcome, PackageDigest,
     ServiceObserver, ServiceRecords, Target, Verb,
 };
 use hostkeeper_steps::{
@@ -27,7 +28,9 @@ use hostkeeper_steps::{
     StepLauncher, SystemdLauncher, ToolCall, ToolExit,
 };
 use serde_json::{Value, json};
-use support::{OWN, Rig, config, d, name};
+use support::versions::entry_of;
+use support::{OWN, config, name};
+use support_apt::{AptRig, services};
 
 /// The release `web` runs before the update.
 const BEFORE: &str = "1.0.0";
@@ -41,36 +44,45 @@ const NOT_READY: &str =
 /// `rollback`'s last line while the instance it would bring back still drains: tierstore's.
 const DRAINING: &str = r#"{"class":"environment","reason":"draining","detail":"web@b and web@a both run, and one of them drains: the rollback waits","retry_after_secs":10}"#;
 
-/// The update of `web` to [`AFTER`], the package sealed with the digest [`d`].
-fn update() -> Order {
+/// The update of `web` to [`AFTER`], its package published in the rig's repository with the
+/// manifest `manifest` (TOML).
+fn update_with(apt: &AptRig, manifest: &str) -> Order {
+    let pin = apt.publish(services::deb_of("web", &format!("{AFTER}-1")));
+    let (mut entry, _) = entry_of("web", AFTER, manifest);
+    entry.digest = pin;
     Order {
         id: OrderId::new("update-web-2.0.0").expect("an id"),
         order_try: 1,
         verb: Verb::Update(Target {
             service: name("web"),
             version: version(AFTER),
-            digest: PackageDigest::new(&d()).expect("a digest"),
+            digest: PackageDigest::new(&entry.digest).expect("a digest"),
             index_digest: None,
-            entry: None,
+            entry: Some(Entry::new(entry)),
         }),
     }
+}
+
+/// The update of `web` to [`AFTER`], with the manifest the apt rig's packages carry.
+fn update(apt: &AptRig) -> Order {
+    update_with(apt, &services::manifest_text("web", AFTER))
 }
 
 fn version(text: &str) -> Version {
     Version::new(text).expect("a version")
 }
 
-/// `web` runs [`BEFORE`] and [`AFTER`] is staged.
-fn rig(name: &str) -> Rig {
-    let rig = Rig::new(name);
-    rig.running("web", BEFORE);
-    rig.stage("web", AFTER);
-    rig
+/// `web` runs [`BEFORE`], installed from the rig's repository.
+fn rig(name: &str) -> AptRig {
+    let apt = AptRig::new(name);
+    services::installed(&apt, "web", BEFORE);
+    apt
 }
 
 /// The release `current` names.
-fn current(rig: &Rig) -> String {
-    let link = fs::read_link(rig.packages.join("web").join("current")).expect("current");
+fn current(apt: &AptRig) -> String {
+    let link = apt.rig.packages.join("web").join("current");
+    let link = fs::read_link(link).expect("current");
     link.to_string_lossy().into_owned()
 }
 
@@ -84,20 +96,25 @@ fn current(rig: &Rig) -> String {
 /// held.
 #[test]
 fn a_rollback_that_defers_while_the_old_instance_drains_is_run_until_it_completes() {
-    let rig = rig("rollback-drain");
-    rig.launcher
-        .replies("web", Step::Verify, &[(1, NOT_READY)]);
+    let apt = rig("rollback-drain");
+    let rig = &apt.rig;
+    let order = update(&apt);
+    rig.launcher.replies("web", Step::Verify, &[(1, NOT_READY)]);
     let mut rollback = vec![(75, DRAINING); 24];
     rollback.push((0, r#"{"detail":"rolled back: web@b serves 1.0.0"}"#));
     rig.launcher.replies("web", Step::Rollback, &rollback);
-    let daemon = Arc::new(rig.daemon());
+    let daemon = Arc::new(apt.daemon());
     let began = rig.clock.mono_secs();
 
-    let result = DaemonOrders::new(Arc::clone(&daemon)).execute(&update(), &version(AFTER));
+    let result = DaemonOrders::new(Arc::clone(&daemon)).execute(&order, &version(AFTER));
 
     assert_eq!(
         (result.outcome, result.phase, result.class),
-        (Outcome::Failed, Some(Phase::GateRelease), Some(Class::Release)),
+        (
+            Outcome::Failed,
+            Some(Phase::GateRelease),
+            Some(Class::Release)
+        ),
         "{result:?}"
     );
     assert_eq!(
@@ -108,11 +125,16 @@ fn a_rollback_that_defers_while_the_old_instance_drains_is_run_until_it_complete
     let rollbacks = rollbacks.iter().filter(|step| **step == Step::Rollback);
     assert_eq!(rollbacks.count(), 25);
     assert_eq!(rig.clock.mono_secs() - began, 240);
-    assert_eq!(current(&rig), BEFORE);
-    assert_eq!(DaemonHalts::new(Arc::clone(&daemon)).holding(&name("web")), None);
+    assert_eq!(current(&apt), BEFORE);
+    assert_eq!(
+        DaemonHalts::new(Arc::clone(&daemon)).holding(&name("web")),
+        None
+    );
     let seen = DaemonObserver::new(Arc::clone(&daemon)).observe(&name("web"));
     assert_eq!(seen.health, Health::Healthy, "{seen:?}");
-    let listed = DaemonRecords::new(daemon).installed().expect("the services");
+    let listed = DaemonRecords::new(daemon)
+        .installed()
+        .expect("the services");
     let web = listed.iter().find(|service| service.name == name("web"));
     let web = web.expect("web is listed");
     assert_eq!((&web.version, &web.updating), (&version(BEFORE), &None));
@@ -170,7 +192,8 @@ impl StepLauncher for VerifyThroughSystemd {
 /// The verdict of the update of `web` whose `verify` exits 1, saying [`NOT_READY`] and writing
 /// `stderr`, and whose `rollback` succeeds; as JSON, with the wire's names.
 fn verdict_of_a_verify_that_wrote(name: &str, stderr: Vec<u8>) -> Value {
-    let rig = rig(name);
+    let apt = rig(name);
+    let order = update(&apt);
     let said = Said {
         code: 1,
         stdout: "{\"class\":\"release\",\"reason\":\"not_ready\"}\n",
@@ -178,13 +201,13 @@ fn verdict_of_a_verify_that_wrote(name: &str, stderr: Vec<u8>) -> Value {
     };
     let ports = Ports {
         launcher: Arc::new(VerifyThroughSystemd {
-            scripted: Arc::clone(&rig.launcher),
+            scripted: Arc::clone(&apt.rig.launcher),
             systemd: SystemdLauncher::new(said),
         }),
-        ..rig.ports()
+        ..apt.ports()
     };
-    let daemon = hostkeeper_daemon::Daemon::new(config(), rig.dirs(), ports, OWN);
-    let result: OrderResult = DaemonOrders::new(Arc::new(daemon)).execute(&update(), &version(AFTER));
+    let daemon = Daemon::new(config(), apt.rig.dirs(), ports, OWN);
+    let result: OrderResult = DaemonOrders::new(Arc::new(daemon)).execute(&order, &version(AFTER));
     assert_eq!(
         (result.outcome, result.phase),
         (Outcome::Failed, Some(Phase::GateRelease)),
@@ -225,5 +248,8 @@ fn the_end_of_a_long_standard_error_is_kept_within_its_bounds() {
 
     let long = format!("{}\n", "E".repeat(300));
     let verdict = verdict_of_a_verify_that_wrote("rollback-stderr-wide", long.into_bytes());
-    assert_eq!(verdict["log_tail"], json!([format!("{}…", "E".repeat(197))]));
+    assert_eq!(
+        verdict["log_tail"],
+        json!([format!("{}…", "E".repeat(197))])
+    );
 }
