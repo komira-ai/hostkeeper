@@ -49,6 +49,8 @@ fn unit_keys() -> Vec<(&'static str, Vec<&'static str>)> {
         "RestartSec",
         "RestartMode",
         "WatchdogSec",
+        "MemoryMin",
+        "OOMScoreAdjust",
     ];
     vec![
         (

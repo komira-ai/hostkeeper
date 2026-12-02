@@ -57,9 +57,23 @@ const INSTALLED_UNIT: &str = "/usr/lib/systemd/system/hostkeeper.service";
 /// over one path.
 const DROP_IN: &str = "hostkeeper-memory.conf";
 
+/// The units of the host the packages install a drop-in for, [`DROP_IN`]: each protects the
+/// memory of a unit that keeps the host reachable, or of their slice.
+const DROP_IN_UNITS: [&str; 4] = [
+    "ssh.service",
+    "sshd.service",
+    "system.slice",
+    "systemd-networkd.service",
+];
+
 /// The source of the drop-in for `unit`, from `packaging/linux`.
 fn drop_in_source(unit: &str) -> String {
     format!("drop-ins/{unit}.d/{DROP_IN}")
+}
+
+/// Where the packages install the drop-in for `unit`.
+fn drop_in_installed(unit: &str) -> String {
+    format!("/usr/lib/systemd/system/{unit}.d/{DROP_IN}")
 }
 
 fn linux() -> PathBuf {

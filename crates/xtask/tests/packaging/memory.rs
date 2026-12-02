@@ -4,7 +4,7 @@
 //! `system.slice`, their parent, whose protection bounds theirs.
 
 use crate::unit::Unit;
-use crate::{Kind, altered, drop_in_source, read, refuses};
+use crate::{DROP_IN_UNITS, Kind, altered, drop_in_source, read, refuses};
 
 /// The daemon's memory, 0.48 GB: what `hostkeeper.service` held (its `MemoryCurrent=`) on a
 /// build-farm node running the daemon, read after a host-wide memory stall hung the daemon past
@@ -179,7 +179,8 @@ fn check_slice(text: &str, children: u64) -> Result<(), String> {
 /// unit (the larger of its two units), networkd's and both ssh servers'. A cgroup's
 /// `memory.min` holds only up to what its parent's holds, so a slice under that sum leaves the
 /// children short whatever their own values say. Also a slice drop-in that is missing, sets
-/// anything else, or puts its key outside `[Slice]`.
+/// anything else, or puts its key outside `[Slice]`, and a drop-in the packages install that
+/// neither this test nor `network_units_are_protected` checks.
 #[test]
 fn system_slice_protects_at_least_its_childrens_sum() {
     let mut children = 0;
@@ -191,6 +192,11 @@ fn system_slice_protects_at_least_its_childrens_sum() {
         let text = read(&drop_in_source(name));
         children += check_drop_in(&text, section, least, adjusts).expect(name);
     }
+    // Every drop-in the packages install is checked here or in `network_units_are_protected`.
+    let mut checked: Vec<&str> = PROTECTED.iter().map(|(name, ..)| *name).collect();
+    checked.push(SLICE);
+    checked.sort_unstable();
+    assert_eq!(checked, DROP_IN_UNITS);
     let text = read(&drop_in_source(SLICE));
     assert_eq!(check_slice(&text, children), Ok(()));
     let min = min_line(&text);
