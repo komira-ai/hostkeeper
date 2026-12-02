@@ -13,6 +13,7 @@ export namespace hostkeeper_release_v1 {
     cleanupRetries?: number;
     drain?: string;
     resume?: string;
+    rollbackDeferSecs?: string;
   }
   export interface InstallerBounds { stageSecs?: string; activateSecs?: string; removeSecs?: string; }
   export interface Location { store?: string; locator?: string; }
