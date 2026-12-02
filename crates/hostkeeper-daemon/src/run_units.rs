@@ -11,13 +11,24 @@
 //! gives no such link ([`hostkeeper_install::repository::enable::unlinked`]) has nothing that
 //! starts it after a reboot, so hostkeeper does: [`Daemon::start_run_units`] starts each of them,
 //! from the `current` version of each service staged by the `apt` installer, before the `boot`
-//! steps. [`UnitControl::start_unit`] on a unit already active changes nothing, so a restart of the
-//! daemon alone disturbs no running service.
+//! steps.
+//!
+//! A service whose hook names a `boot` step is skipped: that step runs at every start, right after
+//! this one ([`Daemon::after_boot`]), and the hook decides there which of its units run. A start of
+//! such a unit here is not harmless even when another unit of the service is active: tierstore
+//! runs `tierstore@a.service` and `tierstore@b.service`, instances of one template of which only
+//! one serves (its unit file and update hook say so); neither instance has a unit file of its own
+//! name in the tree, so both count as having no link, and a start of the idle one is, to
+//! tierstore, the start of a hand-over. When the `boot` step is held or fails, nothing here starts
+//! the service's units in its place: they are left to their enablement links, and the step's
+//! failure is its own alert. This skip is of the apt pass alone; the archive pass below is not
+//! changed.
 //!
 //! A service whose update the start pass left unfinished or held is skipped, as is hostkeeper's
 //! own package (its unit runs this daemon) and a version with no `target.json` or staged by
-//! another installer. A unit that cannot be started is an alert (`start_incomplete`, with the
-//! service and the unit), and the start goes on.
+//! another installer. [`UnitControl::start_unit`] on a unit already active changes nothing, so the
+//! start pass restarts no unit that runs. A unit that cannot be started is an alert
+//! (`start_incomplete`, with the service and the unit), and the start goes on.
 //!
 //! Then the units of an archive version the start opened: a version an earlier release unpacked
 //! from hostkeeper's own archive is the tree its service runs from, as the service's own user, and
@@ -127,7 +138,7 @@ impl Daemon {
     }
 
     /// The run units of `service`'s `current` version that its tree gives no link; none when the
-    /// version is not an apt one or cannot be read.
+    /// version is not an apt one or cannot be read, or when its hook names a `boot` step.
     fn unlinked_units(&self, service: &ServiceName) -> Vec<String> {
         let ctx = self.ctx();
         let package_dir = ctx.dirs.packages.join(service.as_str());
@@ -141,8 +152,15 @@ impl Daemon {
         if entry.installer != APT {
             return Vec::new();
         }
-        let run = entry.manifest.map(|m| m.run).unwrap_or_default();
-        enable::unlinked(&tree_of(&dir), &run)
+        let manifest = entry.manifest.unwrap_or_default();
+        if manifest
+            .hook
+            .as_ref()
+            .is_some_and(|hook| hook.boot.is_some())
+        {
+            return Vec::new();
+        }
+        enable::unlinked(&tree_of(&dir), &manifest.run)
     }
 }
 
