@@ -73,10 +73,10 @@
 # /run/systemd/network (with, in one test, packaging/linux's networkd drop-in in a drop-in
 # directory of /usr/lib/systemd/network named for that file, which no file of the host has), the
 # other end in a network namespace of the test where a DHCP server of the test gives it an
-# address, fails the link on a route the kernel refuses, and reads what is left of the address
-# and of the default route; the routes go to a table of the test's own, and the network files,
-# the drop-in directory and the namespace, named for the test's pid, are removed when the test
-# ends.
+# address, fails the link on a route the kernel refuses (host scope with a gateway), and reads
+# what is left of the address and of the default route; the routes go to a table of the test's
+# own, and the network files, the drop-in directory and the namespace, named for the test's pid,
+# are removed when the test ends.
 #
 # In each job the test binaries are built as the runner's own user; only their run is as root,
 # through the cargo runner `sudo`, the one use of it in the job. So no file of the Cargo registry

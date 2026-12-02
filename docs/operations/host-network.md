@@ -110,7 +110,7 @@ ships none of it.
   it (`overlay.rs`).
 - `crates/hostkeeper-privileged/tests/networkd_failed_link.rs`, as root against the runner's own
   networkd 255 in the `privileged` job of `pr-device.yml` and `privileged.yml`: a link of the test
-  that gets a DHCP lease and is then failed by a route the kernel refuses keeps its address with
+  that gets a DHCP lease and is then failed by a route the kernel refuses (one of host scope with a gateway) keeps its address with
   an infinite lifetime, and its default route, with the shipped drop-in placed in
   `/usr/lib/systemd/network` for the test's network file; without it, the same link loses the
   address when the lease runs out.

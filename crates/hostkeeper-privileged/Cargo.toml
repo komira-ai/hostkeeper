@@ -185,12 +185,11 @@ rustls.workspace = true
 serde_json.workspace = true
 x509-parser.workspace = true
 # The effective uid the privileged tests check before they act; and the network namespace a
-# thread of the network-install tests, and of `tests/networkd_failed_link.rs`, moves into, to
-# make a DHCP server's socket there.
+# thread of the network-install tests moves into, to make the router's DHCP socket there.
 rustix = { workspace = true, features = ["fs", "process", "thread"] }
-# The network-install rig (`tests/netinstall/`) and `tests/networkd_failed_link.rs`: their DHCP
-# server reads a client's packet with the packet crate of `hostkeeper-pxe`, and binds its socket
-# to the LAN's interface (SO_BINDTODEVICE, which neither std nor rustix sets).
+# The network-install rig (`tests/netinstall/`): the router's DHCP reads a client's packet with
+# the packet crate of `hostkeeper-pxe`, and binds its socket to the LAN's interface
+# (SO_BINDTODEVICE, which neither std nor rustix sets).
 hostkeeper-pxe-packets = { path = "../hostkeeper-pxe-packets" }
 socket2.workspace = true
 

@@ -8,12 +8,16 @@
 //! which networkd configures from a network file the test writes in `/run/systemd/network` for
 //! that link alone, and the other end in a namespace of the test, where a DHCP server of the test
 //! (a thread of it, with a socket made in that namespace) gives the link one address, a lease of
-//! [`LEASE_SECS`] and a router. The network file also holds a static route through the LAN's
-//! broadcast address: networkd requests it once the DHCP address's prefix route is in place,
-//! after the DHCP default route, the kernel refuses it ("Nexthop has invalid gateway"), and
-//! networkd logs `Could not set route`, puts the link in the failed state and stops its DHCP
-//! client: the path a route that timed out in a host-wide memory stall took on a farm node. The
-//! DHCP routes go to a routing table of the test's own, so the runner's routes are not touched.
+//! [`LEASE_SECS`] and a router. The network file also holds a static route of host scope through
+//! the router, with `GatewayOnLink=no` (without it networkd 255 sets the route on-link, as the
+//! file has no static address, and sends it before the link has an address). networkd holds the
+//! route until a route of the link covers the router, which is the DHCP address's prefix route,
+//! then sends it, after the DHCP default route; the kernel refuses every route of host scope that
+//! has a gateway (`EINVAL`, "Route with host scope can not have a gateway"), whatever its tables
+//! hold, and networkd logs `Could not set route`, puts the link in the failed state and stops its
+//! DHCP client: the path a route that timed out in a host-wide memory stall took on a farm node.
+//! The DHCP routes go to a routing table of the test's own, so the runner's routes are not
+//! touched.
 //!
 //! - With the shipped drop-in placed where the packages install theirs (in
 //!   `/usr/lib/systemd/network`, in the drop-in directory named for the test's network file), the
@@ -64,12 +68,11 @@ const LINK_STATES: &str = "/run/systemd/netif/links";
 const SHIPPED: &str = "network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf";
 const DROP_IN: &str = "hostkeeper-keep-dhcp.conf";
 
-/// The LAN, a documentation prefix: the server's (and the router's) address, the one address it
-/// gives, the prefix length, and the LAN's broadcast address, the gateway the kernel refuses.
+/// The LAN, a documentation prefix: the server's (and the router's, the static route's gateway)
+/// address, the one address it gives, and the prefix length.
 const ROUTER: Ipv4Addr = Ipv4Addr::new(198, 51, 100, 1);
 const CLIENT: Ipv4Addr = Ipv4Addr::new(198, 51, 100, 50);
 const PREFIX: u8 = 24;
-const BROADCAST: Ipv4Addr = Ipv4Addr::new(198, 51, 100, 255);
 /// The static route's destination, a documentation prefix.
 const UNREACHABLE: &str = "203.0.113.0/24";
 /// How long a lease the server gives lasts, in seconds: long enough for networkd to configure
@@ -269,7 +272,7 @@ impl Lan {
             "[Match]\nName={link}\n\n\
              [Network]\nDHCP=ipv4\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n\n\
              [DHCPv4]\nRouteTable={table}\n\n\
-             [Route]\nDestination={UNREACHABLE}\nGateway={BROADCAST}\n",
+             [Route]\nDestination={UNREACHABLE}\nGateway={ROUTER}\nGatewayOnLink=no\nScope=host\n",
             link = lan.link,
             table = lan.table,
         );
