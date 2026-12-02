@@ -11,8 +11,8 @@ use crate::rollback_tests::{
 };
 use crate::testutil::{LEGACY, Rig, beat, version};
 
-/// The heartbeat of a host that lists `other` at 1.0 and reports that its update to 2.0
-/// halted.
+/// The heartbeat of a host that lists `other` at 1.0 and reports that its update to 3.0, the
+/// version desired, halted.
 fn halting(v2: bool) -> Heartbeat {
     let mut b = beat("1.0");
     if v2 {
@@ -21,7 +21,7 @@ fn halting(v2: bool) -> Heartbeat {
     b.services = Some(
         serde_json::from_value::<Vec<ServiceBeat>>(json!([{
             "name": "other", "version": "1.0", "health": "healthy",
-            "last_update": {"target": "2.0", "outcome": "failed", "phase": "halt",
+            "last_update": {"target": "3.0", "outcome": "failed", "phase": "halt",
                 "reason": "disk_tainted"}
         }]))
         .expect("beats"),

@@ -883,3 +883,44 @@ fn stop_unit_judges_a_failed_bootout_by_one_print_and_fails_on_an_unreadable_pri
     );
     assert_eq!(clock.slept(), vec![UNLOAD_POLL_SECS]);
 }
+
+/// Catches a force's stop and start of a loaded job that kills by process id or kickstarts it: a
+/// job that is loaded and running is stopped and then started, and the only commands issued are a
+/// print, `bootout system/<label>`, the stop's print that finds the job not loaded, the start's
+/// print that finds it so too, and `bootstrap system <plist>`; no `kickstart` and no `kill` is
+/// issued.
+#[test]
+fn stop_unit_then_start_unit_of_a_running_job_is_bootout_then_bootstrap() {
+    let rig = rig();
+    let fake = FakeLaunchctl::new();
+    let running = printed(WEB, &["state = running", "pid = 7"]);
+    fake.then(&print_call(WEB), Ok(LaunchctlOutput::success(&running)));
+    fake.always(&print_call(WEB), Ok(LaunchctlOutput::not_loaded()));
+    bootout_ok(&fake, WEB);
+    bootstrap_ok(&fake, &rig, WEB);
+    let control = rig.control(&fake);
+
+    control.stop_unit(WEB).expect("the stop");
+    control.start_unit(WEB).expect("the start");
+
+    assert_eq!(
+        fake.calls(),
+        vec![
+            print_call(WEB),
+            bootout_args(&label(WEB)),
+            print_call(WEB),
+            print_call(WEB),
+            rig.bootstrap(WEB),
+        ]
+    );
+    let issued: Vec<String> = fake
+        .calls()
+        .into_iter()
+        .map(|args| args[0].clone())
+        .collect();
+    assert!(
+        !issued
+            .iter()
+            .any(|verb| verb == "kickstart" || verb == "kill")
+    );
+}

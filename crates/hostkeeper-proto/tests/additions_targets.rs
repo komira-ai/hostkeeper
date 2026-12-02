@@ -72,6 +72,15 @@ const SHAPE: &[(&str, &[&str])] = &[
             "min_hostkeeper 7 string -",
             "containers 8 Container repeated",
             "installer_bounds 9 InstallerBounds -",
+            // host-updates.md section 3.9: `tests/additions_self_heal.rs`.
+            "readiness 10 Readiness -",
+        ],
+    ),
+    (
+        "Readiness",
+        &[
+            "restart_after_secs 1 uint64 -",
+            "max_restarts_per_hour 2 uint32 optional",
         ],
     ),
     (
@@ -302,6 +311,10 @@ fn manifest() -> release::Manifest {
             activate_secs: 120,
             remove_secs: 60,
         }),
+        readiness: Some(release::Readiness {
+            restart_after_secs: 300,
+            max_restarts_per_hour: Some(3),
+        }),
     }
 }
 
@@ -374,6 +387,10 @@ fn release_messages() -> Vec<(String, Vec<u8>)> {
         ),
         (full("Location"), round_trip(&entry.locations[0])),
         (full("Manifest"), round_trip(&manifest)),
+        (
+            full("Readiness"),
+            round_trip(&manifest.readiness.expect("a readiness")),
+        ),
         (full("Hook"), round_trip(&hook)),
         (
             full("StepBounds"),

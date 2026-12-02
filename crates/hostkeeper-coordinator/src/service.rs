@@ -16,6 +16,7 @@ use hostkeeper_wire::wire::{
 use serde::Serialize;
 
 use crate::accounts::AccountStore;
+use crate::auto_force::Beating;
 use crate::desired::{Desired, DesiredStore};
 use crate::enrollment::Enrollment;
 use crate::fleet::{Fleet, Node, QUIET_START};
@@ -647,9 +648,7 @@ impl Coordinator {
         let acking =
             verdict_file::asks(&beat) && self.features.iter().any(|f| f == verdict_file::FEATURE);
         // The verdict of a `clear_record` is no word on a release: no rule below reads it.
-        let cleared = fleet
-            .clear_records
-            .take_verdicts(&who.host_id, legacy, &mut beat);
+        let cleared = self.take_order_verdicts(fleet, basis, &who.host_id, legacy, &mut beat);
         let mut heard = if acking {
             let wanted = |name: &str| self.desired_in(basis, name).map(|want| want.version);
             let (heard, superseded) =
@@ -669,7 +668,12 @@ impl Coordinator {
             Vec::new()
         };
         let announced = beat.services.clone().unwrap_or_default();
-        let noted = halt::note(&self.ops, &basis.services, legacy, &who, &beat, &node, now);
+        let mut noted = halt::note(&self.ops, &basis.services, legacy, &who, &beat, &node, now);
+        let beating = Beating::new(basis, &who, &beat, (&node, orders), now);
+        noted
+            .cleared
+            .extend(self.heal_halts(fleet, legacy, &beating));
+        self.readiness_restarts(fleet, &beating);
         let ops = self.ops.state();
         kept.serving = self.serves(&basis.services, &who.host_id, &node, &beat, &ops, now);
         kept.running =
@@ -848,12 +852,7 @@ impl Coordinator {
     /// The highest generation a host the fleet keeps reports holding a halt of `service` under
     /// (`ServiceBeat.local_halt`); none when no host does.
     fn held_halt(&self, service: &str) -> Option<u64> {
-        let fleet = self.lock_fleet();
-        fleet
-            .occupants_of(service)
-            .filter_map(|(_, host)| host.beat.local_halt.as_ref())
-            .map(|halt| halt.generation)
-            .max()
+        crate::halt_heal::held_in(&self.lock_fleet(), service)
     }
 
     /// After a clear of `service`: sets aside the `halted` refusal each host that holds a halt of

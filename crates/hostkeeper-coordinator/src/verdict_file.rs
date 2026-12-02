@@ -367,10 +367,12 @@ fn changes(
     stands || counts
 }
 
-/// Whether `last` is the verdict of a `clear_record` order, which never stands for the host
-/// ([`crate::clear_record`]).
+/// Whether `last` is the verdict of a `clear_record` order or of a force the coordinator ordered by
+/// itself, which never stands for the host ([`crate::clear_record`], [`crate::auto_force`]).
 fn clear_record(last: &Option<UpdateResult>) -> bool {
-    last.as_ref().is_some_and(crate::clear_record::is_verdict)
+    last.as_ref().is_some_and(|report| {
+        crate::clear_record::is_verdict(report) || crate::auto_force::is_verdict(report)
+    })
 }
 
 /// Whether `report` names its order and try, which an ack needs.

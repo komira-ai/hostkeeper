@@ -7,7 +7,7 @@
 //! back. A new desired version does not lift it, but it narrows whom it holds ([`HaltScope`]): the
 //! host that raised it, and each host that reported a halt while it stood, stay held, and the other
 //! hosts are ordered the new version, until one of them halts at it too. Nothing retries either,
-//! but for one halt: see [`clear_if_absent`].
+//! but for the halts that heal themselves: see [`clear_if_absent`] and [`crate::halt_heal`].
 //! The coordinator has no pager: a standing halt is an alert ([`crate::alerts`]), logged at
 //! error with the field `alert = "halt"` once when it appears, which is what an operator alert
 //! watches.
@@ -27,16 +27,21 @@
 //! updater raised itself (a report whose reason is one of [`UPDATER_HALT_REASONS`]) is lifted
 //! by the operator's `clear_halt` and also by CI's set of a desired version other than its
 //! target ([`lift_by_ci`]): a fix-forward release is the remedy. A halt a hook raised (its exit
-//! 76; any other reason) is lifted only by `clear_halt`, and so is a halt an operator raised
-//! (`Releases.Halt`, [`raise_by_operator`]). A force lifts any of them ([`crate::force`]). An
+//! 76; any other reason) is lifted by `clear_halt` and by the halts that heal themselves (below),
+//! and a halt an operator raised (`Releases.Halt`, [`raise_by_operator`]) only by `clear_halt`.
+//! A force lifts any of them ([`crate::force`]). An
 //! operator's halt names no host, so it holds every host whatever version is desired.
 //!
-//! One halt lifts itself: when the host that raised it reports the service absent (nothing is
+//! Some halts lift themselves, each cleared as an operator's `clear_halt` does and audited by the
+//! coordinator. When the host that raised a halt reports the service absent (nothing is
 //! installed, so nothing is left to protect: the halted order's rollback took the package off the
-//! host), [`clear_if_absent`] clears it as an operator's `clear_halt` does, audited by the
-//! coordinator, and the host is ordered the install again. Only the first try's halt clears: if
-//! the install ordered again halts too, it stands until an operator clears it. The agent lifts
-//! its own hold from the new generation, as for any clear.
+//! host), [`clear_if_absent`] clears it, and the host is ordered the install again. Only the first
+//! try's halt clears: if the install ordered again halts too, it stands until an operator clears
+//! it. [`crate::halt_heal`] clears the halt of a host, its own as well as the coordinator's, once
+//! when a version newer than the one it halted at is desired, and when the host serves the desired
+//! version; neither touches a halt an operator raised, a held host, or a group that paused
+//! self-healing ([`crate::self_heal`]). The agent lifts its own hold from the new generation, as
+//! for any clear.
 //!
 //! The halted host keeps reporting the same `last_update` until it updates again, so a clear
 //! also records `(node, target)` as acknowledged, and a report for an acknowledged pair is
@@ -492,7 +497,8 @@ pub enum Lifted {
 /// and audited as CI's (`lift_halt`). As a clear does, it acknowledges the halt's report and
 /// every report kept while it stood, and counts the generation, so the agents lift their hold.
 /// A halt with a report kept while it stood that a hook raised is not lifted: that report is a
-/// hook's halt of the service, which only `clear_halt` lifts.
+/// hook's halt of the service, which a CI write does not lift: `clear_halt` does, and the
+/// coordinator's own rules of [`crate::halt_heal`].
 ///
 /// # Errors
 /// [`OpsError`]: the ops file could not be written; the halt stands.

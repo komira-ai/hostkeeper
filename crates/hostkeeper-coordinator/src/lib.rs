@@ -49,7 +49,8 @@
 //!   `clear_record`, `install`, `uninstall`, and `force_rollback`, the gate's update to a version
 //!   below the one a host runs, from the module `force_rollback`), with [`clear_record`],
 //!   `Hosts.ClearRecord`, and [`retry`], `Hosts.Retry`, which sets a host's failed report aside
-//!   so it is ordered again;
+//!   so it is ordered again, and [`auto_force`], the forces the coordinator orders by itself (the
+//!   readiness restart and the repair of a halted host);
 //! - [`operator`]: the operator's calls over the messages of `hostkeeper.operator.v1` (marks,
 //!   halts, aborts, exclusions, holds, the audit log), and [`assign`], its assignment calls
 //!   (`Services.Assign`, `Unassign`, `SetMinVersion`, `List`), [`service_repository`], its
@@ -136,6 +137,7 @@ pub mod assign;
 pub mod assignment;
 pub mod audit_actions;
 pub(crate) mod audit_file;
+pub(crate) mod auto_force;
 pub mod backup;
 pub mod bake;
 mod bmc_report;
@@ -167,6 +169,7 @@ pub(crate) mod group_scope;
 pub(crate) mod group_uninstall;
 pub mod grpc;
 pub mod halt;
+pub(crate) mod halt_heal;
 pub(crate) mod health;
 pub mod holds;
 pub(crate) mod host_group_proto;
@@ -226,6 +229,7 @@ mod plan_memo;
 pub mod prerequisites;
 pub mod proxy_protocol;
 mod queue;
+pub(crate) mod readiness_restart;
 pub mod reconcile;
 pub mod registry;
 pub(crate) mod releases;
@@ -239,6 +243,7 @@ pub(crate) mod repository_serve;
 pub mod retry;
 pub mod rollouts;
 mod running;
+pub(crate) mod self_heal;
 pub(crate) mod serial_console_report;
 pub mod service;
 mod service_errors;
@@ -404,6 +409,12 @@ mod group_uninstall_tests;
 #[cfg(test)]
 mod halt_absent_tests;
 #[cfg(test)]
+mod halt_heal_force_tests;
+#[cfg(test)]
+mod halt_heal_served_tests;
+#[cfg(test)]
+mod halt_heal_tests;
+#[cfg(test)]
 mod halt_membership_tests;
 #[cfg(test)]
 mod halt_race_tests;
@@ -521,6 +532,10 @@ mod priority_tests;
 mod queue_stuck_tests;
 #[cfg(test)]
 mod queue_tests;
+#[cfg(test)]
+mod readiness_restart_tests;
+#[cfg(test)]
+mod readiness_restart_verdict_tests;
 #[cfg(test)]
 mod recorded_definition_tests;
 #[cfg(test)]

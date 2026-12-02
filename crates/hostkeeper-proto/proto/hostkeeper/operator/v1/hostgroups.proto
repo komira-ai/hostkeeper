@@ -157,6 +157,12 @@ message RolloutPolicy {
   // `rollback_after_failed` is a ceiling: once as many of the plan's hosts have failed, the plan
   // stops as under STOP.
   FailedHosts failed_hosts = 11;
+  // Pauses what the coordinator does by itself for the group's hosts to get a service serving
+  // again (docs/design/host-updates.md, section 3.9): the readiness restarts of a service whose
+  // manifest asks for them, and the one automatic retry of a halted host when a newer release is
+  // desired, or the clear of a halt whose host serves the desired version. false (the default):
+  // they run.
+  bool self_heal_paused = 12;
 }
 
 // The maintenance settings of a group's hosts. A key left out takes its default.

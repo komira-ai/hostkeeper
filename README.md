@@ -271,6 +271,11 @@ life, for the same key and with no approval
 
 ## Force on a host
 
+When a host is halted or its service is stuck, which of `hk releases force`, `hk hosts retry` and
+`hk releases clear-halt` to use is in
+[docs/operations/holds-and-force.md](docs/operations/holds-and-force.md#force-retry-or-clear-a-halt-which-one);
+the coordinator's readiness restart and its repair of a halted host are forces of its own.
+
 A `force` order (design section 5.6) switches one service to a version with no hook, because a
 broken hook is often the thing that is broken. It names the service, the version, the package
 digest and a halt generation. **A force cuts running work**: a hooked step of the service that is
@@ -296,13 +301,13 @@ own.
 | 6. Wait for the runner to yield | the record is closed `Failed`, `forced_over`; no `rollback` or `cleanup` runs | the closed record | the resend goes on to step 7 |
 | 7. Take the service's lock | nothing on disk | nothing | from step 7 |
 | 8. Write the force record | the step record becomes the force's journal, phase `started` | the journal | the start pass, or the resend, runs steps 9 to 16 from the top |
-| 9. Stop the units the version left runs | its `run` units, and those `placed.json` holds enabled, stop | stopped units | the same, again from step 9 |
+| 9. Stop the units the version left runs | its `run` units, the target's `run` units that are active, and those `placed.json` holds enabled, stop; a manifest of the version left that cannot be read is logged, and the target's active units are stopped alone | stopped units | the same, again from step 9 |
 | 10. Unlink what the target does not list | units are stopped, disabled and unlinked, files unlinked, `daemon-reload` | some links gone, `placed.json` saying which | again from step 9; an absent link is no error |
 | 11. Switch `current` | `previous` names the version left, `current` the target | either link whole | again from step 9; a switch to the version `current` names changes nothing |
 | 12. Link the target | its units, `WantedBy=` links and files are linked, written ahead in `placed.json` | links that `placed.json` lists | again from step 9; a link already right is left |
 | 13. `daemon-reload` | the service manager reads the units | a reload owed in `placed.json` | again from step 9 |
 | 14. Start the target's `run` units | the units start | started units | again from step 9 |
-| 15. Wait until each is active | each must be seen active once within `force_start_secs`, polled every second | nothing more | again from step 9 |
+| 15. Wait until the run set is live, and settled | one unit must be seen active within `force_start_secs`, polled every second; the units seen active are then watched for `force_settle_secs` (15 by default), and one that stops is started once more, failing `start_failed`, naming the unit, if it is not active again | nothing more | again from step 9 |
 | 16. Record the verdict | phase `verdicted` with `Succeeded`, or `Failed` with its reason | the verdict | nothing: a resend is answered from it |
 | 17. Report | the verdict, with the order's id and try, is what the daemon's status gives the heartbeat until the next order | the verdict | nothing |
 | 18. Prune | when `current` moved, the versions the host does not keep are deleted (see below); a failed prune is an alert and leaves the verdict | a version renamed to `.stage-prune-*`, or a seal with no tree, both removed later | nothing; the next confirmed switch prunes again |
