@@ -45,7 +45,7 @@ refusal prints `refused: <reason>`. A call refused `invalid_request` asks the co
 once more, with no token, and prints `coordinator_older` when the coordinator is older than this
 `hk` ([gateway.md](gateway.md#the-coordinators-version)).
 
-Some commands are not gateway calls, and each has its own `--help`:
+Some commands are written by hand rather than generated, and each has its own `--help`:
 
 - `hk ssh`, `hk ssh-proxy`, `hk ssh-revoke` and `hk ssh-status`: the SSH tunnel through the
   coordinator, with one-host certificates (`docs/operations/ssh-ca.md`). `hk ssh-known-host` is run
@@ -54,6 +54,9 @@ Some commands are not gateway calls, and each has its own `--help`:
   the service `xcode` by `hk xcode --help`; they bring an Xcode archive into the coordinator's store
   and check one ([operations/xcode-releases.md](operations/xcode-releases.md)). `hk xcode-push` is
   a second name of `hk xcode add` for one release.
+- `hk releases wait`: written by hand, and listed after the generated methods of the service
+  `releases` by `hk releases --help`; it waits for the fleet to converge on a version in held
+  calls of `Releases.WaitConverged`, each with a token of its own.
 - `hk settings init`: writes `$HOME/.hostkeeper/hk.toml`, the defaults of `--endpoint`,
   `--ca-file` and `--token-file`.
 - `hk tailnet-wait`: run by a CI job right after it joined the tailnet, waits until the

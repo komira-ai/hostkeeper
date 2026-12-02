@@ -11,7 +11,7 @@ use crate::rig::{FIXTURE_SET, Opts, Rig, args, fixture};
 
 /// The methods written by hand, which no descriptor has, by the command word of their service.
 /// Listed here by hand, so that a new one is a change of this test.
-const HAND: &[(&str, &[&str])] = &[("xcode", &["add", "verify"])];
+const HAND: &[(&str, &[&str])] = &[("releases", &["wait"]), ("xcode", &["add", "verify"])];
 
 /// A service or method name as a command word, read here apart from the generator's: a dash
 /// before each capital but the first, all in lower case (`SetDesired` is `set-desired`).
@@ -136,8 +136,8 @@ fn with(table: &[Command], extra: Command) -> Vec<Command> {
 }
 
 /// Proves: the help of the real `hk` lists exactly the services and unary methods of the
-/// operator packages of `hostkeeper-proto`'s descriptor set, with `xcode add` and `xcode verify`
-/// beside them, none of the host API or the admin socket, and not the streaming `Ssh.Tunnel`; the
+/// operator packages of `hostkeeper-proto`'s descriptor set, with `releases wait`, `xcode add` and
+/// `xcode verify` beside them, none of the host API or the admin socket, and not the streaming `Ssh.Tunnel`; the
 /// fixture's `hk` lists its own protos' the same way. Catches a method of the descriptors that
 /// `hk` does not list, a service it does not list, and a method or a service it lists that no
 /// descriptor has, each by name, on fixture tables that lose or gain one.
