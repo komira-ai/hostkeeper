@@ -76,7 +76,7 @@ use std::sync::Arc;
 use clap::{Args, ValueEnum};
 use hostkeeper_config::manifest::HostkeeperVersion;
 use hostkeeper_hook::{Class, Outcome, Report, is_reason_token};
-use hostkeeper_launchd::{Platform, PlatformKind};
+use hostkeeper_launchd::{Platform, PlatformKind, UnloadWait};
 use hostkeeper_placed::{RealFs, Roots};
 use hostkeeper_proto::maintenance::MAX_HALTED_REASON;
 use hostkeeper_steps::{BootId, BootIdSource};
@@ -274,7 +274,13 @@ pub fn registry_for(
             let reboot_work = Box::new(RebootKind::at_host());
             match (
                 HostkeeperVersion::parse(own),
-                Adapters::for_platform(platform, cli::DEFAULT_LAUNCHD_UNLOAD_SECS),
+                Adapters::for_platform(
+                    platform,
+                    UnloadWait {
+                        clock: Arc::new(crate::adapters::host_clock()),
+                        bound_secs: cli::DEFAULT_LAUNCHD_UNLOAD_SECS,
+                    },
+                ),
             ) {
                 (Ok(own), Ok(adapters)) => linux::kinds(
                     LinuxCheck::at_host(adapters, own, lock_wait_secs),

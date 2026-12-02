@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clap::Parser;
-use hostkeeper_daemon::adapters::{Adapters, host_claims, host_managed};
+use hostkeeper_daemon::adapters::{Adapters, host_claims, host_managed, unload_wait};
 use hostkeeper_daemon::cli::{Cli, Command, DEFAULT_LAUNCHD_UNLOAD_SECS, UNWIRED, Unwired};
 use hostkeeper_daemon::ipmi::DevIpmi;
 use hostkeeper_daemon::mac::{
@@ -394,6 +394,14 @@ impl PidInfo for FakePids {
     }
 }
 
+/// The wait for the unload of a set these tests never stop a job through: the default bound.
+fn fake_unload() -> UnloadWait {
+    UnloadWait {
+        clock: FakeClock::new(),
+        bound_secs: DEFAULT_LAUNCHD_UNLOAD_SECS,
+    }
+}
+
 fn running(label: &str, pid: u32) -> LaunchctlOutput {
     LaunchctlOutput::success(&format!(
         "system/{label} = {{\n\tstate = running\n\tpid = {pid}\n}}\n"
@@ -530,7 +538,7 @@ fn a_macos_set_that_cannot_be_built_stops_the_start() {
     // A Linux build has no macOS adapters to give; a Mac's build gives its host set.
     #[cfg(not(target_os = "macos"))]
     {
-        let error = Adapters::for_platform(&Platform::macos(), DEFAULT_LAUNCHD_UNLOAD_SECS)
+        let error = Adapters::for_platform(&Platform::macos(), fake_unload())
             .err()
             .expect("this is a Linux build");
         assert!(matches!(
@@ -540,8 +548,8 @@ fn a_macos_set_that_cannot_be_built_stops_the_start() {
     }
     #[cfg(target_os = "macos")]
     {
-        let adapters = Adapters::for_platform(&Platform::macos(), DEFAULT_LAUNCHD_UNLOAD_SECS)
-            .expect("this is a Mac build");
+        let adapters =
+            Adapters::for_platform(&Platform::macos(), fake_unload()).expect("this is a Mac build");
         assert_eq!(adapters.kind, PlatformKind::Macos);
     }
 }
@@ -551,8 +559,8 @@ fn a_macos_set_that_cannot_be_built_stops_the_start() {
 /// (tests/linux_adapters.rs runs it against a fake, privileged.yml against the host's systemd).
 #[test]
 fn the_linux_adapters_are_the_systemd_set() {
-    let adapters = Adapters::for_platform(&Platform::linux(), DEFAULT_LAUNCHD_UNLOAD_SECS)
-        .expect("the Linux set");
+    let adapters =
+        Adapters::for_platform(&Platform::linux(), fake_unload()).expect("the Linux set");
     assert_eq!(adapters.kind, PlatformKind::Linux);
     assert_eq!(adapters.unit_dir, Path::new("/etc/systemd/system"));
     assert!(adapters.own_job.is_none(), "no launchd job to check");
@@ -584,4 +592,66 @@ fn the_host_clock_of_a_linux_build_reads_the_kernels_boot_id() {
     assert!(BootId::uuid("the host", id.as_str()).is_ok(), "{id}");
     assert_eq!(host_boot_id().read().expect("the host's boot id"), id);
     assert_eq!(Stamp::now(&clock).boot_id, Some(id));
+}
+
+/// Catches a `--launchd-unload-secs` that never reaches the Mac's unit control (a start that
+/// waits for the default, or for nothing): the flag parsed from the daemon's command line, made
+/// into the wait the daemon's start makes from its settings ([`unload_wait`]), bounds a stop of
+/// the macOS set's unit control. A job launchd never unloads fails the stop after exactly the
+/// flag's 7 seconds on the clock given, naming its last printed state.
+#[test]
+fn the_launchd_unload_flag_bounds_a_stop_of_the_macos_unit_control() {
+    let Command::Daemon(flags) =
+        Cli::parse_from(["hostkeeper", "daemon", "--launchd-unload-secs", "7"]).command
+    else {
+        panic!("`hostkeeper daemon` is the daemon verb");
+    };
+    let dir = scratch("adapters-macos-unload-flag");
+    let platform = Platform {
+        unit_dir: dir.path().to_path_buf(),
+        ..Platform::macos()
+    };
+    let label = "dev.hostkeeper.web-main";
+    let parsed = Label::parse(label).expect("a label");
+    let launchctl = FakeLaunchctl::new();
+    launchctl.always(&print_args(&parsed), Ok(running(label, 300)));
+    launchctl.always(&bootout_args(&parsed), Ok(LaunchctlOutput::success("")));
+    let clock = FakeClock::new();
+    let adapters = Adapters::macos(
+        &platform,
+        Arc::new(Unwired),
+        launchctl.clone(),
+        unload_wait(&flags.settings(), clock.clone()),
+        FakeLaunchctl::new(),
+        FakeLaunchctl::new(),
+        FakePids,
+    )
+    .expect("the macOS set");
+
+    let began = clock.mono_secs();
+    let still = adapters
+        .units
+        .stop_unit(label)
+        .expect_err("a job launchd never unloads");
+
+    assert_eq!(still.action, format!("launchctl bootout system/{label}"));
+    assert_eq!(
+        still.why,
+        "launchd still holds the job 7 s after the bootout exited 0; \
+         its last printed state is running"
+    );
+    assert_eq!(
+        clock.mono_secs() - began,
+        7,
+        "the flag's bound, not the default"
+    );
+    let prints = launchctl
+        .calls()
+        .iter()
+        .filter(|call| **call == print_args(&parsed))
+        .count();
+    assert_eq!(
+        prints, 9,
+        "the first print, then one at each second from 0 to 7"
+    );
 }

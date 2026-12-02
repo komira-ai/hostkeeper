@@ -9,9 +9,11 @@
 
 mod support;
 
-use hostkeeper_daemon::adapters::Adapters;
+use std::sync::Arc;
+
+use hostkeeper_daemon::adapters::{Adapters, host_clock};
 use hostkeeper_daemon::cli::DEFAULT_LAUNCHD_UNLOAD_SECS;
-use hostkeeper_launchd::Platform;
+use hostkeeper_launchd::{Platform, UnloadWait};
 use hostkeeper_privileged::rig::service_unit;
 use hostkeeper_steps::systemd::SYSTEMCTL;
 use support::Bench;
@@ -22,8 +24,14 @@ use support::Bench;
 fn the_linux_unit_control_reloads_starts_and_stops_a_real_unit() {
     let bench = Bench::new("unit_control");
     let rig = &bench.rig;
-    let adapters = Adapters::for_platform(&Platform::linux(), DEFAULT_LAUNCHD_UNLOAD_SECS)
-        .expect("the Linux set");
+    let adapters = Adapters::for_platform(
+        &Platform::linux(),
+        UnloadWait {
+            clock: Arc::new(host_clock()),
+            bound_secs: DEFAULT_LAUNCHD_UNLOAD_SECS,
+        },
+    )
+    .expect("the Linux set");
     let units = &adapters.units;
 
     let unit = rig.unit();

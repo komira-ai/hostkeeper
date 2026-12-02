@@ -214,9 +214,8 @@ pub struct DaemonFlags {
         value_parser = clap::value_parser!(u64).range(0..=MAX_KEEP_VERSIONS),
     )]
     pub keep_versions: u64,
-    /// The seconds a Mac's stop of a launchd job waits at most, from 1 to 3600, for launchd to
-    /// unload it after `launchctl bootout` exits, so the start that follows bootstraps it again;
-    /// a job still loaded then fails the stop. A Linux host does not read it.
+    /// The seconds (1 to 3600) a Mac's stop of a launchd job waits at most for launchd to unload
+    /// it after `launchctl bootout`, so the next start bootstraps it; still loaded then fails it.
     #[arg(
         long,
         default_value_t = DEFAULT_LAUNCHD_UNLOAD_SECS,
@@ -688,7 +687,8 @@ pub fn start_with(
     crate::auto_install::at_host_start(platform.kind);
     crate::update_account_make::at_host_start(platform.kind);
     crate::layout::ensure_state_dirs(settings)?;
-    Adapters::for_platform(platform, settings.launchd_unload_secs)
+    let unload = crate::adapters::unload_wait(settings, Arc::new(host_clock()));
+    Adapters::for_platform(platform, unload)
         .and_then(|adapters| host_ports(&config, settings, files, own_version, adapters))
         .and_then(|ports| start::startup_notifying(settings, ports, own_version, notifier))
 }
