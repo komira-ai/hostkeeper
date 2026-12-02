@@ -4,10 +4,11 @@
 built from the protobuf services of `hostkeeper-proto`: each command calls one method of the
 coordinator's JSON gateway ([gateway.md](gateway.md)), and the SSH tunnel to a host is built in.
 This page says how its commands are organised and what they share. The reference of every
-command, flag and help text is a build output, never checked in: it is published at
-[`/reference/cli/`](/reference/cli/), made from `hk --help`, and the request and response
-messages of each method at [`/reference/api/`](/reference/api/), made from the descriptor set.
-The same text is always at hand from the program itself:
+command, flag and help text is a build output, never checked in. The docs site's build is to
+publish it at [`/reference/cli/`](/reference/cli/), made from `hk --help`, and the request and
+response messages of each method at [`/reference/api/`](/reference/api/), made from the
+descriptor set; that build is not part of this repository yet. The text is always at hand from
+the program itself, and the messages in the protos (`crates/hostkeeper-proto/proto`):
 
 - `hk --help`: the rules, the global flags, the exit codes and the services;
 - `hk <service> --help`: the methods of one service;

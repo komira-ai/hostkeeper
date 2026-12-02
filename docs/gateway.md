@@ -6,8 +6,9 @@ The coordinator's private listener serves the operator API twice: as gRPC, and a
 JSON bodies, the gateway. `hk` (which has no other transport) and the operator web app
 ([docs/ui-serving.md](ui-serving.md)) call the gateway. Both ways reach the same handlers with
 the same checks; the gateway adds no rule of its own. How `hk` is organised is in
-[docs/operator-cli.md](operator-cli.md); every request and response message is in the API
-reference the docs site builds from the descriptor set, at [`/reference/api/`](/reference/api/).
+[docs/operator-cli.md](operator-cli.md); every request and response message is in the protos
+(`crates/hostkeeper-proto/proto/hostkeeper/operator/v1`), from whose descriptor set the docs
+site's build is to publish the API reference at [`/reference/api/`](/reference/api/).
 
 ## Route
 

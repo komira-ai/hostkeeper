@@ -98,8 +98,8 @@ the hook contract and the step record.
 
 How the commands of `hk` are organised, its global flags and its exit codes are in
 [docs/operator-cli.md](docs/operator-cli.md). The reference of every command and flag is built
-from the protos and never checked in: `hk --help` prints it, at each level, and the docs site
-publishes it at `/reference/cli/`.
+from the protos and never checked in: `hk --help` prints it, at each level; the docs site's
+build is to publish it at `/reference/cli/`.
 `hkctl` and `hkssh` are gone; use `hk`, with the same flags.
 Enrolling a node, from its inventory record to its first heartbeat, with every refusal on the way,
 is [docs/operations/enrollment.md](docs/operations/enrollment.md). Putting the operators' SSH public keys
