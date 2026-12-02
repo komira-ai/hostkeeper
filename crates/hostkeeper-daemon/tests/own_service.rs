@@ -16,12 +16,15 @@ use std::sync::Arc;
 use hostkeeper_config::names::ServiceName;
 use hostkeeper_daemon::adapters::Adapters;
 use hostkeeper_daemon::adapters::MAIN_UNIT;
-use hostkeeper_daemon::cli::Unwired;
+use hostkeeper_daemon::cli::{DEFAULT_LAUNCHD_UNLOAD_SECS, Unwired};
 use hostkeeper_daemon::link_adapters::observation;
 use hostkeeper_daemon::observer::{OwnService, STATUS_DEADLINE, SealedExe, observe, observer_with};
 use hostkeeper_daemon::selfupdate::binary_dir;
+use hostkeeper_daemon::testing::FakeClock;
 use hostkeeper_launchd::launchctl::print_args;
-use hostkeeper_launchd::{FakeLaunchctl, Label, LaunchctlOutput, PidInfo, PidInfoError, Platform};
+use hostkeeper_launchd::{
+    FakeLaunchctl, Label, LaunchctlOutput, PidInfo, PidInfoError, Platform, UnloadWait,
+};
 use hostkeeper_link::Liveness as LinkLiveness;
 use hostkeeper_observe::proc::digest_open_file;
 use hostkeeper_observe::{
@@ -78,6 +81,14 @@ fn printed(label: &str, state: &str, extra: &str) -> LaunchctlOutput {
     ))
 }
 
+/// The wait for the unload of the Mac's unit control, which these tests never stop a job through.
+fn unload() -> UnloadWait {
+    UnloadWait {
+        clock: FakeClock::new(),
+        bound_secs: DEFAULT_LAUNCHD_UNLOAD_SECS,
+    }
+}
+
 /// A Mac host: hostkeeper's package of `version` installed and sealed with no `[units]` (as the
 /// macOS package is), the binary directory holding `staged`, each with its own bytes and switched
 /// to in turn, and its `current` naming `version` when it is one of them (the last of `staged`
@@ -113,6 +124,7 @@ fn mac_observer(rig: &Rig, print: LaunchctlOutput, exe: &Path) -> hostkeeper_obs
         &platform,
         Arc::new(Unwired),
         launchctl,
+        unload(),
         asked,
         FakeLaunchctl::new(),
         RunsFile(exe.to_path_buf()),
@@ -288,6 +300,7 @@ fn only_hostkeeper_with_no_unit_of_its_own_is_observed_through_the_daemons_job()
         &platform,
         Arc::new(Unwired),
         FakeLaunchctl::new(),
+        unload(),
         asked.clone(),
         FakeLaunchctl::new(),
         RunsFile(version_file(&rig, RUNS)),

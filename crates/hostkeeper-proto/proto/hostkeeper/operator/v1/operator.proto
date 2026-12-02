@@ -90,6 +90,8 @@ import public "hostkeeper/operator/v1/entry.proto";
 import public "hostkeeper/operator/v1/rollouts.proto";
 // The `Maintenance` service, the maintenance runs an operator schedules.
 import public "hostkeeper/operator/v1/maintenance.proto";
+// What a wait that did not end converged still waits on (`NotYet`).
+import public "hostkeeper/operator/v1/waits.proto";
 // `HostRepositories`, which `Host` carries.
 import "hostkeeper/operator/v1/repositories.proto";
 // `SetRepositoryRequest` and `SetRepositoryResponse`; then the messages of `Hosts.ClearRecord`
@@ -951,6 +953,9 @@ message WaitConvergedResponse {
   WaitOutcome outcome = 1;
   // As `Converge` answers it at the end of the wait.
   Convergence convergence = 2;
+  // When the outcome is not CONVERGED: the hosts not settled on the version and why the plan
+  // waits (waits.proto). Absent from a coordinator before it, and when the outcome is CONVERGED.
+  NotYet not_yet = 3;
 }
 
 // What ended a `WaitConverged` call. A state of BLOCKED or IN_PROGRESS keeps the call waiting.
@@ -1108,7 +1113,8 @@ message ForceResponse {
   repeated AuditEntry entries = 1;
   // The targeted hosts skipped because an operator holds the pair; empty with `include_held`.
   repeated string held = 2;
-  // How many hosts the force orders.
+  // How many hosts the force orders: a host it sends no order, such as one that runs the version
+  // already (`already_runs_version`), is listed in `skipped` instead.
   uint32 targeted = 3;
   // The targeted hosts the force does not order, other than `held`, each with why.
   repeated SkippedHost skipped = 4;
@@ -1118,7 +1124,9 @@ message ForceResponse {
 message SkippedHost {
   string node_id = 1;
   // Why, as a token: `daemon_too_old` (its daemon did not announce `forced-v1`), `held`,
-  // `unknown_target`, `no_package_for_platform`, and for a version set with targets `no_target`,
+  // `already_runs_version` (it runs the version, its service is not absent and its last update is
+  // no failure to the version, so there is nothing to force), `unknown_target`,
+  // `no_package_for_platform`, and for a version set with targets `no_target`,
   // `no_build_for_host` and `installer_dropped` (as `GateReason` says them). Open: a later
   // coordinator adds reasons.
   string reason = 2;

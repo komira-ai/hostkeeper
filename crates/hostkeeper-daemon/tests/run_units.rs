@@ -5,17 +5,27 @@
 mod support;
 mod support_apt;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 
-use hostkeeper_daemon::boot::{BootReport, Stage};
-use hostkeeper_daemon::start;
+use hostkeeper_daemon::boot::{BootReport, BootStep, Stage};
+use hostkeeper_daemon::testing::ScriptedLauncher;
+use hostkeeper_daemon::{Ports, start};
 use hostkeeper_install::repository::policy;
-use hostkeeper_placed::testing::UnitCall;
+use hostkeeper_placed::UnitControl;
+use hostkeeper_placed::testing::{FakeUnitControl, UnitCall};
 use hostkeeper_proto::hostkeeper::release::v1::{Manifest, Target};
-use support::OWN;
+use hostkeeper_steps::{
+    AdditiveCall, LaunchError, StepCall, StepExit, StepLauncher, ToolCall, ToolExit,
+};
+use support::{OWN, install};
 use support_apt::seen::{install_of, succeeded, unit_calls};
-use support_apt::{AptRig, UNIT, package, unlinked_package};
+use support_apt::{
+    AptRig, Deb, HOOK_PROGRAM, SERVICE, UNIT, hooked_entry, hooked_package, package,
+    unlinked_package, with_entry,
+};
 
 /// The start of the daemon on `apt`'s rig, as a restart of the daemon.
 fn restart(apt: &AptRig) -> hostkeeper_daemon::start::Started {
@@ -175,4 +185,149 @@ fn a_policy_file_that_cannot_be_looked_at_is_an_alert_and_the_start_goes_on() {
         said.contains("the stale policy-rc.d could not be removed"),
         "{said}"
     );
+}
+
+/// The two instances of the hooked service's template, as tierstore runs `tierstore@a` and
+/// `tierstore@b`: the hook alternates between them, and only one serves at a time.
+const INSTANCES: [&str; 2] = ["web@a.service", "web@b.service"];
+
+/// The step the hooked service's manifest names as its `boot` step, as tierstore's names
+/// `restore`.
+const RESTORE: &str = "restore";
+
+/// The hooked package at `version` whose one unit file is the template `web@.service`, wanted by
+/// `multi-user.target`: the tree has no file of either instance's own name.
+fn pair_package(version: &str) -> Deb {
+    hooked_package(version)
+        .without(&format!("usr/lib/systemd/system/{UNIT}"))
+        .file(
+            "usr/lib/systemd/system/web@.service",
+            0o644,
+            "[Unit]\nDescription=web %i\n[Service]\nExecStart=/usr/bin/web\n[Install]\nWantedBy=multi-user.target\n",
+        )
+}
+
+/// The hook command of the hooked package.
+fn hook_command() -> [String; 2] {
+    [format!("/{HOOK_PROGRAM}"), "update-hook".to_owned()]
+}
+
+/// Installs `deb` as version 1.0.0 of the service, whose entry has a hook, runs `run` and names
+/// `boot` as its boot step; then leaves no unit active and forgets every call so far.
+fn install_hooked_with(apt: &AptRig, deb: Deb, run: &[&str], boot: Option<&str>) {
+    let pin = apt.publish(deb);
+    let command = hook_command();
+    let words: Vec<&str> = command.iter().map(String::as_str).collect();
+    let mut entry = hooked_entry("1.0.0-1", &pin, &words);
+    let manifest = entry.manifest.as_mut().expect("a manifest");
+    manifest.run = run.iter().map(|unit| (*unit).to_owned()).collect();
+    manifest.hook.as_mut().expect("a hook").boot = boot.map(str::to_owned);
+    let order = with_entry(install(SERVICE, "1.0.0", &pin, 1), &entry);
+    assert_eq!(apt.daemon().order(&order), succeeded());
+    for unit in apt.rig.units.active() {
+        apt.rig.units.stop_unit(&unit).expect("a stop");
+    }
+    apt.rig.placed_log.clear();
+}
+
+/// Proves a restart of the daemon starts no unit of a service whose hook names a `boot` step,
+/// whichever instance of its template serves: with `web@b` active the start pass leaves `web@a`
+/// stopped, and with `web@a` active it leaves `web@b` stopped, so the serving instance is never
+/// handed over.
+///
+/// Catches: a restart of the daemon that starts the idle instance of tierstore's pair, which then
+/// takes the listening sockets over from the one that serves, at every restart.
+#[test]
+fn a_restart_starts_no_unit_of_a_hooked_service_beside_the_instance_that_serves() {
+    for (serving, idle) in [(INSTANCES[1], INSTANCES[0]), (INSTANCES[0], INSTANCES[1])] {
+        let apt = AptRig::new("run-units-hooked-pair");
+        install_hooked_with(&apt, pair_package("1.0.0-1"), &INSTANCES, Some(RESTORE));
+        apt.rig.units.set_active(serving);
+
+        let started = restart(&apt);
+
+        assert_eq!(unit_calls(&apt), [], "{idle} is left stopped");
+        assert_eq!(apt.rig.units.active(), BTreeSet::from([serving.to_owned()]));
+        assert!(started.boot_report().stages.contains(&Stage::StartRunUnits));
+    }
+}
+
+/// A step launcher that answers every step as `inner` does and, at the boot step [`RESTORE`],
+/// does what tierstore's `restore` does after a reboot: when neither instance is active, it
+/// brings up the one its marker names, `web@b`, and otherwise leaves the units as they are.
+struct RestoringLauncher {
+    inner: Arc<ScriptedLauncher>,
+    units: Arc<FakeUnitControl>,
+}
+
+impl StepLauncher for RestoringLauncher {
+    fn run(&self, call: &StepCall<'_>) -> Result<StepExit, LaunchError> {
+        self.inner.run(call)
+    }
+
+    fn stop(&self, unit: &str) -> Result<(), LaunchError> {
+        self.inner.stop(unit)
+    }
+
+    fn run_additive(&self, call: &AdditiveCall<'_>) -> Result<StepExit, LaunchError> {
+        let active = self.units.active();
+        if (call.step == RESTORE) & INSTANCES.iter().all(|unit| !active.contains(*unit)) {
+            self.units.set_active(INSTANCES[1]);
+        }
+        self.inner.run_additive(call)
+    }
+
+    fn run_tool(&self, call: &ToolCall<'_>) -> Result<ToolExit, LaunchError> {
+        self.inner.run_tool(call)
+    }
+}
+
+/// Proves the start after a reboot, when no instance of the hooked service's template is active,
+/// ends with exactly one instance up, the one the hook's `boot` step brings up: the start pass
+/// starts neither instance itself, and the boot step runs and succeeds.
+///
+/// Catches: a start pass that brings both instances up at a boot (the later one takes the
+/// sockets over and the earlier one drains), or a fix that leaves the hooked service down after
+/// a reboot because its boot step no longer runs.
+#[test]
+fn a_start_after_a_reboot_brings_up_exactly_one_instance_of_a_hooked_service() {
+    let apt = AptRig::new("run-units-hooked-reboot");
+    install_hooked_with(&apt, pair_package("1.0.0-1"), &INSTANCES, Some(RESTORE));
+    let ports = Ports {
+        launcher: Arc::new(RestoringLauncher {
+            inner: apt.rig.launcher.clone(),
+            units: apt.rig.units.clone(),
+        }),
+        ..apt.ports()
+    };
+
+    let started = start::startup(&apt.rig.settings(), ports, OWN).expect("the daemon starts");
+
+    assert_eq!(unit_calls(&apt), [], "the start pass starts no instance");
+    assert_eq!(
+        apt.rig.units.active(),
+        BTreeSet::from([INSTANCES[1].to_owned()])
+    );
+    let boot = &started.boot_report().services[SERVICE].boot_step;
+    assert_eq!(*boot, BootStep::Succeeded);
+}
+
+/// Proves a service whose hook names no `boot` step still has its run unit that no link starts
+/// started at a restart of the daemon: nothing else would start it after a reboot.
+///
+/// Catches: a rule that skips every service with a hook command, and so leaves the unlinked unit
+/// of a hooked service with no boot step down after a reboot.
+#[test]
+fn a_hooked_service_with_no_boot_step_still_has_its_unlinked_unit_started() {
+    let apt = AptRig::new("run-units-hooked-no-boot");
+    let deb = hooked_package("1.0.0-1").file(
+        &format!("usr/lib/systemd/system/{UNIT}"),
+        0o644,
+        "[Unit]\nDescription=web\n[Service]\nExecStart=/usr/bin/web\n",
+    );
+    install_hooked_with(&apt, deb, &[UNIT], None);
+
+    let _started = restart(&apt);
+
+    assert_eq!(unit_calls(&apt), [UnitCall::Start(UNIT.to_owned())]);
 }

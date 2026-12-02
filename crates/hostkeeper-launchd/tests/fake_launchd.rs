@@ -3,15 +3,17 @@
 //! over it. The unit directory is a scratch one.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use hostkeeper_launchd::launchctl::{
     EXIT_NOT_LOADED, JobState, JobStatus, bootout_args, bootstrap_args, enable_args,
     kickstart_args, parse_disabled, print, print_args, print_disabled_args,
 };
 use hostkeeper_launchd::{
-    Ending, FakeLaunchd, Label, Launchctl, LaunchctlError, LaunchdUnitControl,
+    Ending, FakeLaunchd, Label, Launchctl, LaunchctlError, LaunchdUnitControl, UnloadWait,
 };
 use hostkeeper_placed::unit_control::UnitControl;
+use hostkeeper_steps::{BootId, BootIdError, Clock};
 use hostkeeper_testkit::Scratch;
 
 const WEB: &str = "dev.hostkeeper.web-main";
@@ -298,6 +300,24 @@ fn a_clone_shares_the_launchd() {
     assert!(launchd.job(WEB).is_some());
 }
 
+/// The clock of the unit control's wait for an unload: the fake launchd unloads a job at its
+/// bootout, so a stop finds it unloaded at its first print and never sleeps.
+struct NeverSleeps;
+
+impl Clock for NeverSleeps {
+    fn mono_secs(&self) -> u64 {
+        0
+    }
+
+    fn boot_id(&self) -> Result<BootId, BootIdError> {
+        BootId::new("the test clock", "boot-1")
+    }
+
+    fn sleep_secs(&self, secs: u64) {
+        panic!("a stop waited {secs} s for a job the fake launchd unloaded at its bootout");
+    }
+}
+
 /// A scratch unit directory, and the real unit control over a fake launchd that holds no job.
 struct Rig {
     _root: Scratch,
@@ -312,7 +332,11 @@ fn rig() -> Rig {
     let units = root.path().join("units");
     std::fs::create_dir(&units).expect("a directory");
     let launchd = FakeLaunchd::new();
-    let control = LaunchdUnitControl::new(launchd.clone(), &units).expect("a control");
+    let unload = UnloadWait {
+        clock: Arc::new(NeverSleeps),
+        bound_secs: 300,
+    };
+    let control = LaunchdUnitControl::new(launchd.clone(), &units, unload).expect("a control");
     Rig {
         _root: root,
         launchd,

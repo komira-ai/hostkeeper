@@ -15,9 +15,11 @@
 //! **The container.** [`script`] is what `/bin/sh` runs in a container: where the image lacks
 //! `systemctl` or `systemd-tmpfiles` (the images of Debian, Ubuntu and openSUSE carry no systemd,
 //! and no container runs a service manager) it puts a stand-in that does nothing, so the
-//! packages' scripts run unchanged; it installs the package with the format's own tool (its output
-//! to stderr, so that stdout holds the versions alone), then runs each of [`PROGRAMS`] with
-//! `--version`. [`docker_args`] is the `docker run` that runs it with no
+//! packages' scripts run unchanged; on a deb release it turns apt's unattended upgrades on as
+//! Debian's and Ubuntu's `20auto-upgrades` does; it installs the package with the format's own tool
+//! (its output to stderr, so that stdout holds the versions alone); on a deb release it fails
+//! unless apt now reads them off, the package's setting taking effect; then runs each of
+//! [`PROGRAMS`] with `--version`. [`docker_args`] is the `docker run` that runs it with no
 //! network and no pull.
 
 use std::fs;
@@ -37,6 +39,17 @@ pub const PROGRAMS: [(&str, &str); 2] = [
     ("/usr/bin/hostkeeper", "hostkeeper"),
     ("/usr/lib/hostkeeper/gh", "gh"),
 ];
+
+/// What a deb release's container runs before the install: apt's periodic unattended upgrades
+/// turned on, as unattended-upgrades' own `/etc/apt/apt.conf.d/20auto-upgrades` turns them on on
+/// Debian and Ubuntu (the images do not carry it).
+pub const APT_UNATTENDED_ON: &str =
+    "printf 'APT::Periodic::Unattended-Upgrade \"1\";\\n' > /etc/apt/apt.conf.d/20auto-upgrades";
+/// What a deb release's container runs after the install: apt, reading its configuration as it
+/// does at every run, takes the package's setting (`packaging/linux/os-updates/`) over
+/// `20auto-upgrades`, so its daily timer runs no unattended upgrade; the container fails with
+/// the value apt read otherwise.
+pub const APT_UNATTENDED_OFF: &str = "eval \"$(apt-config shell UNATTENDED APT::Periodic::Unattended-Upgrade)\"; [ \"${UNATTENDED:-}\" = 0 ] || { echo \"apt's APT::Periodic::Unattended-Upgrade is '${UNATTENDED:-}' after the install, not 0\" >&2; exit 1; }";
 
 /// The keys of a `[[release]]` table.
 const KEYS: [&str; 3] = ["name", "format", "image"];
@@ -277,13 +290,24 @@ pub fn find_packages(dir: &Path) -> Result<Packages, LinuxPackagesError> {
 }
 
 /// The script a container runs to install the package `file` of `format` (mounted at [`MOUNT`])
-/// and print the version of each of [`PROGRAMS`]. It stops at the first command that fails.
+/// and print the version of each of [`PROGRAMS`]; on a deb release, with apt's unattended
+/// upgrades turned on before the install ([`APT_UNATTENDED_ON`]) and found off after it
+/// ([`APT_UNATTENDED_OFF`]). It stops at the first command that fails.
 pub fn script(format: Format, file: &str) -> String {
+    let apt = match format {
+        Format::Deb => Some((APT_UNATTENDED_ON, APT_UNATTENDED_OFF)),
+        Format::Rpm => None,
+    };
     let mut lines = vec![
         "set -eu".to_owned(),
         "for tool in systemctl systemd-tmpfiles; do command -v \"$tool\" >/dev/null 2>&1 || { printf '#!/bin/sh\\nexit 0\\n' > \"/usr/bin/$tool\"; chmod 755 \"/usr/bin/$tool\"; }; done".to_owned(),
-        format!("{} >&2", format.install(&format!("{MOUNT}/{file}"))),
     ];
+    lines.extend(apt.map(|(on, _)| on.to_owned()));
+    lines.push(format!(
+        "{} >&2",
+        format.install(&format!("{MOUNT}/{file}"))
+    ));
+    lines.extend(apt.map(|(_, off)| off.to_owned()));
     lines.extend(PROGRAMS.map(|(installed, _)| format!("{installed} --version")));
     lines.join("\n")
 }

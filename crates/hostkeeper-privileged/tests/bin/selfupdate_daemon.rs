@@ -86,7 +86,7 @@ use std::sync::Arc;
 use clap::Parser;
 use hostkeeper_config::manifest::HostkeeperVersion;
 use hostkeeper_config::names::{ServiceName, Version};
-use hostkeeper_daemon::adapters::Adapters;
+use hostkeeper_daemon::adapters::{Adapters, host_clock, unload_wait};
 use hostkeeper_daemon::cli::{self, Cli, Command, DaemonFlags, HostFiles, SystemdVars};
 use hostkeeper_daemon::handover::{self, ProcessExec};
 use hostkeeper_daemon::links::{DaemonLog, Links};
@@ -341,7 +341,8 @@ fn run_daemon(
     runtime.block_on(async {
         let platform = Platform::host();
         let config = start::load_config(&settings)?;
-        let mut adapters = Adapters::for_platform(&platform)?;
+        let mut adapters =
+            Adapters::for_platform(&platform, unload_wait(&settings, Arc::new(host_clock())))?;
         if let Some(unit) = own_unit {
             adapters.own_unit = unit.to_owned();
         }

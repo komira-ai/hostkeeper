@@ -11,8 +11,8 @@ use crate::attestation_files::staged;
 use crate::nfpm::{self, Config};
 use crate::script::{self, Command};
 use crate::{
-    DROP_IN_UNITS, INSTALLED_UNIT, NFPM, POSTINSTALL, PREREMOVE, altered, config,
-    drop_in_installed, drop_in_source, read, refuses,
+    DROP_IN_UNITS, INSTALLED_UNIT, NETWORK_DROP_IN, NETWORK_DROP_IN_INSTALLED, NFPM, OS_UPDATES,
+    POSTINSTALL, PREREMOVE, altered, config, drop_in_installed, drop_in_source, read, refuses,
 };
 
 pub(crate) const ENABLE: [&str; 3] = ["systemctl", "enable", "hostkeeper.service"];
@@ -147,8 +147,9 @@ fn nfpm_config_holds_only_the_keys_it_needs() {
 /// The files of the package, sorted as [`Config::files`] sorts them: the daemon
 /// (the static build) at the path `release check-linux-pkg` requires, and `gh` and the trusted
 /// root at the daemon's own paths, all from where `release nfpm-stage` writes them; the unit,
-/// the tmpfiles rules and the config template; and the drop-in that protects the memory of each
-/// unit of [`DROP_IN_UNITS`], from its source.
+/// the tmpfiles rules and the config template; the drop-in that protects the memory of each
+/// unit of [`DROP_IN_UNITS`], from its source; the networkd drop-in, [`NETWORK_DROP_IN`]; and the
+/// apt and needrestart settings of [`OS_UPDATES`], from theirs.
 pub fn package_files() -> Vec<nfpm::File> {
     let file = |dst: &str, src: &str, mode: &str| nfpm::File {
         dst: dst.to_owned(),
@@ -177,6 +178,14 @@ pub fn package_files() -> Vec<nfpm::File> {
     for unit in DROP_IN_UNITS {
         let src = format!("packaging/linux/{}", drop_in_source(unit));
         files.push(file(&drop_in_installed(unit), &src, "0644"));
+    }
+    files.push(file(
+        NETWORK_DROP_IN_INSTALLED,
+        &format!("packaging/linux/{NETWORK_DROP_IN}"),
+        "0644",
+    ));
+    for (src, installed) in OS_UPDATES {
+        files.push(file(installed, &format!("packaging/linux/{src}"), "0644"));
     }
     files.sort();
     files
@@ -276,7 +285,7 @@ fn with_content(text: &str, src: &str, dst: &str) -> String {
 }
 
 /// Catches a package that carries a key, a certificate, a token or a live `hostkeeper.toml`
-/// (by name, or a private key in a source's text), a file too many or too few (the boot server `hostkeeper-pxe`, which is the `pxe` package's now, and a memory drop-in, among them), a drop-in installed under `/etc` (the administrator's place), a file with another mode, owner, source or place, and a console issue link that is missing, is somewhere else
+/// (by name, or a private key in a source's text), a file too many or too few (the boot server `hostkeeper-pxe`, which is the `pxe` package's now, a memory drop-in, the networkd drop-in, and the apt or the needrestart setting, among them), a drop-in installed under `/etc` (the administrator's place), a file with another mode, owner, source or place, and a console issue link that is missing, is somewhere else
 /// than `/etc/issue.d`, or points at another file than the one the daemon writes.
 #[test]
 fn deb_manifest_lists_the_unit_the_binary_and_no_key_or_token() {
@@ -339,8 +348,48 @@ fn deb_manifest_lists_the_unit_the_binary_and_no_key_or_token() {
         (
             altered(
                 &text,
+                "  - src: packaging/linux/os-updates/99hostkeeper-maintenance\n    dst: /etc/apt/apt.conf.d/99hostkeeper-maintenance\n    file_info:\n      mode: 0644\n      owner: root\n      group: root\n",
+                "",
+            ),
+            "not [",
+        ),
+        (
+            altered(
+                &text,
+                "  - src: packaging/linux/os-updates/hostkeeper-maintenance.conf\n    dst: /etc/needrestart/conf.d/hostkeeper-maintenance.conf\n    file_info:\n      mode: 0644\n      owner: root\n      group: root\n",
+                "",
+            ),
+            "not [",
+        ),
+        (
+            altered(
+                &text,
+                "    dst: /etc/needrestart/conf.d/hostkeeper-maintenance.conf\n",
+                "    dst: /etc/needrestart/hostkeeper-maintenance.conf\n",
+            ),
+            "not [",
+        ),
+        (
+            altered(
+                &text,
                 "    dst: /usr/lib/systemd/system/system.slice.d/hostkeeper-memory.conf\n",
                 "    dst: /etc/systemd/system/system.slice.d/hostkeeper-memory.conf\n",
+            ),
+            "not [",
+        ),
+        (
+            altered(
+                &text,
+                "  - src: packaging/linux/network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf\n    dst: /usr/lib/systemd/network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf\n    file_info:\n      mode: 0644\n      owner: root\n      group: root\n",
+                "",
+            ),
+            "not [",
+        ),
+        (
+            altered(
+                &text,
+                "    dst: /usr/lib/systemd/network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf\n",
+                "    dst: /etc/systemd/network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf\n",
             ),
             "not [",
         ),

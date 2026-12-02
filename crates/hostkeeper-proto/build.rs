@@ -38,6 +38,7 @@ const FILES: &[&str] = &[
     "hostkeeper/operator/v1/maintenance.proto",
     "hostkeeper/operator/v1/xcode.proto",
     "hostkeeper/operator/v1/hardware.proto",
+    "hostkeeper/operator/v1/waits.proto",
     "hostkeeper/local/v1/admin.proto",
     "hostkeeper/release/v1/release.proto",
 ];
