@@ -304,8 +304,10 @@ fn halt_now(rig: &Rig) -> Option<crate::ops::Halt> {
 
 /// Catches: a halt's origin ignored when CI sets a new version: the updater's halt
 /// (`artifact_changed`) is lifted by CI's set of 3.0, audited as CI's with the workflow and
-/// counted as a clear; a hook's halt stays; and CI's set of the updater halt's own target lifts
-/// nothing.
+/// counted as a clear; a hook's halt is not lifted by CI's set (it is retried once by the host's
+/// own heartbeat, which is the coordinator's clear, not CI's: `halt_heal`) while another host
+/// (`d2`) is ordered 3.0 (komira-ai/hostkeeper#418); and CI's set of the updater halt's own target
+/// lifts nothing.
 #[tokio::test]
 async fn ci_write_lifts_an_updater_halt_but_not_a_hook_halt() {
     let three = r#"{"version":"3.0","min_up":{"storage":0,"frontend":0}}"#;
@@ -344,7 +346,22 @@ async fn ci_write_lifts_an_updater_halt_but_not_a_hook_halt() {
     hook.set(three).await;
     assert!(halt_now(&hook).is_some(), "a hook's halt stays");
     assert_eq!(wanted(&hook), version("3.0"));
-    assert_eq!(ask(&hook, "d2", beat("1.0"), 2_015), ServiceReply::Nothing);
+    // CI's set lifts nothing: another host is ordered 3.0 while the halt stands narrowed to its
+    // host, which is retried once by its next heartbeat, as the coordinator's own clear
+    // (`halt_heal`).
+    assert!(matches!(
+        ask(&hook, "d2", beat("1.0"), 2_005),
+        ServiceReply::Update { .. }
+    ));
+    assert!(halt_now(&hook).is_some());
+    ask(&hook, "d1", halting("disk_tainted"), 2_010);
+    assert_eq!(halt_now(&hook), None);
+    let audit = status(&hook).ops.audit;
+    let retry = audit.last().expect("audited");
+    assert_eq!(
+        (retry.by.as_str(), retry.action.as_str()),
+        ("coordinator", "clear_halt")
+    );
 }
 
 /// Catches: an updater's halt lifted over a hook's report kept while it stood (that report is a

@@ -12,7 +12,9 @@
 //! [`before_records`], [`boot_pass`] and
 //! [`delete_archive_versions`]; and [`after_boot`]. [`serve`]
 //! then starts the enrollment and heartbeat loops ([`crate::links`]) and runs them until the
-//! daemon is asked to exit for its own update ([`crate::selfupdate::Restart`]).
+//! daemon is asked to exit for its own update ([`crate::selfupdate::Restart`]), or, through
+//! [`serve_until`], until its SIGTERM ([`crate::terminate`]), after which the clean-shutdown marker
+//! is judged ([`crate::host_health`]).
 //!
 //! The daemon serves nothing on the host: it binds no socket and listens on no port. What it
 //! does is seen through the coordinator (`hk hosts get`), and orders reach it only in a
@@ -56,6 +58,7 @@ use crate::mac_files::MacFilesError;
 use crate::maintenance_run::Driven;
 use crate::notify::{NoNotifier, ReadyNotifier};
 use crate::own_package::{self, OwnActivate};
+use crate::terminate::Terminated;
 
 /// The lock file in the state directory.
 pub const LOCK_FILE: &str = "lock";
@@ -90,6 +93,9 @@ pub struct Settings {
     /// How many versions of a service a prune keeps besides `current`, `previous`, the pin and
     /// what the records use (`--keep-versions`).
     pub keep_versions: u64,
+    /// The seconds a stop of a launchd job waits at most for launchd to unload it
+    /// (`--launchd-unload-secs`); a Linux host does not read it.
+    pub launchd_unload_secs: u64,
 }
 
 impl Settings {
@@ -470,9 +476,25 @@ fn after_boot(daemon: &Daemon, report: &mut BootReport, notifier: &dyn ReadyNoti
 /// readiness notice was sent by [`startup_notifying`], so neither loop starts before the boot
 /// work is over (design section 6.5).
 pub async fn serve(started: Started, links: Links) {
+    serve_until(started, links, Box::pin(std::future::pending())).await;
+}
+
+/// [`serve`], which also returns at `terminated` (the daemon's SIGTERM,
+/// [`crate::terminate::sigterm`]): then, before the loops are told to stop, the clean-shutdown
+/// marker is judged ([`crate::host_health::HealthKeeper::stopping`], when the links hold a
+/// keeper), and the binary exits with status 0 as at its own update.
+pub async fn serve_until(started: Started, links: Links, terminated: Terminated) {
     let stop = links.stop.clone();
+    let health = links.health.clone();
     links.start(&started.daemon);
     // `started._lock` stays held until this returns.
-    started.daemon.ctx().restart().wait().await;
+    tokio::select! {
+        () = started.daemon.ctx().restart().wait() => {}
+        () = terminated => {
+            if let Some(health) = &health {
+                health.stopping();
+            }
+        }
+    }
     stop.stop();
 }

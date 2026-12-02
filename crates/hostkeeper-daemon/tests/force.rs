@@ -7,7 +7,7 @@ mod support_apt;
 mod support_host;
 
 use std::fs;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use hostkeeper_config::names::ServiceName;
 use hostkeeper_daemon::checks::{Check, Checks};
@@ -15,11 +15,13 @@ use hostkeeper_daemon::locks::Package;
 use hostkeeper_daemon::testing::{Log, manifest, spawn};
 use hostkeeper_daemon::verb::{DIGEST_RULE, HookedVerb, PackageDigest};
 use hostkeeper_daemon::{Daemon, Placement, Ports, Refusal, Reply};
-use hostkeeper_hook::{Class, Phase, Step, Verdict};
+use hostkeeper_hook::{Class, Params, Phase, Step, Verdict};
 use hostkeeper_placed::testing::{FakeUnitControl, Log as PlacedLog};
 use hostkeeper_proto::hostkeeper::release::v1::Target;
 use hostkeeper_steps::record::{PARAMS_FILE, RECORD_FILE};
-use hostkeeper_steps::{Clock, CrashPoint, Finished, ForceFailure, ForceVerdict, RecordStore};
+use hostkeeper_steps::{
+    Clock, CrashPoint, Finished, ForceFailure, ForceVerdict, RecordStore, StepCall, StepExit,
+};
 use support::force::{UNIT, WEB, asked_active, calls, failed, link_of, set, started, token_of};
 use support::{OWN, config, d, digest, force, lines, name, roots, snapshot};
 use support_apt::with_entry;
@@ -470,7 +472,8 @@ fn force_takes_the_service_lock_only_and_a_second_order_for_the_service_is_busy_
 
 /// Catches a part of a force run out of its order (a start before `daemon-reload`, a stop after
 /// the switch): for a target that drops a `run` unit and adds one, the calls are the stop of the
-/// old `run` units, the switch of `current`, `daemon-reload`, and the starts of the target's.
+/// `run` units of both versions (the union, in name order), the switch of `current`,
+/// `daemon-reload`, and the starts of the target's.
 #[test]
 fn force_runs_the_steps_in_the_documented_order() {
     let rig = NativeHost::new("force-order");
@@ -518,18 +521,23 @@ fn force_starts_exactly_the_units_the_target_lists() {
     assert_eq!(asked_active(&rig, &extra), 0);
 }
 
-/// Catches a wait that ends on the first active unit, ends early, or reads another clock: with
-/// `force_start_secs` 60, one unit active at once is asked after once, and another that turns
-/// active on its 61st ask passes, on its 62nd fails `start_failed`; either way the clock moved 60
-/// seconds, by the force's polls alone. The same holds on a clock whose boot id cannot be read:
-/// the wait is of this process and ends at its bound, never waits forever nor ends at once.
+/// Proves the force's wait is for the run set to be live, as the observer reads it (one unit
+/// active, design 5.6): with `force_start_secs` 60 and a first unit that is never active, a second
+/// that turns active on its 61st ask passes, on its 62nd fails `start_failed`; either way both
+/// units are asked 62 times (one ask before the stop of the version left) and the clock moved 60 seconds, by the force's polls alone; a force
+/// that succeeds then watches the unit it saw active for the 15 seconds of `force_settle_secs`
+/// (16 looks, 15 more seconds on the clock). The same holds on a clock whose boot id cannot be
+/// read: the wait is of this process and ends at its bound, never waits forever nor ends at once.
+/// Catches a wait that ends before the bound with no unit active, ends late, or reads another
+/// clock.
 #[test]
-fn force_waits_for_every_unit_to_be_active_within_force_start_secs() {
+fn force_waits_for_the_run_set_to_be_live_within_force_start_secs() {
     let two = unit(WEB, "two");
     let two = two.as_str();
     let failed_start = failed(Phase::AfterCommit, Class::Release, "start_failed");
-    let cases = [(60, succeeded()), (61, failed_start)];
-    for (lost, (asks, expected)) in [false, true]
+    // The settle's looks of the unit that was active: 16 over 15 seconds, only when it succeeds.
+    let cases = [(60, succeeded(), 15, 16), (61, failed_start, 0, 0)];
+    for (lost, (asks, expected, settled, settle_asks)) in [false, true]
         .into_iter()
         .flat_map(|lost| cases.clone().into_iter().map(move |case| (lost, case)))
     {
@@ -540,6 +548,7 @@ fn force_waits_for_every_unit_to_be_active_within_force_start_secs() {
         let daemon = rig.daemon();
         rig.manifest(WEB, "2.0.0", &runs(WEB, "2.0.0", &[UNIT, two]));
         rig.pin(WEB, "2.0.0");
+        rig.units.active_after(UNIT, 1_000);
         rig.units.active_after(two, asks);
         let began = rig.clock.mono_secs();
         assert_eq!(
@@ -547,10 +556,74 @@ fn force_waits_for_every_unit_to_be_active_within_force_start_secs() {
             expected,
             "{asks} {lost}"
         );
-        assert_eq!(rig.clock.mono_secs() - began, 60, "{asks} {lost}");
-        assert_eq!(asked_active(&rig, UNIT), 1, "{asks} {lost}");
-        assert_eq!(asked_active(&rig, two), 61, "{asks} {lost}");
+        assert_eq!(rig.clock.mono_secs() - began, 60 + settled, "{asks} {lost}");
+        // One more ask each, before the stop of the version left: only an active target unit is
+        // stopped.
+        assert_eq!(asked_active(&rig, UNIT), 62, "{asks} {lost}");
+        assert_eq!(asked_active(&rig, two), 62 + settle_asks, "{asks} {lost}");
     }
+}
+
+/// Proves a force over a run set with a standby, a unit kept inactive by design (one of
+/// tierstore's two instances), reports `Succeeded` as soon as the other unit is active: both
+/// units are started, the wait ends on the first ask with no poll (the standby is asked once, at
+/// that look, and not again: it was never seen active, so the settle leaves it out), the unit
+/// that was active is watched for the 15 seconds of the settle (16 looks), and the record's
+/// verdict is `Succeeded`.
+/// Catches a force that waits for every unit and fails `start_failed` while the host's heartbeat
+/// says Live.
+#[test]
+fn force_over_a_run_set_with_an_inactive_standby() {
+    let rig = NativeHost::new("force-standby");
+    let daemon = rig.daemon();
+    let standby = unit(WEB, "standby");
+    let standby = standby.as_str();
+    rig.manifest(WEB, "2.0.0", &runs(WEB, "2.0.0", &[UNIT, standby]));
+    rig.pin(WEB, "2.0.0");
+    rig.units.active_after(standby, 1_000);
+    let began = rig.clock.mono_secs();
+    assert_eq!(daemon.order(&rig.force(WEB, "2.0.0", 1, 0)), succeeded());
+    assert_eq!(rig.clock.mono_secs() - began, 15);
+    assert_eq!(started(&rig), [UNIT, standby]);
+    assert_eq!(asked_active(&rig, UNIT), 1 + 1 + 16);
+    assert_eq!(
+        asked_active(&rig, standby),
+        2,
+        "asked before the stop and at the look that found the set live, not watched afterwards"
+    );
+    let record = rig.record(WEB).expect("the record");
+    let verdict = record.force.and_then(|force| force.verdict);
+    assert_eq!(verdict, Some(ForceVerdict::Succeeded));
+}
+
+/// Proves the force stops only the target's units that are running: a first force (no version
+/// left) and a force whose target adds a unit the service manager does not know both succeed when
+/// the stop of that unit would fail (an OpenRC script not placed yet), and the unit is started.
+/// Catches a stop of a target unit that is not active ending the force `link_failed` before
+/// anything is installed.
+#[test]
+fn a_force_does_not_stop_a_target_unit_that_is_not_running() {
+    let first = NativeHost::new("force-new-unit-first");
+    let two = unit(WEB, "two");
+    first.units.fail_stop(&two);
+    first.manifest(WEB, "1.0.0", &runs(WEB, "1.0.0", &[&two]));
+    first.pin(WEB, "1.0.0");
+    assert_eq!(
+        first.daemon().order(&first.force(WEB, "1.0.0", 1, 0)),
+        succeeded()
+    );
+    assert_eq!(first.units.active(), set(&[&two]));
+
+    let rig = NativeHost::new("force-new-unit-added");
+    let daemon = rig.daemon();
+    let three = unit(WEB, "three");
+    web(&rig, "1.0.0");
+    rig.forced(&daemon, "1.0.0", 1);
+    rig.units.fail_stop(&three);
+    rig.manifest(WEB, "2.0.0", &runs(WEB, "2.0.0", &[UNIT, &three]));
+    rig.pin(WEB, "2.0.0");
+    assert_eq!(daemon.order(&rig.force(WEB, "2.0.0", 2, 0)), succeeded());
+    assert_eq!(rig.units.active(), set(&[UNIT, &three]));
 }
 
 /// Catches a force that rolls back after a failed start, or fetches the version it left again
@@ -751,4 +824,128 @@ fn the_rig_links_into_the_daemons_packages_directory() {
         placement.fs.host_path(placement.roots.packages().dir()),
         rig.packages
     );
+}
+
+/// A hook that keeps the record of the update it is in, as a service's hook does in its own
+/// directory, and refuses the params of another update while one is on record (`bad_params`),
+/// unless `updater.after_force` says a force ended that one: then its `prepare` sets the record
+/// at rest and takes the update its params name. Each run is noted: the step, the target the
+/// params name, and whether they carry `updater.after_force`.
+#[derive(Default)]
+struct KeepingHook {
+    record: Mutex<Option<String>>,
+    runs: Mutex<Vec<(Step, String, bool)>>,
+}
+
+impl KeepingHook {
+    fn answer(&self, call: &StepCall<'_>) -> Option<StepExit> {
+        let file = call.invocation.params.as_ref().expect("a params file");
+        let params = Params::read(file).expect("the params file reads");
+        let target = params.target_version().expect("a target").to_owned();
+        let step = call.invocation.step;
+        self.runs
+            .lock()
+            .expect("the runs")
+            .push((step, target.clone(), params.after_force()));
+        let mut record = self.record.lock().expect("the record");
+        let held = record.clone().filter(|held| *held != target);
+        let code = match (step, held) {
+            (Step::Prepare, Some(_)) if params.after_force() => {
+                *record = Some(target);
+                0
+            }
+            (_, Some(_)) => 1,
+            (Step::Prepare, None) => {
+                *record = Some(target);
+                0
+            }
+            (Step::Rollback | Step::Cleanup, None) => {
+                *record = None;
+                0
+            }
+            (_, None) => 0,
+        };
+        let line = (code == 1).then(|| {
+            r#"{"class":"environment","reason":"bad_params","detail":"another update is on record"}"#
+                .to_owned()
+        });
+        Some(StepExit {
+            code: Some(code),
+            last_line: line,
+        })
+    }
+
+    /// The runs of the update to `target`: each step, and whether its params carried the key.
+    fn runs_of(&self, target: &str) -> Vec<(Step, bool)> {
+        let runs = self.runs.lock().expect("the runs");
+        runs.iter()
+            .filter(|(_, of, _)| of == target)
+            .map(|(step, _, told)| (*step, *told))
+            .collect()
+    }
+}
+
+/// Catches a force that leaves the hook's record of the update it stopped as the record of an
+/// update still on: a `force_rollback` to 1.0.0 is left in its `verify` (an instance draining),
+/// a force to 3.0.0 stops it (`forced_over`), and the hook keeps that rollback on its record. The
+/// next update, to 4.0.0, tells the hook on each of its steps that a force came before it, so the
+/// hook takes it in place of refusing its params, and it succeeds with no halt; the update after
+/// it, to 5.0.0, carries no key.
+#[test]
+fn the_update_after_a_force_over_a_pending_rollback_succeeds() {
+    let rig = NativeHost::new("force-after-rollback");
+    rig.add(WEB, "1.0.0");
+    for version in ["2.0.0", "4.0.0", "5.0.0"] {
+        web(&rig, version);
+    }
+    let (daemon, _) = rig.booted();
+    let daemon = Arc::new(daemon);
+    let hook = Arc::new(KeepingHook::default());
+    let answers = Arc::clone(&hook);
+    rig.launcher
+        .answer_steps(Arc::new(move |call: &StepCall<'_>| answers.answer(call)));
+    assert_eq!(daemon.order(&rig.update(WEB, "2.0.0", 1)), succeeded());
+    assert_eq!(*hook.record.lock().expect("the record"), None);
+
+    let gate = rig.launcher.hold(WEB, Step::Verify);
+    let stops = rig.launcher.stops_seen();
+    let rolling = {
+        let (daemon, order) = (Arc::clone(&daemon), rig.force_rollback(WEB, "1.0.0", 2));
+        spawn("the rollback order", move || daemon.order(&order))
+    };
+    gate.entered(&rolling).expect("the rollback's verify runs");
+    let waiting = rig.clock.park_next_sleep();
+    let forcing = {
+        let (daemon, order) = (Arc::clone(&daemon), rig.force(WEB, "3.0.0", 3, 0));
+        spawn("the force", move || daemon.order(&order))
+    };
+    assert_eq!(
+        stops.wait(&forcing).expect("the force stops the verify"),
+        "updater-web-verify-2"
+    );
+    waiting
+        .entered(&forcing)
+        .expect("the force waits for the lock");
+    gate.release();
+    assert_eq!(
+        rolling.join().expect("the rollback order"),
+        failed(Phase::BeforeCommit, Class::Environment, "forced_over")
+    );
+    waiting.release();
+    assert_eq!(forcing.join().expect("the force"), succeeded());
+    assert_eq!(link_of(&rig, WEB, "current").as_deref(), Some("3.0.0"));
+    assert_eq!(
+        hook.record.lock().expect("the record").as_deref(),
+        Some("1.0.0")
+    );
+
+    assert_eq!(daemon.order(&rig.update(WEB, "4.0.0", 4)), succeeded());
+    let steps = [Step::Prepare, Step::Cutover, Step::Verify, Step::Cleanup];
+    assert_eq!(hook.runs_of("4.0.0"), steps.map(|step| (step, true)));
+    assert_eq!(*hook.record.lock().expect("the record"), None);
+    assert_eq!(link_of(&rig, WEB, "current").as_deref(), Some("4.0.0"));
+
+    assert_eq!(daemon.order(&rig.update(WEB, "5.0.0", 5)), succeeded());
+    assert_eq!(hook.runs_of("5.0.0"), steps.map(|step| (step, false)));
+    assert_eq!(hook.runs_of("2.0.0"), steps.map(|step| (step, false)));
 }

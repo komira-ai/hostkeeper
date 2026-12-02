@@ -237,8 +237,8 @@ run only in the device jobs (`privileged`, `macos-device`), whose tests count to
   target changes it; `the_tree_digest_has_a_fixed_value` holds unchanged for a tree without links; `Staged::check`
   accepts a link inside `tree/`, refuses one elsewhere, and refuses a hook path or `place` source through a link.
 - **Built-in steps and uninstall (A6; `crates/hostkeeper-daemon/tests/builtin_steps.rs`, `uninstall.rs`).** `verify`
-  passes with every unit active and health 2xx, defers on a unit inactive or a non-2xx, and ends in `rollback` at the
-  deadline; `cutover` fails when a unit is not active within its bound; a service on built-in steps with no `uninstall`
+  passes with the run set live (one unit active) and health 2xx, defers on a set with no unit active or a non-2xx, and ends in `rollback` at the
+  deadline; `cutover` fails when no unit is active within its bound; a service on built-in steps with no `uninstall`
   bound is uninstalled; one with a hook program and no bound is `uninstall_unsupported`; an uninstall stopped after
   `hook_done` resumes and runs `remove` again; the previous binary started on an `uninstalling_installed` tombstone
   leaves the package and the records. A heartbeat names each installed service's installer, and none for a service of
@@ -267,9 +267,10 @@ only in the device jobs, against a signed fixture repository and signed fixture 
   `remove` runs, and is absent afterwards after a success and after a failure; a stale file of hostkeeper's text is
   removed at daemon start before any package-manager call; a `policy-rc.d` of an operator's own text is left in place,
   not replaced and not removed. A run unit with no `[Install]`, and one with no unit file in the package, is started
-  at `cutover` and at every daemon start, one with `[Install]` targets gets its links, and one already enabled by the
-  package keeps its link. The tree copy's modes are normalized (a setuid file, a group-writable file and a foreign
-  owner in the `.deb` are stripped and changed in `tree/`). A `macos-pkg` order with an attestation is `order_invalid`,
+  at `cutover` and at every daemon start (at a daemon start, only when the hook names no `boot` step), one with
+  `[Install]` targets gets its links, and one already enabled by the package keeps its link. The tree copy's modes
+  are normalized (a setuid file, a group-writable file and a foreign owner in the `.deb` are stripped and changed in
+  `tree/`). A `macos-pkg` order with an attestation is `order_invalid`,
   and one without is fetched and installed with no `gh` run (the command port's record is empty).
 - **The coordinator (A18; `crates/hostkeeper-coordinator/tests/target_move.rs`, `crates/hostkeeper-release/tests/manifest/native.rs`).**
   The pick over a fleet of every kind of host: a host running the service from archives whose daemon lists

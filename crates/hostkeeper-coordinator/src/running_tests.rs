@@ -4,6 +4,8 @@
 //! store is written (packages-native.md section 10.6, build item A18).
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use hostkeeper_enrollment::fs::FaultFs;
 use hostkeeper_proto::hostkeeper::agent::v1 as agent;
@@ -15,7 +17,7 @@ use crate::enrollment::tests::support::Rig as EnrollmentRig;
 use crate::first_serving_tests::{APPROVED, FIRST, Fixture, HK, WEB, daemon};
 use crate::marks_support::{ask_json as ask, operator, runs, who};
 use crate::picks::TARGET_FEATURE;
-use crate::testutil::{Log, Rig, beat, id};
+use crate::testutil::{Log, Rig, beat, id, ops_of};
 
 const ARCHIVE: &str = "hostkeeper-archive";
 const DB: &str = "db";
@@ -151,8 +153,51 @@ fn over_grpc(f: &Fixture) {
         .expect("a host");
     assert_eq!(
         (got.running, got.running_unix),
-        (installed, host.running_unix)
+        (installed, Some(got.last_heartbeat_unix))
     );
+}
+
+/// Proves: a host heard since the start is listed, and got, with its running time equal to the
+/// time of its last heartbeat, when the wall clock moves on at every read: right after the
+/// heartbeat and after 30 seconds of silence.
+///
+/// Catches: the running time read from the wall clock at the heartbeat, while the heartbeat's
+/// time is put back together from the wall clock read when the list is answered
+/// (komira-ai/hostkeeper#536).
+#[test]
+fn a_heard_hosts_running_time_is_its_heartbeat_time_on_a_clock_that_ticks_at_every_read() {
+    let mut rig = Rig::new("running-ticking-clock");
+    let reads = Arc::new(AtomicU64::new(1_800_000_000));
+    let unix: crate::audit_file::UnixClock = Arc::new(move || reads.fetch_add(1, Ordering::SeqCst));
+    rig.coordinator = Rig::start(&rig.dir, &rig.clock).with_ops(ops_of(&rig.dir).with_unix(unix));
+    ask(&rig, "s1", "storage", beat("1.0"));
+    let got = |rig: &Rig| {
+        rig.coordinator
+            .get_host(
+                &operator(),
+                &proto::GetHostRequest {
+                    node_id: "s1".to_owned(),
+                },
+            )
+            .expect("answered")
+            .host
+            .expect("a host")
+    };
+    for silent in [0, 30] {
+        rig.at(1_000 + silent);
+        let host = listed(&rig, "s1");
+        assert_eq!(
+            host.running_unix,
+            Some(host.last_heartbeat_unix),
+            "listed after {silent} s of silence"
+        );
+        let host = got(&rig);
+        assert_eq!(
+            host.running_unix,
+            Some(host.last_heartbeat_unix),
+            "got after {silent} s of silence"
+        );
+    }
 }
 
 /// Proves: a daemon that does not announce `target-v1` runs every service from archives,
@@ -413,6 +458,54 @@ fn the_store_is_written_only_when_what_the_host_runs_changes() {
     );
 }
 
+/// Proves: the enrollment store keeps, for each service a heartbeat lists, the version the host
+/// said it was updating it to, and none once a heartbeat says it no longer is: what a restarted
+/// coordinator holds the host's update slot by ([`crate::fleet::Fleet::hold_restored`]).
+///
+/// Catches: a record that never keeps the update a host runs (a restart then lets a second update
+/// be ordered while it runs), or keeps it after the update ended (a restart then holds the slot of
+/// a host that is done until it beats).
+#[test]
+fn the_store_keeps_the_version_each_service_is_updating_to() {
+    let f = Fixture::new("running-updating");
+    f.approve("m-1", "db-1", APPROVED, false);
+    let updating = |f: &Fixture| -> Vec<(String, Option<String>)> {
+        f.enrollment
+            .enrollment
+            .store()
+            .enrolled_host(&hostkeeper_enrollment::names::HostId::parse("db-1").expect("an id"))
+            .expect("read")
+            .expect("enrolled")
+            .running
+            .expect("kept")
+            .services
+            .into_iter()
+            .map(|one| (one.service, one.updating))
+            .collect()
+    };
+    let mut web = runs(WEB, "1.0");
+    web.updating = Some(crate::testutil::version("1.1"));
+    f.beat("db-1", "storage", FIRST, vec![web, runs(DB, "2.0")]);
+    assert_eq!(
+        updating(&f),
+        [
+            (DB.to_owned(), None),
+            (WEB.to_owned(), Some("1.1".to_owned()))
+        ]
+    );
+    f.beat(
+        "db-1",
+        "storage",
+        FIRST + 15,
+        vec![runs(WEB, "1.1"), runs(DB, "2.0")],
+    );
+    assert_eq!(
+        updating(&f),
+        [(DB.to_owned(), None), (WEB.to_owned(), None)],
+        "the update ended"
+    );
+}
+
 /// What the enrollment store kept of `host`: when.
 fn listed_kept(f: &Fixture, host: &str) -> Option<u64> {
     f.enrollment
@@ -563,6 +656,8 @@ fn a_coordinator_without_enrollment_lists_the_hosts_it_heard() {
 fn a_host_denied_while_the_page_was_made_is_not_listed() {
     let rig = Rig::new("running-denied-between");
     let page = vec![(id("db-1"), None)];
-    let (hosts, kept) = rig.coordinator.page_hosts(page, vec![None]);
+    let (hosts, kept) = rig
+        .coordinator
+        .page_hosts(page, vec![None], Duration::ZERO, 0);
     assert_eq!((hosts, kept.len()), (Vec::new(), 0));
 }

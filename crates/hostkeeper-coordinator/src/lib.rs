@@ -46,8 +46,11 @@
 //!   carries no order);
 //! - [`force`]: the fleet-wide fix, a hookless `force` ordered at once past the update plan,
 //!   and [`orders`], the typed orders a heartbeat answer carries (`force`, `abort`,
-//!   `clear_record`, `install`, `uninstall`), with [`clear_record`], `Hosts.ClearRecord`, and
-//!   [`retry`], `Hosts.Retry`, which sets a host's failed report aside so it is ordered again;
+//!   `clear_record`, `install`, `uninstall`, and `force_rollback`, the gate's update to a version
+//!   below the one a host runs, from the module `force_rollback`), with [`clear_record`],
+//!   `Hosts.ClearRecord`, and [`retry`], `Hosts.Retry`, which sets a host's failed report aside
+//!   so it is ordered again, and [`auto_force`], the forces the coordinator orders by itself (the
+//!   readiness restart and the repair of a halted host);
 //! - [`operator`]: the operator's calls over the messages of `hostkeeper.operator.v1` (marks,
 //!   halts, aborts, exclusions, holds, the audit log), and [`assign`], its assignment calls
 //!   (`Services.Assign`, `Unassign`, `SetMinVersion`, `List`), [`service_repository`], its
@@ -134,6 +137,7 @@ pub mod assign;
 pub mod assignment;
 pub mod audit_actions;
 pub(crate) mod audit_file;
+pub(crate) mod auto_force;
 pub mod backup;
 pub mod bake;
 mod bmc_report;
@@ -155,6 +159,7 @@ pub(crate) mod failed_hosts;
 mod features;
 pub mod fleet;
 pub mod force;
+pub(crate) mod force_rollback;
 pub(crate) mod full_disk_access;
 pub(crate) mod graceful;
 pub(crate) mod group_converge;
@@ -164,10 +169,12 @@ pub(crate) mod group_scope;
 pub(crate) mod group_uninstall;
 pub mod grpc;
 pub mod halt;
+pub(crate) mod halt_heal;
 pub(crate) mod health;
 pub mod holds;
 pub(crate) mod host_group_proto;
 pub(crate) mod host_groups;
+pub mod host_health;
 pub mod host_move;
 pub mod hosts;
 pub mod http;
@@ -222,6 +229,7 @@ mod plan_memo;
 pub mod prerequisites;
 pub mod proxy_protocol;
 mod queue;
+pub(crate) mod readiness_restart;
 pub mod reconcile;
 pub mod registry;
 pub(crate) mod releases;
@@ -235,6 +243,7 @@ pub(crate) mod repository_serve;
 pub mod retry;
 pub mod rollouts;
 mod running;
+pub(crate) mod self_heal;
 pub(crate) mod serial_console_report;
 pub mod service;
 mod service_errors;
@@ -242,6 +251,7 @@ pub(crate) mod service_put;
 pub(crate) mod service_repository;
 pub mod services;
 pub mod session;
+pub(crate) mod silent;
 pub(crate) mod ssh_access;
 pub(crate) mod ssh_book;
 pub mod ssh_ca;
@@ -361,6 +371,8 @@ mod first_serving_tests;
 #[cfg(test)]
 mod fleet_retry_tests;
 #[cfg(test)]
+mod force_rollback_tests;
+#[cfg(test)]
 mod force_targets_tests;
 #[cfg(test)]
 mod force_tests;
@@ -379,6 +391,8 @@ mod group_first_install_tests;
 #[cfg(test)]
 mod group_force_tests;
 #[cfg(test)]
+mod group_halt_scope_tests;
+#[cfg(test)]
 mod group_incident_tests;
 #[cfg(test)]
 mod group_install_order_tests;
@@ -394,6 +408,12 @@ mod group_set_desired_tests;
 mod group_uninstall_tests;
 #[cfg(test)]
 mod halt_absent_tests;
+#[cfg(test)]
+mod halt_heal_force_tests;
+#[cfg(test)]
+mod halt_heal_served_tests;
+#[cfg(test)]
+mod halt_heal_tests;
 #[cfg(test)]
 mod halt_membership_tests;
 #[cfg(test)]
@@ -473,6 +493,8 @@ mod one_live_update_coordinator_tests;
 #[cfg(test)]
 mod one_live_update_release_tests;
 #[cfg(test)]
+mod one_live_update_restart_tests;
+#[cfg(test)]
 mod one_live_update_tests;
 #[cfg(test)]
 mod operator_layout_sled_tests;
@@ -510,6 +532,10 @@ mod priority_tests;
 mod queue_stuck_tests;
 #[cfg(test)]
 mod queue_tests;
+#[cfg(test)]
+mod readiness_restart_tests;
+#[cfg(test)]
+mod readiness_restart_verdict_tests;
 #[cfg(test)]
 mod recorded_definition_tests;
 #[cfg(test)]
@@ -583,6 +609,8 @@ mod services_tests;
 mod session_tests;
 #[cfg(test)]
 mod silent_health_tests;
+#[cfg(test)]
+mod silent_tests;
 #[cfg(test)]
 mod stages_edge_tests;
 #[cfg(test)]

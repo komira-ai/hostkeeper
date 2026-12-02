@@ -1,8 +1,8 @@
 //! The command line of the `hostkeeper` binary: `hostkeeper daemon` and its flags, and
 //! `hostkeeper maintenance-hook`, the maintenance hook the daemon runs as a step
 //! ([`crate::maintenance_hook`]), which exits with the hook contract's codes; and the verbs root
-//! runs on the host itself with the coordinator out of reach, `hostkeeper activate`, `pin` and
-//! `unpin` ([`crate::local`], which says their exit statuses).
+//! runs on the host itself, `hostkeeper activate`, `pin`, `unpin` (with the coordinator out of
+//! reach) and `renew` ([`crate::local`], which says their exit statuses).
 //! Configuration comes in as flags only, never from the environment (AGENTS.md S2); every
 //! default is a constant here.
 //!
@@ -74,7 +74,6 @@ use crate::mac::HostIoreg;
 use crate::maintenance_collect::{Collector, LinuxScope};
 use crate::maintenance_facts::MaintenanceFacts;
 use crate::maintenance_hook::HookArgs;
-use crate::maintenance_softwareupdate::MacosMajor;
 use crate::maintenance_state::{RunReported, on_demand_of};
 use crate::notify::{
     NoNotifier, NoWatchdog, ReadyFile, ReadyNotifier, SystemdNotifier, SystemdWatchdog, Watchdog,
@@ -114,6 +113,10 @@ pub const DEFAULT_PACKAGE_LOCK_WAIT_SECS: u64 = 300;
 /// The largest `--package-lock-wait-secs`: an hour, the longest wait a step may ask for
 /// (`hostkeeper_steps::runner::MAX_RETRY_SECS`).
 pub const MAX_PACKAGE_LOCK_WAIT_SECS: u64 = 3600;
+/// The default of `--launchd-unload-secs`: five minutes.
+pub const DEFAULT_LAUNCHD_UNLOAD_SECS: u64 = 300;
+/// The largest `--launchd-unload-secs`: an hour.
+pub const MAX_LAUNCHD_UNLOAD_SECS: u64 = 3600;
 /// The variable systemd sets for a `Type=notify` unit: the address of its notify socket.
 pub const NOTIFY_SOCKET: &str = "NOTIFY_SOCKET";
 /// The variable systemd sets for a unit with `WatchdogSec=`: the watchdog's timeout in
@@ -158,7 +161,8 @@ pub enum Command {
     /// Run a step of the maintenance hook: the OS work of a maintenance run, which the daemon
     /// runs as it runs a hook's step.
     MaintenanceHook(HookArgs),
-    /// `activate`, `pin` and `unpin`: what root runs on the host itself ([`crate::local`]).
+    /// `activate`, `pin`, `unpin` and `renew`: what root runs on the host itself
+    /// ([`crate::local`]).
     #[command(flatten)]
     Local(crate::local::LocalVerb),
 }
@@ -210,15 +214,18 @@ pub struct DaemonFlags {
         value_parser = clap::value_parser!(u64).range(0..=MAX_KEEP_VERSIONS),
     )]
     pub keep_versions: u64,
+    /// The seconds (1 to 3600) a Mac's stop of a launchd job waits at most for launchd to unload
+    /// it after `launchctl bootout`, so the next start bootstraps it; still loaded then fails it.
+    #[arg(
+        long,
+        default_value_t = DEFAULT_LAUNCHD_UNLOAD_SECS,
+        value_parser = clap::value_parser!(u64).range(1..=MAX_LAUNCHD_UNLOAD_SECS),
+    )]
+    pub launchd_unload_secs: u64,
     /// Which Linux updates the host reports due (`maintenance-v1`): `security`, the default,
     /// security updates and newer kernels; `all`, every update. It applies to a Linux host alone.
     #[arg(long, value_enum, default_value_t = LinuxScope::Security)]
     pub maintenance_linux_scope: LinuxScope,
-    /// Whether a Mac reports the newest major upgrade of macOS due (`maintenance-v1`); without
-    /// the flag, a major upgrade is never due, though `softwareupdate` lists it. A Linux host
-    /// ignores it.
-    #[arg(long)]
-    pub maintenance_macos_major: bool,
     /// The heartbeat loop's flag: `--heartbeat-secs`.
     #[command(flatten)]
     pub link: LoopFlags,
@@ -237,6 +244,7 @@ impl DaemonFlags {
             trusted_uid: 0,
             package_lock_wait_secs: self.package_lock_wait_secs,
             keep_versions: self.keep_versions,
+            launchd_unload_secs: self.launchd_unload_secs,
         }
     }
 }
@@ -330,7 +338,6 @@ pub fn run_with(cli: Cli, systemd: SystemdVars) -> ExitCode {
             &flags.settings(),
             period,
             flags.maintenance_linux_scope,
-            MacosMajor::from_flag(flags.maintenance_macos_major),
             notifier.as_ref(),
             watchdog,
         )
@@ -389,7 +396,6 @@ fn daemon(
     settings: &Settings,
     period: NonZeroU64,
     scope: LinuxScope,
-    major: MacosMajor,
     notifier: &dyn ReadyNotifier,
     watchdog: Box<dyn Watchdog>,
 ) -> Result<(), StartError> {
@@ -404,7 +410,6 @@ fn daemon(
         settings,
         period,
         scope,
-        major,
         own_version,
         notifier,
         watchdog,
@@ -415,7 +420,6 @@ async fn start_and_serve(
     settings: &Settings,
     period: NonZeroU64,
     scope: LinuxScope,
-    major: MacosMajor,
     own_version: HostkeeperVersion,
     notifier: &dyn ReadyNotifier,
     watchdog: Box<dyn Watchdog>,
@@ -429,10 +433,20 @@ async fn start_and_serve(
         period,
         platform.kind,
         scope,
-        major,
         watchdog,
     );
-    start::serve(started, links).await;
+    let waits: Arc<dyn Clock> = Arc::new(host_clock());
+    let (health, stop) = (links.health.as_ref(), &links.stop);
+    crate::hardware_sources::start_host(
+        platform.kind,
+        health,
+        &links.clock,
+        &waits,
+        stop,
+        &ThreadDispatch,
+    );
+    let terminated = crate::terminate::sigterm(links.log.as_ref());
+    start::serve_until(started, links, terminated).await;
     Ok(())
 }
 
@@ -466,9 +480,9 @@ async fn start_and_serve(
 /// - every host reports what it last found of its maintenance ([`maintenance_source`] over
 ///   [`crate::maintenance_collectors::at_host`]): a Linux host under `scope`, from the packages
 ///   `placed.json` records and its package manager, which waits for a held lock for the daemon's
-///   `--package-lock-wait-secs`; a Mac from `sw_vers`, `softwareupdate`,
-///   `fdesetup`, its data volume and its Command Line Tools, a major upgrade due under `major`,
-///   and its Xcodes, its update account and its device-management conflicts;
+///   `--package-lock-wait-secs`; a Mac from `sw_vers`, `softwareupdate` (with the newest major
+///   upgrade it is offered), `fdesetup`, its data volume and its Command Line Tools, and its
+///   Xcodes, its update account and its device-management conflicts;
 /// - every heartbeat of a Linux host reports its BMC's address and MAC, read through
 ///   `/dev/ipmi0` ([`crate::bmc::at_host`]);
 /// - when `files` names a console, the enrollment loop writes its issue file, naming the daemon
@@ -481,7 +495,6 @@ pub fn host_links(
     period: NonZeroU64,
     kind: PlatformKind,
     scope: LinuxScope,
-    major: MacosMajor,
     watchdog: Box<dyn Watchdog>,
 ) -> Links {
     let ctx = daemon.ctx();
@@ -507,6 +520,8 @@ pub fn host_links(
     let link = HostLink::new(
         ctx.config.clone(),
         files.pki.clone(),
+        ctx.dirs.state.clone(),
+        crate::coordinator_address::host_lookup(),
         Arc::clone(&ctx.clock),
         log.clone(),
     );
@@ -523,11 +538,13 @@ pub fn host_links(
         daemon,
         kind,
         scope,
-        crate::maintenance_collectors::at_host(kind, major, ctx.repository_ports.lock_wait_secs),
+        crate::maintenance_collectors::at_host(kind, ctx.repository_ports.lock_wait_secs),
         Arc::new(SystemUnixClock),
         Arc::new(ThreadDispatch),
         log.clone(),
     );
+    let health =
+        crate::host_health::at_host(kind, &ctx.dirs.state, ctx.clock.as_ref(), log.clone());
     let clock: Arc<dyn hostkeeper_link::UnixClock> = Arc::new(SystemUnixClock);
     Links {
         enroller: Box::new(move || host_enroller(&endpoint, &pki, settings.clone(), kind)),
@@ -560,6 +577,7 @@ pub fn host_links(
         operator_keys: Some(Arc::new(operator_keys)),
         prerequisites: Some(Arc::new(prerequisites)),
         maintenance,
+        health: Some(health),
     }
 }
 
@@ -669,7 +687,8 @@ pub fn start_with(
     crate::auto_install::at_host_start(platform.kind);
     crate::update_account_make::at_host_start(platform.kind);
     crate::layout::ensure_state_dirs(settings)?;
-    Adapters::for_platform(platform)
+    let unload = crate::adapters::unload_wait(settings, Arc::new(host_clock()));
+    Adapters::for_platform(platform, unload)
         .and_then(|adapters| host_ports(&config, settings, files, own_version, adapters))
         .and_then(|ports| start::startup_notifying(settings, ports, own_version, notifier))
 }
@@ -842,7 +861,8 @@ pub fn host_ports(
         });
     }
     let clock: Arc<dyn Clock> = Arc::new(host_clock());
-    let coordinator = crate::mirror::over_coordinator(config, &files.pki, Arc::clone(&clock));
+    let coordinator =
+        crate::mirror::over_coordinator(config, &files.pki, &settings.state_dir, clock.clone());
     if files.repositories.is_some()
         && let Some(fetch) = &coordinator
     {

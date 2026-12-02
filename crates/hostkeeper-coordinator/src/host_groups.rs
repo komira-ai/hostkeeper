@@ -182,6 +182,11 @@ pub(crate) struct Policy {
     /// when every key is at its default.
     #[serde(skip_serializing_if = "is_default_maintenance")]
     pub(crate) maintenance: Maintenance,
+    /// Whether what the coordinator does by itself to get a service serving again is paused for
+    /// the group's hosts ([`crate::self_heal`]); not written while false, so a coordinator that
+    /// predates the key reads the file.
+    #[serde(skip_serializing_if = "is_false")]
+    pub(crate) self_heal_paused: bool,
 }
 
 impl Default for Policy {
@@ -198,8 +203,17 @@ impl Default for Policy {
             min_up: 0,
             live_rollouts: None,
             maintenance: Maintenance::default(),
+            self_heal_paused: false,
         }
     }
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+fn is_false(flag: &bool) -> bool {
+    !*flag
 }
 
 #[expect(
@@ -287,6 +301,10 @@ impl Policy {
             ("min_up", self.min_up != other.min_up),
             ("live_rollouts", self.live_rollouts != other.live_rollouts),
             ("maintenance", self.maintenance != other.maintenance),
+            (
+                "self_heal_paused",
+                self.self_heal_paused != other.self_heal_paused,
+            ),
         ]
         .into_iter()
         .filter_map(|(key, changed)| changed.then_some(key))
@@ -687,6 +705,21 @@ impl OpsState {
                 .map(|marks| &marks.halt_acked),
         };
         acked.map_or(&[], Vec::as_slice)
+    }
+
+    /// The halt reports kept while the halt of `service` stood, as a decision in `group` reads
+    /// them, without copying the marks.
+    pub(crate) fn halt_seen_in(&self, group: Option<&GroupName>, service: &str) -> &[HaltAck] {
+        let seen = match group {
+            None => self.services.get(service).map(|marks| &marks.halt_seen),
+            Some(group) => self
+                .host_groups
+                .0
+                .get(group)
+                .and_then(|packages| packages.get(service))
+                .map(|marks| &marks.halt_seen),
+        };
+        seen.map_or(&[], Vec::as_slice)
     }
 
     /// How many halts of `service` an operator has cleared, as a decision in `group` reads it.

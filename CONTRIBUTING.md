@@ -101,8 +101,11 @@ this repository. It is advisory, never required: `ci.yml` stays the gate. Its jo
 `id-token: write` so that komira's farm-connect action can join the farm's private network with
 the job's OIDC token, under the exact `if:` the workflow lint gives it (a fork's pull request and
 Dependabot's are skipped; a fork's gets no OIDC token), and the lint holds that action's inputs to the organisation's variables
-of their names. What it builds, what it leaves to `ci.yml` and why, and how to run it yourself:
-[docs/farm.md](docs/farm.md).
+of their names. Its builds run through komira's buck2-farm action: a build whose connection to
+the farm has heard nothing for 5 minutes is ended and run again once the farm answers, as is one
+cut by a lost connection, at most three runs, each told in one line of the log and of the job
+summary. What it builds, what it leaves to `ci.yml` and why, what a run again looks like, and how
+to run it yourself: [docs/farm.md](docs/farm.md).
 
 ## The merge queue
 
@@ -226,6 +229,26 @@ open with its failed check, and comes back only when it is added to the queue ag
 **The Mac's checks keep their place.** No merge group runs a macOS job, as no pull request does:
 the Mac's tests stay in `release.yml`'s beta stage after the merge
 ([The Mac's beta stage](#the-macs-beta-stage)), and hold only the macOS installer's promotion.
+
+**Turning the queue on, and backing it out.** The ruleset and the settings above take effect
+only once a repository admin applies them, from the two JSON blocks as they are on `main`: the
+first as the body of `POST /repos/komira-ai/hostkeeper/rulesets`, the second as the body of
+`PATCH /repos/komira-ai/hostkeeper`. Until that is done, `main` requires no check and a pull
+request merges directly. The `merge_group` triggers of the two workflows do nothing then, because
+no queue sends that event. To back out:
+
+- to stop queueing but keep the four required checks, `PUT /repos/komira-ai/hostkeeper/rulesets/<id>`
+  with the same ruleset less its `merge_queue` rule. A pull request still in the queue leaves it
+  and stays open; it, like every other, is then merged directly once its checks have passed;
+- to remove every rule from `main`, `DELETE /repos/komira-ai/hostkeeper/rulesets/<id>`.
+
+Neither touches the squash-message settings: direct squash merges keep the pull request's title
+and a blank body until `PATCH /repos/komira-ai/hostkeeper` sets them back.
+
+Either way the workflows stay as they are: a pull request runs the same checks with or without a
+queue. To change the queue's parameters, change the JSON above and the lint's
+`merge_queue::queue()` (in `crates/xtask/tests/workflows/merge_queue.rs`) in one pull request,
+then apply the ruleset again (`PUT`) after the merge.
 
 ## The privileged workflow: real systemd, after a merge
 

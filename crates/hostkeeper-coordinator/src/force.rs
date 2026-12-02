@@ -27,17 +27,22 @@
 //! nothing from the force; a target the pick finds no entry for ([`crate::picks`]: `no_target`,
 //! `no_build_for_host`, `installer_dropped`) is listed `skipped` with that reason, as is every
 //! target of a version with no release kept, which orders nothing; a host named in
-//! the call that does not run the service is listed `skipped` as `unknown_target`. Each host
-//! ordered gets the entry picked for it.
+//! the call that does not run the service is listed `skipped` as `unknown_target`; a target that
+//! already runs the version and is settled there ([`settled_at`]: its service is not absent and
+//! its last update is no failure of that version) is listed `skipped` as `already_runs_version`,
+//! so `targeted` counts the hosts the force sends an order. Each host ordered gets the entry
+//! picked for it.
 //!
 //! The force stands until CI or an operator sets another version ([`end_by_ci`],
 //! [`end_by_setter`]) or another force replaces it. While it stands the automatic rollback of the service is suspended
 //! ([`crate::reconcile`]) and the pairs it orders take no update slot ([`crate::decide`]) and are
 //! no eligible host of the plan ([`crate::stages`]), so the slot accounting is the same when it
 //! ends as if it had never been; the new desired version it sets starts the plan over. Its order
-//! goes to each host it orders at every heartbeat until the host runs the version, is running the force, or
-//! reported a verdict of it ([`crate::orders`]); a host that reported the force failed is not
-//! ordered again, and a second force orders it again.
+//! goes to each host it orders at every heartbeat until the host runs the version and is settled
+//! there, is running the force, or reported a verdict of it ([`crate::orders`]); a host that
+//! reported the force failed is not ordered again, and a second force orders it again, to the
+//! version the first failed at too: a host that failed at its last step stays on the target, absent
+//! or with the failure as its last update, and is not settled there.
 //!
 //! Once the coordinator holds a host group the force is a deployment to groups (`group_force.rs`):
 //! it sets the group's desired version and keeps its marks in the group.
@@ -48,6 +53,7 @@ use std::time::Duration;
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use hostkeeper_proto::hostkeeper::operator::v1::force_request::Targets;
 use hostkeeper_wire::version::Version;
+use hostkeeper_wire::wire::{Health, Heartbeat, Outcome};
 use hostkeeper_wire::{HostId, RoleName};
 use serde::{Deserialize, Serialize};
 
@@ -142,7 +148,8 @@ pub struct Plan {
     /// The targeted hosts skipped because an operator holds the pair.
     pub held: Vec<String>,
     /// The other targeted hosts not ordered, each with its reason token (`daemon_too_old`,
-    /// `unknown_target`, or the pick's: `no_target`, `no_build_for_host`, `installer_dropped`).
+    /// `already_runs_version`, `unknown_target`, or the pick's: `no_target`,
+    /// `no_build_for_host`, `installer_dropped`).
     pub skipped: Vec<(String, &'static str)>,
     /// The versions the ordered hosts run that are newer than the version forced: a downgrade
     /// leaves them, and they are marked bad.
@@ -164,8 +171,8 @@ impl From<UnknownTarget> for proto::ReleasesRefusal {
 
 /// Whom a force of `def` to `version` with `targets` orders in `fleet` at `now`: the hosts of
 /// the service the targets name, less the held pairs (unless `include_held`), the hosts whose
-/// daemon did not announce [`FEATURE`] and those the pick finds no entry for. A pure function: it
-/// changes nothing.
+/// daemon did not announce [`FEATURE`], those settled at `version` already ([`settled_at`]) and
+/// those the pick finds no entry for. A pure function: it changes nothing.
 ///
 /// # Errors
 /// [`UnknownTarget`]: a role `def` does not run on, or a host the fleet has not heard from.
@@ -185,9 +192,9 @@ pub fn plan(
             .hosts_in(def)
             .filter(|(_, host)| def.roles.contains(host.role_name()))
     };
-    let targeted: Vec<(HostId, Version)> = match targets {
+    let targeted: Vec<(HostId, &Heartbeat)> = match targets {
         ForceTargets::Fleet => members()
-            .map(|(id, host)| (id.clone(), host.beat.version.clone()))
+            .map(|(id, host)| (id.clone(), &host.beat))
             .collect(),
         ForceTargets::Role(role) => {
             if !def.roles.contains(role) {
@@ -195,7 +202,7 @@ pub fn plan(
             }
             members()
                 .filter(|(_, host)| host.role_name() == role.as_str())
-                .map(|(id, host)| (id.clone(), host.beat.version.clone()))
+                .map(|(id, host)| (id.clone(), &host.beat))
                 .collect()
         }
         ForceTargets::Hosts(names) => {
@@ -205,25 +212,26 @@ pub fn plan(
                     return Err(UnknownTarget);
                 }
                 match members().find(|(member, _)| **member == id) {
-                    Some((_, host)) => {
-                        found.push((id.clone(), host.beat.version.clone()));
-                    }
+                    Some((_, host)) => found.push((id.clone(), &host.beat)),
                     None => plan.skipped.push((id.to_string(), "unknown_target")),
                 }
             }
             found
         }
     };
-    for (id, running) in targeted {
+    for (id, beat) in targeted {
+        let running = &beat.version;
         if !include_held && fleet.is_held(service, &id) {
             plan.held.push(id.to_string());
         } else if !fleet.announced(&id, FEATURE) {
             plan.skipped.push((id.to_string(), "daemon_too_old"));
+        } else if settled_at(beat, version) {
+            plan.skipped.push((id.to_string(), "already_runs_version"));
         } else if let Some(why) = unordered(service, version, &id, fleet) {
             plan.skipped.push((id.to_string(), why));
         } else {
-            if !version.at_least(&running) && !plan.left.contains(&running) {
-                plan.left.push(running);
+            if !version.at_least(running) && !plan.left.contains(running) {
+                plan.left.push(running.clone());
             }
             plan.ordered.push(id);
         }
@@ -238,6 +246,19 @@ pub fn plan(
         }
     }
     Ok(plan)
+}
+
+/// Whether the host whose beat of the service is `beat` runs `version` and is settled there: it
+/// reports the version, its service is not [`Health::Absent`], and its last update is no
+/// [`Outcome::Failed`] update to that version. A force that failed at its last step leaves the
+/// host on the target (design 5.6), so the version alone does not say the host needs no force of
+/// it; a host that is not settled at the version is ordered a force of it again.
+pub(crate) fn settled_at(beat: &Heartbeat, version: &Version) -> bool {
+    let failed_there = beat
+        .last_update
+        .as_ref()
+        .is_some_and(|last| last.outcome == Outcome::Failed && last.target == *version);
+    beat.version == *version && beat.health != Health::Absent && !failed_there
 }
 
 /// Why the force of `service` to `version` orders the host `id` nothing: the pick finds the host

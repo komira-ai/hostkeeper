@@ -104,6 +104,7 @@ fn service(facts: &ServiceFacts) -> Result<ServiceBeat, Unsendable> {
     };
     Ok(ServiceBeat {
         local_halt: None,
+        health_reason: None,
         name: name.to_owned(),
         version: version(&facts.version)?,
         health: health(facts.health),
@@ -286,6 +287,7 @@ pub(crate) fn reply(answer: Answer) -> Mapped {
             ssh: None,
             prerequisites: None,
             maintain: None,
+            health_written: Vec::new(),
         },
         update,
     }

@@ -251,6 +251,14 @@ pub fn said(response: &agent::HeartbeatResponse) -> Option<Said> {
             i.index_digest,
             i.target,
         )),
+        Verb::ForceRollback(r) => Some((
+            "force_rollback",
+            r.service,
+            r.version,
+            r.package_digest,
+            r.index_digest,
+            r.target,
+        )),
         Verb::Force(f) => Some((
             "force",
             f.service,

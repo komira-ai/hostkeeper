@@ -469,6 +469,15 @@ maintainer script, and the unit enabled); **cutover**; **verify**; then **cleanu
 - **verify** asks systemd whether `pxe.service` is active, and asks the daemon to try again until it is.
 - **cleanup** removes every other version directory of `/var/lib/pxe`.
 
+The package also names a boot step, **reconcile**, which the daemon runs at each of its starts and
+after a force of `pxe`, before it starts the unit. When `/var/lib/pxe/current` already points at
+the version's directory it does nothing. Otherwise it does what **prepare** does (keeping a sealed
+directory of that version), points `current` at the version, and restarts `pxe.service` if it
+runs. So a forced version serves its own boot files, never those of the version before it; a
+force whose boot files cannot be fetched fails `boot_step_failed` and leaves the unit stopped.
+At a daemon start the step is bounded by the package's `cutover` bound (120 s), which a fetch may
+not fit in: it then fails with an alert and the server keeps the boot files it has.
+
 When a step refuses, the update fails and the version that was serving
 keeps serving; on the first install nothing is left running and `/var/lib/pxe` holds no new
 directory. The reason is in the host's `Last update` on the Host page and in the journal. The

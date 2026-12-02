@@ -91,7 +91,7 @@ plan: its stages with their sizes and hosts, each host `waiting`, `updating`, `b
 | waits | meaning |
 |---|---|
 | `paused` | an operator paused the plan (by whom, and why, is shown) |
-| `halted` | the package is halted, or the desired version is marked bad |
+| `halted` | a halt holds every host of the package at its desired version (an operator's halt, or a host's halt reported at that version: [holds-and-force.md](holds-and-force.md#marks)), or the desired version is marked bad |
 | `rollout_elsewhere` | another service's rollout is live (see `--live-rollouts` below) |
 | `quiet` | the coordinator was started recently and has not heard the fleet, or (on the database store) the fleet's beats had a gap, or the database's link is lost |
 | `manual_advance` | the next stage is `manual`: it waits for `Rollouts.Advance` |
@@ -333,6 +333,28 @@ others done, the plan would say `nothing_to_order` and hold no other service, an
 `host_halt` would list the node with the halt's reason and when it wrote it, until an operator
 clears it (`Releases.ClearHalt`).
 
+## A version set back
+
+A desired version below the one a host runs (an operator's `hk releases set-desired` of an older
+release, or an automatic rollback to the last good one) rolls the hosts back through the same plan
+as an update: its stages, `canary`, `max_updating`, `min_up`, holds, deferrals and `bake_beats`.
+Each host is ordered a `force_rollback`, the hooked update to a lower version: the service's hook
+runs `prepare`, `cutover`, `verify` and `cleanup` as for an update, so a hook that defers until the
+service around it is healthy holds the rollback the same way. A version is below the running one
+by the order the daemon compares versions by (`1.10` above `1.9`, `4.55+b2` above `4.55+b1`), so
+two builds of one release are told apart.
+
+Only a daemon that announced `force-rollback-v1` is ordered it. The coordinator offers the feature
+in every gRPC answer and a daemon of this release names it from its next heartbeat; a host whose
+daemon has not named it (an earlier release, or the first heartbeat after the daemon started) is
+ordered no rollback, and the rollout status gives it the `hold` `unsupported` until it does. An earlier daemon would refuse
+an `update` below the version it runs (`below_running`), and a host that failed the desired version
+is not ordered it again.
+
+To roll some hosts back last, hold them (`hk services hold`), let the plan move the others, and
+release them one at a time. `hk releases force` stays the repair that passes the plan, the hook and
+holds: it stops the units and switches with no step of an update, running only the target's boot step ([Force, holds and abort](#force-holds-and-abort)).
+
 ## Across services: `--live-rollouts`
 
 `hostkeeper-coordinator serve --live-rollouts N` (default 1, 1 to 16) is how many services may
@@ -377,6 +399,21 @@ them (`waiting_on`) and, for each, why it is live and on which host (`waiting_on
 `promotion_pending`, `ordered`, `baking` with the host, or `plan_under_way`); the web UI shows it as
 `rollout_elsewhere on hello (baking on db-5)`. A service that is live is never held by the others.
 The default keeps one service's rollout at a time in each group.
+
+**A host silent mid-update.** A host whose last heartbeat said it was updating a service (or
+waiting for that update's promotion) keeps its update slot and keeps the service's rollout live
+while it is silent, because the update may still be running. That lasts one hour (3600 s: the
+longest `verify_deadline_secs` among the farm's hooks, 2500 s, plus a margin). After an hour, that
+heartbeat holds no slot and no place, the other services' rollouts go on, and the critical alert
+`silent_while_updating` names the host, the service and the update's version. The coordinator
+stops nothing on the host and sends it nothing. When the host heartbeats again, the alert clears
+and the host is read from that heartbeat: if it still says it updates, it holds its slot and its
+service's rollout place again (a rollout that started meanwhile runs on). A host whose last report
+is a failure keeps its slot as before, and frees it only by an operator's action. An update whose
+`prepare` is declared with no bound (`prepare = 0`) is held to the updater's ceiling of one hour.
+After that hour the step is stopped, its `rollback` runs, and the host reports the update
+deferred with the reason `prepare_ceiling`. The host keeps the version it runs, and the
+coordinator offers the new version again after the group's `defer_backoff`.
 
 ## What a restart keeps
 

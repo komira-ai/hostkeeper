@@ -42,6 +42,11 @@ export namespace hostkeeper_operator_v1 {
     detail?: string;
     tries?: string;
     sinceUnix?: string;
+    lastSeenUnix?: string;
+    acknowledged?: boolean;
+    likelyCause?: string;
+    events?: string[];
+    finding?: string;
   }
   export type AlertKind =
     | "ALERT_KIND_UNSPECIFIED"
@@ -68,7 +73,16 @@ export namespace hostkeeper_operator_v1 {
     | "ALERT_KIND_HOST_HALT"
     | "ALERT_KIND_MAINTENANCE_HALTED"
     | "ALERT_KIND_MAINTENANCE_NOT_BACK"
-    | "ALERT_KIND_REPEATED_DEFERRAL";
+    | "ALERT_KIND_REPEATED_DEFERRAL"
+    | "ALERT_KIND_HARDWARE_FAULT"
+    | "ALERT_KIND_CAPACITY_REGRESSED"
+    | "ALERT_KIND_STORAGE_FAILING"
+    | "ALERT_KIND_UNEXPECTED_REBOOT"
+    | "ALERT_KIND_SERVICE_UNHEALTHY"
+    | "ALERT_KIND_SERVICE_CRASH_LOOP"
+    | "ALERT_KIND_HOST_NOT_MONITORED"
+    | "ALERT_KIND_BMC_MISSING"
+    | "ALERT_KIND_SILENT_WHILE_UPDATING";
   export type AlertSeverity = "ALERT_SEVERITY_UNSPECIFIED" | "ALERT_SEVERITY_CRITICAL" | "ALERT_SEVERITY_WARNING";
   export interface ApiTokenInfo { name?: string; source?: hostkeeper_operator_v1.ApiTokenSource; createdBy?: string; createdUnix?: string; owner?: string; }
   export type ApiTokenSource = "API_TOKEN_SOURCE_UNSPECIFIED" | "API_TOKEN_SOURCE_STORE" | "API_TOKEN_SOURCE_TOKENS_FILE";
@@ -258,7 +272,7 @@ export namespace hostkeeper_operator_v1 {
   export interface GetRepositoryRequest { name?: string; }
   export interface GetRepositoryResponse { repository?: hostkeeper_operator_v1.RegisteredRepository; }
   export interface GroupPackage { package?: string; desiredVersion?: string; minVersion?: string; convergence?: hostkeeper_operator_v1.Convergence; }
-  export interface HaltRecord { nodeId?: string; check?: string; target?: string; report?: hostkeeper_agent_v1.UpdateResult; }
+  export interface HaltRecord { nodeId?: string; check?: string; target?: string; report?: hostkeeper_agent_v1.UpdateResult; forceCommand?: string; }
   export interface HaltRequest { service?: string; reason?: string; }
   export interface HaltResponse { entry?: hostkeeper_operator_v1.AuditEntry; }
   export interface HoldMark { scope?: hostkeeper_operator_v1.HoldScope; service?: string; reason?: string; setBy?: string; setUnix?: string; }
@@ -339,6 +353,8 @@ export namespace hostkeeper_operator_v1 {
     platform?: hostkeeper_agent_v1.Platform;
     hostGroup?: string;
     enrolledHostId?: string;
+    installedMemoryBytes?: string;
+    memoryModules?: number;
   }
   export interface LayoutPlacement { subject?: hostkeeper_operator_v1.LayoutSubject; rack?: string; heightU?: number; u?: number; sled?: string; slot?: number; address?: string; }
   export interface LayoutRack { id?: string; row?: string; heightU?: number; number?: number; }
@@ -571,6 +587,7 @@ export namespace hostkeeper_operator_v1 {
   export interface MoveHostResponse { entry?: hostkeeper_operator_v1.AuditEntry; fromHostGroup?: string; }
   export interface NetworkDevice { id?: string; name?: string; role?: hostkeeper_operator_v1.NetworkRole; consoleHost?: string; consoleDevice?: string; managementMac?: string; notes?: string; }
   export type NetworkRole = "NETWORK_ROLE_UNSPECIFIED" | "NETWORK_ROLE_BMC" | "NETWORK_ROLE_DATA";
+  export interface NotYet { hosts?: hostkeeper_operator_v1.WaitingHost[]; hostsLeftOut?: number; plans?: hostkeeper_operator_v1.WaitingPlan[]; answeredUnix?: string; }
   export interface OpenConsoleRequest { hostId?: string; reason?: string; }
   export interface OpenConsoleResponse { kind?: hostkeeper_operator_v1.ConsoleKind; session?: string; expiresInSecs?: string; quietSecs?: string; address?: hostkeeper_operator_v1.ConsoleAddress; }
   export interface OpenRecordRequest { hostId?: string; approveUntilUnix?: string; approveForSecs?: string; reason?: string; }
@@ -724,6 +741,7 @@ export namespace hostkeeper_operator_v1 {
     liveRollouts?: number;
     maintenance?: hostkeeper_operator_v1.MaintenancePolicy;
     failedHosts?: hostkeeper_operator_v1.FailedHosts;
+    selfHealPaused?: boolean;
   }
   export interface RunningService { service?: string; version?: string; installer?: string; }
   export interface ScheduleMaintenanceRequest {
@@ -827,8 +845,21 @@ export namespace hostkeeper_operator_v1 {
     push?: hostkeeper_operator_v1.MdmPushCheck;
   }
   export interface WaitConvergedRequest { service?: string; version?: string; waitSecs?: number; hostGroup?: string; }
-  export interface WaitConvergedResponse { outcome?: hostkeeper_operator_v1.WaitOutcome; convergence?: hostkeeper_operator_v1.Convergence; }
+  export interface WaitConvergedResponse { outcome?: hostkeeper_operator_v1.WaitOutcome; convergence?: hostkeeper_operator_v1.Convergence; notYet?: hostkeeper_operator_v1.NotYet; }
   export type WaitOutcome = "WAIT_OUTCOME_UNSPECIFIED" | "WAIT_OUTCOME_CONVERGED" | "WAIT_OUTCOME_HALTED" | "WAIT_OUTCOME_SUPERSEDED" | "WAIT_OUTCOME_DEADLINE" | "WAIT_OUTCOME_NO_DESIRED";
+  export interface WaitingHost {
+    nodeId?: string;
+    role?: string;
+    state?: hostkeeper_operator_v1.WaitingState;
+    installedVersion?: string;
+    updatingTo?: string;
+    step?: string;
+    stepAttempt?: number;
+    reason?: string;
+    sinceUnix?: string;
+  }
+  export interface WaitingPlan { hostGroup?: string; waiting?: hostkeeper_operator_v1.PlanWait; waitingOn?: string[]; pauseReason?: string; }
+  export type WaitingState = "WAITING_STATE_UNSPECIFIED" | "WAITING_STATE_UPDATING" | "WAITING_STATE_FAILED" | "WAITING_STATE_EXCLUDED" | "WAITING_STATE_SILENT" | "WAITING_STATE_BEHIND" | "WAITING_STATE_SETTLING";
   export interface WholeFleet {}
   export interface WriteRecord { generation?: string; replaced?: hostkeeper_operator_v1.Replaced; writeId?: string; }
   export interface XcodeArchive { sha256?: string; version?: string; build?: string; sizeBytes?: string; uploadedBy?: string; uploadedAtUnix?: string; }

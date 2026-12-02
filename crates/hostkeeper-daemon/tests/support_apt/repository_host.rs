@@ -237,6 +237,7 @@ pub fn host(
     let fetch = hostkeeper_daemon::mirror::over_coordinator(
         &config,
         &files.pki,
+        apt.rig.scratch.path(),
         Arc::new(FakeClock::new(0, 0)),
     )
     .expect("the mirror's fetch");
@@ -265,7 +266,6 @@ pub fn host(
             PERIOD,
             PlatformKind::Linux,
             hostkeeper_daemon::maintenance_collect::LinuxScope::default(),
-            hostkeeper_daemon::maintenance_softwareupdate::MacosMajor::default(),
             Box::new(hostkeeper_daemon::NoWatchdog),
         )
     };

@@ -722,7 +722,7 @@ be.
 
 | flag | value | meaning |
 |---|---|---|
-| `--kinds` | VALUE | The kinds to apply, each at most once; empty: every kind that is due on each host. `probe` is never due and never taken by an empty list: it is named alone, with `host_ids`, and a run of it holds each host named whose daemon lists `probe` on demand (`MaintenanceReport.on_demand`); `invalid_request` with another kind or with `host_group`. One of: macos, xcode, linux, reboot, probe. Repeat the flag for more. |
+| `--kinds` | VALUE | The kinds to apply, each at most once; empty: every kind that is due on each host. `probe` is never due and never taken by an empty list: it is named alone, with `host_ids`, and a run of it holds each host named whose daemon lists `probe` on demand (`MaintenanceReport.on_demand`); `invalid_request` with another kind or with `host_group`. One of: macos, xcode, linux, reboot, probe, repair. Repeat the flag for more. |
 | `--host-ids` | STRING | The hosts, 1 to 32, by node id: one host, or a selection. Empty when `host_group` is set. Repeat the flag for more. |
 | `--host-group` | STRING | Every host of this host group. Empty when `host_ids` is set. |
 | `--window-start-unix` | UINT64 | When the window opens; 0: now. |
@@ -1056,7 +1056,7 @@ token or the operator token.
 
 `/hostkeeper.operator.v1.Releases/Force`
 
-Switch a service to a version on the targeted hosts at once, with no hook (see
+Switch a service to a version on the targeted hosts at once, with no step of an update (see
 `ForceRequest`).
 
 | flag | value | meaning |
@@ -1119,7 +1119,7 @@ not reached.
 
 `/hostkeeper.operator.v1.Releases/Halt`
 
-Halt a service by hand, as a host's halt report does: no host of it is ordered until the halt
+Halt a service by hand: no host of it is ordered, whatever version is desired, until the halt
 is cleared.
 
 | flag | value | meaning |
@@ -1156,6 +1156,17 @@ token, and answers either for any service.
 | `--service` | STRING | The service; empty names the legacy service, as for `Converge`. |
 | `--version` | STRING | The version, as it was set. |
 | `--host-group` | STRING | The host group. From a coordinator that holds host groups: a named group must list the service (`not_in_host_group`); empty for none. |
+
+#### `hk releases wait`
+
+Waits, for at most --wait-secs, for the fleet to converge on a version of a service, in held calls of Releases.WaitConverged of at most 60 seconds each, each with a token of its own, so that no wait rides on one connection for longer. An answer DEADLINE is not yet and the next call is made; when what it waits on changed, it is printed on stderr: each host not settled on the version, its state (updating, failed, excluded, silent, not ordered yet, settling) and since when, and why each plan waits. Any other outcome ends the wait with that answer. A call with no answer (a cut connection, no token, an answer that is not the gateway's) is said on stderr and asked again 10 seconds later; a refusal ends the wait as `hk releases wait-converged`'s does. When --wait-secs have passed, the last answer is the answer, and what it still waits on is printed; with no answer at all, hk exits 1. The answer is written as `hk releases wait-converged` writes it, and an answer exits 0. `hk releases wait --help` says each step.
+
+| flag | value | meaning |
+|---|---|---|
+| `--service` | NAME | The service. |
+| `--version` | VERSION | The version waited for; another desired version ends the wait. |
+| `--wait-secs` | N | How long to wait in all, 1 to 1800 seconds. |
+| `--host-group` | GROUP | The host group; none: every group that lists the service. |
 
 ### `repositories`
 

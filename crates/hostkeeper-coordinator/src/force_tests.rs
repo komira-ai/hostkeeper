@@ -463,7 +463,8 @@ async fn an_order_below_min_version_is_never_issued() {
     );
 
     let floor = force_fleet(&rig, "1.5", false);
-    assert_eq!(floor.targeted, 2);
+    assert_eq!(floor.targeted, 1, "d2 runs the floor already");
+    assert_eq!(skipped(&floor), [("d2", "already_runs_version")]);
     assert_eq!(desired_version(&rig), Some(version("1.5")));
     assert_eq!(
         order_for(&rig, "d1", web_only("1.6")),

@@ -21,6 +21,7 @@ const FILES: &[&str] = &[
     "hostkeeper/options.proto",
     "hostkeeper/agent/v1/agent.proto",
     "hostkeeper/agent/v1/maintenance.proto",
+    "hostkeeper/agent/v1/host_health.proto",
     "hostkeeper/operator/v1/operator.proto",
     "hostkeeper/operator/v1/enrollment.proto",
     "hostkeeper/operator/v1/entry.proto",
@@ -36,6 +37,7 @@ const FILES: &[&str] = &[
     "hostkeeper/operator/v1/console.proto",
     "hostkeeper/operator/v1/maintenance.proto",
     "hostkeeper/operator/v1/xcode.proto",
+    "hostkeeper/operator/v1/waits.proto",
     "hostkeeper/local/v1/admin.proto",
     "hostkeeper/release/v1/release.proto",
 ];

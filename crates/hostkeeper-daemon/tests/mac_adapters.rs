@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clap::Parser;
-use hostkeeper_daemon::adapters::{Adapters, host_claims, host_managed};
-use hostkeeper_daemon::cli::{Cli, Command, UNWIRED, Unwired};
+use hostkeeper_daemon::adapters::{Adapters, host_claims, host_managed, unload_wait};
+use hostkeeper_daemon::cli::{Cli, Command, DEFAULT_LAUNCHD_UNLOAD_SECS, UNWIRED, Unwired};
 use hostkeeper_daemon::ipmi::DevIpmi;
 use hostkeeper_daemon::mac::{
     CODESIGN, HostIoreg, HostMacVerify, IOREG, NOT_SIGNED, QUARANTINE_ATTRIBUTE, TOOL_DEADLINE,
@@ -20,14 +20,16 @@ use hostkeeper_daemon::mac::{
 };
 use hostkeeper_daemon::own_job::OwnJobCheck;
 use hostkeeper_daemon::start::StartError;
+use hostkeeper_daemon::testing::FakeClock;
 use hostkeeper_enroll::{Claims, Ioreg, LinuxClaims, ManagedFile};
 use hostkeeper_install::mac_verify::{MacVerify, SignatureVerdict, VerifyIoError};
-use hostkeeper_launchd::launchctl::{print_args, print_disabled_args};
+use hostkeeper_launchd::launchctl::{bootout_args, print_args, print_disabled_args};
 use hostkeeper_launchd::{
     FakeLaunchctl, Label, LaunchctlError, LaunchctlOutput, PidInfo, PidInfoError, Platform,
-    PlatformKind,
+    PlatformKind, UnloadWait,
 };
 use hostkeeper_observe::{ActiveState, ObserveError, ProcessIdentity};
+use hostkeeper_steps::Clock;
 use hostkeeper_testkit::Scratch;
 use rustix::fs::XattrFlags;
 
@@ -392,6 +394,14 @@ impl PidInfo for FakePids {
     }
 }
 
+/// The wait for the unload of a set these tests never stop a job through: the default bound.
+fn fake_unload() -> UnloadWait {
+    UnloadWait {
+        clock: FakeClock::new(),
+        bound_secs: DEFAULT_LAUNCHD_UNLOAD_SECS,
+    }
+}
+
 fn running(label: &str, pid: u32) -> LaunchctlOutput {
     LaunchctlOutput::success(&format!(
         "system/{label} = {{\n\tstate = running\n\tpid = {pid}\n}}\n"
@@ -401,7 +411,8 @@ fn running(label: &str, pid: u32) -> LaunchctlOutput {
 /// Catches a macOS set wired to the wrong ports: the unit control asks the `launchctl` it was
 /// given (with the long deadline) and the observer's service manager the other (`print`), the
 /// process probe asks the pid lookup, the steps run on the launcher given, the units are linked
-/// in the platform's directory.
+/// in the platform's directory, and a stop waits for launchd to unload the job on the clock and
+/// for the bound given.
 #[test]
 fn the_macos_adapters_ask_launchd_through_the_ports_they_are_given() {
     let dir = scratch("adapters-macos");
@@ -421,10 +432,15 @@ fn the_macos_adapters_ask_launchd_through_the_ports_they_are_given() {
         Ok(LaunchctlOutput::success("disabled services = {\n}\n")),
     );
 
+    let clock = FakeClock::new();
     let adapters = Adapters::macos(
         &platform,
         Arc::new(Unwired),
         launchctl.clone(),
+        UnloadWait {
+            clock: clock.clone(),
+            bound_secs: 2,
+        },
         print.clone(),
         own_job.clone(),
         FakePids,
@@ -467,6 +483,26 @@ fn the_macos_adapters_ask_launchd_through_the_ports_they_are_given() {
         refused.to_string(),
         format!("the launcher failed: {UNWIRED}")
     );
+
+    launchctl.always(
+        &bootout_args(&Label::parse(label).expect("a label")),
+        Ok(LaunchctlOutput::success("")),
+    );
+    let began = clock.mono_secs();
+    let still = adapters
+        .units
+        .stop_unit(label)
+        .expect_err("a job launchd never unloads");
+    assert_eq!(
+        still.why,
+        "launchd still holds the job 2 s after the bootout exited 0; \
+         its last printed state is running"
+    );
+    assert_eq!(
+        clock.mono_secs() - began,
+        2,
+        "the stop slept on the clock given, to the bound given"
+    );
 }
 
 /// Catches a Mac daemon that starts without its unit directory, or a Linux build that starts as
@@ -484,6 +520,10 @@ fn a_macos_set_that_cannot_be_built_stops_the_start() {
         &platform,
         Arc::new(Unwired),
         FakeLaunchctl::new(),
+        UnloadWait {
+            clock: FakeClock::new(),
+            bound_secs: DEFAULT_LAUNCHD_UNLOAD_SECS,
+        },
         FakeLaunchctl::new(),
         FakeLaunchctl::new(),
         FakePids,
@@ -498,7 +538,7 @@ fn a_macos_set_that_cannot_be_built_stops_the_start() {
     // A Linux build has no macOS adapters to give; a Mac's build gives its host set.
     #[cfg(not(target_os = "macos"))]
     {
-        let error = Adapters::for_platform(&Platform::macos())
+        let error = Adapters::for_platform(&Platform::macos(), fake_unload())
             .err()
             .expect("this is a Linux build");
         assert!(matches!(
@@ -508,7 +548,8 @@ fn a_macos_set_that_cannot_be_built_stops_the_start() {
     }
     #[cfg(target_os = "macos")]
     {
-        let adapters = Adapters::for_platform(&Platform::macos()).expect("this is a Mac build");
+        let adapters =
+            Adapters::for_platform(&Platform::macos(), fake_unload()).expect("this is a Mac build");
         assert_eq!(adapters.kind, PlatformKind::Macos);
     }
 }
@@ -518,7 +559,8 @@ fn a_macos_set_that_cannot_be_built_stops_the_start() {
 /// (tests/linux_adapters.rs runs it against a fake, privileged.yml against the host's systemd).
 #[test]
 fn the_linux_adapters_are_the_systemd_set() {
-    let adapters = Adapters::for_platform(&Platform::linux()).expect("the Linux set");
+    let adapters =
+        Adapters::for_platform(&Platform::linux(), fake_unload()).expect("the Linux set");
     assert_eq!(adapters.kind, PlatformKind::Linux);
     assert_eq!(adapters.unit_dir, Path::new("/etc/systemd/system"));
     assert!(adapters.own_job.is_none(), "no launchd job to check");
@@ -550,4 +592,66 @@ fn the_host_clock_of_a_linux_build_reads_the_kernels_boot_id() {
     assert!(BootId::uuid("the host", id.as_str()).is_ok(), "{id}");
     assert_eq!(host_boot_id().read().expect("the host's boot id"), id);
     assert_eq!(Stamp::now(&clock).boot_id, Some(id));
+}
+
+/// Catches a `--launchd-unload-secs` that never reaches the Mac's unit control (a start that
+/// waits for the default, or for nothing): the flag parsed from the daemon's command line, made
+/// into the wait the daemon's start makes from its settings ([`unload_wait`]), bounds a stop of
+/// the macOS set's unit control. A job launchd never unloads fails the stop after exactly the
+/// flag's 7 seconds on the clock given, naming its last printed state.
+#[test]
+fn the_launchd_unload_flag_bounds_a_stop_of_the_macos_unit_control() {
+    let Command::Daemon(flags) =
+        Cli::parse_from(["hostkeeper", "daemon", "--launchd-unload-secs", "7"]).command
+    else {
+        panic!("`hostkeeper daemon` is the daemon verb");
+    };
+    let dir = scratch("adapters-macos-unload-flag");
+    let platform = Platform {
+        unit_dir: dir.path().to_path_buf(),
+        ..Platform::macos()
+    };
+    let label = "dev.hostkeeper.web-main";
+    let parsed = Label::parse(label).expect("a label");
+    let launchctl = FakeLaunchctl::new();
+    launchctl.always(&print_args(&parsed), Ok(running(label, 300)));
+    launchctl.always(&bootout_args(&parsed), Ok(LaunchctlOutput::success("")));
+    let clock = FakeClock::new();
+    let adapters = Adapters::macos(
+        &platform,
+        Arc::new(Unwired),
+        launchctl.clone(),
+        unload_wait(&flags.settings(), clock.clone()),
+        FakeLaunchctl::new(),
+        FakeLaunchctl::new(),
+        FakePids,
+    )
+    .expect("the macOS set");
+
+    let began = clock.mono_secs();
+    let still = adapters
+        .units
+        .stop_unit(label)
+        .expect_err("a job launchd never unloads");
+
+    assert_eq!(still.action, format!("launchctl bootout system/{label}"));
+    assert_eq!(
+        still.why,
+        "launchd still holds the job 7 s after the bootout exited 0; \
+         its last printed state is running"
+    );
+    assert_eq!(
+        clock.mono_secs() - began,
+        7,
+        "the flag's bound, not the default"
+    );
+    let prints = launchctl
+        .calls()
+        .iter()
+        .filter(|call| **call == print_args(&parsed))
+        .count();
+    assert_eq!(
+        prints, 9,
+        "the first print, then one at each second from 0 to 7"
+    );
 }

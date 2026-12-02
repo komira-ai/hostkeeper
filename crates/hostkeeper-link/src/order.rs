@@ -6,9 +6,9 @@
 //! [`Entry`] the coordinator picked, each a word with a grammar. No field of it, at
 //! any depth, is a free string, so an order cannot carry a command, a path or a URL; the daemon
 //! finds everything else in its own configuration and in the manifest of the package whose
-//! digest verified. The verbs are those of the protobuf `Order` the loop runs: `update`, the
-//! forced update, `install`, `uninstall`, `abort` and `clear_record`; `force_rollback` and
-//! `clear_halt` are added here when the loop runs them.
+//! digest verified. The verbs are those of the protobuf `Order` the loop runs: `update`,
+//! `force_rollback`, the forced update, `install`, `uninstall`, `abort` and `clear_record`;
+//! `clear_halt` is added here when the loop runs it.
 
 use hostkeeper_config::names::{ServiceName, Version};
 use hostkeeper_hook::{Class, Phase};
@@ -97,6 +97,10 @@ impl Eq for Entry {}
 pub enum Verb {
     /// Fetch, verify and unpack the package, read its manifest and run its hook's steps.
     Update(Target),
+    /// The update to a version below the one the service runs, which an `update` is refused
+    /// (`below_running`): the same steps, hook and verdict as an update. Taken over the gRPC
+    /// route from a coordinator that advertised `force-rollback-v1`.
+    ForceRollback(Target),
     /// The hookless update (`forced` in a JSON reply), run only while the coordinator's last
     /// reply advertised `forced-v1`.
     Force(Target),
@@ -126,7 +130,10 @@ impl Order {
     /// The service the order is about.
     pub fn service(&self) -> &ServiceName {
         match &self.verb {
-            Verb::Update(target) | Verb::Force(target) | Verb::Install(target) => &target.service,
+            Verb::Update(target)
+            | Verb::ForceRollback(target)
+            | Verb::Force(target)
+            | Verb::Install(target) => &target.service,
             Verb::Uninstall(service) | Verb::Abort(service) | Verb::ClearRecord(service) => service,
         }
     }
@@ -135,7 +142,10 @@ impl Order {
     /// `clear_record`, which name only the service.
     pub fn target(&self) -> Option<&Target> {
         match &self.verb {
-            Verb::Update(target) | Verb::Force(target) | Verb::Install(target) => Some(target),
+            Verb::Update(target)
+            | Verb::ForceRollback(target)
+            | Verb::Force(target)
+            | Verb::Install(target) => Some(target),
             Verb::Uninstall(_) | Verb::Abort(_) | Verb::ClearRecord(_) => None,
         }
     }
@@ -326,4 +336,24 @@ pub struct Reply {
     /// reply that carries it. It is not an [`Order`]: it runs no service's steps and has no
     /// verdict.
     pub maintain: Option<MaintainOrder>,
+    /// The `event_id`s of the host health records of the heartbeat that the coordinator wrote to
+    /// the host's hardware event log, over gRPC only; empty from a coordinator that wrote none or
+    /// does not advertise `host-health-v1`. The daemon that sends records drops these from the
+    /// ones it holds.
+    pub health_written: Vec<String>,
+}
+
+/// An answer as the log says it: the outcome, then the reason and the detail when it has them.
+pub(crate) fn answered(result: &OrderResult) -> String {
+    let mut text = result.outcome.as_str().to_owned();
+    if let Some(reason) = &result.reason {
+        text.push_str(": ");
+        text.push_str(reason.as_str());
+    }
+    if let Some(detail) = &result.detail {
+        text.push_str(" (");
+        text.push_str(detail);
+        text.push(')');
+    }
+    text
 }

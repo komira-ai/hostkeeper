@@ -21,7 +21,8 @@
 //!   [`ProcessProbe`](hostkeeper_observe::ProcessProbe) over `proc_pidpath` and a device and
 //!   inode check.
 //! - [`unit_control`]: [`LaunchdUnitControl`], the linking side's
-//!   [`UnitControl`](hostkeeper_placed::unit_control::UnitControl) over `launchctl`.
+//!   [`UnitControl`](hostkeeper_placed::unit_control::UnitControl) over `launchctl`, whose stop
+//!   returns once launchd has unloaded the job, within the bound of its [`UnloadWait`].
 //! - [`launcher`]: [`LaunchdLauncher`], the step runner's
 //!   [`StepLauncher`](hostkeeper_steps::StepLauncher): each step of a hook as a transient launchd
 //!   job, under the same contract as `hostkeeper_steps::SystemdLauncher`.
@@ -29,6 +30,8 @@
 //!   daemon's job once any copy loaded before is booted out.
 //! - [`platform`]: [`Platform`], the paths and unit directory that differ between Linux under
 //!   systemd, Linux under OpenRC and macOS, and which of them the host runs ([`Platform::host`]).
+//! - [`fake_launchd`]: [`FakeLaunchd`], a launchd that keeps job state (loaded, running, runs)
+//!   and answers `launchctl` from it, with jobs that crash or are unloaded after a count of prints.
 //! - [`fake`]: [`FakeLaunchctl`], the scripted `launchctl` every test drives, and
 //!   [`FakeStdinRun`], the scripted [`StdinRun`].
 //!
@@ -39,6 +42,7 @@
 
 pub mod bootid;
 pub mod fake;
+pub mod fake_launchd;
 pub mod label;
 pub mod launchctl;
 pub mod launcher;
@@ -54,6 +58,7 @@ pub mod unit_control;
 pub use bootid::SysctlBootId;
 pub use bootid::{BOOT_SESSION_UUID, parse_boot_session_uuid};
 pub use fake::{FakeLaunchctl, FakeStdinRun, StdinCall};
+pub use fake_launchd::{Ending, FakeLaunchd, Fate, LaunchdJob};
 pub use label::{Label, LabelError, REVERSE_DNS_PREFIX};
 pub use launchctl::{
     JobInfo, JobState, JobStatus, LAUNCHCTL, Launchctl, LaunchctlError, LaunchctlOutput,
@@ -67,4 +72,4 @@ pub use plist::{
 };
 pub use procid::{FileIdentity, LaunchdProcessProbe, PidInfo, PidInfoError, StdFileIdentity};
 pub use stdin_process::{StdinError, StdinProcess, StdinRun};
-pub use unit_control::LaunchdUnitControl;
+pub use unit_control::{LaunchdUnitControl, UnloadWait};

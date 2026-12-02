@@ -24,7 +24,7 @@ fn feature_names() -> Vec<String> {
 }
 
 /// Proves the features `agent.proto` names are exactly these, `operator-keys-v1` and `ssh-v1` among them.
-/// Proves the features `agent.proto` names are exactly these, `operator-keys-v1`, `prerequisites-v1` and `maintenance-v1` among them.
+/// Proves the features `agent.proto` names are exactly these, `operator-keys-v1`, `prerequisites-v1`, `maintenance-v1`, `host-health-v1` and `force-rollback-v1` among them.
 /// Catches: a feature renamed, or named by the file without this test changing with it.
 #[test]
 fn feature_names_are_pinned() {
@@ -35,9 +35,11 @@ fn feature_names_are_pinned() {
             "clear-record-v1",
             "deferred-v1",
             "facts-v1",
+            "force-rollback-v1",
             "forced-v1",
             "halt-v1",
             "heartbeat-v2",
+            "host-health-v1",
             "install-v1",
             "maintenance-v1",
             "operator-keys-v1",

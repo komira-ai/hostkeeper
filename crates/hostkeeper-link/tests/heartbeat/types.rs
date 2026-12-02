@@ -39,7 +39,10 @@ fn an_order_cannot_carry_a_command_path_or_url() {
     let _: OrderId = id;
     let _: u64 = order_try;
     let target = match verb {
-        Verb::Update(target) | Verb::Force(target) | Verb::Install(target) => target,
+        Verb::Update(target)
+        | Verb::ForceRollback(target)
+        | Verb::Force(target)
+        | Verb::Install(target) => target,
         Verb::Uninstall(service) | Verb::Abort(service) | Verb::ClearRecord(service) => {
             let _: ServiceName = service;
             return;
@@ -200,6 +203,10 @@ fn the_heartbeat_json_has_the_wire_names() {
             record_try: Some(3),
             installer: None,
             drift: None,
+            health_reason: None,
+            health_body: None,
+            restarts: None,
+            deferring: None,
         }],
         sent_unix: 0,
         renewal: hostkeeper_link::Renewal::default(),
@@ -215,6 +222,7 @@ fn the_heartbeat_json_has_the_wire_names() {
         bmc: None,
         serial_console: None,
         maintenance: None,
+        health: None,
     };
     let mut expected = serde_json::json!({
         "platform": "darwin-arm64",

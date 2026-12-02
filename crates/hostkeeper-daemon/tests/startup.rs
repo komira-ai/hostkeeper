@@ -13,9 +13,10 @@ use std::sync::Arc;
 
 use clap::Parser;
 use hostkeeper_daemon::cli::{
-    self, Cli, Command, DEFAULT_CONFIG, DEFAULT_FACTS_FILE, DEFAULT_PACKAGE_LOCK_WAIT_SECS,
-    DEFAULT_PACKAGES_DIR, DEFAULT_STATE_DIR, DaemonFlags, EXIT_CONFIG, EXIT_FAILED, EXIT_LOCKED,
-    MAX_PACKAGE_LOCK_WAIT_SECS, UNWIRED, Unwired,
+    self, Cli, Command, DEFAULT_CONFIG, DEFAULT_FACTS_FILE, DEFAULT_LAUNCHD_UNLOAD_SECS,
+    DEFAULT_PACKAGE_LOCK_WAIT_SECS, DEFAULT_PACKAGES_DIR, DEFAULT_STATE_DIR, DaemonFlags,
+    EXIT_CONFIG, EXIT_FAILED, EXIT_LOCKED, MAX_LAUNCHD_UNLOAD_SECS, MAX_PACKAGE_LOCK_WAIT_SECS,
+    UNWIRED, Unwired,
 };
 use hostkeeper_daemon::maintenance_collect::LinuxScope;
 use hostkeeper_daemon::prune::DEFAULT_KEEP_VERSIONS;
@@ -186,8 +187,8 @@ fn daemon_flag_defaults_are_the_documented_ones() {
             ready_file: None,
             package_lock_wait_secs: DEFAULT_PACKAGE_LOCK_WAIT_SECS,
             keep_versions: DEFAULT_KEEP_VERSIONS,
+            launchd_unload_secs: DEFAULT_LAUNCHD_UNLOAD_SECS,
             maintenance_linux_scope: LinuxScope::Security,
-            maintenance_macos_major: false,
             link: LoopFlags {
                 heartbeat_secs: DEFAULT_HEARTBEAT_SECS,
             },
@@ -199,6 +200,10 @@ fn daemon_flag_defaults_are_the_documented_ones() {
         DEFAULT_PACKAGE_LOCK_WAIT_SECS
     );
     assert_eq!(flags.settings().keep_versions, DEFAULT_KEEP_VERSIONS);
+    assert_eq!(
+        flags.settings().launchd_unload_secs,
+        DEFAULT_LAUNCHD_UNLOAD_SECS
+    );
     let readme = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../README.md"))
         .expect("the README");
     let documented = [
@@ -207,9 +212,9 @@ fn daemon_flag_defaults_are_the_documented_ones() {
         format!("`--packages-dir` | `{DEFAULT_PACKAGES_DIR}`"),
         format!("`--facts-file` | `{DEFAULT_FACTS_FILE}`"),
         "`--notify-systemd` | off".to_owned(),
-        "`--maintenance-macos-major` | off".to_owned(),
         format!("`--package-lock-wait-secs` | `{DEFAULT_PACKAGE_LOCK_WAIT_SECS}`"),
         format!("`--keep-versions` | `{DEFAULT_KEEP_VERSIONS}`"),
+        format!("`--launchd-unload-secs` | `{DEFAULT_LAUNCHD_UNLOAD_SECS}`"),
         format!("`--heartbeat-secs` | `{DEFAULT_HEARTBEAT_SECS}`"),
         format!("| {EXIT_FAILED} |"),
         "| 2 |".to_owned(),
@@ -219,6 +224,10 @@ fn daemon_flag_defaults_are_the_documented_ones() {
     for line in documented {
         assert!(readme.contains(&line), "the README does not state {line}");
     }
+    assert!(
+        !readme.contains("--maintenance-macos-major"),
+        "the README documents the removed --maintenance-macos-major"
+    );
 }
 
 /// Proves `--facts-file` reaches the settings, and from them the daemon's directories, as given.
@@ -280,6 +289,31 @@ fn the_package_lock_wait_flag_reaches_the_settings_within_its_range() {
         let error =
             Cli::try_parse_from(["hostkeeper", "daemon", "--package-lock-wait-secs", refused])
                 .expect_err(refused);
+        assert_eq!(error.exit_code(), 2, "{refused}");
+    }
+}
+
+/// Proves `--launchd-unload-secs` reaches the settings as given, from 1 to 3600 seconds, and
+/// that 0, 3601 or a word is a usage error (exit 2, as clap reports it).
+/// Catches: a stop of a launchd job that does not wait for launchd to unload it, or one that may
+/// wait past an hour.
+#[test]
+fn the_launchd_unload_flag_reaches_the_settings_within_its_range() {
+    for secs in [1, 42, MAX_LAUNCHD_UNLOAD_SECS] {
+        let given = secs.to_string();
+        let parsed = Cli::try_parse_from(["hostkeeper", "daemon", "--launchd-unload-secs", &given]);
+        let Ok(Cli {
+            command: Command::Daemon(flags),
+        }) = parsed
+        else {
+            panic!("{secs} parses: {parsed:?}");
+        };
+        assert_eq!(flags.settings().launchd_unload_secs, secs);
+    }
+    let over = (MAX_LAUNCHD_UNLOAD_SECS + 1).to_string();
+    for refused in ["0", over.as_str(), "five"] {
+        let error = Cli::try_parse_from(["hostkeeper", "daemon", "--launchd-unload-secs", refused])
+            .expect_err(refused);
         assert_eq!(error.exit_code(), 2, "{refused}");
     }
 }

@@ -311,6 +311,12 @@ enum WaitOutcome {
 - **A cut wait.** A wait cut by a restart of the coordinator or by the network ends the call with a transport error,
   which the workflow reports as `no_answer` (section 5). Today's loop rides out such a gap by reading again with a new
   token; the held call does not, and the job is run again. This is the one thing the wait loses against today's.
+  **Superseded** (**Built**): the half-hour call was cut in practice, at 5 to 20 minutes into it, on the path from a
+  hosted runner over the tailnet, with nothing in the answer to say which host was still updating. `set-desired.yml`
+  now runs `hk releases wait` (`crates/hostkeeper-hk/src/releases_wait`), which holds calls of at most 60 seconds, each
+  with a token of its own, asks again after a call that was cut, inside the same bound, and prints what the wait waits
+  on; an answer that is not `CONVERGED` carries `NotYet` (`waits.proto`): each host not settled on the version, its
+  state and since when, and why each plan waits (`crates/hostkeeper-coordinator/src/grpc/not_yet.rs`).
 - **The UI** does not call it. The CLI exposes it as `hkctl releases wait-converged`.
 
 ### 3.2 `Hosts.ClearRecord`, and the order that carries it
@@ -824,7 +830,7 @@ other packages (packages-native.md section 10).
   (`crates/hostkeeper-pxe/src/settings.rs`, **Built**), which the operator writes; the token is a file, never a
   parameter. There is no macOS package.
 - **The manifest** is compiled into xtask (`crates/xtask/src/release/targets/manifest.rs`, `pxe_manifest`, **Built**):
-  the hook command `["/usr/lib/pxe/pxe", "update-hook"]`, the run unit `pxe.service`, a `prepare` with no time limit (it
+  the hook command `["/usr/lib/pxe/pxe", "update-hook"]`, the boot step `reconcile`, the run unit `pxe.service`, a `prepare` with no time limit (it
   downloads several GiB) and the other steps bounded, and the params `release` (the release's download URL),
   `settings` (`/etc/pxe/pxe.toml`), `boot_dir` (`/var/lib/pxe`) and `unit`. The daemon runs the sealed copy of the program
   under `/var/lib/hostkeeper/packages/pxe/<version>/tree/`, as it does for `mdm`.
@@ -832,7 +838,10 @@ other packages (packages-native.md section 10).
   boot set lives in `/var/lib/pxe/<version>`, since the version's own directory is sealed read-only, and
   `/var/lib/pxe/current` names the version served). It downloads the boot set of the release the package belongs to into
   the version's directory and checks it as `fetch` did (pins, attestation, seal). A failed check fails `prepare`, and the
-  old version keeps serving. `cutover`, `verify`, `rollback`, `cleanup` and `uninstall` are the other five steps.
+  old version keeps serving. `cutover`, `verify`, `rollback`, `cleanup` and `uninstall` are the other five steps. The
+  manifest's boot step `reconcile` (`hook.boot`) runs at each daemon start and after a force, before the force starts the
+  unit: when `current` does not point at the version's directory it does what `prepare` does, points `current` there and
+  restarts a running unit, so a forced version serves its own boot set or the force fails `boot_step_failed`.
 - **Running only when wanted.** network-install.md section 3 ran `hostkeeper-pxe` only in the foreground, while the
   operator installs machines. As a service, that rule is the assignment: the operator assigns `pxe` to the boot host for
   an install and unassigns it after (`hkctl services assign` / `unassign --uninstall true`, **Built**). Nothing sets a

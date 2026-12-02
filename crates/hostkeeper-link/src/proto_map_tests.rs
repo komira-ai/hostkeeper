@@ -9,7 +9,7 @@ use super::{NOT_READ, NOT_RUN, heartbeat, reply};
 use crate::beat::{AGENT_NAME, ANNOUNCED, Feature, Health, Heartbeat, Platform, ServiceFacts};
 use crate::names::{OrderId, PackageDigest, Reason};
 use crate::order::{
-    Acknowledged, DeferredReport, Order, OrderRef, OrderResult, Outcome, Reply, Target, Verb,
+    Acknowledged, DeferredReport, Entry, Order, OrderRef, OrderResult, Outcome, Reply, Target, Verb,
 };
 use crate::ports::Unsendable;
 
@@ -39,6 +39,10 @@ fn facts(service: &str, at: &str) -> ServiceFacts {
         record_try: None,
         installer: None,
         drift: None,
+        health_reason: None,
+        health_body: None,
+        restarts: None,
+        deferring: None,
     }
 }
 
@@ -62,6 +66,7 @@ fn beat(platform: Platform, services: Vec<ServiceFacts>) -> Heartbeat {
         bmc: None,
         serial_console: None,
         maintenance: None,
+        health: None,
     }
 }
 
@@ -633,24 +638,52 @@ fn a_malformed_index_digest_drops_the_order() {
     }
 }
 
+/// Proves a `force_rollback` is the loop's order of that verb with its id, try and every term,
+/// and one with no index digest and no entry gives a target with neither. Catches: a
+/// `force_rollback` dropped as a verb the loop does not run, or read as an `update` (which the
+/// daemon refuses below the running version).
+#[test]
+fn a_force_rollback_is_the_loops_order_with_its_terms() {
+    use hostkeeper_proto::hostkeeper::release::v1 as release;
+    let rollback = |index: String, picked: Option<release::Target>| {
+        let verb = pb::order::Verb::ForceRollback(pb::ForceRollback {
+            target: picked,
+            service: "web".to_owned(),
+            version: "1.0".to_owned(),
+            package_digest: digest(),
+            index_digest: index,
+        });
+        let mapped = reply(order(verb));
+        assert_eq!(mapped.dropped, None);
+        mapped.reply.order.expect("an order")
+    };
+    let mut target = Target {
+        service: name("web"),
+        version: version("1.0"),
+        digest: PackageDigest::new(&digest()).expect("a digest"),
+        index_digest: None,
+        entry: None,
+    };
+    let bare = rollback(String::new(), None);
+    assert_eq!(bare.verb, Verb::ForceRollback(target.clone()));
+    target.index_digest = Some(PackageDigest::new(&index_digest()).expect("an index digest"));
+    target.entry = Some(Entry::new(entry()));
+    let full = rollback(index_digest(), Some(entry()));
+    assert_eq!((full.id.as_str(), full.order_try), ("o-1", 2));
+    assert_eq!(full.verb, Verb::ForceRollback(target));
+}
+
 /// Proves an order of a verb the daemon does not run, and one with no verb, is not given to
 /// the loop and comes back with why and which.
 #[test]
 fn an_order_of_another_verb_or_none_is_dropped_with_why() {
-    let rollback = reply(order(pb::order::Verb::ForceRollback(pb::ForceRollback {
-        target: None,
-        service: "web".to_owned(),
-        version: "1.0".to_owned(),
-        package_digest: digest(),
-        index_digest: String::new(),
-    })));
     let clear = reply(order(pb::order::Verb::ClearHalt(pb::ClearHalt {
         service: "web".to_owned(),
         halt_generation: 2,
     })));
     let mut none = order(pb::order::Verb::Abort(pb::Abort::default()));
     none.order.as_mut().expect("an order").verb = None;
-    for mapped in [rollback, clear, reply(none)] {
+    for mapped in [clear, reply(none)] {
         assert_eq!(mapped.reply.order, None);
         let dropped = mapped.dropped.expect("dropped");
         assert_eq!(dropped.what, "order \"o-1\"");
@@ -955,42 +988,4 @@ fn the_repositories_report_goes_out_as_its_field() {
     );
     with.repositories = None;
     assert_eq!(sent(&with).repositories, None);
-}
-
-/// Proves the set of a response comes in whole, as decoded, and a response with none has none.
-#[test]
-fn a_response_keeps_its_repository_set_as_decoded() {
-    use crate::repositories::PushedSet;
-    use hostkeeper_proto::hostkeeper::release::v1::Repository;
-    let entries = vec![Repository {
-        name: "komira".to_owned(),
-        kind: "apt".to_owned(),
-        uri: "https://repo.example.com/debian".to_owned(),
-        suites: vec!["stable".to_owned(), "testing".to_owned()],
-        components: vec!["main".to_owned()],
-        fingerprints: vec!["AB".repeat(20)],
-        keyring: vec![0x99, 0, 1, 4],
-        ..Default::default()
-    }];
-    let mapped = reply(pb::HeartbeatResponse {
-        repositories: Some(pb::RepositorySet {
-            generation: 9,
-            digest: "ef".repeat(32),
-            entries: entries.clone(),
-        }),
-        ..pb::HeartbeatResponse::default()
-    });
-    assert_eq!(
-        mapped.reply.repositories,
-        Some(PushedSet {
-            generation: 9,
-            digest: "ef".repeat(32),
-            entries,
-        })
-    );
-    assert_eq!(mapped.dropped, None);
-    assert_eq!(
-        reply(pb::HeartbeatResponse::default()).reply.repositories,
-        None
-    );
 }

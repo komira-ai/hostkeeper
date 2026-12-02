@@ -36,39 +36,11 @@ pub fn digest(text: &str) -> Result<PackageDigest, Refusal> {
     PackageDigest::new(text).ok_or(Refusal::InvalidOrder)
 }
 
-/// The order of versions the daemon compares a target with the running version by: the
-/// `.`-separated parts in turn, two parts of digits only as whole numbers (`10` above `9`), any
-/// other two parts as bytes (`0-rc1` above `0`); when every part is equal, the version with
-/// fewer parts is the lower (`1.0` below `1.0.0`).
-///
-/// The coordinator's own order (its rollout file's `version_scheme`) is not in this repository
-/// yet; until it is, this is the order, and the two must agree before the coordinator sends
-/// `update` to this daemon.
+/// The order of versions the daemon compares a target with the running version by:
+/// [`hostkeeper_wire::version::host_order`], the one the coordinator also reads to send a version
+/// below the running one as a `force_rollback` rather than an `update`.
 pub fn compare_versions(a: &str, b: &str) -> Ordering {
-    let mut left = a.split('.');
-    let mut right = b.split('.');
-    loop {
-        let order = match (left.next(), right.next()) {
-            (None, None) => return Ordering::Equal,
-            (None, Some(_)) => Ordering::Less,
-            (Some(_), None) => Ordering::Greater,
-            (Some(x), Some(y)) => compare_parts(x, y),
-        };
-        if order != Ordering::Equal {
-            return order;
-        }
-    }
-}
-
-fn compare_parts(x: &str, y: &str) -> Ordering {
-    let digits = |part: &str| !part.is_empty() & part.bytes().all(|b| b.is_ascii_digit());
-    match digits(x) & digits(y) {
-        true => {
-            let (x, y) = (x.trim_start_matches('0'), y.trim_start_matches('0'));
-            x.len().cmp(&y.len()).then_with(|| x.cmp(y))
-        }
-        false => x.cmp(y),
-    }
+    hostkeeper_wire::version::host_order(a, b)
 }
 
 /// One check of design section 5.1 the daemon makes of an order that names a package. Refusing a

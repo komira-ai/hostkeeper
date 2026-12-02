@@ -15,8 +15,9 @@
 //!   `install` are checked by the daemon itself ([`checks`]) and run through the step runner of
 //!   `hostkeeper-steps` under the service's lock and the host's step lock ([`locks`]); each is
 //!   switched by the runner's switch ([`place`]). `force` is checked the same way but for `busy`
-//!   and the standing halt, runs no hook, and switches the service under its lock alone, through
-//!   the installer of its version ([`verbs::force`]).
+//!   and the standing halt, runs no step of an update, and switches the service under its lock
+//!   alone, through the installer of its version, then runs the target's `boot` step before its
+//!   units start ([`verbs::force`]; the step is run by the crate's `boot_step` module).
 //!   `uninstall` runs the sequence of design section 4.7 ([`uninstall`]), resumed from its
 //!   tombstone in `placed.json`. Before any of these, a service's pin ([`pin`]) defers every
 //!   order that would change what it runs.
@@ -52,9 +53,18 @@
 //! - [`ipmi`]: the BMC a Linux host's enrollment claims ask for its MAC, over `/dev/ipmi0`.
 //! - [`bmc`]: the BMC's address and MAC a Linux host's heartbeats report, read over the same
 //!   device every ten minutes.
+//! - [`kernel_sources`]: the kernel's evidence of hardware faults on a Linux host, its log
+//!   ([`kernel_log`]) and its files ([`kernel_files`]), read every minute into the hardware records
+//!   its heartbeats report ([`host_health`]).
+//! - [`rasdaemon`]: rasdaemon's database, read every minute on a Linux host into hardware event
+//!   records held in the daemon's health state ([`host_health`]), through a reader of the SQLite
+//!   file format that takes no lock and writes nothing ([`sqlite_read`]).
 //! - [`serial_baseline`]: the serial console baseline (the GRUB file, the getty's drop-in and the
 //!   getty) a Linux host whose config names a `serial_console` keeps, looked at every ten minutes
 //!   and reported in its heartbeats as `applied`, `reboot_pending`, `failed` or `unsupported`.
+//! - [`capacity`]: a Linux host's capacity (`MemTotal`, the SMBIOS memory devices, the CPUs,
+//!   the physical disks and the network interfaces that have a device), read from its files for
+//!   each heartbeat's host health ([`host_health`]).
 //! - [`mac`]: the real adapters of a Mac's package check (`getxattr`, `codesign`) and claims
 //!   (`ioreg`), over the process port of the launchd adapters.
 //! - [`ssh_host_mac`]: the Mac's host of the sshd setup that trusts the coordinator's SSH user CA:
@@ -144,6 +154,10 @@
 //!   [`start::serve`] starts, in that order, once the daemon is ready, and which sends the
 //!   watchdog notice ([`notify::Watchdog`]) after each heartbeat; [`unix_clock`] is the wall
 //!   clock of the loop's deferrals, the daemon's one read of it.
+//! - [`coordinator_address`]: the coordinator's reach (where its name is dialed: the addresses it
+//!   looks up to, the one last reached, the config's `coordinator_ip`), which the heartbeat link
+//!   and the mirror dial through, and the state file that keeps the address last reached across
+//!   a restart.
 //!
 //! Everything privileged is behind a port the daemon is given: the step launcher
 //! (`hostkeeper_steps::StepLauncher`), the package store ([`packages::Packages`]), the service
@@ -158,25 +172,36 @@ pub mod authorized_keys;
 pub mod auto_install;
 pub mod bmc;
 pub mod boot;
+mod boot_step;
 pub mod builtin;
+pub mod capacity;
 pub mod checks;
 pub mod cli;
 pub mod console;
+pub mod coordinator_address;
 pub mod coordinator_store;
 pub mod entry;
 pub mod executor;
 pub mod facts_file;
 mod files;
+pub mod filesystems;
 pub mod full_disk_access;
 pub mod halt;
 pub mod handover;
+pub mod hardware_sources;
+pub mod health_state;
 pub mod hook_log;
+pub mod host_health;
 pub mod host_identity;
+pub mod hwmon;
 pub mod identity_group;
 pub mod installed;
 pub mod installers;
 pub mod ipmi;
 pub mod keep_awake;
+pub mod kernel_files;
+pub mod kernel_log;
+pub mod kernel_sources;
 #[cfg(test)]
 mod key_fixture_tests;
 mod launchd_plist;
@@ -188,9 +213,15 @@ pub mod local;
 pub mod locks;
 pub mod login_account;
 pub mod mac;
+pub mod mac_capacity;
 pub mod mac_config;
+pub mod mac_disk;
 pub mod mac_files;
+pub mod mac_health;
+pub mod mac_panic;
+pub mod mac_runs;
 pub mod mac_ssh;
+pub mod mac_thermal;
 pub mod macos_pkg;
 pub mod maintenance_account;
 pub mod maintenance_apk;
@@ -227,6 +258,7 @@ pub mod pin;
 pub mod place;
 pub mod prerequisites;
 pub mod prune;
+pub mod rasdaemon;
 pub mod real_packages;
 pub mod refusal;
 pub mod remote_login_probe;
@@ -235,9 +267,16 @@ pub mod repository;
 pub mod repository_push;
 pub mod rollback_floor;
 pub mod run_units;
+mod sdr;
 pub mod seed;
+mod sel;
+mod sel_source;
+mod sel_tables;
 pub mod selfupdate;
 pub mod serial_baseline;
+pub mod shutdown_probe;
+pub mod smart;
+pub mod sqlite_read;
 pub mod ssh_effective;
 pub mod ssh_files;
 pub mod ssh_host;
@@ -246,6 +285,7 @@ pub mod ssh_setup;
 pub mod stamp;
 pub mod start;
 pub mod target;
+pub mod terminate;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod uninstall;

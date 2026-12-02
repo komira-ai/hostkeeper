@@ -28,7 +28,9 @@ fn a_clear_in_a_group_issues_past_a_hosts_own_halt() {
     farm.group(GROUP, &[PACKAGE], None);
     farm.host("n1", GROUP);
     farm.want(GROUP, PACKAGE, "1.0");
-    let mut held = runs(PACKAGE, "1.0");
+    // Not serving the desired version, or the coordinator would send the host its own halt's
+    // generation (`halt_heal`).
+    let mut held = runs(PACKAGE, "0.9");
     held.local_halt = Some(LocalHalt {
         reason: Token::parse("disk_tainted"),
         generation: 15,

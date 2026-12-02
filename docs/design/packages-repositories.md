@@ -375,7 +375,7 @@ payload (section 4.7):
 |---|---|
 | `package` | Required: the package's name, checked by the daemon against the package manager's grammar and against the package's own control field |
 | `hook` | Required. `command` empty: built-in steps. Otherwise `command[0]` is the absolute path of a file the package installs (an executable regular file of the extracted tree, links followed inside the tree), and `command[1..]` are leading arguments. The daemon runs the sealed copy `tree/<path>`. `boot` needs a command. The bounds as today |
-| `run` | Required, 1 to 64; 0 to 64 when the hook has a command: the units that hostkeeper starts, stops and observes. A config package (hostgroups.md section 6.1) names a hook and no unit, and its service is observed `unmonitored`; with no hook and no unit an `apt` entry would change files and restart nothing, and is refused (`manifest_invalid`). No rule on a unit's name or place: a unit whose file is in the tree and has `[Install]` targets gets those links, and any other is started by hostkeeper at `cutover` and at every daemon start |
+| `run` | Required, 1 to 64; 0 to 64 when the hook has a command: the units that hostkeeper starts, stops and observes. A config package (hostgroups.md section 6.1) names a hook and no unit, and its service is observed `unmonitored`; with no hook and no unit an `apt` entry would change files and restart nothing, and is refused (`manifest_invalid`). No rule on a unit's name or place: a unit whose file is in the tree and has `[Install]` targets gets those links, and any other is started by hostkeeper at `cutover` and at every daemon start (at a daemon start, only when the hook names no `boot` step) |
 | `health_url` | Optional, as today |
 | `installer_bounds` | Required: `stage_secs` bounds the index fetch, the download and the checks; `activate_secs` each tool run of the install; `remove_secs` each tool run of the removal. A wait for the dpkg lock (the daemon's `--package-lock-wait-secs`, section 4.5) comes on top of them |
 | `place` | Refused for `apt`, whose package places its own files |
@@ -795,7 +795,8 @@ never refuses a `run` unit. Each `activate` writes the `WantedBy=` and `Required
 file is in the tree and takes away the links of a unit the version no longer runs (recorded in `placed.json`, as
 hostkeeper-design.md section 4.7 does for placed units), leaving any link already there, so those units start at host
 boot. A `run` unit with no such link (no `[Install]` targets, or no unit file in the package) is started by hostkeeper
-at `cutover` and at every daemon start, which starts such units of each `apt` service's `current` version. The daemon
+at `cutover` and at every daemon start, which starts such units of each `apt` service's `current` version whose hook
+names no `boot` step (a hook with one decides at its `boot` step which of its units run). The daemon
 starts, stops and restarts all of them in built-in steps, in `force` and at its own start; `remove` takes its links away.
 
 **On a Mac** the package's scripts run when `installer` runs them, during `activate`, before `cutover`, and there is
@@ -811,7 +812,7 @@ there is nothing to hand over from, then `verify` and `cleanup`. The lab's plan 
 (`Releases.Force`) reaches only hosts that already announce the service. So on fresh hosts the first deploy of a
 repository service is the coordinator's `install` of the hosts the service is assigned to, and `Force` is what moves a
 version off the plan afterwards: stop the `run` units, `stage` the target if it is not on the host, `activate` it (a
-downgrade if need be), start the units, report, with no hook. A host where the package is already installed (by hand,
+downgrade if need be), start the units, report, with no step of an update (only the target's boot step, before the start). A host where the package is already installed (by hand,
 or by an earlier tool) reports it as drift, and the first `install` adopts the package and installs the desired version
 over it as an update from the installed version (packages-lifecycle.md section 6.1, "A package that is already
 installed is adopted"): a failed install puts the installed version back, and hostkeeper never purges it.
