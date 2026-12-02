@@ -20,9 +20,10 @@ use hostkeeper_daemon::testing::ScriptedLauncher;
 use hostkeeper_daemon::{Daemon, Ports};
 use hostkeeper_hook::{Class, Phase, Step};
 use hostkeeper_link::{
-    Entry, Health, HeldHalts, Order, OrderId, OrderResult, OrderSink, Outcome, PackageDigest,
-    ServiceObserver, ServiceRecords, Target, Verb,
+    Entry, Health, HeldHalts, Liveness, Order, OrderId, OrderResult, OrderSink, Outcome,
+    PackageDigest, ServiceObserver, ServiceRecords, Target, Verb,
 };
+use hostkeeper_observe::ActiveState;
 use hostkeeper_steps::{
     AdditiveCall, Captured, Clock, LaunchError, Program, Ring, Spawner, StepCall, StepExit,
     StepLauncher, SystemdLauncher, ToolCall, ToolExit,
@@ -30,7 +31,7 @@ use hostkeeper_steps::{
 use serde_json::{Value, json};
 use support::versions::entry_of;
 use support::{OWN, config, name};
-use support_apt::{AptRig, services};
+use support_apt::{AptRig, UNIT, services};
 
 /// The release `web` runs before the update.
 const BEFORE: &str = "1.0.0";
@@ -72,10 +73,13 @@ fn version(text: &str) -> Version {
     Version::new(text).expect("a version")
 }
 
-/// `web` runs [`BEFORE`], installed from the rig's repository.
+/// `web` runs [`BEFORE`], installed from the rig's repository, and the service manager runs its
+/// unit: the fake service manager knows no unit it is not told of, and the daemon reports an
+/// installed service whose units it does not know as stopped.
 fn rig(name: &str) -> AptRig {
     let apt = AptRig::new(name);
     services::installed(&apt, "web", BEFORE);
+    apt.rig.manager.set(UNIT, ActiveState::Active, Some(4242));
     apt
 }
 
@@ -131,7 +135,11 @@ fn a_rollback_that_defers_while_the_old_instance_drains_is_run_until_it_complete
         None
     );
     let seen = DaemonObserver::new(Arc::clone(&daemon)).observe(&name("web"));
-    assert_eq!(seen.health, Health::Healthy, "{seen:?}");
+    assert_eq!(
+        (seen.liveness, seen.health),
+        (Liveness::Running, Health::Healthy),
+        "{seen:?}"
+    );
     let listed = DaemonRecords::new(daemon)
         .installed()
         .expect("the services");
