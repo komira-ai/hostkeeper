@@ -570,6 +570,7 @@ fn the_committed_privileged_yml_passes_and_holds_the_one_sudo() {
         BTreeSet::from([
             "install_apt".to_owned(),
             "linux_packages".to_owned(),
+            "networkd_failed_link".to_owned(),
             "observer".to_owned(),
             "operator_keys_root".to_owned(),
             "self_update".to_owned(),

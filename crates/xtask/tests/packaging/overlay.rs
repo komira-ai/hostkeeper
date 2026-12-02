@@ -8,12 +8,13 @@ use std::path::{Component, Path, PathBuf};
 use hostkeeper_daemon::console::{ENROLLMENT_ISSUE, ISSUE_LINK};
 
 use crate::{
-    DROP_IN_UNITS, INSTALLED_UNIT, TEMPLATE, TMPFILES, UNIT, config, drop_in_installed,
-    drop_in_source, linux,
+    DROP_IN_UNITS, INSTALLED_UNIT, NETWORK_DROP_IN, NETWORK_DROP_IN_INSTALLED, TEMPLATE, TMPFILES,
+    UNIT, config, drop_in_installed, drop_in_source, linux,
 };
 
 /// The overlay's files and the source each is a copy of: the unit, the tmpfiles rules, the
-/// config template, and each drop-in where the packages install it.
+/// config template, and each drop-in, the networkd drop-in among them, where the packages install
+/// it.
 fn overlay_files() -> Vec<(String, String)> {
     let mut files: Vec<(String, String)> = [
         ("usr/lib/systemd/system/hostkeeper.service", UNIT),
@@ -28,6 +29,10 @@ fn overlay_files() -> Vec<(String, String)> {
         let path = installed.trim_start_matches('/').to_owned();
         files.push((path, drop_in_source(unit)));
     }
+    files.push((
+        NETWORK_DROP_IN_INSTALLED.trim_start_matches('/').to_owned(),
+        NETWORK_DROP_IN.to_owned(),
+    ));
     files
 }
 const ENABLE_LINK: &str = "etc/systemd/system/multi-user.target.wants/hostkeeper.service";
@@ -183,6 +188,12 @@ fn overlay_files_equal_their_sources_and_the_enable_link_points_at_the_unit() {
     let mut drifted_drop_in = fs::read(linux().join(&networkd)).expect("networkd's drop-in");
     drifted_drop_in.extend_from_slice(b"MemoryMax=1G\n");
     let drop_in_refused = format!("is not a copy of packaging/linux/{networkd}");
+    let mut drifted_network =
+        fs::read(linux().join(NETWORK_DROP_IN)).expect("the networkd drop-in");
+    drifted_network.extend_from_slice(b"KeepConfiguration=no\n");
+    let network_refused = format!("is not a copy of packaging/linux/{NETWORK_DROP_IN}");
+    let mut no_network = tree.clone();
+    no_network.remove(NETWORK_DROP_IN_INSTALLED.trim_start_matches('/'));
     // A relative issue link to the same file is as good as the absolute one.
     let mut relative = tree.clone();
     relative.insert(
@@ -206,6 +217,14 @@ fn overlay_files_equal_their_sources_and_the_enable_link_points_at_the_unit() {
             ),
             drop_in_refused.as_str(),
         ),
+        (
+            with(
+                NETWORK_DROP_IN_INSTALLED.trim_start_matches('/'),
+                Item::File(drifted_network),
+            ),
+            network_refused.as_str(),
+        ),
+        (no_network, "the overlay holds"),
         (
             with(
                 ENABLE_LINK,

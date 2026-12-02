@@ -68,6 +68,16 @@
 # `apt-get update` and simulation run in a container of each deb release of linux-releases.toml
 # (no network, no pull).
 #
+# In the job privileged, networkd_failed_link.rs also drives the runner's own systemd-networkd:
+# it configures one end of a veth pair of the test from a network file the test writes in
+# /run/systemd/network (with, in one test, packaging/linux's networkd drop-in in a drop-in
+# directory of /usr/lib/systemd/network named for that file, which no file of the host has), the
+# other end in a network namespace of the test where a DHCP server of the test gives it an
+# address, fails the link on a route the kernel refuses, and reads what is left of the address
+# and of the default route; the routes go to a table of the test's own, and the network files,
+# the drop-in directory and the namespace, named for the test's pid, are removed when the test
+# ends.
+#
 # In each job the test binaries are built as the runner's own user; only their run is as root,
 # through the cargo runner `sudo`, the one use of it in the job. So no file of the Cargo registry
 # or of target/ is owned by root, and a test writes only its scratch directory under target/ (and,
@@ -75,7 +85,8 @@
 # artifact under target/privileged-artifacts/; but
 # the self-update tests, whose scratch directory is under /var/lib/hostkeeper-ci (on disk: a runner may mount /run noexec), because the release
 # trees the daemon checks must have root's directories all the way up, and whose drop-in is in
-# /run/systemd/system; on the Mac, what the daemon's fixed paths name: the step jobs' directory
+# /run/systemd/system; for networkd_failed_link its network files in /run/systemd/network,
+# its drop-in directory in /usr/lib/systemd/network and its network namespace; on the Mac, what the daemon's fixed paths name: the step jobs' directory
 # under /var/run, and the pki directory its enrollment loop opens, and for the package check's
 # test a tree under /private/var; for self_update_across_releases the daemon's own
 # bootstrap unit where the deb installs it (/usr/lib/systemd/system/hostkeeper.service, with its wants link)
@@ -279,9 +290,9 @@ jobs:
       - name: Pull opensuse/tumbleweed
         run: docker pull opensuse/tumbleweed@sha256:871173bf717af0926bd92324ee6f73ba285e0721f0c8ac00ef2c77f1c88d979e
       - name: Build the privileged tests as the runner's user
-        run: cargo test -p hostkeeper-privileged --features privileged --locked --no-run --test transient_unit --test observer --test unit_control --test self_update --test tierstore_shaped --test self_update_across_releases --test linux_packages --test install_apt --test operator_keys_root --test ssh_root
+        run: cargo test -p hostkeeper-privileged --features privileged --locked --no-run --test transient_unit --test observer --test unit_control --test self_update --test tierstore_shaped --test self_update_across_releases --test linux_packages --test networkd_failed_link --test install_apt --test operator_keys_root --test ssh_root
       - name: Run the privileged tests as root
-        run: cargo test -p hostkeeper-privileged --features privileged --locked --config "target.'cfg(unix)'.runner = 'sudo'" --test transient_unit --test observer --test unit_control --test self_update --test tierstore_shaped --test self_update_across_releases --test linux_packages --test install_apt --test operator_keys_root --test ssh_root -- --test-threads=1
+        run: cargo test -p hostkeeper-privileged --features privileged --locked --config "target.'cfg(unix)'.runner = 'sudo'" --test transient_unit --test observer --test unit_control --test self_update --test tierstore_shaped --test self_update_across_releases --test linux_packages --test networkd_failed_link --test install_apt --test operator_keys_root --test ssh_root -- --test-threads=1
       - name: The journal of the test units
         if: failure()
         run: journalctl --unit 'hostkeeper-ci-*' --no-pager

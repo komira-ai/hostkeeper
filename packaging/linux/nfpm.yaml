@@ -10,7 +10,8 @@
 # unit, its tmpfiles rules, the template of its config, the pinned `gh` and the Sigstore trusted
 # root its attestation check runs on, the drop-ins that protect the memory of
 # systemd-networkd, the ssh server and system.slice (packaging/linux/README.md, "Memory
-# protection"), and one link, /etc/issue.d/hostkeeper.issue, to the console's
+# protection"), the networkd drop-in that keeps the DHCP address of a farm node's LAN interface
+# when networkd fails its link (docs/operations/host-network.md), and one link, /etc/issue.d/hostkeeper.issue, to the console's
 # issue file the daemon writes while the host waits for its enrollment
 # (/run/hostkeeper/enrollment.issue), and nothing else: no key, no certificate, no token and no
 # hostkeeper.toml, which whoever installs the package places (packaging/linux/README.md). The
@@ -82,6 +83,12 @@ contents:
       group: root
   - src: packaging/linux/drop-ins/systemd-networkd.service.d/hostkeeper-memory.conf
     dst: /usr/lib/systemd/system/systemd-networkd.service.d/hostkeeper-memory.conf
+    file_info:
+      mode: 0644
+      owner: root
+      group: root
+  - src: packaging/linux/network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf
+    dst: /usr/lib/systemd/network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf
     file_info:
       mode: 0644
       owner: root

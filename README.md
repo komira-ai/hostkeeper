@@ -107,7 +107,9 @@ from the coordinator, as root, with no command typed on it, is
 [docs/operations/host-prerequisites.md](docs/operations/host-prerequisites.md). Installing a new Linux machine
 from the farm LAN with `pxe`, and the router and board checks before the first one, is
 [docs/operations/network-install.md](docs/operations/network-install.md); its settings files
-are parsed with that program's own parser. Setting up the console (the network path to the BMCs,
+are parsed with that program's own parser. How a farm node keeps its LAN address when networkd fails the link,
+and what an operator does for it, is
+[docs/operations/host-network.md](docs/operations/host-network.md). Setting up the console (the network path to the BMCs,
 how the coordinator finds each BMC's address, the console files, `ipmitool` beside the coordinator, the BMC and
 BIOS settings) and moving an installed server to the serial console baseline is
 [docs/operations/console.md](docs/operations/console.md); its file examples are read by the

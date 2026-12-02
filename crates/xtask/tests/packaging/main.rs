@@ -16,6 +16,7 @@ mod coordinator;
 mod daemon_flags;
 mod directories;
 mod memory;
+mod network;
 mod nfpm;
 mod overlay;
 mod package;
@@ -65,6 +66,14 @@ const DROP_IN_UNITS: [&str; 4] = [
     "system.slice",
     "systemd-networkd.service",
 ];
+
+/// The networkd drop-in the packages install, from `packaging/linux`: it keeps the DHCPv4 address
+/// and routes of the farm LAN interface when networkd fails the link (`network.rs`).
+const NETWORK_DROP_IN: &str = "network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf";
+/// Where the packages install [`NETWORK_DROP_IN`]: beside networkd's own network files, as a
+/// drop-in of the file netplan generates for `eno1`.
+const NETWORK_DROP_IN_INSTALLED: &str =
+    "/usr/lib/systemd/network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf";
 
 /// The source of the drop-in for `unit`, from `packaging/linux`.
 fn drop_in_source(unit: &str) -> String {
