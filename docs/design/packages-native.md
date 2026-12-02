@@ -140,7 +140,9 @@ check (the `.pkg` signer check on a Mac), `apt-mark hold` once installed, and `p
 same name installed by hand. The `run` units are not checked against the package either: hostkeeper never refuses one.
 It writes the `[Install]` links (`WantedBy=`, `RequiredBy=`) of a `run` unit whose file is in the tree, as before, and
 leaves any link already there. At `cutover` and at every daemon start it starts each `run` unit that has no such link
-(no `[Install]` targets, or no unit file in the package), so a unit that nothing enables still runs.
+(no `[Install]` targets, or no unit file in the package), so a unit that nothing enables still runs. At a daemon start
+it starts none of a service whose hook names a `boot` step: that step, run right after, decides which units run (an
+instance of a template pair, such as tierstore's `tierstore@a` and `tierstore@b`, of which only one serves).
 
 **What the daemon checks before it runs anything**, in order, each before the next reads a byte:
 
