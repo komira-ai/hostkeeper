@@ -7,11 +7,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use hostkeeper_proto::hostkeeper::operator::v1::force_request::Targets;
-use hostkeeper_wire::wire::{Heartbeat, ServiceBeat, ServiceReply};
+use hostkeeper_wire::Platform;
+use hostkeeper_wire::wire::{Health, Heartbeat, Outcome, ServiceBeat, ServiceReply, UpdateResult};
 use serde_json::{Value, json};
 
 use crate::desired::StoreError;
-use crate::force::{ForceRecord, ForceTargets, end_by_ci};
+use crate::force::{ForceRecord, ForceTargets, end_by_ci, settled_at};
 use crate::marks_support::{
     DB, NEW_DAEMON, OLD_DAEMON, WEB, ask, ask_typed, beat_of, digest, fleet_target, force_only,
     force_request, hold, hosts_target, native_target, operator, ops_bytes, rig, role_target, runs,
@@ -317,10 +318,12 @@ async fn a_host_the_force_does_not_target_gets_no_force() {
     );
 }
 
-/// Proves: a targeted host that already runs the forced version, or reports that it is updating to
-/// it, is sent no force order; a targeted host behind is.
+/// Proves: a targeted host that already runs the forced version, healthy, is skipped
+/// `already_runs_version` and not counted in `targeted`, and is sent no force order; a targeted
+/// host that reports that it is updating to it is sent none either; a targeted host behind is.
 ///
-/// Catches: a force order that restarts a host that is already at the version or on its way.
+/// Catches: a force order that restarts a host that is already at the version or on its way, or
+/// an answer that counts a host the force sends nothing.
 #[tokio::test]
 async fn a_target_that_runs_or_is_updating_to_the_version_gets_no_force() {
     let rig = two_hosts("force-done").await;
@@ -328,7 +331,9 @@ async fn a_target_that_runs_or_is_updating_to_the_version_gets_no_force() {
 
     let response = force_fleet(&rig, "2.0", false);
 
-    assert_eq!(response.targeted, 2, "both are targeted");
+    assert_eq!(response.targeted, 1, "d2 alone is ordered");
+    assert_eq!(skipped(&response), [("d1", "already_runs_version")]);
+    assert_eq!(marks(&rig).force.expect("a force").hosts, ["d2"]);
     assert!(order_for(&rig, "d1", both("2.0", "1.0")).is_none());
     let updating = beat_of(
         NEW_DAEMON,
@@ -346,6 +351,137 @@ async fn a_target_that_runs_or_is_updating_to_the_version_gets_no_force() {
         Some(forced("2.0", 2, 1, 1)),
         "and is ordered again if it reports it is not"
     );
+}
+
+/// What `d1` reports of `web` after the force `order_id` to `ver` failed as it started the
+/// service: it stays on `ver`, with the service absent and the failure as its last update.
+fn failed_to_start(ver: &str, order_id: &str) -> Heartbeat {
+    let last = json!({
+        "target": ver, "outcome": "failed", "phase": "after_commit",
+        "reason": "start_failed", "order_id": order_id,
+    });
+    beat_of(
+        NEW_DAEMON,
+        vec![
+            service_beat(WEB, ver, json!({"health": "absent", "last_update": last})),
+            runs(DB, "1.0"),
+        ],
+    )
+}
+
+/// The version and order id of a force order, if `order` is one; none for no order or another.
+fn force_id(order: Option<Order>) -> Option<(String, String)> {
+    if let Some(Order::Force {
+        version, order_id, ..
+    }) = order
+    {
+        Some((version.to_string(), order_id))
+    } else {
+        None
+    }
+}
+
+/// Proves: a host that runs the forced version because the force failed as it started the
+/// service (absent, its last update the failure of `force-1`) is not ordered `force-1` again; a
+/// second force of the same version counts it in `targeted`, lists it among the hosts ordered and
+/// sends it `force-2`, until it reports the verdict of `force-2`.
+///
+/// Catches: a failed force that cannot be repaired by forcing the same version, because the host
+/// counts as done by its version alone; or a force resent forever to a host that reported it.
+#[tokio::test]
+async fn a_force_of_the_version_a_host_failed_to_start_orders_it_again() {
+    let rig = two_hosts("force-again-after-failed").await;
+    force_at(&rig, "2.0", hosts_target(&["d1"]), false);
+    assert_eq!(
+        force_id(order_for(&rig, "d1", failed_to_start("2.0", "force-1"))),
+        None,
+        "the verdict of force-1 is reported"
+    );
+
+    let response = force_at(&rig, "2.0", hosts_target(&["d1"]), false);
+
+    assert_eq!(response.targeted, 1);
+    assert!(skipped(&response).is_empty());
+    assert_eq!(marks(&rig).force.expect("a force").hosts, ["d1"]);
+    assert_eq!(
+        force_id(order_for(&rig, "d1", failed_to_start("2.0", "force-1"))),
+        Some(("2.0".to_owned(), "force-2".to_owned()))
+    );
+    assert_eq!(
+        force_id(order_for(&rig, "d1", failed_to_start("2.0", "force-2"))),
+        None,
+        "the verdict of force-2 ends it"
+    );
+}
+
+/// Proves: a force of the version a healthy host already runs is skipped `already_runs_version`,
+/// with `targeted` 0, the force recording no host and the host sent nothing; a host that runs it
+/// healthy whose last update failed to another version is settled there too.
+///
+/// Catches: an answer that says a host was targeted when it gets no order.
+#[tokio::test]
+async fn a_force_of_the_version_a_healthy_host_runs_is_skipped_already_runs_version() {
+    let rig = two_hosts("force-already-runs").await;
+    let failed_elsewhere = beat_of(
+        NEW_DAEMON,
+        vec![
+            service_beat(
+                WEB,
+                "2.0",
+                json!({"last_update": {"target": "1.0", "outcome": "failed"}}),
+            ),
+            runs(DB, "1.0"),
+        ],
+    );
+    ask(&rig, "d1", DAEMON, both("2.0", "1.0"));
+    ask(&rig, "d2", DAEMON, failed_elsewhere.clone());
+
+    let response = force_fleet(&rig, "2.0", false);
+
+    assert_eq!(response.targeted, 0);
+    assert_eq!(
+        skipped(&response),
+        [
+            ("d1", "already_runs_version"),
+            ("d2", "already_runs_version")
+        ]
+    );
+    assert!(marks(&rig).force.expect("a force").hosts.is_empty());
+    assert!(force_for(&rig, "d1", both("2.0", "1.0")).is_none());
+    assert!(force_for(&rig, "d2", failed_elsewhere).is_none());
+}
+
+/// Proves: whether a host is settled at a version ([`settled_at`]): it runs it, its service is not
+/// absent, and its last update is no failure to that version; a success there, a failure to
+/// another version, an unhealthy service and no last update all leave it settled.
+///
+/// Catches: a host counted done by its version alone after a failed update to it, or one ordered
+/// again after a failure to another version or a success.
+#[test]
+fn a_host_is_settled_at_a_version_it_runs_with_no_failure_there_and_not_absent() {
+    let at = |health: Health, last: Option<(&str, Outcome)>| {
+        let mut one = runs(WEB, "2.0");
+        one.health = health;
+        one.last_update = last.map(|(target, outcome)| UpdateResult::new(version(target), outcome));
+        one.as_heartbeat(Platform::LinuxX86_64)
+    };
+    let two = version("2.0");
+    assert!(settled_at(&at(Health::Healthy, None), &two));
+    assert!(settled_at(&at(Health::Unhealthy, None), &two));
+    assert!(settled_at(
+        &at(Health::Healthy, Some(("2.0", Outcome::Succeeded))),
+        &two
+    ));
+    assert!(settled_at(
+        &at(Health::Healthy, Some(("3.0", Outcome::Failed))),
+        &two
+    ));
+    assert!(!settled_at(&at(Health::Healthy, None), &version("3.0")));
+    assert!(!settled_at(&at(Health::Absent, None), &two));
+    assert!(!settled_at(
+        &at(Health::Healthy, Some(("2.0", Outcome::Failed))),
+        &two
+    ));
 }
 
 /// Proves: a pair an operator holds after the force was ordered is sent no force order while the

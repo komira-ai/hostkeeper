@@ -4,14 +4,15 @@
 
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use hostkeeper_proto::hostkeeper::operator::v1::force_request::Targets;
-use hostkeeper_wire::wire::ServiceReply;
+use hostkeeper_wire::wire::{Heartbeat, ServiceBeat, ServiceReply};
 
 use crate::force::ForceTargets;
 use crate::group_decision_support::Farm;
 use crate::host_groups::GroupName;
+use crate::host_groups_support::SELF;
 use crate::marks_support::{
-    digest, fleet_target, force_only, hold, hosts_target, native_target, operator, role_target,
-    scope_role,
+    INSTALLER, beat_of, digest, fleet_target, force_only, hold, hosts_target, native_target,
+    operator, role_target, runs, scope_role,
 };
 use crate::ops::OpsState;
 use crate::orders::Order;
@@ -194,6 +195,77 @@ async fn a_force_naming_a_group_reaches_that_group_alone() {
     assert_eq!(forced_hosts(&ops, "alpha"), Some(vec!["a1".to_owned()]));
     assert_eq!(forced_hosts(&ops, "beta"), None);
     assert_eq!(farm.order("b1", &[("web", "2.0")]), None);
+}
+
+/// The beat of a daemon whose force `order_id` of `web` to 2.0 failed as it started the service:
+/// it stays on 2.0, with the service absent and the failure as its last update.
+fn failed_to_start(order_id: &str) -> Heartbeat {
+    let web: ServiceBeat = serde_json::from_value(serde_json::json!({
+        "name": "web", "version": "2.0", "health": "absent",
+        "last_update": {
+            "target": "2.0", "outcome": "failed", "phase": "after_commit",
+            "reason": "start_failed", "order_id": order_id,
+        },
+    }))
+    .expect("a service beat");
+    beat_of(INSTALLER, vec![runs(SELF, "1.0"), web])
+}
+
+/// The version and order id of a force order, if `order` is one; none for no order or another.
+fn force_id(order: Option<Order>) -> Option<(String, String)> {
+    if let Some(Order::Force {
+        version, order_id, ..
+    }) = order
+    {
+        Some((version.to_string(), order_id))
+    } else {
+        None
+    }
+}
+
+/// Proves: in a group, a host that runs the forced version because the group's force failed as it
+/// started the service is not sent that force again; a second force of the same version to the
+/// group orders it (`targeted` 1, the group's force naming it) and sends it `force-2` until it
+/// reports that verdict, while the host of the group that runs the version healthy is skipped
+/// `already_runs_version`.
+///
+/// Catches: a group's failed force that a force of the same version cannot repair, or a healthy
+/// host counted as targeted when it is sent nothing.
+#[tokio::test]
+async fn a_group_force_of_the_version_a_host_failed_to_start_orders_it_again() {
+    let farm = farm("gf-again").await;
+    let _ = farm.tell("b2", &[("web", "1.0")]);
+    let first = force(&farm, "beta", "2.0", hosts_target(&["b2"])).expect("a force");
+    assert_eq!(first.targeted, 1);
+    assert_eq!(
+        force_id(farm.order_on("b2", failed_to_start("force-1"))),
+        None
+    );
+
+    let again = force(&farm, "beta", "2.0", fleet_target("web")).expect("a force");
+
+    assert_eq!(again.targeted, 1);
+    assert_eq!(
+        again
+            .skipped
+            .iter()
+            .map(|host| (host.node_id.as_str(), host.reason.as_str()))
+            .collect::<Vec<_>>(),
+        [("b1", "already_runs_version")]
+    );
+    assert_eq!(
+        forced_hosts(&farm.world.ops(), "beta"),
+        Some(vec!["b2".to_owned()])
+    );
+    assert_eq!(
+        force_id(farm.order_on("b2", failed_to_start("force-1"))),
+        Some(("2.0".to_owned(), "force-2".to_owned()))
+    );
+    assert_eq!(
+        force_id(farm.order_on("b2", failed_to_start("force-2"))),
+        None
+    );
+    assert_eq!(force_id(farm.order("b1", &[("web", "2.0")])), None);
 }
 
 /// Proves: a force by `fleet` without `host_group` is one force for each group that lists the
