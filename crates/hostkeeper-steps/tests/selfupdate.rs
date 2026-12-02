@@ -69,6 +69,7 @@ fn steps_ran(version: &str) -> Record {
         order_try: Some(1),
         forced: false,
         force: None,
+        after_force_untold: false,
     }
 }
 

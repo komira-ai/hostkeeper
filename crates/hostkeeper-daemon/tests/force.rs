@@ -7,7 +7,7 @@ mod support_apt;
 mod support_host;
 
 use std::fs;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use hostkeeper_config::names::ServiceName;
 use hostkeeper_daemon::checks::{Check, Checks};
@@ -15,11 +15,13 @@ use hostkeeper_daemon::locks::Package;
 use hostkeeper_daemon::testing::{Log, manifest, spawn};
 use hostkeeper_daemon::verb::{DIGEST_RULE, HookedVerb, PackageDigest};
 use hostkeeper_daemon::{Daemon, Placement, Ports, Refusal, Reply};
-use hostkeeper_hook::{Class, Phase, Step, Verdict};
+use hostkeeper_hook::{Class, Params, Phase, Step, Verdict};
 use hostkeeper_placed::testing::{FakeUnitControl, Log as PlacedLog};
 use hostkeeper_proto::hostkeeper::release::v1::Target;
 use hostkeeper_steps::record::{PARAMS_FILE, RECORD_FILE};
-use hostkeeper_steps::{Clock, CrashPoint, Finished, ForceFailure, ForceVerdict, RecordStore};
+use hostkeeper_steps::{
+    Clock, CrashPoint, Finished, ForceFailure, ForceVerdict, RecordStore, StepCall, StepExit,
+};
 use support::force::{UNIT, WEB, asked_active, calls, failed, link_of, set, started, token_of};
 use support::{OWN, config, d, digest, force, lines, name, roots, snapshot};
 use support_apt::with_entry;
@@ -785,4 +787,128 @@ fn the_rig_links_into_the_daemons_packages_directory() {
         placement.fs.host_path(placement.roots.packages().dir()),
         rig.packages
     );
+}
+
+/// A hook that keeps the record of the update it is in, as a service's hook does in its own
+/// directory, and refuses the params of another update while one is on record (`bad_params`),
+/// unless `updater.after_force` says a force ended that one: then its `prepare` sets the record
+/// at rest and takes the update its params name. Each run is noted: the step, the target the
+/// params name, and whether they carry `updater.after_force`.
+#[derive(Default)]
+struct KeepingHook {
+    record: Mutex<Option<String>>,
+    runs: Mutex<Vec<(Step, String, bool)>>,
+}
+
+impl KeepingHook {
+    fn answer(&self, call: &StepCall<'_>) -> Option<StepExit> {
+        let file = call.invocation.params.as_ref().expect("a params file");
+        let params = Params::read(file).expect("the params file reads");
+        let target = params.target_version().expect("a target").to_owned();
+        let step = call.invocation.step;
+        self.runs
+            .lock()
+            .expect("the runs")
+            .push((step, target.clone(), params.after_force()));
+        let mut record = self.record.lock().expect("the record");
+        let held = record.clone().filter(|held| *held != target);
+        let code = match (step, held) {
+            (Step::Prepare, Some(_)) if params.after_force() => {
+                *record = Some(target);
+                0
+            }
+            (_, Some(_)) => 1,
+            (Step::Prepare, None) => {
+                *record = Some(target);
+                0
+            }
+            (Step::Rollback | Step::Cleanup, None) => {
+                *record = None;
+                0
+            }
+            (_, None) => 0,
+        };
+        let line = (code == 1).then(|| {
+            r#"{"class":"environment","reason":"bad_params","detail":"another update is on record"}"#
+                .to_owned()
+        });
+        Some(StepExit {
+            code: Some(code),
+            last_line: line,
+        })
+    }
+
+    /// The runs of the update to `target`: each step, and whether its params carried the key.
+    fn runs_of(&self, target: &str) -> Vec<(Step, bool)> {
+        let runs = self.runs.lock().expect("the runs");
+        runs.iter()
+            .filter(|(_, of, _)| of == target)
+            .map(|(step, _, told)| (*step, *told))
+            .collect()
+    }
+}
+
+/// Catches a force that leaves the hook's record of the update it stopped as the record of an
+/// update still on: a `force_rollback` to 1.0.0 is left in its `verify` (an instance draining),
+/// a force to 3.0.0 stops it (`forced_over`), and the hook keeps that rollback on its record. The
+/// next update, to 4.0.0, tells the hook on each of its steps that a force came before it, so the
+/// hook takes it in place of refusing its params, and it succeeds with no halt; the update after
+/// it, to 5.0.0, carries no key.
+#[test]
+fn the_update_after_a_force_over_a_pending_rollback_succeeds() {
+    let rig = NativeHost::new("force-after-rollback");
+    rig.add(WEB, "1.0.0");
+    for version in ["2.0.0", "4.0.0", "5.0.0"] {
+        web(&rig, version);
+    }
+    let (daemon, _) = rig.booted();
+    let daemon = Arc::new(daemon);
+    let hook = Arc::new(KeepingHook::default());
+    let answers = Arc::clone(&hook);
+    rig.launcher
+        .answer_steps(Arc::new(move |call: &StepCall<'_>| answers.answer(call)));
+    assert_eq!(daemon.order(&rig.update(WEB, "2.0.0", 1)), succeeded());
+    assert_eq!(*hook.record.lock().expect("the record"), None);
+
+    let gate = rig.launcher.hold(WEB, Step::Verify);
+    let stops = rig.launcher.stops_seen();
+    let rolling = {
+        let (daemon, order) = (Arc::clone(&daemon), rig.force_rollback(WEB, "1.0.0", 2));
+        spawn("the rollback order", move || daemon.order(&order))
+    };
+    gate.entered(&rolling).expect("the rollback's verify runs");
+    let waiting = rig.clock.park_next_sleep();
+    let forcing = {
+        let (daemon, order) = (Arc::clone(&daemon), rig.force(WEB, "3.0.0", 3, 0));
+        spawn("the force", move || daemon.order(&order))
+    };
+    assert_eq!(
+        stops.wait(&forcing).expect("the force stops the verify"),
+        "updater-web-verify-2"
+    );
+    waiting
+        .entered(&forcing)
+        .expect("the force waits for the lock");
+    gate.release();
+    assert_eq!(
+        rolling.join().expect("the rollback order"),
+        failed(Phase::BeforeCommit, Class::Environment, "forced_over")
+    );
+    waiting.release();
+    assert_eq!(forcing.join().expect("the force"), succeeded());
+    assert_eq!(link_of(&rig, WEB, "current").as_deref(), Some("3.0.0"));
+    assert_eq!(
+        hook.record.lock().expect("the record").as_deref(),
+        Some("1.0.0")
+    );
+
+    assert_eq!(daemon.order(&rig.update(WEB, "4.0.0", 4)), succeeded());
+    let steps = [Step::Prepare, Step::Cutover, Step::Verify, Step::Cleanup];
+    assert_eq!(hook.runs_of("4.0.0"), steps.map(|step| (step, true)));
+    assert_eq!(*hook.record.lock().expect("the record"), None);
+    assert_eq!(link_of(&rig, WEB, "current").as_deref(), Some("4.0.0"));
+
+    assert_eq!(daemon.order(&rig.update(WEB, "5.0.0", 5)), succeeded());
+    assert_eq!(hook.runs_of("5.0.0"), steps.map(|step| (step, false)));
+    assert_eq!(hook.runs_of("2.0.0"), steps.map(|step| (step, false)));
 }

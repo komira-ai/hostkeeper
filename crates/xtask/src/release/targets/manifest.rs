@@ -165,8 +165,9 @@ fn hello_manifest() -> Manifest {
     }
 }
 
-/// Pxe's: the hook bounds (the prepare step is unbounded: it downloads the boot sets), the one
-/// unit a host runs, no health URL, the params its hook reads, and the floor hostkeeper's own
+/// Pxe's: the hook bounds (the prepare step is unbounded: it downloads the boot sets), its boot
+/// step [`pxe::BOOT_STEP`] (which a force runs too, so a forced version serves its own boot
+/// sets), the one unit a host runs, no health URL, the params its hook reads, and the floor hostkeeper's own
 /// release has, [`OLDEST_READER`], or the release's own version when that is older. The
 /// `release` param is where the release's assets are downloaded from.
 fn pxe_manifest(version: &Version) -> Manifest {
@@ -174,6 +175,7 @@ fn pxe_manifest(version: &Version) -> Manifest {
         package: Some(pxe::NAME.to_owned()),
         hook: Some(Hook {
             command: command(Package::Pxe),
+            boot: Some(pxe::BOOT_STEP.to_owned()),
             timeout_secs: Some(StepBounds {
                 prepare: 0,
                 cutover: 120,

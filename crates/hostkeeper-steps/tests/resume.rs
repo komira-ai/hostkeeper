@@ -55,6 +55,7 @@ fn record(step: Step, state: State, committed: bool, watching: bool) -> Record {
         order_try: Some(1),
         forced: false,
         force: None,
+        after_force_untold: false,
     }
 }
 

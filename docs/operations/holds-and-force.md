@@ -227,7 +227,7 @@ the JSON heartbeat route; any other waits for the next heartbeat over gRPC.
 
 ## Force
 
-`Releases.Force` is the fleet-wide fix: one call orders a hookless `force` of a service to a
+`Releases.Force` is the fleet-wide fix: one call orders a `force` (no step of an update; only the target's boot step) of a service to a
 version at every targeted host's next heartbeat, past the update plan (its stages, the group's
 limits, a pause and the other services' rollouts), the canary, the bake, a deferral, a bad mark,
 a halt and a host's failure of the version. The units stop
@@ -284,6 +284,23 @@ every change above. The force stands until CI or an operator sets another versio
 While it stands, the automatic rollback of the service is suspended, and the hosts it orders
 take no update slot and no place in a stage. The new desired version the force sets starts the
 service's update plan over for the hosts it does not order.
+
+On the host a force runs no step of an update. Once `current` names the target, and before the
+target's units start, it runs the target's own boot step (`[hook] boot`), the step the daemon
+runs at each of its starts, with `updater.after_force = true` in its params: the hook puts right
+what the service needs of it and lets go of what an update the force stopped held (its record, a
+hold, a drain). The force fails `boot_step_failed` when that step does not exit 0, and starts no
+unit. A package that runs no unit and makes its whole effect in its hook (a configuration
+package) must declare a boot step: a force of one that has none fails `hook_not_run`, since it
+applied nothing, and the host is not counted converged. Both failures leave the host on the
+target, as `start_failed` does; the repair is the fix in the hook and another force or update.
+
+The hook's own record may still hold the update a force stopped when its boot step does not
+read the key, or it has none. The next update the host runs tells the hook so, with
+`updater.after_force` in its params file (`crates/hostkeeper-hook/README.md`, "After a force"):
+a hook that reads the key sets its record at rest and takes that update. A hook that does not
+read the key refuses the update as before (`bad_params`), and the host halts the service; the
+repair there is a second force.
 
 The `force`, `abort` and `clear_record` orders travel only on the typed heartbeat of
 `hostkeeper.agent.v1`; the JSON heartbeat route carries none of them.
