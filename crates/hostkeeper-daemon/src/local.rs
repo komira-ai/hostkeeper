@@ -46,10 +46,11 @@ use hostkeeper_hook::Verdict;
 use hostkeeper_launchd::Platform;
 use hostkeeper_steps::{Layout, Protected, PruneReport};
 
-use crate::adapters::Adapters;
+use crate::adapters::{Adapters, host_clock, unload_wait};
 use crate::cli::{
-    DEFAULT_CONFIG, DEFAULT_FACTS_FILE, DEFAULT_PACKAGE_LOCK_WAIT_SECS, DEFAULT_PACKAGES_DIR,
-    DEFAULT_STATE_DIR, HostFiles, PKI_DIR, host_ports,
+    DEFAULT_CONFIG, DEFAULT_FACTS_FILE, DEFAULT_LAUNCHD_UNLOAD_SECS,
+    DEFAULT_PACKAGE_LOCK_WAIT_SECS, DEFAULT_PACKAGES_DIR, DEFAULT_STATE_DIR, HostFiles, PKI_DIR,
+    host_ports,
 };
 use crate::executor::{Daemon, Dirs, Ports, Reply};
 use crate::installed::{self, CURRENT, PREVIOUS};
@@ -119,6 +120,7 @@ impl ActivateArgs {
             trusted_uid: 0,
             package_lock_wait_secs: DEFAULT_PACKAGE_LOCK_WAIT_SECS,
             keep_versions: DEFAULT_KEEP_VERSIONS,
+            launchd_unload_secs: DEFAULT_LAUNCHD_UNLOAD_SECS,
         }
     }
 }
@@ -175,7 +177,10 @@ pub fn main(verb: LocalVerb) -> u8 {
             &args,
             &args.settings(),
             &HostFiles::host(),
-            &|| Adapters::for_platform(&Platform::host()),
+            &|| {
+                let unload = unload_wait(&args.settings(), Arc::new(host_clock()));
+                Adapters::for_platform(&Platform::host(), unload)
+            },
             &mut out,
             &mut err,
         ),

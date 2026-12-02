@@ -93,6 +93,9 @@ pub struct Settings {
     /// How many versions of a service a prune keeps besides `current`, `previous`, the pin and
     /// what the records use (`--keep-versions`).
     pub keep_versions: u64,
+    /// The seconds a stop of a launchd job waits at most for launchd to unload it
+    /// (`--launchd-unload-secs`); a Linux host does not read it.
+    pub launchd_unload_secs: u64,
 }
 
 impl Settings {

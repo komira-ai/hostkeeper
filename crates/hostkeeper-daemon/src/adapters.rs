@@ -28,6 +28,9 @@
 //! ([`host_systemctl`]). [`Adapters::macos`] assembles the macOS set from the ports it is given,
 //! so it is measured on Linux against fakes; only the host's own `launchctl` clock and
 //! `proc_pidpath` are compiled for macOS alone (`host_macos`). A Linux build asked for the macOS set refuses to start.
+//! The macOS unit control's stop waits for launchd to unload the job on the host's clock, for at
+//! most the seconds of `--launchd-unload-secs`: [`unload_wait`] makes that wait from the
+//! daemon's settings, and [`Adapters::for_platform`] hands it to the macOS set.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -38,24 +41,25 @@ use hostkeeper_enroll::{
 };
 use hostkeeper_launchd::{
     Label, Launchctl, LaunchdProcessProbe, LaunchdServiceManager, LaunchdUnitControl, PidInfo,
-    Platform, PlatformKind, StdFileIdentity,
+    Platform, PlatformKind, StdFileIdentity, UnloadWait,
 };
 use hostkeeper_observe::{CommandRunner, ProcessProbe, ProcessRunner, ServiceManager};
 use hostkeeper_openrc::manager::OPENRC_RUN_DIR;
 use hostkeeper_openrc::{OpenrcLauncher, OpenrcServiceManager, RcService};
 use hostkeeper_placed::{CommandLauncher, LaunchError, Systemctl, UnitControl};
-use hostkeeper_steps::{BootIdSource, StepLauncher, SystemClock, SystemdLauncher};
+use hostkeeper_steps::{BootIdSource, Clock, StepLauncher, SystemClock, SystemdLauncher};
 
 use crate::hook_log::log_hook_output;
 use crate::observer::{SHOW_DEADLINE, SHOW_OUTPUT_CAP, proc_probe, systemd_manager};
 use crate::own_job::OwnJob;
-use crate::start::StartError;
+use crate::start::{Settings, StartError};
 
 /// The daemon's own unit on Linux.
 pub const MAIN_UNIT: &str = "hostkeeper.service";
 
-/// How long one `launchctl` command of the unit control may run: `bootout` waits for the job to
-/// end, up to launchd's exit timeout.
+/// How long one `launchctl` command of the unit control may run: `bootout` may wait for the job
+/// to end, up to launchd's exit timeout. It can also exit while launchd still holds the job, which
+/// the unit control's stop then waits out on its own ([`UnloadWait`], `--launchd-unload-secs`).
 pub const LAUNCHCTL_DEADLINE: Duration = Duration::from_secs(60);
 /// How long one `launchctl print` of the observer may run, as `systemctl show` on Linux.
 pub const PRINT_DEADLINE: Duration = Duration::from_secs(5);
@@ -103,9 +107,11 @@ pub struct Adapters {
 }
 
 impl Adapters {
-    /// The adapters of `platform` on this host. `Err` when this build has none for it (a Linux
-    /// build asked for macOS), or when the macOS unit directory cannot be read.
-    pub fn for_platform(platform: &Platform) -> Result<Adapters, StartError> {
+    /// The adapters of `platform` on this host; a stop of the macOS unit control waits for
+    /// launchd to unload the job as `unload` says ([`unload_wait`]), and the other platforms do
+    /// not read it. `Err` when this build has none for it (a Linux build asked for macOS), or when
+    /// the macOS unit directory cannot be read.
+    pub fn for_platform(platform: &Platform, unload: UnloadWait) -> Result<Adapters, StartError> {
         match platform.kind {
             PlatformKind::Linux => Ok(Adapters::linux(platform, host_systemctl())),
             PlatformKind::Openrc => Ok(Adapters::openrc(
@@ -115,7 +121,7 @@ impl Adapters {
                 ProcessRunner::new(SHOW_OUTPUT_CAP),
                 Path::new(OPENRC_RUN_DIR),
             )),
-            PlatformKind::Macos => host_macos(platform),
+            PlatformKind::Macos => host_macos(platform, unload),
         }
     }
 
@@ -171,14 +177,16 @@ impl Adapters {
     }
 
     /// The macOS set over the ports given: `launcher` runs the steps, `launchctl` is what the
-    /// unit control (with [`LAUNCHCTL_DEADLINE`]) asks, `print` what the observer's service
-    /// manager asks, `own_job` what the check of the daemon's own job asks (`print-disabled` and
-    /// `enable`, with [`PRINT_DEADLINE`] on a host), and `pids` what the process probe asks.
-    /// `Err` when the unit directory of `platform` cannot be read.
+    /// unit control (with [`LAUNCHCTL_DEADLINE`]) asks, `unload` how its stop waits for launchd to
+    /// unload a job, `print` what the observer's service manager asks, `own_job` what the check
+    /// of the daemon's own job asks (`print-disabled` and `enable`, with [`PRINT_DEADLINE`] on a
+    /// host), and `pids` what the process probe asks. `Err` when the unit directory of `platform`
+    /// cannot be read.
     pub fn macos<L, P>(
         platform: &Platform,
         launcher: Arc<dyn StepLauncher>,
         launchctl: L,
+        unload: UnloadWait,
         print: L,
         own_job: L,
         pids: P,
@@ -187,12 +195,13 @@ impl Adapters {
         L: Launchctl + 'static,
         P: PidInfo + 'static,
     {
-        let units = LaunchdUnitControl::new(launchctl, &platform.unit_dir).map_err(|source| {
-            StartError::Io {
-                path: platform.unit_dir.clone(),
-                source,
-            }
-        })?;
+        let units =
+            LaunchdUnitControl::new(launchctl, &platform.unit_dir, unload).map_err(|source| {
+                StartError::Io {
+                    path: platform.unit_dir.clone(),
+                    source,
+                }
+            })?;
         Ok(Adapters {
             kind: PlatformKind::Macos,
             launcher,
@@ -260,9 +269,10 @@ pub fn host_rc_service() -> RunnerLauncher<ProcessRunner> {
     )
 }
 
-/// The host's macOS set: `/bin/launchctl`, the host's step launcher and `proc_pidpath`.
+/// The host's macOS set: `/bin/launchctl`, the host's step launcher and `proc_pidpath`; a stop
+/// waits for launchd to unload the job as `unload` says.
 #[cfg(target_os = "macos")]
-fn host_macos(platform: &Platform) -> Result<Adapters, StartError> {
+fn host_macos(platform: &Platform, unload: UnloadWait) -> Result<Adapters, StartError> {
     use hostkeeper_launchd::procid::darwin::DarwinPidInfo;
     use hostkeeper_launchd::{LaunchctlProcess, LaunchdLauncher};
 
@@ -270,6 +280,7 @@ fn host_macos(platform: &Platform) -> Result<Adapters, StartError> {
         platform,
         Arc::new(LaunchdLauncher::system().with_log(Arc::new(log_hook_output))),
         LaunchctlProcess::system(LAUNCHCTL_DEADLINE),
+        unload,
         LaunchctlProcess::system(PRINT_DEADLINE),
         LaunchctlProcess::system(PRINT_DEADLINE),
         DarwinPidInfo,
@@ -278,8 +289,18 @@ fn host_macos(platform: &Platform) -> Result<Adapters, StartError> {
 
 /// A build for another system has no macOS adapters to give.
 #[cfg(not(target_os = "macos"))]
-fn host_macos(_platform: &Platform) -> Result<Adapters, StartError> {
+fn host_macos(_platform: &Platform, _unload: UnloadWait) -> Result<Adapters, StartError> {
     Err(StartError::NoAdapters { platform: "macOS" })
+}
+
+/// The wait of the macOS unit control's stop for launchd to unload a job: on `clock`, for at
+/// most the seconds of `--launchd-unload-secs` in `settings`. The daemon's start makes it on the
+/// host's clock ([`host_clock`]).
+pub fn unload_wait(settings: &Settings, clock: Arc<dyn Clock>) -> UnloadWait {
+    UnloadWait {
+        clock,
+        bound_secs: settings.launchd_unload_secs,
+    }
 }
 
 /// The host's clock: the kernel's monotonic clock, under the boot id of the system the daemon
