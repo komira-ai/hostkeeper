@@ -60,6 +60,7 @@ pub(crate) fn policy_of(policy: Option<&proto::RolloutPolicy>) -> Result<Policy,
         min_up: policy.min_up,
         live_rollouts: policy.live_rollouts,
         maintenance: maintenance_of(policy.maintenance.as_ref())?,
+        self_heal_paused: policy.self_heal_paused,
     })
 }
 
@@ -197,6 +198,7 @@ pub(crate) fn policy_proto(policy: &Policy) -> proto::RolloutPolicy {
         min_up: policy.min_up,
         live_rollouts: policy.live_rollouts,
         maintenance: Some(maintenance_proto(&policy.maintenance)),
+        self_heal_paused: policy.self_heal_paused,
     }
 }
 

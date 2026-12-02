@@ -1,6 +1,7 @@
 //! The typed orders a heartbeat answer carries on a transport that carries them: the
 //! operator's, which go instead of the rollout gate's update (an `abort` an operator queued,
 //! `Hosts.Abort`, a `clear_record` one queued, `Hosts.ClearRecord` ([`crate::clear_record`]),
+//! the coordinator's own forces ([`crate::auto_force`]),
 //! and the `force` of a standing force, [`crate::force`]); the gate's update
 //! itself, with the terms the JSON answer carries ([`Order::Update`]); the gate's own
 //! `install` and `uninstall` ([`crate::decide`]); and a maintenance run's `maintain`
@@ -10,11 +11,11 @@
 //! ([`crate::service::Coordinator::heartbeat_with_orders`], the `Order` of
 //! `hostkeeper.agent.v1`), and only to a daemon that announced the order's feature: [`ABORT_FEATURE`]
 //! for an abort, [`crate::clear_record::FEATURE`] for a clear-record, [`crate::force::FEATURE`]
-//! for a force, [`INSTALL_FEATURE`] for an install or an uninstall, [`crate::maintenance::FEATURE`]
-//! for a `maintain`. The gate's update to a version below the one the host runs goes as a
-//! `force_rollback` ([`Order::ForceRollback`]) to a daemon that announced
-//! [`crate::force_rollback::FEATURE`], and as an `update` to any other. The JSON heartbeat route
-//! carries none of the operator's orders, an install or an uninstall, so its answers never name
+//! for a force (the coordinator's own among them), [`INSTALL_FEATURE`] for an install or an
+//! uninstall, [`crate::maintenance::FEATURE`] for a `maintain`. The gate's update to a version
+//! below the one the host runs goes as a `force_rollback` ([`Order::ForceRollback`]) to a daemon
+//! that announced [`crate::force_rollback::FEATURE`], and as an `update` to any other. The JSON
+//! heartbeat route carries none of the operator's orders, an install or an uninstall, so its answers never name
 //! them, and an abort or a clear-record queued for a host that cannot be sent it waits. An
 //! abort, a clear-record and a force take no update slot; an install and an uninstall take it as
 //! an update does.
@@ -422,9 +423,10 @@ impl Order {
 }
 
 /// The operator's order for the host `id` at this heartbeat, if one is due: an abort queued for
-/// it first, then a clear-record queued for it (each taken, so it is sent once), then the force
-/// of the first of `names` (the order the gate goes by) whose standing force orders the host
-/// and is not done there. The force of a package of a host group stands in the group's marks, and
+/// it first, then a clear-record queued for it (each taken, so it is sent once), then a force the
+/// coordinator queued for it ([`crate::auto_force`]: a readiness restart or a repair, taken, so it
+/// is sent once), then the force of the first of `names` (the order the gate goes by) whose standing
+/// force orders the host and is not done there. The force of a package of a host group stands in the group's marks, and
 /// a coordinator that holds a group reads no other.
 pub(crate) fn next(
     fleet: &mut Fleet,
@@ -446,6 +448,10 @@ pub(crate) fn next(
     if !fleet.announced(id, crate::force::FEATURE) {
         return None;
     }
+    if let Some((service, force)) = fleet.autos.take(id) {
+        let order_try = fleet.next_try(&service, id);
+        return Some(force.into_order(service, order_try));
+    }
     names.iter().find_map(|service| {
         let force = standing(fleet, state, services, service)?;
         force_for(fleet, service, force, id)
@@ -465,6 +471,20 @@ fn standing<'a>(
         None if fleet.in_group_mode() => None,
         None => state.services.get(service)?.force.as_ref(),
     }
+}
+
+/// Whether a standing force of an operator orders the host `id` to run `service` now: the order
+/// [`next`] would send for it.
+pub(crate) fn force_orders(
+    fleet: &Fleet,
+    state: &OpsState,
+    services: &Services,
+    service: &str,
+    id: &HostId,
+) -> bool {
+    standing(fleet, state, services, service)
+        .and_then(|force| force_for(fleet, service, force, id))
+        .is_some()
 }
 
 /// The order of the standing force `force` of `service` for the host `id`, if it orders the host

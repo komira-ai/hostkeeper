@@ -20,6 +20,8 @@ mod installers;
 mod native;
 #[path = "manifest/paths.rs"]
 mod paths;
+#[path = "manifest/readiness.rs"]
+mod readiness;
 #[path = "manifest/receipt.rs"]
 mod receipt;
 #[path = "manifest/repository.rs"]

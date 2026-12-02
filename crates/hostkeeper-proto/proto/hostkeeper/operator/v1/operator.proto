@@ -999,8 +999,9 @@ enum ConvergenceState {
   CONVERGENCE_STATE_CONVERGED = 1;
   // A host failed the desired version.
   CONVERGENCE_STATE_BLOCKED = 2;
-  // A host reported a failure no version can repair; nothing is ordered until an operator clears
-  // it. A new desired version does not lift it.
+  // A host reported a failure no version can repair; nothing is ordered until it is cleared (an
+  // operator's `Releases.ClearHalt`, or the coordinator's own clear: host-updates design 3.9). A
+  // new desired version does not lift it, but for one retry of a host's own halt.
   CONVERGENCE_STATE_HALTED = 3;
   // Anything else, and every state before a desired version is set.
   CONVERGENCE_STATE_IN_PROGRESS = 4;
@@ -1239,6 +1240,15 @@ message HaltRecord {
   string target = 3;
   // The whole report the host made.
   hostkeeper.agent.v1.UpdateResult report = 4;
+  // The `hk` command that forces this record's host to the version desired for its group (the
+  // service, from a coordinator without host groups): `hk releases force`, which switches the
+  // host with no hook, stops a hung hooked step and lifts the halt. It names the service, the
+  // desired version, the host group when the coordinator holds groups, the host (`hosts`, through
+  // `--request -` with the JSON on stdin) and a reason, quoted for a POSIX shell. The operator
+  // adds their usual connection flags. Set on the standing halt and the convergence's halt; empty
+  // on a halt report that was acknowledged or seen, on an operator's halt (it names no host),
+  // and when no version is desired.
+  string force_command = 5;
 }
 
 // A failure report an override acknowledged: the host, and the whole report it made, so that a
@@ -1527,7 +1537,8 @@ message Alert {
 // log line of each is its log token, named per value.
 enum AlertKind {
   ALERT_KIND_UNSPECIFIED = 0;
-  // A service is halted until an operator clears the halt (whom it holds: host-updates design 3.8).
+  // A service is halted until the halt is cleared (an operator's `Releases.ClearHalt`, or the
+  // coordinator's own clear: host-updates design 3.9; whom it holds: design 3.8).
   // Its host is the one that reported it (none for an operator's halt). Log token `halt`.
   ALERT_KIND_HALT = 1;
   // A host asked to enroll and waits for an operator's approval (`Enrollment.Approve`). Log token
@@ -1632,7 +1643,8 @@ enum AlertKind {
   // host holds a halt of its own, `ALERT_KIND_HOST_HALT`. Log token `failed_update`.
   ALERT_KIND_FAILED_UPDATE = 20;
   // The host holds a halt of the service of its own (its heartbeat's `local_halt`): it refuses
-  // every order of the service until an operator clears the halt (`Releases.ClearHalt`), whether
+  // every order of the service until it is cleared (an operator's `Releases.ClearHalt`, or the
+  // coordinator's own clear: host-updates design 3.9), whether
   // or not the coordinator holds a halt of it. `version` is the version it runs, `reason` the
   // halt's, and `since_unix` when the host wrote it, by the age it reports. The message says when
   // the generation it holds is above any this coordinator issued: a halt left by an earlier

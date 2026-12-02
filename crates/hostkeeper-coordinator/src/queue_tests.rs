@@ -351,6 +351,7 @@ fn queued(group: &str, package: &str, at_unix: u64, set_seq: Option<i64>) -> Ent
         live_rollouts: None,
         max_updating: 1,
         failed_hosts: crate::failed_hosts::FailedHosts::Stop,
+        self_heal_paused: false,
     });
     Entry {
         def,

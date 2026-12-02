@@ -206,6 +206,23 @@ fn the_default_policy_is_written_as_nothing_and_read_back_from_nothing() {
         serde_json::to_value(&tabled).expect("serialises"),
         json!({"maintenance": {"batch": 2}})
     );
+    assert!(!policy.self_heal_paused);
+    let paused = Policy {
+        self_heal_paused: true,
+        ..Policy::default()
+    };
+    assert_eq!(
+        serde_json::to_value(&paused).expect("serialises"),
+        json!({"self_heal_paused": true})
+    );
+    assert_eq!(
+        serde_json::from_value::<Policy>(json!({"self_heal_paused": true})).expect("reads"),
+        paused
+    );
+    assert_eq!(
+        serde_json::from_value::<Policy>(json!({"self_heal_paused": false})).expect("reads"),
+        policy
+    );
     assert_eq!(policy.check(), Ok(()));
     let halves = [RawStage::Percent(50), RawStage::Percent(100)];
     assert_eq!(
@@ -254,6 +271,7 @@ fn every_key() -> Policy {
             drain_deadline_secs: 900,
             return_secs: 1800,
         },
+        self_heal_paused: true,
     }
 }
 
@@ -289,7 +307,8 @@ fn a_policy_with_every_key_is_written_by_name_and_read_back() {
                 "min_serving": 0,
                 "drain_deadline_secs": 900,
                 "return_secs": 1800
-            }
+            },
+            "self_heal_paused": true
         })
     );
     assert_eq!(

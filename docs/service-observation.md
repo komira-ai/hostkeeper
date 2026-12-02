@@ -140,7 +140,9 @@ Over gRPC each `ServiceBeat` also carries three facts of the observation, whatev
 advertises (a coordinator that predates them skips them):
 
 - `health_reason`: the detail (the reason token, or `not_observed` and `own_unit_not_loaded`
-  below) when it is a token of `[a-z0-9_]`, 1 to 64 bytes; none when there is no detail.
+  below) when it is a token of `[a-z0-9_]`, 1 to 64 bytes; none when there is no detail. The
+  coordinator reads it: a service unhealthy for `status_non_2xx` or `unreachable` runs and is not
+  ready, which the readiness restart answers by a force of the version the host runs (`docs/design/host-updates.md`, section 3.9).
 - `health_body`: the body of the health URL's answer that was not 2xx, as above, at most 160
   bytes.
 - `restarts`: the restarts of its run units ("Restarts in the last ten minutes" above); none
@@ -169,6 +171,15 @@ The daemon's own service is the one exception to the first row: observed `absent
 (the service manager finds no unit, as a unit left in `/etc/systemd/system/` that hides the package's leaves it), the
 daemon reports it `HEALTH_UNHEALTHY`, reason `own_unit_not_loaded`, running, since it is that process
 (`crates/hostkeeper-daemon/src/link_adapters.rs`); `HEALTH_ABSENT` would read as not installed to the coordinator.
+
+Every other installed service is reported the same way when it is observed `absent`: its
+`current` names a version, but the service manager knows none of its run units (a launchd job that
+is not loaded, as after a forced switch whose job nothing started, or a systemd unit file that is
+gone). The daemon reports it `HEALTH_UNHEALTHY`, liveness stopped, reason `stopped`, at the
+version its step record lists, so the coordinator shows it as installed and not running and
+never orders an install over it. `HEALTH_ABSENT` is sent only for a service the host does not
+have, as the table above lists it (`crates/hostkeeper-daemon/src/link_adapters.rs`,
+`installed_stopped`).
 
 A Mac's daemon also keeps its own launchd job from being marked disabled in launchd's override
 database, which would stop it from coming back after a reboot: at its start and after each
