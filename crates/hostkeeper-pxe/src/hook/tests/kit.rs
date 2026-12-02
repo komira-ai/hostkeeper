@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use hostkeeper_hook::{Class, Outcome, Report, Step};
 use hostkeeper_testkit::Scratch;
 
-use crate::hook::{FetchJob, Host, Systemctl, run};
+use crate::hook::{FetchJob, Host, Systemctl, run, run_reconcile};
 use crate::platform::BootPlatform;
 use crate::seal::Seal;
 use crate::serve::platforms::linux_of_boot;
@@ -300,6 +300,31 @@ pub fn step(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let code = run(&host, step, params, None, &mut out, &mut err);
+    Ended {
+        code,
+        out: String::from_utf8(out).expect("UTF-8"),
+        err: String::from_utf8(err).expect("UTF-8"),
+    }
+}
+
+/// Runs the boot step `reconcile` with the params file `params`, as `setup`'s owner, over
+/// `systemctl` and `fetch`.
+pub fn reconcile(
+    setup: &Setup,
+    params: &Path,
+    systemctl: &FakeSystemctl,
+    fetch: &dyn Fn(&FetchJob, u32) -> Result<Seal, String>,
+) -> Ended {
+    let host = Host {
+        owner: setup.owner,
+        systemctl,
+        fetch,
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let _alone = SPAWN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let code = run_reconcile(&host, params, &mut out, &mut err);
     Ended {
         code,
         out: String::from_utf8(out).expect("UTF-8"),

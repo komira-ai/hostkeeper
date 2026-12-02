@@ -107,6 +107,7 @@ fn an_updating_host_says_its_target_and_its_step() {
     beat.step = Some(agent::StepRun {
         name: "verify".to_owned(),
         attempt: 2,
+        ..agent::StepRun::default()
     });
     let host = row(Some("1.0"), proto::GateReason::Updating, beat.clone());
     let waiting = waiting_host(host, &read(Some(3))).expect("listed");

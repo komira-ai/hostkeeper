@@ -12,7 +12,10 @@
 //! hook keys its record on it and does not use it to verify the artifact again. The staged
 //! release equals the argument of `prepare`. The params file of a `drain` or a `resume` holds,
 //! besides the manifest's own table, [`SERVICE_KEY`], [`RUN_ID_KEY`] (the maintenance run the
-//! step is part of) and, for a `drain` with a deadline, [`DRAIN_DEADLINE_KEY`]. The manifest's own `[params]` may not set any
+//! step is part of) and, for a `drain` with a deadline, [`DRAIN_DEADLINE_KEY`]. The params file of
+//! the boot step a force runs after its switch holds [`AFTER_FORCE_KEY`] (`true`), and so does
+//! that of an update when a force of the service ran since the hook last ran a step to its exit: any other update the hook's record holds is over, and the
+//! hook sets its record at rest rather than refusing the params. The manifest's own `[params]` may not set any
 //! `updater.*` key: [`Params::parse_declared`] refuses it. **A hook still validates every one of
 //! these values against its own record directory and the manifest it
 //! shipped with**: they come from a file, and a value read from a file is untrusted input.
@@ -50,6 +53,13 @@ pub const RUN_ID_KEY: &str = "updater.run_id";
 /// the host's clock reads it or later and work is left, the hook resumes the service, cuts no
 /// work, and exits `75`. Absent: no deadline, and the `drain` waits for the work to end.
 pub const DRAIN_DEADLINE_KEY: &str = "updater.drain_deadline_unix";
+/// `true` in the params file of the boot step a force runs once it has switched the service, and
+/// in that of an update when a force of the service ran since the hook last ran a step of an
+/// update to its exit; absent otherwise. The force stopped any update
+/// the hook's record holds, and no step of it runs again: a hook that finds another update in
+/// flight or committed in its record sets the record at rest, from what the host runs now,
+/// instead of refusing the params. Any value but a boolean is refused.
+pub const AFTER_FORCE_KEY: &str = "updater.after_force";
 /// The reserved keys whose value is text.
 const TEXT_KEYS: [&str; 7] = [
     ARTIFACT_DIGEST_KEY,
@@ -90,6 +100,8 @@ pub enum ParamsError {
     BadDrainDeadline,
     #[error("reserved key {0:?} must be text")]
     BadReserved(String),
+    #[error("{AFTER_FORCE_KEY} must be a boolean")]
+    BadAfterForce,
     #[error(
         "updater.previous_release and updater.previous_version go together: a first install has neither, an update both"
     )]
@@ -144,6 +156,13 @@ impl Params {
         }
         if params.0.contains_key(DRAIN_DEADLINE_KEY) && params.drain_deadline_unix().is_none() {
             return Err(ParamsError::BadDrainDeadline);
+        }
+        if params
+            .0
+            .get(AFTER_FORCE_KEY)
+            .is_some_and(|v| !matches!(v, Scalar::Bool(_)))
+        {
+            return Err(ParamsError::BadAfterForce);
         }
         if let Some(key) = TEXT_KEYS.into_iter().find(|key| {
             params
@@ -256,6 +275,12 @@ impl Params {
         self.text(RUN_ID_KEY)
     }
 
+    /// Whether a hookless force of the service ran since the hook last ran a step of an update to
+    /// its exit ([`AFTER_FORCE_KEY`]): `false` when the key is absent.
+    pub fn after_force(&self) -> bool {
+        self.get_bool(AFTER_FORCE_KEY) == Some(true)
+    }
+
     /// The deadline of a `drain`, in seconds since the Unix epoch; `None` for no deadline.
     pub fn drain_deadline_unix(&self) -> Option<u64> {
         self.get_u64(DRAIN_DEADLINE_KEY)
@@ -277,3 +302,7 @@ impl Params {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "params_tests.rs"]
+mod tests;

@@ -333,6 +333,28 @@ others done, the plan would say `nothing_to_order` and hold no other service, an
 `host_halt` would list the node with the halt's reason and when it wrote it, until an operator
 clears it (`Releases.ClearHalt`).
 
+## A version set back
+
+A desired version below the one a host runs (an operator's `hk releases set-desired` of an older
+release, or an automatic rollback to the last good one) rolls the hosts back through the same plan
+as an update: its stages, `canary`, `max_updating`, `min_up`, holds, deferrals and `bake_beats`.
+Each host is ordered a `force_rollback`, the hooked update to a lower version: the service's hook
+runs `prepare`, `cutover`, `verify` and `cleanup` as for an update, so a hook that defers until the
+service around it is healthy holds the rollback the same way. A version is below the running one
+by the order the daemon compares versions by (`1.10` above `1.9`, `4.55+b2` above `4.55+b1`), so
+two builds of one release are told apart.
+
+Only a daemon that announced `force-rollback-v1` is ordered it. The coordinator offers the feature
+in every gRPC answer and a daemon of this release names it from its next heartbeat; a host whose
+daemon has not named it (an earlier release, or the first heartbeat after the daemon started) is
+ordered no rollback, and the rollout status gives it the `hold` `unsupported` until it does. An earlier daemon would refuse
+an `update` below the version it runs (`below_running`), and a host that failed the desired version
+is not ordered it again.
+
+To roll some hosts back last, hold them (`hk services hold`), let the plan move the others, and
+release them one at a time. `hk releases force` stays the repair that passes the plan, the hook and
+holds: it stops the units and switches with no step of an update, running only the target's boot step ([Force, holds and abort](#force-holds-and-abort)).
+
 ## Across services: `--live-rollouts`
 
 `hostkeeper-coordinator serve --live-rollouts N` (default 1, 1 to 16) is how many services may

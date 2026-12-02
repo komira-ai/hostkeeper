@@ -338,6 +338,7 @@ fn who(host: &str) -> Identity {
 fn with_other(mut top: Heartbeat, running: &str, to: Option<&str>) -> Heartbeat {
     top.services = Some(vec![ServiceBeat {
         local_halt: None,
+        health_reason: None,
         name: "other".to_owned(),
         version: version(running),
         health: Health::Healthy,

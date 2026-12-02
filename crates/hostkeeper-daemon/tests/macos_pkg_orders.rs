@@ -16,12 +16,14 @@ use std::sync::Arc;
 use hostkeeper_config::names::ServiceName;
 use hostkeeper_daemon::link_adapters::DaemonObserver;
 use hostkeeper_daemon::target::{self, TARGET_FILE};
-use hostkeeper_daemon::{Daemon, Reply};
+use hostkeeper_daemon::testing::Log;
+use hostkeeper_daemon::{Daemon, Ports, Reply};
 use hostkeeper_hook::{Class, Phase, Step, Verdict};
 use hostkeeper_install::Tool;
+use hostkeeper_launchd::{Ending, FakeLaunchd, LaunchdUnitControl};
 use hostkeeper_link::{Drift, ServiceObserver};
 use hostkeeper_release::Installer;
-use support::uninstall;
+use support::{OWN, alerting, config, lines, uninstall};
 use support_macos_pkg::{
     IDENTIFIER, LABEL, MacRig, SERVICE, fp, install_of, package, signed_output, update_of,
 };
@@ -587,4 +589,179 @@ fn a_force_of_a_pkg_the_store_refuses_keeps_the_refusals_class() {
         "{ended:?}"
     );
     assert_eq!(linked(&mac, "current").as_deref(), Some("1.0.0"));
+}
+
+/// A daemon on the Mac whose jobs are `launchd`, a stateful fake launchd, driven by the real
+/// launchd unit control over it, with the plists in a scratch directory.
+fn daemon_over(mac: &MacRig, launchd: &FakeLaunchd) -> (Daemon, Log) {
+    let unit_dir = mac.rig.scratch.path().join("launch-daemons");
+    fs::create_dir_all(&unit_dir).expect("the plist directory");
+    let units = LaunchdUnitControl::new(launchd.clone(), &unit_dir).expect("the unit control");
+    let ports = Ports {
+        units: Arc::new(units),
+        ..mac.ports()
+    };
+    alerting(Daemon::new(config(), mac.rig.dirs(), ports, OWN))
+}
+
+/// The launchctl verbs that load, unload or start a job in `launchd`'s calls from the `from`th,
+/// in order (a `print` or an `enable` changes nothing).
+fn job_verbs(launchd: &FakeLaunchd, from: usize) -> Vec<String> {
+    launchd
+        .calls()
+        .into_iter()
+        .skip(from)
+        .filter_map(|call| call.first().cloned())
+        .filter(|verb| ["bootout", "bootstrap", "kickstart"].contains(&verb.as_str()))
+        .collect()
+}
+
+/// A Mac whose version 1.0.0 is installed, its job running over `launchd`, and whose 1.1.0 is
+/// published: the daemon, its alerts, and the entry of 1.1.0.
+fn installed_mac(
+    name: &str,
+) -> (
+    MacRig,
+    FakeLaunchd,
+    Daemon,
+    Log,
+    hostkeeper_proto::hostkeeper::release::v1::Target,
+) {
+    let mac = MacRig::new(name);
+    let launchd = FakeLaunchd::new();
+    let (daemon, alerts) = daemon_over(&mac, &launchd);
+    let one = mac.publish("1.0.0", package("1.0.0"));
+    let two = mac.publish("1.1.0", package("1.1.0"));
+    assert_eq!(daemon.order(&install_of("1.0.0", &one, 1)), succeeded());
+    assert_eq!(launchd.job(LABEL).map(|job| job.running), Some(true));
+    (mac, launchd, daemon, alerts, two)
+}
+
+/// Proves a forced switch on a Mac ends with the service's job loaded and running: the force
+/// boots the job of the version left out, installs the target, and bootstraps the job from its
+/// plist, and the verdict is `Succeeded` with `current` on the target.
+/// Catches a force that reports the switch while the job is not running.
+#[test]
+fn a_forced_switch_on_a_mac_ends_with_the_job_running() {
+    let (mac, launchd, daemon, _alerts, two) = installed_mac("pkg-force-running");
+    let from = launchd.calls().len();
+    assert_eq!(
+        daemon.order(&support_macos_pkg::force_of("1.1.0", &two, 2)),
+        succeeded()
+    );
+    assert_eq!(linked(&mac, "current").as_deref(), Some("1.1.0"));
+    let job = launchd.job(LABEL).expect("the job is loaded");
+    assert!(job.running, "{job:?}");
+    assert_eq!(job_verbs(&launchd, from), ["bootout", "bootstrap"]);
+}
+
+/// Proves a job that exits right after the force first sees it running is started again by the
+/// force, and the force, with the job running, is `Succeeded`: the job's one run ends after its
+/// first running print, the force's settle finds it loaded and not running, kickstarts it, and
+/// the second run lives.
+/// Catches a force that is `Succeeded` on the first look and leaves the job dead.
+#[test]
+fn a_job_that_exits_after_its_first_running_print_is_started_again_by_the_force() {
+    let (mac, launchd, daemon, _alerts, two) = installed_mac("pkg-force-exits-once");
+    launchd.then_ends(LABEL, 1, Ending::Crash);
+    let from = launchd.calls().len();
+    assert_eq!(
+        daemon.order(&support_macos_pkg::force_of("1.1.0", &two, 2)),
+        succeeded()
+    );
+    let job = launchd.job(LABEL).expect("the job is loaded");
+    assert!(job.running, "{job:?}");
+    assert_eq!(
+        job.runs, 2,
+        "the run the force began, and the one it started again"
+    );
+    assert_eq!(
+        job_verbs(&launchd, from),
+        ["bootout", "bootstrap", "kickstart"]
+    );
+    assert_eq!(linked(&mac, "current").as_deref(), Some("1.1.0"));
+}
+
+/// Proves a job that is unloaded right after the force first sees it running is loaded and
+/// started again, from its plist, and the force is `Succeeded` with the job running.
+/// Catches a force that does not look again after its first sight of the job.
+#[test]
+fn a_job_unloaded_after_its_start_is_loaded_again_by_the_force() {
+    let (_mac, launchd, daemon, _alerts, two) = installed_mac("pkg-force-unloaded-once");
+    launchd.then_ends(LABEL, 1, Ending::Unload);
+    let from = launchd.calls().len();
+    assert_eq!(
+        daemon.order(&support_macos_pkg::force_of("1.1.0", &two, 2)),
+        succeeded()
+    );
+    assert_eq!(launchd.job(LABEL).map(|job| job.running), Some(true));
+    assert_eq!(
+        job_verbs(&launchd, from),
+        ["bootout", "bootstrap", "bootstrap"]
+    );
+}
+
+/// Proves a job that keeps dying ends the force `Failed`, `start_failed`, after the one more
+/// start, and the log names the unit and the bound: the verdict is blamed on the release, after
+/// the commit, and `current` is on the target.
+/// Catches a force that reports `Succeeded` for a job that does not stay up.
+#[test]
+fn a_job_that_keeps_dying_ends_the_force_failed_start_failed_naming_the_unit() {
+    let (mac, launchd, daemon, alerts, two) = installed_mac("pkg-force-keeps-dying");
+    launchd.always_ends(LABEL, 1, Ending::Crash);
+    let from = launchd.calls().len();
+    assert_eq!(
+        daemon.order(&support_macos_pkg::force_of("1.1.0", &two, 2)),
+        Reply::Finished {
+            verdict: Verdict::Failed {
+                phase: Phase::AfterCommit,
+                class: Class::Release,
+            },
+            reason: Some("start_failed".to_owned()),
+            resent: false,
+        }
+    );
+    assert_eq!(
+        job_verbs(&launchd, from),
+        ["bootout", "bootstrap", "kickstart"]
+    );
+    assert_eq!(linked(&mac, "current").as_deref(), Some("1.1.0"));
+    let logged = lines(&alerts);
+    assert!(
+        logged.iter().any(|line| line.contains(&format!(
+            "{LABEL}: was active, stopped, and was not active again after one more start, within force_settle_secs (15)"
+        ))),
+        "{logged:?}"
+    );
+}
+
+/// Proves a force whose left version's manifest cannot be read still boots the target's job out
+/// before the install: with the job running and `target.json` of the version left gone, the job
+/// is booted out and bootstrapped again (a new process), the log says the manifest cannot be
+/// read, and the force is `Succeeded` with the job running.
+/// Catches a force that stops nothing when the manifest left is unreadable, so that the old
+/// process keeps running and is taken for the new one.
+#[test]
+fn an_unreadable_manifest_left_does_not_leave_the_targets_job_running_old() {
+    let (mac, launchd, daemon, alerts, two) = installed_mac("pkg-force-left-unreadable");
+    let left = mac.version_dir("1.0.0");
+    support_macos_pkg::open_up(&left);
+    fs::remove_file(left.join(TARGET_FILE)).expect("the manifest is removed");
+    let from = launchd.calls().len();
+    assert_eq!(
+        daemon.order(&support_macos_pkg::force_of("1.1.0", &two, 2)),
+        succeeded()
+    );
+    assert_eq!(job_verbs(&launchd, from), ["bootout", "bootstrap"]);
+    assert_eq!(
+        launchd.job(LABEL).map(|job| (job.running, job.runs)),
+        Some((true, 1))
+    );
+    let logged = lines(&alerts);
+    assert!(
+        logged
+            .iter()
+            .any(|line| line.contains("the manifest of 1.0.0 cannot be read")),
+        "{logged:?}"
+    );
 }

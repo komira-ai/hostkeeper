@@ -4,6 +4,7 @@
 //! or to the real gateway behind it (`gateway`), or to a fake token endpoint of the runner.
 //!
 //! - `flags`: every kind of flag, a secret field, `--request`, and their usage errors;
+//! - `stdin`: `--token-stdin` and `--request -` refused together, and each alone still a call;
 //! - `answers`: `--response-file`, the exit code of every gateway code, `refused:` lines, an
 //!   answer that is not the gateway's, and calls through the real gateway;
 //! - `transport`: what the request is on the wire, whom it trusts, and no answer;
@@ -72,6 +73,7 @@ mod rig;
 mod secrets;
 mod settings;
 mod ssh;
+mod stdin;
 mod summary_rig;
 mod surface;
 mod tailnet_wait;

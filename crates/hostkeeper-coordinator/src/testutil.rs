@@ -195,8 +195,11 @@ pub fn native(fleet: &Fleet, wants: &BTreeMap<String, Desired>) -> Fleet {
             skewed_beats: 0,
             maintenance: None,
         });
-        node.features.retain(|f| f != TARGET_FEATURE);
-        node.features.push(TARGET_FEATURE.to_owned());
+        // As a daemon of this release says it: it lists installers and takes the rollback.
+        for feature in [TARGET_FEATURE, crate::force_rollback::FEATURE] {
+            node.features.retain(|f| f != feature);
+            node.features.push(feature.to_owned());
+        }
         let request = agent::HeartbeatRequest {
             features: vec![TARGET_FEATURE.to_owned()],
             installers: vec!["apt".to_owned()],

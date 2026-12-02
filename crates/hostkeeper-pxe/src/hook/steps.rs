@@ -1,11 +1,13 @@
-//! The steps after `prepare`: `cutover`, `verify`, `rollback`, `cleanup` and `uninstall`
-//! (module [`super`] says what each does).
+//! The steps after `prepare`: `cutover`, `verify`, `rollback`, `cleanup` and `uninstall`, and
+//! the boot step `reconcile` (module [`super`] says what each does).
 
 use std::fs;
+use std::io::Write;
 
 use super::boot::{CURRENT, current_version, is_dir, point_current, remove_file, remove_tree};
 use super::lock::Lock;
 use super::params::HookParams;
+use super::prepare::prepare;
 use super::{Failure, Host};
 
 /// The seconds `verify` asks to be run again after, while the unit is not active.
@@ -56,6 +58,32 @@ pub(super) fn cutover(host: &Host<'_>, params: &HookParams) -> Result<(), Failur
     }
     point(params, &params.target)?;
     systemctl(host, &["restart", &params.unit], &[0], "not_started")
+}
+
+/// The boot step: nothing when `current` already points at the target's directory; otherwise
+/// `prepare` (which keeps a sealed set of the target), then `current` pointed at the target and
+/// the unit restarted if it runs (`try-restart`, which starts no unit; a unit that is not loaded
+/// is no error).
+pub(super) fn reconcile(
+    host: &Host<'_>,
+    params: &HookParams,
+    err: &mut dyn Write,
+) -> Result<(), Failure> {
+    let served = current_version(&params.boot_dir);
+    if (served.as_deref() == Some(params.target.as_str()))
+        & is_dir(&params.boot_dir.join(&params.target))
+    {
+        return Ok(());
+    }
+    prepare(host, params, err)?;
+    let _lock = Lock::create(&params.boot_dir)?;
+    point(params, &params.target)?;
+    systemctl(
+        host,
+        &["try-restart", &params.unit],
+        &[0, NOT_LOADED],
+        "not_restarted",
+    )
 }
 
 /// The unit is active, or the step is deferred.

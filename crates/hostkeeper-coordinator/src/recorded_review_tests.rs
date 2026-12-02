@@ -25,6 +25,7 @@ fn who(name: &str, role: RoleName) -> Identity {
 fn announcing_other(mut top: Heartbeat, service: &str, running: &str) -> Heartbeat {
     top.services = Some(vec![ServiceBeat {
         local_halt: None,
+        health_reason: None,
         name: service.to_owned(),
         version: version(running),
         health: Health::Healthy,

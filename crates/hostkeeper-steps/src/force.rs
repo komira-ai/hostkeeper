@@ -54,8 +54,9 @@ pub enum ForceFailure {
     LinkFailed,
     /// `systemctl daemon-reload` failed (step 13).
     DaemonReloadFailed,
-    /// A `run` unit of the target did not start, or none was active within `force_start_secs`
-    /// (steps 14 and 15).
+    /// A `run` unit of the target did not start, none was active within `force_start_secs`, or a
+    /// unit seen active stopped and was not active again after one more start within
+    /// `force_settle_secs` (steps 14 and 15).
     StartFailed,
 }
 

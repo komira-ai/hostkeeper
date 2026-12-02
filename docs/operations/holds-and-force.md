@@ -227,7 +227,7 @@ the JSON heartbeat route; any other waits for the next heartbeat over gRPC.
 
 ## Force
 
-`Releases.Force` is the fleet-wide fix: one call orders a hookless `force` of a service to a
+`Releases.Force` is the fleet-wide fix: one call orders a `force` (no step of an update; only the target's boot step) of a service to a
 version at every targeted host's next heartbeat, past the update plan (its stages, the group's
 limits, a pause and the other services' rollouts), the canary, the bake, a deferral, a bad mark,
 a halt and a host's failure of the version. The units stop
@@ -279,14 +279,87 @@ no hold is removed.
 
 A host that reports the force failed is not ordered again; a second force, to another version,
 orders it again. A host whose service root pinned on the host defers a force to any other version
-(`pinned`); a force to the pinned version removes the pin. A force whose targets are all held or too old orders no host and still makes
+(`pinned`); an operator's force to the pinned version removes the pin, while the coordinator's own forces (`readiness-restart-<n>`, `repair-<n>`) to it run and leave it. A force whose targets are all held or too old orders no host and still makes
 every change above. The force stands until CI or an operator sets another version or another force replaces it.
 While it stands, the automatic rollback of the service is suspended, and the hosts it orders
 take no update slot and no place in a stage. The new desired version the force sets starts the
 service's update plan over for the hosts it does not order.
 
+On the host a force runs no step of an update. Once `current` names the target, and before the
+target's units start, it runs the target's own boot step (`[hook] boot`), the step the daemon
+runs at each of its starts, with `updater.after_force = true` in its params: the hook puts right
+what the service needs of it and lets go of what an update the force stopped held (its record, a
+hold, a drain). The force fails `boot_step_failed` when that step does not exit 0, and starts no
+unit. A package that runs no unit and makes its whole effect in its hook (a configuration
+package) must declare a boot step: a force of one that has none fails `hook_not_run`, since it
+applied nothing, and the host is not counted converged. Both failures leave the host on the
+target, as `start_failed` does; the repair is the fix in the hook and another force or update.
+
+The hook's own record may still hold the update a force stopped when its boot step does not
+read the key, or it has none. The next update the host runs tells the hook so, with
+`updater.after_force` in its params file (`crates/hostkeeper-hook/README.md`, "After a force"):
+a hook that reads the key sets its record at rest and takes that update. A hook that does not
+read the key refuses the update as before (`bad_params`), and the host halts the service; the
+repair there is a second force.
+
 The `force`, `abort` and `clear_record` orders travel only on the typed heartbeat of
-`hostkeeper.agent.v1`; the JSON heartbeat route carries none of them.
+`hostkeeper.agent.v1`; the JSON heartbeat route carries none of them. The coordinator's readiness
+restart and its repair update of a halted host are forces too, queued by the coordinator itself
+under the order ids `readiness-restart-<n>` and `repair-<n>` ([host-updates.md](../design/host-updates.md)
+section 3.9); a force the operator makes is `force-<generation>`, and only that one removes a pin
+on the host.
+
+See [Force, retry or clear a halt: which one](#force-retry-or-clear-a-halt-which-one) for which
+call to make when a host is halted or its service is stuck.
+
+## Force, retry or clear a halt: which one
+
+Three calls and two automatic actions act on a host whose service is halted or stuck. They are
+not interchangeable.
+
+| | What it does | What it does not do |
+|---|---|---|
+| `hk releases force --service S --version V --reason R --request -` (`Releases.Force`) | Orders the targeted hosts, at their next heartbeat, a hookless switch of S to V: the units stop, `current` moves (or stays, when V is what runs), the units start. It stops a hung hooked step, lifts the halt of the host (its generation is issued past the held one), and ignores the plan, bad marks and failed-here. Aimed at one host through `hosts` in the request, it touches no other. | It cuts running work with no drain. It does not run the hook, so what the hook would have done (a data move, a hand-over) is not done. It does not reach a held pair unless `--include-held` is given. It does not clear a halt of another host. A force to a version other than the pinned one is refused `pinned` on a host whose root pinned the service. |
+| `hk hosts retry --node-id N --service S` (`Hosts.Retry`), and the coordinator's own retry of a halt at an older version | Sets aside the host's failed report of S, so the hooked update of the desired version is ordered again at the next try. The coordinator's retry does the same after it clears the halt, and when the host can take a force it orders the force of the desired version instead of the update. | It does not clear a halt and does not stop a hung step. A report of the hook's own halt (phase `halt`) is not set aside by a clear and stands until a retry. |
+| `hk releases clear-halt --service S --reason R` (`Releases.ClearHalt`) | Lifts the standing halt of S and the halts hosts hold of it, so the plan orders the hosts again. | It orders nothing by itself and does not repair the host. If the cause stands, the next update halts again. It does not stop a hung step. |
+| Readiness restart (automatic) | A service whose units are up and whose health URL gives no 2xx for the release's `restart_after_secs` is sent a force of the version it runs, at most `max_restarts_per_hour` times an hour. | It does not run when the release has no `readiness`, for the service `hostkeeper`, or while the host is updating the service. |
+| Halt that clears itself (automatic) | A halt clears when its host reports the desired version running and healthy after an update or force that succeeded at that version. | It does not clear a halt raised at the desired version after its cutover, and never an operator's halt (`Releases.Halt`). |
+
+The status of a halt names the command. `HaltRecord.force_command` of `hk releases status` is the
+`hk releases force` command that forces that halt's host to the version desired for its group (or
+the service, with no groups). It is a single line that pipes the request naming the host into
+`hk`, with no connection flags: add the ones you use for every call. It is empty for a halt that
+is already cleared and when no version is desired.
+
+Which one to use:
+
+1. **A service on its desired version that is up but not ready, or a step that hangs.** Wait for
+   the readiness restart if the release declares `readiness`; its audit entries are
+   `readiness_restart`, `readiness_restart_capped` (the hourly cap was reached) and
+   `readiness_restart_failed`. To act at once, or when the release declares none, run the force of
+   the version the host runs, for that host alone.
+2. **A halt at a version older than the one now desired.** Do nothing: the coordinator retries
+   the host once by itself, clearing the halt and ordering a force of the desired version (the
+   audit has `clear_halt` by `coordinator`, and `repair_force_failed` when the host did not do
+   it). If that failed, the host is then ordered the hooked update; read the reason, fix the
+   cause, and use the force command the halt's status names.
+3. **A halt at the desired version.** The coordinator does not retry it and does not clear it
+   while the host's last update is the failure. Fix the cause on the host first. Then force the
+   host to the desired version (the command the status names), which also lifts the halt, or,
+   when the host already runs the desired version healthy and only the record is left, run
+   `hk releases clear-halt`.
+4. **Never clear a halt while the host is still broken.** A clear orders nothing and hides the
+   alert; the host halts again at the next update, or sits halted with no one told.
+5. **A failed report that only needs another try** (a `failed_here` host whose reason is
+   transient) is `hk hosts retry`, not a force.
+6. **A pinned service.** A host whose root pinned the service defers any force to another
+   version (`pinned`). A force of the pinned version that you make removes the pin; the
+   coordinator's automatic forces run and leave it.
+7. **To stop the coordinator acting.** Set `self_heal_paused` in the group's policy
+   ([hostgroups.md](hostgroups.md)) to pause the readiness restart, the automatic retry and the
+   halts that clear themselves for the group, or hold the service on the host
+   (`hk services hold`) to pause them there alone. A hold also stops an operator's `Releases.Force`
+   from reaching that host unless `--include-held` is given.
 
 ## Several coordinators on one database
 

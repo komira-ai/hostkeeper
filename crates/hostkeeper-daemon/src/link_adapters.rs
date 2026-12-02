@@ -36,17 +36,18 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use hostkeeper_config::names::{ServiceName, Version};
 use hostkeeper_enroll::RenewalState;
-use hostkeeper_hook::{Class, Phase, Verdict};
+use hostkeeper_hook::{Class, Phase, Step, Verdict};
 use hostkeeper_link::{
     Drift, Health, HeldHalt, HeldHalts, Liveness, MaintainOrder, MaintainSink, Observation, Order,
-    OrderId, OrderRef, OrderResult, OrderSink, Outcome, Reason, RecordedService, Renewal,
-    RenewalSource, ServiceObserver, ServiceRecords, Target, TrustedRootFacts, TrustedRootSource,
-    UnixClock, Verb,
+    OrderId, OrderRef, OrderResult, OrderSink, Outcome, Reason, RecordedDeferrals, RecordedService,
+    Renewal, RenewalSource, ServiceObserver, ServiceRecords, Target, TrustedRootFacts,
+    TrustedRootSource, UnixClock, Verb,
 };
 use hostkeeper_observe::{RestartWindow, ServiceState, VersionView, beat_health};
 use hostkeeper_proto::hostkeeper::agent::v1 as wire;
 use hostkeeper_steps::record::{Loaded, Record, State};
 use hostkeeper_steps::runner::DEFAULT_RETRY_SECS;
+use hostkeeper_wire::wire::cut_marked;
 
 use crate::executor::{Ctx, Daemon, Reply};
 use crate::host_health::HealthKeeper;
@@ -131,11 +132,12 @@ fn hook_detail(ctx: &Ctx, order: &Order, target: &Version) -> Option<String> {
 }
 
 /// `order` as the protobuf `Order` the daemon takes, every field as it is: the id, the try, and
-/// the target's service, version, digest and entry, or the service alone. An update is an `update`, a
-/// forced update a `force`, an install an `install`, an uninstall an `uninstall`, an abort an
-/// `abort` and a clear-record a `clear_record`. The loop's order has no halt generation, so a
-/// `force` carries 0 and lifts no halt. The entry of a release the order carries goes back on the
-/// verb's `target` unchanged; an order with none leaves it unset.
+/// the target's service, version, digest and entry, or the service alone. An update is an
+/// `update`, a rollback a `force_rollback`, a forced update a `force`, an install an `install`, an
+/// uninstall an `uninstall`, an abort an `abort` and a clear-record a `clear_record`. The loop's
+/// order has no halt generation, so a `force` carries 0 and lifts no halt. The entry of a release
+/// the order carries goes back on the verb's `target` unchanged; an order with none leaves it
+/// unset.
 pub fn wire_order(order: &Order) -> wire::Order {
     let terms = |target: &Target| {
         (
@@ -153,6 +155,16 @@ pub fn wire_order(order: &Order) -> wire::Order {
         Verb::Update(target) => {
             let (service, version, package_digest, index_digest, entry) = terms(target);
             wire::order::Verb::Update(wire::Update {
+                service,
+                version,
+                package_digest,
+                index_digest,
+                target: entry,
+            })
+        }
+        Verb::ForceRollback(target) => {
+            let (service, version, package_digest, index_digest, entry) = terms(target);
+            wire::order::Verb::ForceRollback(wire::ForceRollback {
                 service,
                 version,
                 package_digest,
@@ -284,14 +296,10 @@ fn finished(base: OrderResult, verdict: &Verdict, reason: Option<&str>) -> Order
     }
 }
 
-/// `text` cut to at most [`MAX_DETAIL`] bytes, at a character boundary.
+/// `text` cut to at most [`MAX_DETAIL`] bytes, at a character boundary, ending in the mark `…`
+/// when it was cut ([`cut_marked`]).
 fn bounded(text: &str) -> String {
-    text.chars()
-        .scan(0, |used, c| {
-            *used += c.len_utf8();
-            (*used <= MAX_DETAIL).then_some(c)
-        })
-        .collect()
+    cut_marked(text, MAX_DETAIL)
 }
 
 /// The held-halt port over the daemon's own store.
@@ -406,7 +414,7 @@ impl ServiceRecords for DaemonRecords {
 /// coordinator still holds for the host.
 pub fn recorded(ctx: &Ctx, service: ServiceName) -> Option<RecordedService> {
     let version = installed::linked_version(&ctx.dirs.packages, &service, CURRENT)?;
-    let (updating, record_try, last_result) = match ctx.store(&service).load() {
+    let (updating, record_try, last_result, deferring) = match ctx.store(&service).load() {
         Ok(Loaded::Current(record)) => {
             let updating = match record.state {
                 State::Finished { .. } => None,
@@ -415,9 +423,10 @@ pub fn recorded(ctx: &Ctx, service: ServiceName) -> Option<RecordedService> {
             let settled = (service.as_str() == SELF_SERVICE)
                 .then(|| settled_result(&record))
                 .flatten();
-            (updating, record.order_try, settled)
+            let deferring = deferring(ctx, &record);
+            (updating, record.order_try, settled, deferring)
         }
-        _ => (None, None, None),
+        _ => (None, None, None, None),
     };
     let installer = recorded_installer(ctx, &service);
     Some(RecordedService {
@@ -427,6 +436,28 @@ pub fn recorded(ctx: &Ctx, service: ServiceName) -> Option<RecordedService> {
         last_result,
         record_try,
         installer,
+        deferring,
+    })
+}
+
+/// How the `verify` of the update `record` holds has deferred, while that update is unfinished
+/// at `verify` in its verify window (not the watcher of a pending promotion): the run it is at,
+/// how many runs deferred, the last one's reason (none when it is no token) and its detail cut to
+/// [`MAX_DETAIL`], and the seconds since the first, none when that was stamped in another boot.
+/// `None` otherwise.
+fn deferring(ctx: &Ctx, record: &Record) -> Option<RecordedDeferrals> {
+    let unfinished = !matches!(record.state, State::Finished { .. });
+    let waiting = unfinished & (record.step == Step::Verify) & record.progress.watching.is_none();
+    let deferrals = record.progress.deferrals.as_ref().filter(|_| waiting)?;
+    Some(RecordedDeferrals {
+        attempt: record.attempt,
+        count: deferrals.count,
+        reason: deferrals
+            .reason
+            .as_deref()
+            .and_then(|reason| Reason::new(reason).ok()),
+        detail: deferrals.detail.as_deref().map(bounded),
+        age_secs: deferrals.since.elapsed_secs(&*ctx.clock),
     })
 }
 
@@ -525,10 +556,33 @@ fn own_running(service: &ServiceName, observed: Observation) -> Observation {
     }
 }
 
+/// The detail of an installed service none of whose run units the service manager has loaded:
+/// the token of [`ServiceState::Stopped`].
+pub const STOPPED: &str = "stopped";
+
+/// `observed`, the observation of an installed service (one with a `current`), as the heartbeat
+/// reports it: observed absent (the service manager finds none of its run units, as a launchd job
+/// that is not loaded) is stopped and unhealthy, [`STOPPED`], with its version kept. The
+/// coordinator reads absent as not installed and orders the install over what is installed; a
+/// service that is installed but not running is stopped. Any other observation is reported as
+/// observed.
+fn installed_stopped(observed: Observation) -> Observation {
+    if observed.liveness != Liveness::Absent {
+        return observed;
+    }
+    Observation {
+        liveness: Liveness::Stopped,
+        health: Health::Unhealthy,
+        health_detail: Some(STOPPED.to_owned()),
+        ..observed
+    }
+}
+
 impl ServiceObserver for DaemonObserver {
     /// One observation of `service` ([`observer::observe`]); a service the daemon does not
-    /// observe is `unobserved`, never absent or stopped, and the daemon's own service is never
-    /// absent ([`own_running`]). A repository package's observation also carries its drift
+    /// observe is `unobserved`, never absent or stopped, the daemon's own service is never
+    /// absent ([`own_running`]), and no other installed service is: one whose run units the
+    /// service manager does not know is stopped ([`installed_stopped`]). A repository package's observation also carries its drift
     /// ([`drift`]). Its restarts are its run units' counts at this observation, with the
     /// restarts of the last ten minutes the window counted ([`RestartWindow::record`], at the
     /// daemon's monotonic second; or the keeper's `runs` ring, [`HealthKeeper::runs`], at the
@@ -562,7 +616,7 @@ impl ServiceObserver for DaemonObserver {
                 health_body: None,
                 restarts: None,
             },
-            |seen| own_running(service, observation(&seen)),
+            |seen| installed_stopped(own_running(service, observation(&seen))),
         );
         Observation {
             drift: drift(ctx, service),

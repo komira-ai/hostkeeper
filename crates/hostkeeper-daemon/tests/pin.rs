@@ -16,6 +16,7 @@ use hostkeeper_daemon::local::{self, PinArgs, UnpinArgs};
 use hostkeeper_daemon::pin::{self, ALERT_NOT_A_PIN, Look, PINNED_RETRY_SECS};
 use hostkeeper_daemon::{Refusal, Reply, Verb};
 use hostkeeper_hook::Verdict;
+use hostkeeper_proto::hostkeeper::agent::v1::Order;
 use support::force::{UNIT, WEB, link_of};
 use support::{BASE, alerting, d, lines, name};
 use support_host::{NativeHost, runs, succeeded, unit};
@@ -49,6 +50,21 @@ fn deferred(reason: &str) -> Reply {
         reason: Some(reason.to_owned()),
         resent: false,
     }
+}
+
+/// `order` under the order id `id`.
+fn with_id(mut order: Order, id: &str) -> Order {
+    order.order_id = id.to_owned();
+    order
+}
+
+/// A `force` of `web` to `version` under the order id of an operator's force of the generation
+/// `generation`, `force-<generation>`.
+fn operator_force(rig: &NativeHost, version: &str, order_try: u64, generation: u64) -> Order {
+    with_id(
+        rig.force(WEB, version, order_try, 0),
+        &format!("force-{generation}"),
+    )
 }
 
 /// `hostkeeper pin --service <service> --version <version>` on the rig: its exit status, standard
@@ -166,15 +182,24 @@ fn a_forced_order_naming_the_pinned_release_clears_the_pin() {
     let stale = daemon.order(&rig.force(WEB, "1.0.0", 1, 0));
     assert_eq!(stale.refusal(), Some(Refusal::StaleTry), "{stale:?}");
     assert!(pin_of(&rig).exists());
-    assert_eq!(daemon.order(&rig.force(WEB, "1.0.0", 3, 0)), succeeded());
+    assert_eq!(
+        daemon.order(&operator_force(&rig, "1.0.0", 3, 3)),
+        succeeded()
+    );
     assert!(!pin_of(&rig).exists());
     assert_eq!(link_of(&rig, WEB, "current").as_deref(), Some("1.0.0"));
-    assert_eq!(daemon.order(&rig.force(WEB, "2.0.0", 4, 0)), succeeded());
+    assert_eq!(
+        daemon.order(&operator_force(&rig, "2.0.0", 4, 4)),
+        succeeded()
+    );
 
     assert_eq!(pin_cli(&rig, WEB, "1.0.0"), said("web: pinned at 1.0.0\n"));
     let pins = rig.state.with_file_name(pin::PINS_DIR);
     fs::set_permissions(&pins, fs::Permissions::from_mode(0o500)).expect("read-only pins");
-    assert_eq!(daemon.order(&rig.force(WEB, "1.0.0", 5, 0)), succeeded());
+    assert_eq!(
+        daemon.order(&operator_force(&rig, "1.0.0", 5, 5)),
+        succeeded()
+    );
     fs::set_permissions(&pins, fs::Permissions::from_mode(0o700)).expect("the pins again");
     assert!(pin_of(&rig).exists());
     assert!(
@@ -184,6 +209,56 @@ fn a_forced_order_naming_the_pinned_release_clears_the_pin() {
         "{:?}",
         lines(&log)
     );
+}
+
+/// Catches a pin that the coordinator's own forces remove, or that holds them: with `web` running
+/// 2.0.0 pinned at 2.0.0, a `force` of 2.0.0 under the order id `readiness-restart-1` and one under
+/// `repair-2` each run to `Succeeded` and the pin stays; a `force` of 1.0.0 under `repair-3`, a
+/// version the pin does not name, is deferred `pinned`; and an operator's `force-<n>` of 2.0.0
+/// runs and removes the pin.
+#[test]
+fn a_force_of_the_pinned_release_under_an_automatic_order_id_runs_and_keeps_the_pin() {
+    let rig = two_kept("pin-automatic-force");
+    let daemon = rig.daemon();
+    assert_eq!(pin_cli(&rig, WEB, "2.0.0"), said("web: pinned at 2.0.0\n"));
+    for (order_try, id) in [(3, "readiness-restart-1"), (4, "repair-2")] {
+        let order = with_id(rig.force(WEB, "2.0.0", order_try, 0), id);
+        assert_eq!(daemon.order(&order), succeeded(), "{id}");
+        assert_eq!(
+            fs::read_to_string(pin_of(&rig)).expect("the pin"),
+            "2.0.0\n"
+        );
+    }
+    let other = with_id(rig.force(WEB, "1.0.0", 5, 0), "repair-3");
+    assert_eq!(daemon.order(&other), deferred("pinned"));
+    assert_eq!(link_of(&rig, WEB, "current").as_deref(), Some("2.0.0"));
+    assert!(pin_of(&rig).exists());
+
+    assert_eq!(
+        daemon.order(&operator_force(&rig, "2.0.0", 6, 6)),
+        succeeded()
+    );
+    assert!(!pin_of(&rig).exists());
+}
+
+/// Catches an order id taken for an operator's force that is not one: only `force-` followed by
+/// digits alone is, and an absent id, `force-`, `force-web-2.0.0`, `force-7a`, `repair-7` and
+/// `readiness-restart-7` are not.
+#[test]
+fn only_force_and_a_generation_is_an_operators_force_id() {
+    assert!(pin::is_operator_force(Some("force-7")));
+    assert!(pin::is_operator_force(Some("force-0")));
+    for id in [
+        None,
+        Some(""),
+        Some("force-"),
+        Some("force-web-2.0.0"),
+        Some("force-7a"),
+        Some("repair-7"),
+        Some("readiness-restart-7"),
+    ] {
+        assert!(!pin::is_operator_force(id), "{id:?}");
+    }
 }
 
 /// Catches a file at a pin's path that anyone but root could have put there being taken as a

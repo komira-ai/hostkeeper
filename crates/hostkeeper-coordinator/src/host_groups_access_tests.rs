@@ -83,6 +83,11 @@ fn the_keys_two_policies_differ_in_are_named_in_the_policys_order() {
         ..tabled.clone()
     };
     assert_eq!(both.changed_keys(&base), ["live_rollouts", "maintenance"]);
+    let paused = Policy {
+        self_heal_paused: true,
+        ..Policy::default()
+    };
+    assert_eq!(paused.changed_keys(&base), ["self_heal_paused"]);
 }
 
 /// A group of `hostkeeper` and `svc`.

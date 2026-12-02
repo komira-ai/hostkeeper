@@ -5,9 +5,11 @@
 //!
 //! The file holds the version and nothing else, with one newline after it or none. Root writes it
 //! with `hostkeeper pin` or `hostkeeper activate --pin`, and removes it with `hostkeeper unpin`
-//! ([`crate::local`]); the daemon removes it in one case only, a coordinator `force` that names
-//! the version it pins, once that force has run ([`gate`], [`cleared`]). Every reader [`look`]s
-//! at it the same way:
+//! ([`crate::local`]); the daemon removes it in one case only, an operator's `force` that names
+//! the version it pins, once that force has run ([`gate`], [`cleared`]): a `force` whose order id
+//! is `force-<generation>`, as the coordinator makes it for `hk releases force`. A `force` the
+//! coordinator issues on its own (a readiness restart or a repair) has another id. Every reader
+//! [`look`]s at it the same way:
 //!
 //! - no file: no pin;
 //! - a link, anything but a regular file, a file owned by an account other than root (or the
@@ -165,18 +167,23 @@ pub fn remove(state_dir: &Path, service: &ServiceName) -> io::Result<bool> {
 /// Only the orders that change what a service runs are held: `update`, `force_rollback`,
 /// `install`, `uninstall` and `force`, for any service but hostkeeper itself (whose update is its
 /// own path, which no pin holds). While the service is pinned they are deferred with the reason
-/// `pinned`, all but a `force` that names the pinned version: that order runs, and clears the pin
-/// once it has run to a verdict of its own, so the operator who forces the version the host holds
-/// hands the service back to the coordinator. While the pin is unreadable they are deferred with
-/// the reason `pin_unreadable`. A file that is not a pin holds nothing and is said in the alert
-/// [`ALERT_NOT_A_PIN`].
+/// `pinned`, all but a `force` that names the pinned version: that order runs, and when its order
+/// id is an operator's ([`is_operator_force`]) it clears the pin once it has run to a verdict of
+/// its own, so the operator who forces the version the host holds hands the service back to the
+/// coordinator. A `force` of the pinned version with any other order id runs and leaves the pin,
+/// so the coordinator's own forces never remove a pin it cannot see. While the pin is unreadable
+/// they are deferred with the reason `pin_unreadable`. A file that is not a pin holds nothing and
+/// is said in the alert [`ALERT_NOT_A_PIN`].
 pub fn gate<'v>(ctx: &Ctx, verb: &'v Verb) -> Result<Option<&'v ServiceName>, Reply> {
     let (service, forced) = match verb {
         Verb::Update(order) | Verb::ForceRollback(order) | Verb::Install(order) => {
             (&order.service, None)
         }
         Verb::Uninstall(order) => (&order.service, None),
-        Verb::Force(order) => (&order.package.service, Some(&order.package.version)),
+        Verb::Force(order) => (
+            &order.package.service,
+            Some((&order.package.version, order.package.order_id.as_deref())),
+        ),
         _ => return Ok(None),
     };
     if service.as_str() == SELF_SERVICE {
@@ -189,9 +196,23 @@ pub fn gate<'v>(ctx: &Ctx, verb: &'v Verb) -> Result<Option<&'v ServiceName>, Re
             Ok(None)
         }
         Look::Unreadable(_) => Err(deferred(Refusal::PinUnreadable)),
-        Look::Pinned(pinned) if forced == Some(&pinned) => Ok(Some(service)),
-        Look::Pinned(_) => Err(deferred(Refusal::Pinned)),
+        Look::Pinned(pinned) => match forced {
+            Some((version, id)) if *version == pinned => {
+                Ok(is_operator_force(id).then_some(service))
+            }
+            _ => Err(deferred(Refusal::Pinned)),
+        },
     }
+}
+
+/// Whether `order_id` is an operator's force id, `force-<generation>`: `force-` and then digits
+/// alone, as `ForceRecord::order_id` of the coordinator makes it.
+pub fn is_operator_force(order_id: Option<&str>) -> bool {
+    order_id
+        .and_then(|id| id.strip_prefix("force-"))
+        .is_some_and(|generation| {
+            !generation.is_empty() && generation.bytes().all(|byte| byte.is_ascii_digit())
+        })
 }
 
 /// After the `force` that [`gate`] let through for `service`, the version it pins: the pin

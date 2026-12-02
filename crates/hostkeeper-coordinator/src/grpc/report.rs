@@ -109,6 +109,18 @@ fn service_status(
         }
     };
     let mut converged = convergence(&one.convergence);
+    let force_command = |halt: &HaltRecordKey<'_>| {
+        one.desired.as_ref().map_or_else(String::new, |desired| {
+            force_command(name, group, desired.version.as_str(), halt)
+        })
+    };
+    if let Some(halt) = converged.halt.as_mut() {
+        halt.force_command = force_command(&HaltRecordKey {
+            node_id: &halt.node_id,
+            check: &halt.check,
+            target: &halt.target,
+        });
+    }
     converged.force = marks.and_then(|m| m.force.as_ref()).map(force_record);
     proto::ServiceStatus {
         service: name.to_owned(),
@@ -117,7 +129,7 @@ fn service_status(
         hosts: hosts(name, one, ops),
         up: count(one.up),
         slots_held: count(one.slots_held),
-        marks: marks.map(service_marks),
+        marks: marks.map(|m| service_marks(m, &force_command)),
         plan: one.plan.clone(),
         host_group: group.map(ToString::to_string).unwrap_or_default(),
     }
@@ -202,6 +214,7 @@ fn halt_note(halt: &HaltNote) -> proto::HaltRecord {
         check: halt.check.clone(),
         target: halt.target.as_str().to_owned(),
         report: None,
+        force_command: String::new(),
     }
 }
 
@@ -215,9 +228,20 @@ fn force_record(force: &ForceRecord) -> proto::ForceRecord {
 }
 
 /// What the ops state marks on one service.
-fn service_marks(marks: &ServiceOps) -> proto::ServiceMarks {
+fn service_marks(
+    marks: &ServiceOps,
+    force_command: &dyn Fn(&HaltRecordKey<'_>) -> String,
+) -> proto::ServiceMarks {
     proto::ServiceMarks {
-        halt: marks.halt.as_ref().map(halt_record),
+        halt: marks.halt.as_ref().map(|halt| {
+            let mut record = halt_record(halt);
+            record.force_command = force_command(&HaltRecordKey {
+                node_id: &halt.node_id,
+                check: &halt.check,
+                target: halt.target.as_str(),
+            });
+            record
+        }),
         halt_acked: marks.halt_acked.iter().map(halt_ack).collect(),
         halt_seen: marks.halt_seen.iter().map(halt_ack).collect(),
         halt_generation: marks.halt_generation,
@@ -233,6 +257,65 @@ fn service_marks(marks: &ServiceOps) -> proto::ServiceMarks {
     }
 }
 
+/// The facts of a halt the force command names.
+struct HaltRecordKey<'a> {
+    node_id: &'a str,
+    check: &'a str,
+    target: &'a str,
+}
+
+/// The `hk releases force` command that forces the host of `halt` to `desired`, the version
+/// desired for `group` (the service `name` without groups). The request names the host
+/// (`hosts`, which a flag cannot) and is read from stdin (`--request -`); the reason is
+/// `repair: <check> halt at <target>`. Each word and the JSON are quoted for a POSIX shell. The
+/// connection flags are the operator's to add. A halt that names no host (an operator's,
+/// `Releases.Halt`) has no command: a force of one host does not lift it for the others.
+fn force_command(
+    name: &str,
+    group: Option<&GroupName>,
+    desired: &str,
+    halt: &HaltRecordKey<'_>,
+) -> String {
+    if halt.node_id.is_empty() {
+        return String::new();
+    }
+    let request = serde_json::json!({ "hosts": { "nodeIds": [halt.node_id] } }).to_string();
+    let check = if halt.check.is_empty() {
+        "unspecified"
+    } else {
+        halt.check
+    };
+    let reason = format!("repair: {check} halt at {}", halt.target);
+    let mut command = format!(
+        "printf '%s\\n' {} | hk releases force --service {} --version {}",
+        shell_word(&request),
+        shell_word(name),
+        shell_word(desired),
+    );
+    if let Some(group) = group {
+        command.push_str(" --host-group ");
+        command.push_str(&shell_word(group.as_str()));
+    }
+    command.push_str(" --reason ");
+    command.push_str(&shell_word(&reason));
+    command.push_str(" --request -");
+    command
+}
+
+/// `text` as one POSIX shell word: as it is when it has only letters, digits and `._-/:@%+=,`,
+/// else in single quotes, each single quote written as `'\''`.
+pub(super) fn shell_word(text: &str) -> String {
+    let plain = !text.is_empty()
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-/:@%+=,".contains(c));
+    if plain {
+        text.to_owned()
+    } else {
+        format!("'{}'", text.replace('\'', "'\\''"))
+    }
+}
+
 /// A standing halt with the report that raised it.
 fn halt_record(halt: &Halt) -> proto::HaltRecord {
     proto::HaltRecord {
@@ -240,6 +323,7 @@ fn halt_record(halt: &Halt) -> proto::HaltRecord {
         check: halt.check.clone(),
         target: halt.target.as_str().to_owned(),
         report: halt.report.as_ref().map(update_result),
+        force_command: String::new(),
     }
 }
 
@@ -255,6 +339,7 @@ fn halt_ack(ack: &HaltAck) -> proto::HaltRecord {
             .map_or_else(String::new, |reason| reason.as_str().to_owned()),
         target: ack.target.as_str().to_owned(),
         report: ack.report.as_ref().map(update_result),
+        force_command: String::new(),
     }
 }
 
@@ -535,6 +620,12 @@ fn service_beat(service: &str, beat: &Heartbeat) -> agent::ServiceBeat {
         step: beat.step.as_ref().map(|step| agent::StepRun {
             name: step.name.as_str().to_owned(),
             attempt: step.attempt,
+            deferrals: step.deferrals.as_ref().map(|d| agent::StepDeferrals {
+                count: d.count,
+                reason: d.reason.as_ref().map(|reason| reason.as_str().to_owned()),
+                detail: d.detail.clone(),
+                since_unix: d.since_unix,
+            }),
         }),
         commit: commit_state(beat.commit).into(),
         step_secs: beat

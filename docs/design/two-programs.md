@@ -830,7 +830,7 @@ other packages (packages-native.md section 10).
   (`crates/hostkeeper-pxe/src/settings.rs`, **Built**), which the operator writes; the token is a file, never a
   parameter. There is no macOS package.
 - **The manifest** is compiled into xtask (`crates/xtask/src/release/targets/manifest.rs`, `pxe_manifest`, **Built**):
-  the hook command `["/usr/lib/pxe/pxe", "update-hook"]`, the run unit `pxe.service`, a `prepare` with no time limit (it
+  the hook command `["/usr/lib/pxe/pxe", "update-hook"]`, the boot step `reconcile`, the run unit `pxe.service`, a `prepare` with no time limit (it
   downloads several GiB) and the other steps bounded, and the params `release` (the release's download URL),
   `settings` (`/etc/pxe/pxe.toml`), `boot_dir` (`/var/lib/pxe`) and `unit`. The daemon runs the sealed copy of the program
   under `/var/lib/hostkeeper/packages/pxe/<version>/tree/`, as it does for `mdm`.
@@ -838,7 +838,10 @@ other packages (packages-native.md section 10).
   boot set lives in `/var/lib/pxe/<version>`, since the version's own directory is sealed read-only, and
   `/var/lib/pxe/current` names the version served). It downloads the boot set of the release the package belongs to into
   the version's directory and checks it as `fetch` did (pins, attestation, seal). A failed check fails `prepare`, and the
-  old version keeps serving. `cutover`, `verify`, `rollback`, `cleanup` and `uninstall` are the other five steps.
+  old version keeps serving. `cutover`, `verify`, `rollback`, `cleanup` and `uninstall` are the other five steps. The
+  manifest's boot step `reconcile` (`hook.boot`) runs at each daemon start and after a force, before the force starts the
+  unit: when `current` does not point at the version's directory it does what `prepare` does, points `current` there and
+  restarts a running unit, so a forced version serves its own boot set or the force fails `boot_step_failed`.
 - **Running only when wanted.** network-install.md section 3 ran `hostkeeper-pxe` only in the foreground, while the
   operator installs machines. As a service, that rule is the assignment: the operator assigns `pxe` to the boot host for
   an install and unassigns it after (`hkctl services assign` / `unassign --uninstall true`, **Built**). Nothing sets a

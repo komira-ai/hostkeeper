@@ -1056,7 +1056,7 @@ token or the operator token.
 
 `/hostkeeper.operator.v1.Releases/Force`
 
-Switch a service to a version on the targeted hosts at once, with no hook (see
+Switch a service to a version on the targeted hosts at once, with no step of an update (see
 `ForceRequest`).
 
 | flag | value | meaning |
