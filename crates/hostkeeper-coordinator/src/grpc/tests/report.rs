@@ -152,6 +152,7 @@ fn full_update_proto() -> agent::UpdateResult {
         order_id: Some("ord-7".to_owned()),
         detail: Some("the state root is owned by uid 501".to_owned()),
         log_tail: vec!["chown: /var/lib/web: Operation not permitted".to_owned()],
+        ..Default::default()
     }
 }
 

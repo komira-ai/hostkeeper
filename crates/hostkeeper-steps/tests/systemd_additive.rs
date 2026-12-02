@@ -318,7 +318,10 @@ fn the_exit_and_last_line_of_systemd_run_are_the_additive_step_exit() {
     assert_eq!(
         exits,
         [
-            exit(Some(0), Some(r#"{"detail":"removed"}"#)),
+            StepExit {
+                stderr_tail: vec!["svc: uninstall ok".to_owned()],
+                ..exit(Some(0), Some(r#"{"detail":"removed"}"#))
+            },
             exit(Some(1), Some(r#"{"reason":"busy"}"#)),
             exit(None, None),
         ]

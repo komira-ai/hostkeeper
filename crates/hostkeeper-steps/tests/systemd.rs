@@ -352,7 +352,7 @@ fn the_exit_and_last_line_of_systemd_run_are_the_step_exit() {
         StepExit {
             code: Some(75),
             last_line: Some("{\"retry_after_secs\":30}".to_owned()),
-            stderr_tail: Vec::new(),
+            stderr_tail: vec!["a warning".to_owned()],
         }
     );
     assert_eq!(
