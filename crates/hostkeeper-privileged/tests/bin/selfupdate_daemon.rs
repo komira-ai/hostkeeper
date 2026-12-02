@@ -341,7 +341,7 @@ fn run_daemon(
     runtime.block_on(async {
         let platform = Platform::host();
         let config = start::load_config(&settings)?;
-        let mut adapters = Adapters::for_platform(&platform)?;
+        let mut adapters = Adapters::for_platform(&platform, settings.launchd_unload_secs)?;
         if let Some(unit) = own_unit {
             adapters.own_unit = unit.to_owned();
         }

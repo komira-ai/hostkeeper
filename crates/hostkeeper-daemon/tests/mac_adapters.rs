@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use clap::Parser;
 use hostkeeper_daemon::adapters::{Adapters, host_claims, host_managed};
-use hostkeeper_daemon::cli::{Cli, Command, UNWIRED, Unwired};
+use hostkeeper_daemon::cli::{Cli, Command, DEFAULT_LAUNCHD_UNLOAD_SECS, UNWIRED, Unwired};
 use hostkeeper_daemon::ipmi::DevIpmi;
 use hostkeeper_daemon::mac::{
     CODESIGN, HostIoreg, HostMacVerify, IOREG, NOT_SIGNED, QUARANTINE_ATTRIBUTE, TOOL_DEADLINE,
@@ -20,14 +20,16 @@ use hostkeeper_daemon::mac::{
 };
 use hostkeeper_daemon::own_job::OwnJobCheck;
 use hostkeeper_daemon::start::StartError;
+use hostkeeper_daemon::testing::FakeClock;
 use hostkeeper_enroll::{Claims, Ioreg, LinuxClaims, ManagedFile};
 use hostkeeper_install::mac_verify::{MacVerify, SignatureVerdict, VerifyIoError};
-use hostkeeper_launchd::launchctl::{print_args, print_disabled_args};
+use hostkeeper_launchd::launchctl::{bootout_args, print_args, print_disabled_args};
 use hostkeeper_launchd::{
     FakeLaunchctl, Label, LaunchctlError, LaunchctlOutput, PidInfo, PidInfoError, Platform,
-    PlatformKind,
+    PlatformKind, UnloadWait,
 };
 use hostkeeper_observe::{ActiveState, ObserveError, ProcessIdentity};
+use hostkeeper_steps::Clock;
 use hostkeeper_testkit::Scratch;
 use rustix::fs::XattrFlags;
 
@@ -401,7 +403,8 @@ fn running(label: &str, pid: u32) -> LaunchctlOutput {
 /// Catches a macOS set wired to the wrong ports: the unit control asks the `launchctl` it was
 /// given (with the long deadline) and the observer's service manager the other (`print`), the
 /// process probe asks the pid lookup, the steps run on the launcher given, the units are linked
-/// in the platform's directory.
+/// in the platform's directory, and a stop waits for launchd to unload the job on the clock and
+/// for the bound given.
 #[test]
 fn the_macos_adapters_ask_launchd_through_the_ports_they_are_given() {
     let dir = scratch("adapters-macos");
@@ -421,10 +424,15 @@ fn the_macos_adapters_ask_launchd_through_the_ports_they_are_given() {
         Ok(LaunchctlOutput::success("disabled services = {\n}\n")),
     );
 
+    let clock = FakeClock::new();
     let adapters = Adapters::macos(
         &platform,
         Arc::new(Unwired),
         launchctl.clone(),
+        UnloadWait {
+            clock: clock.clone(),
+            bound_secs: 2,
+        },
         print.clone(),
         own_job.clone(),
         FakePids,
@@ -467,6 +475,26 @@ fn the_macos_adapters_ask_launchd_through_the_ports_they_are_given() {
         refused.to_string(),
         format!("the launcher failed: {UNWIRED}")
     );
+
+    launchctl.always(
+        &bootout_args(&Label::parse(label).expect("a label")),
+        Ok(LaunchctlOutput::success("")),
+    );
+    let began = clock.mono_secs();
+    let still = adapters
+        .units
+        .stop_unit(label)
+        .expect_err("a job launchd never unloads");
+    assert_eq!(
+        still.why,
+        "launchd still holds the job 2 s after the bootout exited 0; \
+         its last printed state is running"
+    );
+    assert_eq!(
+        clock.mono_secs() - began,
+        2,
+        "the stop slept on the clock given, to the bound given"
+    );
 }
 
 /// Catches a Mac daemon that starts without its unit directory, or a Linux build that starts as
@@ -484,6 +512,10 @@ fn a_macos_set_that_cannot_be_built_stops_the_start() {
         &platform,
         Arc::new(Unwired),
         FakeLaunchctl::new(),
+        UnloadWait {
+            clock: FakeClock::new(),
+            bound_secs: DEFAULT_LAUNCHD_UNLOAD_SECS,
+        },
         FakeLaunchctl::new(),
         FakeLaunchctl::new(),
         FakePids,
@@ -498,7 +530,7 @@ fn a_macos_set_that_cannot_be_built_stops_the_start() {
     // A Linux build has no macOS adapters to give; a Mac's build gives its host set.
     #[cfg(not(target_os = "macos"))]
     {
-        let error = Adapters::for_platform(&Platform::macos())
+        let error = Adapters::for_platform(&Platform::macos(), DEFAULT_LAUNCHD_UNLOAD_SECS)
             .err()
             .expect("this is a Linux build");
         assert!(matches!(
@@ -508,7 +540,8 @@ fn a_macos_set_that_cannot_be_built_stops_the_start() {
     }
     #[cfg(target_os = "macos")]
     {
-        let adapters = Adapters::for_platform(&Platform::macos()).expect("this is a Mac build");
+        let adapters = Adapters::for_platform(&Platform::macos(), DEFAULT_LAUNCHD_UNLOAD_SECS)
+            .expect("this is a Mac build");
         assert_eq!(adapters.kind, PlatformKind::Macos);
     }
 }
@@ -518,7 +551,8 @@ fn a_macos_set_that_cannot_be_built_stops_the_start() {
 /// (tests/linux_adapters.rs runs it against a fake, privileged.yml against the host's systemd).
 #[test]
 fn the_linux_adapters_are_the_systemd_set() {
-    let adapters = Adapters::for_platform(&Platform::linux()).expect("the Linux set");
+    let adapters = Adapters::for_platform(&Platform::linux(), DEFAULT_LAUNCHD_UNLOAD_SECS)
+        .expect("the Linux set");
     assert_eq!(adapters.kind, PlatformKind::Linux);
     assert_eq!(adapters.unit_dir, Path::new("/etc/systemd/system"));
     assert!(adapters.own_job.is_none(), "no launchd job to check");

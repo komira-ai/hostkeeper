@@ -1,19 +1,75 @@
 //! The linking side's unit control over launchd: which `launchctl` commands each call issues, the
 //! snapshot of the placed links that `daemon_reload` compares, and that a failing `launchctl` is
-//! always an error. The launchctl behind it is the fake, and the unit directory a scratch one.
+//! always an error, and that a stop returns only once launchd has unloaded the job. The launchctl
+//! behind it is the fake, the unit directory a scratch one, and the clock a test clock that moves
+//! only when slept on.
 
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use hostkeeper_launchd::launchctl::{
     LaunchctlOutput, bootout_args, bootstrap_args, kickstart_args, print_args,
 };
-use hostkeeper_launchd::{FakeLaunchctl, Label, LaunchdUnitControl};
+use hostkeeper_launchd::unit_control::UNLOAD_POLL_SECS;
+use hostkeeper_launchd::{FakeLaunchctl, Label, LaunchdUnitControl, UnloadWait};
 use hostkeeper_placed::unit_control::{UnitControl, UnitControlError};
+use hostkeeper_steps::{BootId, BootIdError, Clock};
 use hostkeeper_testkit::Scratch;
 
 const WEB: &str = "dev.hostkeeper.web-main";
 const DB: &str = "dev.hostkeeper.db";
+/// The bound of a stop's wait for the unload in the tests that do not look at it: the daemon's
+/// default.
+const BOUND: u64 = 300;
+
+/// A monotonic clock that moves only when slept on, by the seconds asked, and keeps each sleep.
+#[derive(Default)]
+struct TestClock {
+    mono: AtomicU64,
+    slept: Mutex<Vec<u64>>,
+}
+
+impl TestClock {
+    fn new() -> Arc<TestClock> {
+        Arc::new(TestClock::default())
+    }
+
+    /// The seconds of each sleep so far, in order.
+    fn slept(&self) -> Vec<u64> {
+        self.slept
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl Clock for TestClock {
+    fn mono_secs(&self) -> u64 {
+        self.mono.load(Ordering::SeqCst)
+    }
+
+    fn boot_id(&self) -> Result<BootId, BootIdError> {
+        BootId::new("the test clock", "boot-1")
+    }
+
+    fn sleep_secs(&self, secs: u64) {
+        self.slept
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(secs);
+        self.mono.fetch_add(secs, Ordering::SeqCst);
+    }
+}
+
+/// A wait for the unload on `clock`, of `bound_secs` at most.
+fn wait(clock: &Arc<TestClock>, bound_secs: u64) -> UnloadWait {
+    UnloadWait {
+        clock: clock.clone(),
+        bound_secs,
+    }
+}
 
 /// A unit directory with two placed links and two version directories holding their files.
 struct Rig {
@@ -62,7 +118,18 @@ impl Rig {
     }
 
     fn control(&self, fake: &FakeLaunchctl) -> LaunchdUnitControl<FakeLaunchctl> {
-        LaunchdUnitControl::new(fake.clone(), &self.units).expect("a control")
+        self.control_on(fake, &TestClock::new(), BOUND)
+    }
+
+    /// A control whose stops wait for the unload on `clock`, for `bound_secs` at most.
+    fn control_on(
+        &self,
+        fake: &FakeLaunchctl,
+        clock: &Arc<TestClock>,
+        bound_secs: u64,
+    ) -> LaunchdUnitControl<FakeLaunchctl> {
+        LaunchdUnitControl::new(fake.clone(), &self.units, wait(clock, bound_secs))
+            .expect("a control")
     }
 
     fn bootstrap(&self, label: &str) -> Vec<String> {
@@ -79,13 +146,34 @@ fn printed(label: &str, lines: &[&str]) -> String {
     format!("system/{label} = {{\n{body}}}\n")
 }
 
+/// What `launchctl print` says of `name` loaded and running.
+fn running(name: &str) -> LaunchctlOutput {
+    LaunchctlOutput::success(&printed(name, &["state = running", "pid = 7"]))
+}
+
+/// What `launchctl print` says of `name` while launchd drains it after a bootout: still loaded,
+/// its process sent `SIGTERM` and not yet gone.
+fn draining(name: &str) -> LaunchctlOutput {
+    LaunchctlOutput::success(&printed(name, &["state = running", "pid = 3744"]))
+}
+
+/// What `launchctl print` says of `name` loaded with no process, its cleanup not yet done.
+fn loaded_not_running(name: &str) -> LaunchctlOutput {
+    LaunchctlOutput::success(&printed(name, &["state = not running"]))
+}
+
 /// `label` is loaded and running on every print.
 fn loaded(fake: &FakeLaunchctl, name: &str) {
-    let text = printed(name, &["state = running", "pid = 7"]);
-    fake.always(
-        &print_args(&label(name)),
-        Ok(LaunchctlOutput::success(&text)),
-    );
+    fake.always(&print_args(&label(name)), Ok(running(name)));
+}
+
+/// The next three prints of `name`: loaded and running for a reload's look and the stop's, then
+/// not loaded, as the print after a bootout that launchd finished before it exited sees it.
+fn booted_out_once(fake: &FakeLaunchctl, name: &str) {
+    let args = print_args(&label(name));
+    fake.then(&args, Ok(running(name)));
+    fake.then(&args, Ok(running(name)));
+    fake.then(&args, Ok(LaunchctlOutput::not_loaded()));
 }
 
 fn waiting(fake: &FakeLaunchctl, name: &str) {
@@ -123,9 +211,14 @@ fn print_call(name: &str) -> Vec<String> {
     print_args(&label(name))
 }
 
-/// What `bootout` issues for a label that is loaded and boots out: a print, then the command.
+/// What a stop issues for a label that is loaded and that launchd has unloaded when the bootout
+/// exits: a print, the command, and the print that finds it not loaded.
 fn bootout_calls(name: &str) -> Vec<Vec<String>> {
-    vec![print_call(name), bootout_args(&label(name))]
+    vec![
+        print_call(name),
+        bootout_args(&label(name)),
+        print_call(name),
+    ]
 }
 
 /// Catches a reload that touches the wrong jobs: only the link that was re-pointed is printed,
@@ -136,7 +229,7 @@ fn launchd_unit_control_issues_the_expected_launchctl_commands() {
     let rig = rig();
     let fake = FakeLaunchctl::new();
     let control = rig.control(&fake);
-    loaded(&fake, WEB);
+    booted_out_once(&fake, WEB);
     bootout_ok(&fake, WEB);
     bootstrap_ok(&fake, &rig, WEB);
 
@@ -176,7 +269,7 @@ fn a_new_link_whose_job_is_loaded_is_bootstrapped() {
     let extra = "dev.hostkeeper.cache";
     std::fs::write(rig.v1.join(format!("{extra}.plist")), extra).expect("a plist");
     symlink(rig.v1.join(format!("{extra}.plist")), rig.link(extra)).expect("a link");
-    loaded(&fake, extra);
+    booted_out_once(&fake, extra);
     bootout_ok(&fake, extra);
     bootstrap_ok(&fake, &rig, extra);
 
@@ -260,7 +353,7 @@ fn a_removed_link_boots_its_job_out_and_loads_nothing() {
     let rig = rig();
     let fake = FakeLaunchctl::new();
     let control = rig.control(&fake);
-    loaded(&fake, DB);
+    booted_out_once(&fake, DB);
     bootout_ok(&fake, DB);
     std::fs::remove_file(rig.link(DB)).expect("remove the link");
 
@@ -299,7 +392,7 @@ fn regular_files_other_names_and_dangling_links_are_left_alone() {
     assert_eq!(fake.calls(), Vec::<Vec<String>>::new());
 
     std::fs::write(rig.v1.join("ghost-target"), "now there").expect("the target");
-    loaded(&fake, ghost);
+    booted_out_once(&fake, ghost);
     bootout_ok(&fake, ghost);
     bootstrap_ok(&fake, &rig, ghost);
     control.daemon_reload().expect("the reload");
@@ -309,6 +402,7 @@ fn regular_files_other_names_and_dangling_links_are_left_alone() {
     assert_eq!(fake.calls(), expected);
 
     std::fs::remove_file(rig.v1.join("ghost-target")).expect("remove the target");
+    booted_out_once(&fake, ghost);
     control.daemon_reload().expect("the reload");
     let mut again = expected.clone();
     again.push(print_call(ghost));
@@ -324,7 +418,11 @@ fn a_link_whose_name_is_not_a_label_is_an_error() {
     let bad = rig.units.join("bad label.plist");
     symlink(rig.v1.join(format!("{WEB}.plist")), &bad).expect("a link");
 
-    let made = LaunchdUnitControl::new(FakeLaunchctl::new(), &rig.units);
+    let made = LaunchdUnitControl::new(
+        FakeLaunchctl::new(),
+        &rig.units,
+        wait(&TestClock::new(), BOUND),
+    );
     let Err(e) = made else {
         panic!("a control was made over a bad link");
     };
@@ -358,7 +456,12 @@ fn a_link_whose_name_is_not_a_label_is_an_error() {
 fn a_missing_unit_directory_is_an_error() {
     let rig = rig();
     let missing = rig.units.join("absent");
-    let Err(e) = LaunchdUnitControl::new(FakeLaunchctl::new(), &missing) else {
+    let made = LaunchdUnitControl::new(
+        FakeLaunchctl::new(),
+        &missing,
+        wait(&TestClock::new(), BOUND),
+    );
+    let Err(e) = made else {
         panic!("a control was made over a missing directory");
     };
     assert_eq!(e.kind(), std::io::ErrorKind::NotFound);
@@ -521,7 +624,7 @@ fn a_failing_bootout_bootstrap_or_kickstart_is_an_error() {
     );
 
     let fake = FakeLaunchctl::new();
-    loaded(&fake, WEB);
+    booted_out_once(&fake, WEB);
     bootout_ok(&fake, WEB);
     let control = rig.control(&fake);
     rig.repoint(WEB, &rig.v2);
@@ -541,7 +644,8 @@ fn a_failed_reload_is_retried_on_the_next_call() {
     let rig = rig();
     let fake = FakeLaunchctl::new();
     let control = rig.control(&fake);
-    loaded(&fake, WEB);
+    booted_out_once(&fake, WEB);
+    booted_out_once(&fake, WEB);
     bootout_ok(&fake, WEB);
     fake.then(&rig.bootstrap(WEB), Ok(LaunchctlOutput::exit(1, "boom")));
     bootstrap_ok(&fake, &rig, WEB);
@@ -581,4 +685,201 @@ fn a_bad_label_is_refused_before_launchctl_is_asked() {
     assert!(control.start_unit("bad label").is_err());
     assert!(control.is_active("bad label").is_err());
     assert!(fake.calls().is_empty());
+}
+
+/// Catches a stop that returns while launchd still drains the job, after which a start finds the
+/// job loaded, bootstraps nothing, and launchd then removes the job (a force of tierstore stayed
+/// down so): the bootout exits 0 with the job still loaded, its process sent `SIGTERM`; the stop
+/// prints it every second until it is not loaded and only then returns, so the start that follows
+/// finds it not loaded and bootstraps it from its plist, and never kickstarts it.
+#[test]
+fn stop_unit_waits_until_the_job_is_unloaded_so_the_next_start_bootstraps() {
+    let rig = rig();
+    let fake = FakeLaunchctl::new();
+    let clock = TestClock::new();
+    let control = rig.control_on(&fake, &clock, BOUND);
+    let print = print_call(WEB);
+    fake.then(&print, Ok(running(WEB)));
+    fake.then(&print, Ok(draining(WEB)));
+    fake.then(&print, Ok(draining(WEB)));
+    fake.always(&print, Ok(LaunchctlOutput::not_loaded()));
+    bootout_ok(&fake, WEB);
+    bootstrap_ok(&fake, &rig, WEB);
+
+    control.stop_unit(WEB).expect("the stop");
+
+    let stopped = vec![
+        print.clone(),
+        bootout_args(&label(WEB)),
+        print.clone(),
+        print.clone(),
+        print.clone(),
+    ];
+    assert_eq!(
+        fake.calls(),
+        stopped,
+        "the stop returns only after the print that finds the job not loaded"
+    );
+    assert_eq!(
+        clock.slept(),
+        vec![UNLOAD_POLL_SECS, UNLOAD_POLL_SECS],
+        "one sleep between each two prints of the draining job"
+    );
+
+    control.start_unit(WEB).expect("the start");
+
+    let mut started = stopped;
+    started.extend([print, rig.bootstrap(WEB)]);
+    assert_eq!(fake.calls(), started);
+    assert!(
+        !fake.calls().contains(&kickstart_args(&label(WEB))),
+        "the start bootstraps the unloaded job and never kickstarts it"
+    );
+}
+
+/// Catches a stop that waits without end for a job launchd never unloads, one that gives up
+/// before its bound, and one that kickstarts or kills the job itself: a job still loaded at the
+/// bound is an error naming the bootout of its label and the state last printed, after one print
+/// a second from the bootout's exit through the bound, with no other command. At the boundary, a
+/// job whose print at the bound finds it not loaded is stopped.
+#[test]
+fn stop_unit_errors_if_the_job_stays_loaded_past_the_bound() {
+    let rig = rig();
+    let fake = FakeLaunchctl::new();
+    let clock = TestClock::new();
+    let control = rig.control_on(&fake, &clock, 3);
+    let print = print_call(WEB);
+    fake.then(&print, Ok(running(WEB)));
+    fake.always(&print, Ok(loaded_not_running(WEB)));
+    bootout_ok(&fake, WEB);
+
+    assert_eq!(
+        control.stop_unit(WEB),
+        Err(error(
+            &format!("launchctl bootout system/{WEB}"),
+            "launchd still holds the job 3 s after the bootout exited 0; \
+             its last printed state is not running"
+        ))
+    );
+    let mut expected = vec![print.clone(), bootout_args(&label(WEB))];
+    expected.extend(std::iter::repeat_n(print.clone(), 4));
+    assert_eq!(
+        fake.calls(),
+        expected,
+        "a print at 0, 1, 2 and 3 s, then nothing"
+    );
+    assert_eq!(clock.slept(), vec![UNLOAD_POLL_SECS; 3]);
+
+    let fake = FakeLaunchctl::new();
+    let clock = TestClock::new();
+    let control = rig.control_on(&fake, &clock, 3);
+    fake.then(&print, Ok(running(WEB)));
+    for _ in 0..3 {
+        fake.then(&print, Ok(draining(WEB)));
+    }
+    fake.always(&print, Ok(LaunchctlOutput::not_loaded()));
+    bootout_ok(&fake, WEB);
+    control
+        .stop_unit(WEB)
+        .expect("the print at the bound finds the job unloaded");
+    assert_eq!(clock.slept(), vec![UNLOAD_POLL_SECS; 3]);
+    assert_eq!(
+        fake.calls().len(),
+        6,
+        "a print, the bootout and four prints"
+    );
+}
+
+/// Catches a reload that bootstraps a re-pointed job while launchd still drains it (launchd
+/// refuses the bootstrap of a label it holds): the job is printed until it is not loaded, and only
+/// then bootstrapped from its link.
+#[test]
+fn a_reload_bootstraps_a_repointed_job_only_once_launchd_has_unloaded_it() {
+    let rig = rig();
+    let fake = FakeLaunchctl::new();
+    let clock = TestClock::new();
+    let control = rig.control_on(&fake, &clock, BOUND);
+    let print = print_call(WEB);
+    fake.then(&print, Ok(running(WEB)));
+    fake.then(&print, Ok(running(WEB)));
+    fake.then(&print, Ok(draining(WEB)));
+    fake.then(&print, Ok(LaunchctlOutput::not_loaded()));
+    bootout_ok(&fake, WEB);
+    bootstrap_ok(&fake, &rig, WEB);
+    rig.repoint(WEB, &rig.v2);
+
+    control.daemon_reload().expect("the reload");
+
+    assert_eq!(
+        fake.calls(),
+        vec![
+            print.clone(),
+            print.clone(),
+            bootout_args(&label(WEB)),
+            print.clone(),
+            print,
+            rig.bootstrap(WEB),
+        ]
+    );
+    assert_eq!(clock.slept(), vec![UNLOAD_POLL_SECS]);
+}
+
+/// Catches a bootout that failed being waited on or taken for success, and an unreadable print
+/// during the wait being taken for an unloaded job: a bootout that cannot run is an error naming
+/// it; one that exits non-zero is judged by one print with no wait (not loaded is stopped, still
+/// loaded is the bootout's error); a print that fails while the job drains is an error naming the
+/// bootout and the print's failure.
+#[test]
+fn stop_unit_judges_a_failed_bootout_by_one_print_and_fails_on_an_unreadable_print() {
+    let rig = rig();
+    let bootout_cmd = format!("launchctl bootout system/{WEB}");
+    let print = print_call(WEB);
+
+    let fake = FakeLaunchctl::new();
+    loaded(&fake, WEB);
+    let clock = TestClock::new();
+    assert_eq!(
+        rig.control_on(&fake, &clock, BOUND).stop_unit(WEB),
+        Err(error(
+            &bootout_cmd,
+            &format!("cannot run {bootout_cmd}: the fake has no answer")
+        ))
+    );
+    assert_eq!(fake.calls(), vec![print.clone(), bootout_args(&label(WEB))]);
+    assert_eq!(clock.slept(), Vec::<u64>::new());
+
+    let fake = FakeLaunchctl::new();
+    fake.then(&print, Ok(running(WEB)));
+    fake.always(&print, Ok(LaunchctlOutput::not_loaded()));
+    fake.always(
+        &bootout_args(&label(WEB)),
+        Ok(LaunchctlOutput::exit(
+            5,
+            "Boot-out failed: 5: Input/output error",
+        )),
+    );
+    let clock = TestClock::new();
+    rig.control_on(&fake, &clock, BOUND)
+        .stop_unit(WEB)
+        .expect("a job the failed bootout still unloaded is stopped");
+    assert_eq!(
+        fake.calls(),
+        vec![print.clone(), bootout_args(&label(WEB)), print.clone()]
+    );
+    assert_eq!(clock.slept(), Vec::<u64>::new());
+
+    let fake = FakeLaunchctl::new();
+    fake.then(&print, Ok(running(WEB)));
+    fake.then(&print, Ok(draining(WEB)));
+    fake.always(&print, Ok(LaunchctlOutput::exit(1, "launchd is busy")));
+    bootout_ok(&fake, WEB);
+    let clock = TestClock::new();
+    assert_eq!(
+        rig.control_on(&fake, &clock, BOUND).stop_unit(WEB),
+        Err(error(
+            &bootout_cmd,
+            "launchctl print exited with Some(1): launchd is busy"
+        ))
+    );
+    assert_eq!(clock.slept(), vec![UNLOAD_POLL_SECS]);
 }

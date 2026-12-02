@@ -113,6 +113,10 @@ pub const DEFAULT_PACKAGE_LOCK_WAIT_SECS: u64 = 300;
 /// The largest `--package-lock-wait-secs`: an hour, the longest wait a step may ask for
 /// (`hostkeeper_steps::runner::MAX_RETRY_SECS`).
 pub const MAX_PACKAGE_LOCK_WAIT_SECS: u64 = 3600;
+/// The default of `--launchd-unload-secs`: five minutes.
+pub const DEFAULT_LAUNCHD_UNLOAD_SECS: u64 = 300;
+/// The largest `--launchd-unload-secs`: an hour.
+pub const MAX_LAUNCHD_UNLOAD_SECS: u64 = 3600;
 /// The variable systemd sets for a `Type=notify` unit: the address of its notify socket.
 pub const NOTIFY_SOCKET: &str = "NOTIFY_SOCKET";
 /// The variable systemd sets for a unit with `WatchdogSec=`: the watchdog's timeout in
@@ -210,6 +214,15 @@ pub struct DaemonFlags {
         value_parser = clap::value_parser!(u64).range(0..=MAX_KEEP_VERSIONS),
     )]
     pub keep_versions: u64,
+    /// The seconds a Mac's stop of a launchd job waits at most, from 1 to 3600, for launchd to
+    /// unload it after `launchctl bootout` exits, so the start that follows bootstraps it again;
+    /// a job still loaded then fails the stop. A Linux host does not read it.
+    #[arg(
+        long,
+        default_value_t = DEFAULT_LAUNCHD_UNLOAD_SECS,
+        value_parser = clap::value_parser!(u64).range(1..=MAX_LAUNCHD_UNLOAD_SECS),
+    )]
+    pub launchd_unload_secs: u64,
     /// Which Linux updates the host reports due (`maintenance-v1`): `security`, the default,
     /// security updates and newer kernels; `all`, every update. It applies to a Linux host alone.
     #[arg(long, value_enum, default_value_t = LinuxScope::Security)]
@@ -232,6 +245,7 @@ impl DaemonFlags {
             trusted_uid: 0,
             package_lock_wait_secs: self.package_lock_wait_secs,
             keep_versions: self.keep_versions,
+            launchd_unload_secs: self.launchd_unload_secs,
         }
     }
 }
@@ -674,7 +688,7 @@ pub fn start_with(
     crate::auto_install::at_host_start(platform.kind);
     crate::update_account_make::at_host_start(platform.kind);
     crate::layout::ensure_state_dirs(settings)?;
-    Adapters::for_platform(platform)
+    Adapters::for_platform(platform, settings.launchd_unload_secs)
         .and_then(|adapters| host_ports(&config, settings, files, own_version, adapters))
         .and_then(|ports| start::startup_notifying(settings, ports, own_version, notifier))
 }

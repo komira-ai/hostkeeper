@@ -274,7 +274,7 @@ pub fn registry_for(
             let reboot_work = Box::new(RebootKind::at_host());
             match (
                 HostkeeperVersion::parse(own),
-                Adapters::for_platform(platform),
+                Adapters::for_platform(platform, cli::DEFAULT_LAUNCHD_UNLOAD_SECS),
             ) {
                 (Ok(own), Ok(adapters)) => linux::kinds(
                     LinuxCheck::at_host(adapters, own, lock_wait_secs),

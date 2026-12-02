@@ -21,7 +21,8 @@
 //!   [`ProcessProbe`](hostkeeper_observe::ProcessProbe) over `proc_pidpath` and a device and
 //!   inode check.
 //! - [`unit_control`]: [`LaunchdUnitControl`], the linking side's
-//!   [`UnitControl`](hostkeeper_placed::unit_control::UnitControl) over `launchctl`.
+//!   [`UnitControl`](hostkeeper_placed::unit_control::UnitControl) over `launchctl`, whose stop
+//!   returns once launchd has unloaded the job, within the bound of its [`UnloadWait`].
 //! - [`launcher`]: [`LaunchdLauncher`], the step runner's
 //!   [`StepLauncher`](hostkeeper_steps::StepLauncher): each step of a hook as a transient launchd
 //!   job, under the same contract as `hostkeeper_steps::SystemdLauncher`.
@@ -67,4 +68,4 @@ pub use plist::{
 };
 pub use procid::{FileIdentity, LaunchdProcessProbe, PidInfo, PidInfoError, StdFileIdentity};
 pub use stdin_process::{StdinError, StdinProcess, StdinRun};
-pub use unit_control::LaunchdUnitControl;
+pub use unit_control::{LaunchdUnitControl, UnloadWait};
