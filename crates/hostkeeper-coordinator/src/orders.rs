@@ -161,7 +161,8 @@ pub enum Order {
         /// ([`crate::clear_record::order_id`]).
         order_id: String,
     },
-    /// Hookless: stop the service's units, switch to the version, link, start them, report.
+    /// No step of an update: stop the service's units, switch to the version, link, run the
+    /// target's boot step, start them, report.
     Force {
         /// The service.
         service: String,

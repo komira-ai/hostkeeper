@@ -811,7 +811,7 @@ there is nothing to hand over from, then `verify` and `cleanup`. The lab's plan 
 (`Releases.Force`) reaches only hosts that already announce the service. So on fresh hosts the first deploy of a
 repository service is the coordinator's `install` of the hosts the service is assigned to, and `Force` is what moves a
 version off the plan afterwards: stop the `run` units, `stage` the target if it is not on the host, `activate` it (a
-downgrade if need be), start the units, report, with no hook. A host where the package is already installed (by hand,
+downgrade if need be), start the units, report, with no step of an update (only the target's boot step, before the start). A host where the package is already installed (by hand,
 or by an earlier tool) reports it as drift, and the first `install` adopts the package and installs the desired version
 over it as an update from the installed version (packages-lifecycle.md section 6.1, "A package that is already
 installed is adopted"): a failed install puts the installed version back, and hostkeeper never purges it.
