@@ -1,7 +1,8 @@
 //! The packaging of hostkeeper: in `packaging/linux/`, the unit, the tmpfiles rules, the config
 //! template, `nfpm.yaml`, the package scripts and the boot-image overlay, with the two units of
 //! the daemon (the bootstrap unit the deb and the rpm install, and the package unit hostkeeper's
-//! own package carries); in `packaging/alpine/`, the apk's `nfpm.yaml`, the OpenRC init script
+//! own package carries) and the apt and needrestart settings the packages install; in
+//! `packaging/alpine/`, the apk's `nfpm.yaml`, the OpenRC init script
 //! and the apk's scripts, each held to the Linux file it follows; and the coordinator's container
 //! build file, `packaging/container/Dockerfile`. Each is read from the committed file and held to
 //! docs/design/hostkeeper-design.md (sections 4.1, 4.6, 6.5, 6.6, 10 and 12.3). Each check is a
@@ -18,6 +19,7 @@ mod directories;
 mod memory;
 mod network;
 mod nfpm;
+mod os_updates;
 mod overlay;
 mod package;
 mod package_names;
@@ -74,6 +76,25 @@ const NETWORK_DROP_IN: &str = "network/10-netplan-eno1.network.d/hostkeeper-keep
 /// drop-in of the file netplan generates for `eno1`.
 const NETWORK_DROP_IN_INSTALLED: &str =
     "/usr/lib/systemd/network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf";
+
+/// The part of apt's configuration that stops the daily timer from installing updates on its own:
+/// its source, from `packaging/linux`, and where the packages install it.
+const APT_SETTING: (&str, &str) = (
+    "os-updates/99hostkeeper-maintenance",
+    "/etc/apt/apt.conf.d/99hostkeeper-maintenance",
+);
+
+/// The part of needrestart's configuration that stops it from restarting services after an apt
+/// run: its source, from `packaging/linux`, and where the packages install it.
+const NEEDRESTART_SETTING: (&str, &str) = (
+    "os-updates/hostkeeper-maintenance.conf",
+    "/etc/needrestart/conf.d/hostkeeper-maintenance.conf",
+);
+
+/// The settings that leave the updates of the host's packages, and the restarts they need, to
+/// hostkeeper's maintenance (`os_updates.rs`). apt and needrestart read their parts from `/etc`
+/// alone, so these are the packages' only files there besides the issue link.
+const OS_UPDATES: [(&str, &str); 2] = [APT_SETTING, NEEDRESTART_SETTING];
 
 /// The source of the drop-in for `unit`, from `packaging/linux`.
 fn drop_in_source(unit: &str) -> String {

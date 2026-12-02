@@ -5,8 +5,8 @@ use std::path::Path;
 use hostkeeper_testkit::Scratch;
 
 use super::{
-    Format, LinuxPackagesError, MOUNT, PROGRAMS, Packages, RELEASES_TEXT, Release, container_name,
-    docker_args, find_packages, parse_releases, script,
+    APT_UNATTENDED_OFF, APT_UNATTENDED_ON, Format, LinuxPackagesError, MOUNT, PROGRAMS, Packages,
+    RELEASES_TEXT, Release, container_name, docker_args, find_packages, parse_releases, script,
 };
 
 const DIGEST: &str = "268fb24c39bca92d326dd83ea3abebe4a3f7751c804ffef23bb6d857dd343ff8";
@@ -187,12 +187,21 @@ fn the_one_package_of_each_format_is_found_and_anything_else_fails_by_name() {
 }
 
 /// Catches a container that installs with another tool than its format's, skips a program, or
-/// does not put a stand-in for the systemd tools an image lacks.
+/// does not put a stand-in for the systemd tools an image lacks; and a deb release whose
+/// container does not turn apt's unattended upgrades on before the install, or does not check
+/// them off after it (the rpm releases have no apt, so theirs does neither).
 #[test]
 fn the_script_installs_with_the_formats_tool_and_runs_each_program() {
     let cases = [
-        (Format::Deb, "dpkg -i /packages/h.deb >&2"),
-        (Format::Rpm, "rpm -i /packages/h.rpm >&2"),
+        (
+            Format::Deb,
+            vec![
+                APT_UNATTENDED_ON,
+                "dpkg -i /packages/h.deb >&2",
+                APT_UNATTENDED_OFF,
+            ],
+        ),
+        (Format::Rpm, vec!["rpm -i /packages/h.rpm >&2"]),
     ];
     for (format, install) in cases {
         let file = format!("h{}", format.suffix());
@@ -204,9 +213,10 @@ fn the_script_installs_with_the_formats_tool_and_runs_each_program() {
             "{}",
             lines[1]
         );
-        assert_eq!(lines[2], install);
+        let programs = 2 + install.len();
+        assert_eq!(lines[2..programs], install);
         assert_eq!(
-            lines[3..],
+            lines[programs..],
             [
                 "/usr/bin/hostkeeper --version",
                 "/usr/lib/hostkeeper/gh --version"
@@ -214,6 +224,22 @@ fn the_script_installs_with_the_formats_tool_and_runs_each_program() {
         );
     }
     assert_eq!(PROGRAMS.map(|p| p.1), ["hostkeeper", "gh"]);
+    // apt is given the line unattended-upgrades writes, and the check reads the value apt
+    // resolves and fails on anything but 0.
+    assert_eq!(
+        APT_UNATTENDED_ON,
+        "printf 'APT::Periodic::Unattended-Upgrade \"1\";\\n' > /etc/apt/apt.conf.d/20auto-upgrades"
+    );
+    assert!(
+        APT_UNATTENDED_OFF.starts_with(
+            "eval \"$(apt-config shell UNATTENDED APT::Periodic::Unattended-Upgrade)\"; [ \"${UNATTENDED:-}\" = 0 ] || {"
+        ),
+        "{APT_UNATTENDED_OFF}"
+    );
+    assert!(
+        APT_UNATTENDED_OFF.ends_with("exit 1; }"),
+        "{APT_UNATTENDED_OFF}"
+    );
 }
 
 /// Catches a container that may pull, reach a network, write the packages, or share its name with

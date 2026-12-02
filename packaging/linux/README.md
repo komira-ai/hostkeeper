@@ -14,6 +14,7 @@ publishing the packages are not here.
 | `drop-ins/<unit>.d/hostkeeper-memory.conf` | the drop-ins that protect the memory of `systemd-networkd.service`, the ssh server (`ssh.service`, `sshd.service`) and `system.slice`, installed as `/usr/lib/systemd/system/<unit>.d/hostkeeper-memory.conf` ([below](#memory-protection)) |
 | `network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf` | the networkd drop-in that keeps the DHCP address and routes of a farm node's LAN interface when networkd fails the link (`KeepConfiguration=dhcp`), installed as `/usr/lib/systemd/network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf` ([below](#a-link-networkd-failed)) |
 | `hostkeeper.toml.template` | the daemon config with a `@@NAME@@` placeholder in each value that belongs to a site |
+| `os-updates/99hostkeeper-maintenance`, `os-updates/hostkeeper-maintenance.conf` | the apt and needrestart settings that leave the updates of the host's packages, and the restarts they need, to hostkeeper's maintenance, installed as `/etc/apt/apt.conf.d/99hostkeeper-maintenance` and `/etc/needrestart/conf.d/hostkeeper-maintenance.conf` ([below](#os-updates-hostkeepers-maintenance-alone)) |
 | `nfpm.yaml` | the deb and the rpm, for nfpm |
 | `scripts/postinstall.sh`, `scripts/preremove.sh` | the packages' scripts: make the directories, enable the unit on a first install, disable it on removal |
 | `overlay/` | the same files laid out as an image root, for a boot-image build to copy |
@@ -30,7 +31,9 @@ design's with the design's modes, that the template is refused until each placeh
 and loads once they are, that each unit and drop-in protects the memory [below](#memory-protection) says and
 `system.slice` at least the sum of its protected children, that the networkd drop-in sets
 `KeepConfiguration=dhcp` and nothing else and is installed where networkd reads it for netplan's
-`eno1`, that the packages carry exactly
+`eno1`, that the apt setting turns off
+unattended upgrades alone, from a part apt reads after the distribution's, and the needrestart
+setting sets the list mode alone, from a part needrestart reads, that the packages carry exactly
 their files and the console's issue link and no key, certificate, token or config, that the daemon, `gh` and the trusted root are installed at their paths from
 where `cargo xtask release nfpm-stage` writes them, that the scripts never start the unit, and
 that the overlay equals these sources.
@@ -100,6 +103,8 @@ and needs no library of the host. `hostkeeper_<version>_<arch>.deb` and
 | `/usr/lib/systemd/system/sshd.service.d/hostkeeper-memory.conf` | 0644 |
 | `/usr/lib/systemd/system/system.slice.d/hostkeeper-memory.conf` | 0644 |
 | `/usr/lib/systemd/system/systemd-networkd.service.d/hostkeeper-memory.conf` | 0644 |
+| `/etc/apt/apt.conf.d/99hostkeeper-maintenance` | 0644 |
+| `/etc/needrestart/conf.d/hostkeeper-maintenance.conf` | 0644 |
 | `/usr/lib/systemd/network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf` | 0644 |
 
 all owned by root. `gh` and the trusted root are what the daemon checks every package's attestation with: a
@@ -239,6 +244,52 @@ what it leaves to an operator and the checks are in
 `silent_host` alert still marks a host that goes silent (after `--alert-silent-host-secs`, 300
 seconds by default).
 
+## OS updates: hostkeeper's maintenance alone
+
+On a host with these packages, the updates of the operating system's packages come only from
+hostkeeper's maintenance ([docs/operations/maintenance.md](../../docs/operations/maintenance.md)):
+it installs them in its own windows, one batch of the host group at a time, after draining each
+host and within the group's `minServing`, and restarts the host when they need it. Two programs
+of Debian and Ubuntu would otherwise update packages and restart services on their own, on every
+host at about the same time, with no drain and no `minServing`:
+
+- **unattended-upgrades.** `apt-daily-upgrade.timer` starts `apt-daily-upgrade.service` at 06:00
+  (and up to an hour later) every day, which runs `unattended-upgrade` while
+  `APT::Periodic::Unattended-Upgrade` is not `"0"`; Ubuntu's `20auto-upgrades` sets it to `"1"`.
+  The packages install `/etc/apt/apt.conf.d/99hostkeeper-maintenance`, which sets it to `"0"`.
+  apt reads the parts of `/etc/apt/apt.conf.d` in the order of their names and a later value
+  replaces an earlier one, so the file sorts after the distribution's parts. The timer still
+  runs and installs nothing. The daily refresh of the package lists (`apt-daily.timer`,
+  `Update-Package-Lists`) is left as the host has it: it installs nothing, and the maintenance
+  look and install refresh the lists themselves.
+- **needrestart.** Its apt hook (`/etc/apt/apt.conf.d/99needrestart`, a `DPkg::Post-Invoke`)
+  runs after every apt run, an unattended upgrade's, an operator's or a service install of
+  hostkeeper's, and in Ubuntu's default mode under apt restarts each service that still runs a
+  library the run replaced. The packages install
+  `/etc/needrestart/conf.d/hostkeeper-maintenance.conf`, which sets the restart mode to list
+  (`$nrconf{restart} = 'l'`): needrestart names those services and restarts none.
+  hostkeeper's maintenance install already suspends the hook for its own run
+  (`NEEDRESTART_SUSPEND=1`), and its reboot check reads `needrestart -b`, which restarts nothing
+  in any mode. That check reboots the host, after its drain, for a kernel only
+  (`NEEDRESTART-KSTA`, `/run/reboot-required`, a newer kernel installed): a service that still
+  runs a replaced library (`NEEDRESTART-SVC`) is not a reason to reboot
+  (`crates/hostkeeper-daemon/src/maintenance_reboot.rs`). Such a service keeps the old library
+  until its next restart: the reboot of a later kernel update, or its own update.
+
+This is what took a build-farm node out of service: unattended-upgrades upgraded `jq` and
+`libjq1` at the daily timer's time, needrestart's hook then restarted the job agent's unit (which
+ran a library of the upgrade), and the agent's stop drained the node for as long as its longest
+job, with no rule across nodes, since the same timer fires on each.
+
+Both files are in `/etc` because apt and needrestart read their parts from there alone. Neither
+is a configuration file of the package (nfpm's `type: config`): an upgrade replaces each and
+removing the package removes each, so a host without hostkeeper's package goes back to the
+distribution's own updates. A part that sorts after either and sets the same key again replaces
+its value. The packages' scripts do nothing for them: apt and needrestart read their
+configuration at each run. Not covered: dnf-automatic on an rpm host (its timer is off unless an
+operator turns it on), snaps' own refreshes, and the Alpine package (OpenRC hosts have no
+unattended upgrades).
+
 ## The boot-image overlay
 
 `overlay/` is the root of an image, holding only what a boot image adds for hostkeeper:
@@ -251,6 +302,7 @@ seconds by default).
 | `etc/hostkeeper/hostkeeper.toml.template` | the config template |
 | `etc/issue.d/hostkeeper.issue` | a link to `/run/hostkeeper/enrollment.issue`, the console's issue file, as the packages install it |
 | `usr/lib/systemd/system/<unit>.d/hostkeeper-memory.conf` | the memory drop-ins of `drop-ins/`, for `ssh.service`, `sshd.service`, `system.slice` and `systemd-networkd.service` |
+| `etc/apt/apt.conf.d/99hostkeeper-maintenance`, `etc/needrestart/conf.d/hostkeeper-maintenance.conf` | the apt and needrestart settings of `os-updates/` |
 | `usr/lib/systemd/network/10-netplan-eno1.network.d/hostkeeper-keep-dhcp.conf` | the networkd drop-in of `network/` |
 
 The image build copies the tree onto the image root (`cp -a overlay/. <image root>/`, keeping
