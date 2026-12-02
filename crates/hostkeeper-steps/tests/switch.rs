@@ -422,6 +422,7 @@ fn a_removal_that_ends_an_unstarted_rollback_is_tried_again() {
             true => Err(SwitchError::Ended(StepExit {
                 code: Some(75),
                 last_line: None,
+                stderr_tail: Vec::new(),
             })),
             false => Ok(()),
         }
@@ -457,6 +458,7 @@ fn a_removal_that_ends_the_rollback_step_gives_its_exit() {
             (Toward::Back, true) => Err(SwitchError::Ended(StepExit {
                 code: Some(75),
                 last_line: None,
+                stderr_tail: Vec::new(),
             })),
             _ => Ok(()),
         }

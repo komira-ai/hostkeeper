@@ -434,6 +434,7 @@ impl<S: Spawner> SystemdLauncher<S> {
         Ok(StepExit {
             code,
             last_line: captured.stdout.last_line(),
+            stderr_tail: captured.stderr.tail_lines(),
         })
     }
 

@@ -33,6 +33,7 @@ impl StepLauncher for NoOpCommand {
         Ok(StepExit {
             code: Some(0),
             last_line: None,
+            stderr_tail: Vec::new(),
         })
     }
 
@@ -131,6 +132,7 @@ fn order(scratch: &Path, builtin_steps: bool) -> UpdateOrder {
             verify_deadline_secs: 600,
             promotion_ceiling_secs: u64::MAX,
             cleanup_retries: 3,
+            rollback_defer_secs: 300,
         },
         declared_params: Params::default(),
         min_updater_protocol: None,

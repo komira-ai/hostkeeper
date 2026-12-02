@@ -20,11 +20,13 @@ use crate::names::Platform;
 use crate::version::Version;
 pub use crate::wire_report::{
     Answer, Class, CommitState, DeferredReport, LocalHalt, MAX_ACKS, MAX_FEATURES,
-    MAX_FEATURES_BEFORE_SSH, MAX_ORDER_ID, MAX_STEP_NAME, MAX_STEP_SECS, MAX_TOKEN, ORDER_FEATURE,
-    OrderId, PackageDigest, Phase, StepDeferrals, StepName, StepRun, Token, VERDICT_ACKS_FEATURE,
-    VerdictAck,
+    MAX_FEATURES_BEFORE_SSH, MAX_LOG_TAIL_LINE, MAX_LOG_TAIL_LINES, MAX_ORDER_ID, MAX_STEP_NAME,
+    MAX_STEP_SECS, MAX_TOKEN, ORDER_FEATURE, OrderId, PackageDigest, Phase, StepDeferrals,
+    StepName, StepRun, Token, VERDICT_ACKS_FEATURE, VerdictAck,
 };
-use crate::wire_report::{features_text, is_false, lenient, or_default, step_secs_text};
+use crate::wire_report::{
+    features_text, is_false, lenient, log_tail_lines, or_default, step_secs_text,
+};
 
 /// The path an updater posts its heartbeat to.
 pub const HEARTBEAT_PATH: &str = "/v1/heartbeat";
@@ -61,10 +63,10 @@ pub enum Outcome {
 
 /// The last update the host ran.
 ///
-/// Two results are equal when every field but [`UpdateResult::detail`] is: the detail is prose
-/// for people, and the halts, acknowledgements and set-aside reports that compare results keep
-/// their identity whether or not the copy they hold has it (one stored before the field
-/// existed has none).
+/// Two results are equal when every field but [`UpdateResult::detail`] and
+/// [`UpdateResult::log_tail`] is: they are prose for people, and the halts, acknowledgements and
+/// set-aside reports that compare results keep their identity whether or not the copy they hold
+/// has them (one stored before the field existed has none).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct UpdateResult {
     /// The version it was told to run.
@@ -121,6 +123,15 @@ pub struct UpdateResult {
         deserialize_with = "detail_text"
     )]
     pub detail: Option<String>,
+    /// The end of the standard error of the step that decided the outcome: its last
+    /// [`MAX_LOG_TAIL_LINES`] lines, each cut to [`MAX_LOG_TAIL_LINE`] bytes with [`CUT_MARK`].
+    /// Absent as `detail` is; not a list of strings reads as empty. From `UpdateResult.log_tail`.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "log_tail_lines"
+    )]
+    pub log_tail: Vec<String>,
 }
 
 /// The most bytes of an [`UpdateResult::detail`] a reader keeps.
@@ -163,7 +174,7 @@ where
 
 impl PartialEq for UpdateResult {
     fn eq(&self, other: &Self) -> bool {
-        // Every field but `detail` (see the type's doc).
+        // Every field but `detail` and `log_tail` (see the type's doc).
         let Self {
             target,
             outcome,
@@ -173,6 +184,7 @@ impl PartialEq for UpdateResult {
             order_id,
             order_try,
             detail: _,
+            log_tail: _,
         } = self;
         (target, outcome, phase, class, reason, order_id, order_try)
             == (
@@ -239,6 +251,7 @@ impl UpdateResult {
             order_id: None,
             order_try: None,
             detail: None,
+            log_tail: Vec::new(),
         }
     }
 }

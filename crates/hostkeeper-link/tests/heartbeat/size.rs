@@ -89,6 +89,7 @@ fn heartbeat_over_16_kib_drops_optional_facts_first_in_order_and_refuses_if_stil
             OptionalFact::HealthDetail,
             OptionalFact::DeferralDetail,
             OptionalFact::ObserverDetail,
+            OptionalFact::UpdateLogTail,
         ]
     );
 
@@ -127,8 +128,8 @@ fn heartbeat_over_16_kib_drops_optional_facts_first_in_order_and_refuses_if_stil
     // It holds no probe, no host health and no service health body: those groups are passed over.
     assert_eq!(
         fitted.dropped,
-        DROP_ORDER[3..].to_vec(),
-        "no probe, host health detail or health body to drop"
+        DROP_ORDER[3..6].to_vec(),
+        "no probe, host health detail, health body or log tail to drop"
     );
     assert_eq!(fitted.beat, beat(vec![required("x", pad)]));
     assert_eq!(
@@ -144,6 +145,49 @@ fn heartbeat_over_16_kib_drops_optional_facts_first_in_order_and_refuses_if_stil
             len: MAX_HEARTBEAT_BYTES + 1
         })
     );
+}
+
+/// `facts` whose verdict carries the end of a hook's standard error.
+fn with_log_tail(mut facts: ServiceFacts) -> ServiceFacts {
+    if let Some(result) = facts.last_update.as_mut() {
+        result.log_tail = vec!["GET /readyz: 503".to_owned(), "cache lock held".to_owned()];
+    }
+    facts
+}
+
+/// Catches the end of a failed step's standard error dropped before the other optional facts
+/// (it says why the update failed), kept in a heartbeat over the bound, or dropped when within
+/// it: a heartbeat that fits once every other optional fact is gone keeps the lines; one that
+/// fits only without them drops them last, listed, and keeps the rest of the verdict.
+#[test]
+fn the_log_tail_of_an_update_is_dropped_last() {
+    let base = beat(vec![required("x", 0)]).encoded_len();
+    let tail = beat(vec![with_log_tail(required("x", 0))]).encoded_len() - base;
+    let mut with_observed = required("x", 0);
+    with_observed.observed = observed();
+    let observer = beat(vec![with_observed]).encoded_len() - base;
+
+    // Fits with the lines once the observer's detail is gone.
+    let pad = MAX_HEARTBEAT_BYTES - base - tail - observer / 2;
+    let fitted = fit(beat(vec![with_optional(
+        with_log_tail(required("x", pad)),
+        100,
+    )]))
+    .expect("it fits");
+    assert_eq!(fitted.dropped, DROP_ORDER[3..6].to_vec());
+    assert_eq!(fitted.beat, beat(vec![with_log_tail(required("x", pad))]));
+
+    // Fits only without the lines.
+    let pad = MAX_HEARTBEAT_BYTES - base - tail / 2;
+    let fitted = fit(beat(vec![with_optional(
+        with_log_tail(required("x", pad)),
+        100,
+    )]))
+    .expect("it fits");
+    assert_eq!(fitted.dropped, DROP_ORDER[3..].to_vec());
+    let kept = &fitted.beat.services[0];
+    assert_eq!(kept.last_update.as_ref().map(|r| r.log_tail.len()), Some(0));
+    assert_eq!(fitted.beat, beat(vec![required("x", pad)]));
 }
 
 /// A probe of one step whose standard output is `len` bytes.

@@ -46,6 +46,7 @@ impl<M: Host> HostLauncher<M> {
         StepExit {
             code: Some(code),
             last_line: Some(ending.report().to_line()),
+            stderr_tail: Vec::new(),
         }
     }
 }
@@ -73,6 +74,7 @@ impl<M: Host> StepLauncher for HostLauncher<M> {
         Ok(StepExit {
             code: Some(code),
             last_line: None,
+            stderr_tail: Vec::new(),
         })
     }
 }

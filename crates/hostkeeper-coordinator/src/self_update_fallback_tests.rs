@@ -82,6 +82,7 @@ fn fell_back(target: &str) -> UpdateResult {
         order_id: None,
         order_try: None,
         detail: None,
+        log_tail: Vec::new(),
     }
 }
 

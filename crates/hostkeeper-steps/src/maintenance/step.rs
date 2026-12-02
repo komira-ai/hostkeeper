@@ -142,6 +142,7 @@ pub fn run_maintenance_step(
     let exit = StepExit {
         code: ran.code,
         last_line: ran.last_line.filter(|line| line.len() <= LAST_LINE_MAX),
+        stderr_tail: Vec::new(),
     };
     Ok(read_exit(call.step, call.bound, spent, exit))
 }

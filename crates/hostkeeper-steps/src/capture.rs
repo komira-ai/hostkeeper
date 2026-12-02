@@ -15,6 +15,17 @@ pub const RING_BYTES: usize = 1024 * 1024;
 /// before it) not counted. A longer one is not read, and the step's report is `{}`.
 pub const LAST_LINE_MAX: usize = 64 * 1024;
 
+/// How much of a step's standard error its tail is read from ([`Ring::tail_lines`]): the last
+/// 2 KiB.
+pub const STDERR_TAIL_BYTES: usize = 2048;
+/// The most lines of a step's standard error kept as its tail.
+pub const STDERR_TAIL_LINES: usize = 20;
+/// The most bytes of one line of a step's standard error kept in its tail, the mark of a cut
+/// ([`CUT_MARK`]) included.
+pub const STDERR_TAIL_LINE: usize = 200;
+/// The mark a line of a tail cut to [`STDERR_TAIL_LINE`] ends with: one character, three bytes.
+pub const CUT_MARK: &str = "…";
+
 /// The last bytes written to it, at most its capacity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ring {
@@ -97,6 +108,51 @@ impl Ring {
             end = begin - 1;
         }
     }
+}
+
+impl Ring {
+    /// The end of what was written, as the lines a person reads to see why a step failed: of
+    /// the last [`STDERR_TAIL_BYTES`] kept, the last [`STDERR_TAIL_LINES`] lines that are not
+    /// blank, each without its line end and the white space before it, and cut to
+    /// [`STDERR_TAIL_LINE`] bytes at a character boundary, ending in [`CUT_MARK`], when longer.
+    /// When bytes before those were dropped, the first line read is the end of a longer one and
+    /// is left out, unless it is the only one. Bytes that are not UTF-8 are replaced. Empty when
+    /// nothing but white space was written.
+    pub fn tail_lines(&self) -> Vec<String> {
+        let bytes = self.bytes();
+        let from = bytes.len().saturating_sub(STDERR_TAIL_BYTES);
+        let mut kept = &bytes[from..];
+        if (from > 0) | self.cut {
+            let rest = kept
+                .iter()
+                .position(|b| *b == b'\n')
+                .map(|at| &kept[at + 1..]);
+            if let Some(rest) = rest.filter(|rest| !rest.trim_ascii().is_empty()) {
+                kept = rest;
+            }
+        }
+        let text = String::from_utf8_lossy(kept);
+        let lines: Vec<&str> = text
+            .lines()
+            .map(str::trim_end)
+            .filter(|line| !line.is_empty())
+            .collect();
+        let skip = lines.len().saturating_sub(STDERR_TAIL_LINES);
+        lines[skip..].iter().map(|line| cut_line(line)).collect()
+    }
+}
+
+/// `line` when it is at most [`STDERR_TAIL_LINE`] bytes; else cut at a character boundary to
+/// leave room for [`CUT_MARK`], which it then ends with.
+fn cut_line(line: &str) -> String {
+    if line.len() <= STDERR_TAIL_LINE {
+        return line.to_owned();
+    }
+    let mut end = STDERR_TAIL_LINE - CUT_MARK.len();
+    while !line.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{CUT_MARK}", &line[..end])
 }
 
 /// A ring is a sink for `io::copy`, which reads a pipe into it to its end.

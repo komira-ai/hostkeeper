@@ -58,6 +58,7 @@ pub fn hook() -> Hook {
         verify_deadline_secs: 50,
         promotion_ceiling_secs: Some(3600),
         cleanup_retries: Some(3),
+        rollback_defer_secs: Some(960),
     }
 }
 

@@ -60,7 +60,7 @@ pub const REASON_LEASES_LIVE: &str = "leases_live";
 
 /// The `reason` of a step that found the host's package manager locked for as long as it waits
 /// (exit `75`, class `environment`): the host's condition, which a later order passes. A
-/// `rollback` still deferred with it once its retries are spent, nothing committed, ends the
+/// `rollback` still deferred with it once its window has passed, nothing committed, ends the
 /// update `Deferred` rather than in a `halt` ([`crate::next`]).
 pub const REASON_PACKAGE_MANAGER_BUSY: &str = "package_manager_busy";
 

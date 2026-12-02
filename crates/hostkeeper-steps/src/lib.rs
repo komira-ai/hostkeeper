@@ -64,7 +64,9 @@ pub mod systemd;
 
 pub use artifact::{ArtifactError, EntryKind, Staged, Tree, TreeEntry, read_tree, tree_digest};
 pub use bad::{BAD_VERSIONS_FILE, BadVersions, BadVersionsError, MAX_BAD_VERSIONS};
-pub use capture::{LAST_LINE_MAX, RING_BYTES, Ring};
+pub use capture::{
+    LAST_LINE_MAX, RING_BYTES, Ring, STDERR_TAIL_BYTES, STDERR_TAIL_LINE, STDERR_TAIL_LINES,
+};
 pub use ceiling::{PREPARE_CEILING_SECS, REASON_PREPARE_CEILING};
 pub use clock::{
     BootId, BootIdError, BootIdSource, Clock, PROC_BOOT_ID, ProcBootId, Stamp, SystemClock,

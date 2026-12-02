@@ -140,6 +140,37 @@ fn a_rollback_that_defers_while_the_old_instance_drains_is_run_until_it_complete
     assert_eq!((&web.version, &web.updating), (&version(BEFORE), &None));
 }
 
+/// Catches a window the manifest declares that does not reach the runner, and a rollback that
+/// still defers when its window ends left running or settled as if it had completed: with
+/// `rollback_defer_secs = 60` in the manifest and a `rollback` that always defers every ten
+/// seconds, the rollback runs at 0, 10, ... 60 seconds, seven runs, and the order ends a halt
+/// that the host holds.
+#[test]
+fn a_rollback_that_still_defers_when_the_declared_window_ends_is_a_halt() {
+    let apt = rig("rollback-drain-window");
+    let rig = &apt.rig;
+    let manifest = services::manifest_text("web", AFTER)
+        .replace("[hook]\n", "[hook]\nrollback_defer_secs = 60\n");
+    let order = update_with(&apt, &manifest);
+    rig.launcher.replies("web", Step::Verify, &[(1, NOT_READY)]);
+    rig.launcher
+        .replies("web", Step::Rollback, &[(75, DRAINING); 30]);
+    let daemon = Arc::new(apt.daemon());
+    let began = rig.clock.mono_secs();
+
+    let result = DaemonOrders::new(Arc::clone(&daemon)).execute(&order, &version(AFTER));
+
+    assert_eq!(result.phase, Some(Phase::Halt), "{result:?}");
+    let rollbacks = rig.launcher.steps("web");
+    let rollbacks = rollbacks.iter().filter(|step| **step == Step::Rollback);
+    assert_eq!(rollbacks.count(), 7);
+    assert_eq!(rig.clock.mono_secs() - began, 60);
+    assert!(
+        DaemonHalts::new(daemon).holding(&name("web")).is_some(),
+        "the host holds the halt"
+    );
+}
+
 /// The systemd launcher's programs as a test sees them: every run of a step exits `code`,
 /// writing `stdout` and `stderr`.
 struct Said {

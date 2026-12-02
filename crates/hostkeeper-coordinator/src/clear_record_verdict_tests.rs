@@ -67,6 +67,7 @@ fn cleared(outcome: Outcome, reason: &str) -> UpdateResult {
         order_id: OrderId::parse("clear-record-7"),
         order_try: Some(1),
         detail: None,
+        log_tail: Vec::new(),
     }
 }
 

@@ -28,6 +28,7 @@ fn exit(code: Option<i32>, last_line: Option<&str>) -> StepExit {
     StepExit {
         code,
         last_line: last_line.map(str::to_owned),
+        stderr_tail: Vec::new(),
     }
 }
 

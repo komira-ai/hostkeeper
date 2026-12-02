@@ -152,7 +152,7 @@ pub fn next(step: Step, outcome: Outcome, report: &Report, ctx: &Context) -> Nex
         (Step::Rollback, Outcome::Failure | Outcome::Deferred) if !report.reversible => {
             Next::Report(failed(Phase::AfterCommit))
         }
-        // A rollback that waited out its retries for the host's package manager, nothing
+        // A rollback that waited out its window for the host's package manager, nothing
         // committed, leaves a host a later order repairs: deferred, never a halt of the service.
         (Step::Rollback, Outcome::Deferred)
             if !committed && report.reason.as_deref() == Some(REASON_PACKAGE_MANAGER_BUSY) =>

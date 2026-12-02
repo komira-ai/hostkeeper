@@ -94,6 +94,7 @@ const SHAPE: &[(&str, &[&str])] = &[
             "cleanup_retries 6 uint32 optional",
             "drain 7 string optional",
             "resume 8 string optional",
+            "rollback_defer_secs 9 uint64 optional",
         ],
     ),
     (
@@ -273,6 +274,7 @@ fn manifest() -> release::Manifest {
             verify_deadline_secs: 1600,
             promotion_ceiling_secs: Some(3600),
             cleanup_retries: Some(3),
+            rollback_defer_secs: None,
         }),
         run: vec!["tierstore@9301.service".to_owned()],
         health_url: Some("http://127.0.0.1:{port}/healthz".to_owned()),
@@ -470,8 +472,9 @@ fn an_absent_optional_of_a_manifest_stays_absent_and_a_zero_is_written() {
             hook.cleanup_retries,
             hook.timeout_secs.expect("bounds").uninstall,
             read.installer_bounds,
+            hook.rollback_defer_secs,
         ),
-        (None, None, None, None, None, None, None, None, None)
+        (None, None, None, None, None, None, None, None, None, None)
     );
     let zero = release::Manifest {
         package: Some(String::new()),
@@ -482,6 +485,7 @@ fn an_absent_optional_of_a_manifest_stays_absent_and_a_zero_is_written() {
             resume: Some(String::new()),
             promotion_ceiling_secs: Some(0),
             cleanup_retries: Some(0),
+            rollback_defer_secs: Some(0),
             timeout_secs: Some(release::StepBounds {
                 uninstall: Some(0),
                 ..release::StepBounds::default()
@@ -508,6 +512,50 @@ fn an_absent_optional_of_a_manifest_stays_absent_and_a_zero_is_written() {
         let set = param(value);
         assert!(!round_trip(&set).is_empty(), "{set:?} is written");
     }
+}
+
+/// A `Hook` as a daemon that predates `rollback_defer_secs` reads it: some of its fields, and
+/// none numbered 9.
+#[derive(Clone, PartialEq, prost::Message)]
+struct OlderHook {
+    #[prost(string, repeated, tag = "1")]
+    command: Vec<String>,
+    #[prost(uint64, tag = "4")]
+    verify_deadline_secs: u64,
+    #[prost(uint32, optional, tag = "6")]
+    cleanup_retries: Option<u32>,
+}
+
+/// Catches: a rollback window that a daemon before it cannot read past, or one read from a
+/// manifest that has none: a hook with a window reads, to a reader that knows no field 9, as the
+/// same hook without it; a hook written by that reader reads with no window.
+#[test]
+fn a_rollback_window_is_passed_over_by_an_older_reader_and_absent_from_an_older_writer() {
+    let hook = release::Hook {
+        command: vec!["bin/hook".to_owned()],
+        verify_deadline_secs: 2500,
+        cleanup_retries: Some(3),
+        rollback_defer_secs: Some(960),
+        ..release::Hook::default()
+    };
+    let older = OlderHook::decode(round_trip(&hook).as_slice()).expect("an older reader decodes");
+    assert_eq!(
+        older,
+        OlderHook {
+            command: vec!["bin/hook".to_owned()],
+            verify_deadline_secs: 2500,
+            cleanup_retries: Some(3),
+        }
+    );
+    let read = release::Hook::decode(older.encode_to_vec().as_slice()).expect("decodes");
+    assert_eq!(read.rollback_defer_secs, None);
+    assert_eq!(
+        read,
+        release::Hook {
+            rollback_defer_secs: None,
+            ..hook
+        }
+    );
 }
 
 /// Catches: a manifest whose encoding depends on the order its params were set in, so that one
