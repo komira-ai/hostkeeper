@@ -26,10 +26,12 @@ export namespace hostkeeper_release_v1 {
     minHostkeeper?: string;
     containers?: hostkeeper_release_v1.Container[];
     installerBounds?: hostkeeper_release_v1.InstallerBounds;
+    readiness?: hostkeeper_release_v1.Readiness;
   }
   export interface Param { text?: string; integer?: string; float?: number | "NaN" | "Infinity" | "-Infinity"; flag?: boolean; }
   export interface Place { kind?: string; source?: string; path?: string; }
   export interface Port { host?: number; container?: number; loopbackOnly?: boolean; }
+  export interface Readiness { restartAfterSecs?: string; maxRestartsPerHour?: number; }
   export interface Repository {
     name?: string;
     kind?: string;

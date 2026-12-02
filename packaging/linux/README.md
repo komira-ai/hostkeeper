@@ -8,9 +8,10 @@ publishing the packages are not here.
 
 | file | what |
 |---|---|
-| `hostkeeper.service` | the bootstrap unit, the one the deb, the rpm and a boot image install at `/usr/lib/systemd/system/hostkeeper.service`: the daemon as root, `Type=notify`, started as `/usr/bin/hostkeeper daemon` with its paths as flags and no `ExecStartPre=`, with `Restart=always` and no start limit of its own, and restarted by a 60-second watchdog its heartbeat loop feeds (`WatchdogSec=`, four heartbeat periods); it conflicts with kbf's update agent and its root half and is ordered after them, so a handoff stops one before it starts the other |
+| `hostkeeper.service` | the bootstrap unit, the one the deb, the rpm and a boot image install at `/usr/lib/systemd/system/hostkeeper.service`: the daemon as root, `Type=notify`, started as `/usr/bin/hostkeeper daemon` with its paths as flags and no `ExecStartPre=`, with `Restart=always` and no start limit of its own, and restarted by a 60-second watchdog its heartbeat loop feeds (`WatchdogSec=`, four heartbeat periods), with its memory protected (`MemoryMin=640M`, `OOMScoreAdjust=-900`, [below](#memory-protection)); it conflicts with kbf's update agent and its root half and is ordered after them, so a handoff stops one before it starts the other |
 | `units/hostkeeper.service` | the package unit, the one hostkeeper's own package carries as `units/hostkeeper.service` and its install links in `/etc/systemd/system/`: the same keys, but it starts `current` of the binary directory of its own update |
 | `hostkeeper.tmpfiles.conf` | the daemon's directories and their modes, as `/usr/lib/tmpfiles.d/hostkeeper.conf` |
+| `drop-ins/<unit>.d/hostkeeper-memory.conf` | the drop-ins that protect the memory of `systemd-networkd.service`, the ssh server (`ssh.service`, `sshd.service`) and `system.slice`, installed as `/usr/lib/systemd/system/<unit>.d/hostkeeper-memory.conf` ([below](#memory-protection)) |
 | `hostkeeper.toml.template` | the daemon config with a `@@NAME@@` placeholder in each value that belongs to a site |
 | `nfpm.yaml` | the deb and the rpm, for nfpm |
 | `scripts/postinstall.sh`, `scripts/preremove.sh` | the packages' scripts: make the directories, enable the unit on a first install, disable it on removal |
@@ -25,8 +26,9 @@ among them) or sets `RuntimeDirectory=`; that each restarts the
 daemon's exit after its own update and sets no start limit; that the
 package unit is the file hostkeeper's package is built with; that the directories are the
 design's with the design's modes, that the template is refused until each placeholder is filled
-and loads once they are, that the packages carry exactly the six files and the console's issue
-link and no key, certificate, token or config, that the daemon, `gh` and the trusted root are installed at their paths from
+and loads once they are, that each unit and drop-in protects the memory [below](#memory-protection) says and
+`system.slice` at least the sum of its protected children, that the packages carry exactly
+their files and the console's issue link and no key, certificate, token or config, that the daemon, `gh` and the trusted root are installed at their paths from
 where `cargo xtask release nfpm-stage` writes them, that the scripts never start the unit, and
 that the overlay equals these sources.
 
@@ -91,8 +93,12 @@ and needs no library of the host. `hostkeeper_<version>_<arch>.deb` and
 | `/usr/share/hostkeeper/hostkeeper.toml.template` | 0644 |
 | `/usr/lib/hostkeeper/gh` | 0755 |
 | `/usr/lib/hostkeeper/trusted_root.json` | 0644 |
+| `/usr/lib/systemd/system/ssh.service.d/hostkeeper-memory.conf` | 0644 |
+| `/usr/lib/systemd/system/sshd.service.d/hostkeeper-memory.conf` | 0644 |
+| `/usr/lib/systemd/system/system.slice.d/hostkeeper-memory.conf` | 0644 |
+| `/usr/lib/systemd/system/systemd-networkd.service.d/hostkeeper-memory.conf` | 0644 |
 
-all owned by root. The last two are what the daemon checks every package's attestation with: a
+all owned by root. `gh` and the trusted root are what the daemon checks every package's attestation with: a
 pinned `gh` (the distribution's own may have no `gh attestation`) and the Sigstore trusted root
 captured when the package was built. Before nfpm runs, `cargo xtask release nfpm-stage` checks
 that each program of `--binaries` is a static ELF of the architecture, checks the `gh` archive
@@ -138,6 +144,88 @@ for one node, from its inventory record through installing, filling the config a
 unit by hand to its approval and first heartbeat, is
 [docs/operations/enrollment.md](../../docs/operations/enrollment.md#bootstrap-a-linux-node).
 
+## Memory protection
+
+In a host-wide memory stall (a global OOM, the kernel reclaiming and thrashing for minutes
+before its OOM killer acts) every process waits on reclaim, the daemon and the network daemon
+among them. A daemon that cannot run cannot send `WATCHDOG=1`, and systemd's stop of it waits on
+the same stall: one such stall held a daemon in `stop-watchdog` for 26 minutes before its
+`SIGKILL`. The same stall timed out a route networkd was setting, networkd put the link in the
+failed state and stopped its DHCP client, and when the lease ran out the kernel removed the
+address and the default route: the host went silent until a person came. So the packages
+protect, with systemd's own settings and nothing in the daemon, the memory of the units that
+decide whether a host stays managed and reachable:
+
+| unit | where | `MemoryMin=` | `OOMScoreAdjust=` |
+|---|---|---|---|
+| `hostkeeper.service` | both units | `640M` | `-900` |
+| `systemd-networkd.service` | drop-in | `64M` | `-900` |
+| `ssh.service`, `sshd.service` | drop-ins | `32M` each | none |
+| `system.slice` | drop-in | `768M` | (a slice has none) |
+
+- `MemoryMin=` (systemd.resource-control(5)) is the cgroup's `memory.min`, a hard protection:
+  the kernel does not reclaim the unit's memory within it, and runs the OOM killer rather than
+  reclaim it when nothing else is left. It protects what the unit uses
+  up to the value and reserves nothing: an idle unit's unused protection is free for others.
+  The daemon's value is its measured memory, 0.48 GB (`MemoryCurrent=` of `hostkeeper.service`
+  on a build-farm node), and a third more; the packaging test refuses a value under the
+  measurement. networkd's resident memory is a few megabytes, ssh's server's less.
+- `OOMScoreAdjust=-900` (systemd.exec(5)) makes the kernel's OOM killer choose nearly any other
+  process first, without making the daemon or networkd unkillable (-1000 would). A process
+  inherits the score of the process that starts it. A step's hook runs as a transient unit of
+  its own (`systemd-run`), at systemd's default score and outside the daemon's cgroup; the
+  programs the daemon starts itself inherit -900. The ssh drop-ins set no score because every
+  login would inherit it, shielding an operator's shell. With `pam_systemd` in sshd's PAM stack
+  (the default of Debian, Ubuntu and Fedora) a login's processes run under `user.slice`, not in
+  the server's unit, so its `MemoryMin=` covers the server and each connection's monitor.
+- `system.slice` is the parent of all three. A cgroup's `memory.min` holds only up to what its
+  parent's holds (the kernel's cgroup-v2 documentation, "Effective min boundary is limited by
+  memory.min values of all ancestor cgroups"), so the slice protects at least the sum of the
+  children above: 640M + 64M + 32M + 32M = 768M, both ssh units counted though a host runs one.
+  The packaging test holds it to that sum, computed from the files.
+- systemd 247 and later, on a kernel of 5.7 or later, mount cgroup2 with
+  `memory_recursiveprot`, which shares the part of a slice's protection its children do not
+  claim themselves among them in proportion to their unprotected usage. A large
+  service in `system.slice` would take most of that share, so the slice's value alone would not
+  keep networkd's or ssh's few megabytes: the per-unit values are what protect the small daemons.
+- Each drop-in is named `hostkeeper-memory.conf`, so another package's drop-in for the same
+  unit is a second file rather than a conflict over one path. systemd reads both and, for a
+  setting both make, the one that sorts last wins: a `system.slice` drop-in of another package
+  that sorts after this one replaces 768M rather than adding to it, and must then hold the sum
+  of every protected child, its own and these.
+- No unit sets `MemoryMax=` or `MemoryHigh=`: the daemon has no memory limit and no restart of
+  its own on memory; it is protected, not bounded.
+- A drop-in for a unit the host does not have (`sshd.service` on Debian or Ubuntu,
+  `ssh.service` on Fedora or RHEL, `systemd-networkd.service` on a host that runs
+  NetworkManager) changes nothing. The Alpine package (OpenRC) carries none of this.
+
+The post-install script's `systemctl daemon-reload` loads the new settings; the scripts restart
+nothing. `MemoryMin=` is an attribute of the unit's cgroup, which systemd writes for a running
+unit too. `OOMScoreAdjust=` is set on a process when it starts, so a running daemon gets its
+score at its next start (its own self-update restarts it) and networkd at its next restart or
+the next boot.
+
+### A link networkd failed: an open question
+
+The memory settings make the stall less likely to fail a link; they do not bring back one that
+failed. In systemd 255 (Ubuntu 24.04), `link_enter_failed` puts the link in the failed state and
+stops its DHCP client, and nothing restarts it short of `networkctl reconfigure`, a networkd
+restart or a reboot. systemd.network(5) of 255 has no setting that keeps the DHCP client running
+after a failed address or route: `KeepConfiguration=` decides only what networkd leaves on the
+link. Its value `dhcp` (netplan's `critical: true` writes `yes`, which includes it) installs the
+lease's address with an infinite lifetime, so the address outlives the lease instead of
+disappearing an hour later; but it does not renew the lease, does not put back a route that was
+never set (the route is what timed out here), and holds an address the DHCP server may give to
+another host, against the DHCP specification. systemd 256 and later try to reconfigure a failed
+link themselves, a few times within a rate limit.
+
+The choice left is the farm's, not this package's: static addresses on the farm network (no
+lease to lose, though a route networkd failed to set is still not retried), `critical: true` with
+reserved DHCP addresses, or a systemd of 256 or later. hostkeeper adds no supervisor around
+networkd. The coordinator's `silent_host` alert marks such a host (after
+`--alert-silent-host-secs`, 300 seconds by default); it is an error line in the coordinator's
+log and a row of `hk alerts list` and of the web UI's Home page, and is sent to no person.
+
 ## The boot-image overlay
 
 `overlay/` is the root of an image, holding only what a boot image adds for hostkeeper:
@@ -149,6 +237,7 @@ unit by hand to its approval and first heartbeat, is
 | `usr/lib/tmpfiles.d/hostkeeper.conf` | the directories |
 | `etc/hostkeeper/hostkeeper.toml.template` | the config template |
 | `etc/issue.d/hostkeeper.issue` | a link to `/run/hostkeeper/enrollment.issue`, the console's issue file, as the packages install it |
+| `usr/lib/systemd/system/<unit>.d/hostkeeper-memory.conf` | the memory drop-ins of `drop-ins/`, for `ssh.service`, `sshd.service`, `system.slice` and `systemd-networkd.service` |
 
 The image build copies the tree onto the image root (`cp -a overlay/. <image root>/`, keeping
 the link), installs the daemon as `/usr/bin/hostkeeper` and `gh` and the trusted root under

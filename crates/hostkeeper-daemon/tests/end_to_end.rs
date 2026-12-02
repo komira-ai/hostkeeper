@@ -173,6 +173,7 @@ fn first_beat() -> Heartbeat {
             health_reason: None,
             health_body: None,
             restarts: None,
+            deferring: None,
         }],
         sent_unix: 0,
         renewal: Renewal::default(),
@@ -226,6 +227,7 @@ fn without_executor(daemon: &Arc<Daemon>, links: &Links) -> Heartbeater {
             maintain: None,
             bmc: None,
             serial_console: None,
+            health: None,
         },
     )
 }
@@ -254,6 +256,7 @@ fn links_over(link: Arc<dyn CoordinatorLink>, dispatch: &Arc<ManualDispatch>) ->
         maintenance: None,
         bmc: None,
         serial_console: None,
+        health: None,
     }
 }
 

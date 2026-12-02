@@ -545,7 +545,9 @@ an update account, keep FileVault off, and keep device management away from soft
 The design is [maintenance-updates.md](../design/maintenance-updates.md), sections 2, 5.5 and 5.8;
 the daemon's side is in [macos.md](../macos.md) (Maintenance facts). None of the Mac path has run on
 a farm Mac yet: its proof is [mac-proof.md](mac-proof.md), and its results go into the design's
-section 10. Read [Not built yet](#not-built-yet) before the first Mac run.
+section 10. Read [Not built yet](#not-built-yet) before the first Mac run. The farm Macs' standing
+policy, their schedule and their first macOS update through a run are
+[maintenance-first-mac-run.md](maintenance-first-mac-run.md).
 
 ### What is due on a Mac
 
@@ -675,10 +677,20 @@ release still waiting, if any.
 **Then install it.** Once the store holds it, `xcode` is due on each Mac of a group whose
 `xcode_keep` is at least 1 and that lacks it: the Mac counts toward its group's `updates_due`, and
 its host page lists it. **Update** the group, or **Schedule** it in a window with only "Xcode"
-ticked (`--kinds xcode`); a Mac that is also due macOS installs that first. While the store's
-directory cannot be read, no Mac is shown due an Xcode and a turn with `xcode` waits. `hk xcode add`
-ends with this list for the release it stored, and the `hk maintenance schedule` line that stores
-the run for each group no run takes yet ([xcode-releases.md](xcode-releases.md)).
+ticked (`--kinds xcode`). Update takes every kind due, so a Mac that is also due macOS installs
+that first; a run of `--kinds xcode` installs the Xcode alone and leaves macOS as it is. While the
+store's directory cannot be read, no Mac is shown due an Xcode and a turn with `xcode` waits.
+`hk xcode add` ends with this list for the release it stored, and the `hk maintenance schedule`
+line that stores the run for each group no run takes yet ([xcode-releases.md](xcode-releases.md)).
+To take the farm Macs one at a time, each in a run of its own that is followed to its end, the
+owner runs the held script [held/xcode-install.sh](held/xcode-install.sh) ([held/](held/README.md)).
+While builds do not name their Xcode ([Not built yet](#not-built-yet)), a group that keeps Xcode
+without moving its builds sets `xcode_default` to a version the store keeps no release of (`0`,
+[held/xcode-keep.sh](held/xcode-keep.sh)): each turn then installs `Xcode-<version>.app` and leaves
+`xcode-select`, and so the toolchain of every build that names no Xcode, as it is (the first launch
+still installs the packages every Xcode shares). Such a group cannot yet remove an
+older release: a turn that would is refused in its apply (`xcode_order_invalid`), so the held script
+refuses it first.
 
 ### The private store, `xcode_keep` and `xcode_default`
 
@@ -879,9 +891,9 @@ A new major macOS (26 to 27) is not due by default. The group's `macos_major` tr
 coordinator count one the Mac reports, and its `maintain` order lets the daemon stage and install
 it: `softwareupdate --fetch-full-installer` at the stage (twice its size free on the data volume), then
 the installer's `startosinstall` at the apply, which restarts the Mac itself, and the installer
-removed once the check passes. The Mac reports a major upgrade only when its daemon runs with
-`--maintenance-macos-major`, which the Mac's launchd job does not pass ([Not built
-yet](#not-built-yet)).
+removed once the check passes. The Mac's daemon always reports the newest major upgrade it is
+offered, and the group's `macos_major` alone decides: while it is false, the coordinator counts
+none, `hk hosts get` shows none in `maintenance.due[]` and the alert `updates_due` counts none.
 
 A major upgrade cannot be undone. Turn `macos_major` on in a group of its own first, for one Mac,
 and back off once the group is upgraded. It is never installed with FileVault on.
@@ -962,7 +974,7 @@ appear, and clear by themselves when their cause does.
 
 | Alert | Level | Stands while | What to do |
 |---|---|---|---|
-| `updates_due` | warning | a host of the group (one alert per group, `host_group` set, and one for the hosts in no group) reports something due, stale reports included | Update the group or its hosts, or Schedule them in a window; or leave it: it never pages |
+| `updates_due` | warning | a host of the group (one alert per group, `host_group` set, and one for the hosts in no group) reports something due, stale reports included; a major macOS upgrade only while the group's `macos_major` is true | Update the group or its hosts, or Schedule them in a window; or leave it: it never pages |
 | `maintenance_halted` | critical | a host's turn is stored halted (one per host); it names the host, the run, its group and its daemon's reason, and adds that a retry or a put back is sent once one is queued | [A halted host](#a-halted-host): read the reason, then Retry or Put back |
 | `maintenance_not_back` | critical | a host stored rebooting stayed silent past its group's `return_secs` (one per host) | [A host that is not back](#a-host-that-is-not-back): look at its console; it goes on when it reports |
 | `xcode_release_waiting` | warning | the list of Xcode releases holds a release newer than any the store holds (one alert, the newest; it names the version, the build and the macOS it requires) | [Bringing in a new Xcode](#bringing-in-a-new-xcode): `hk xcode add <version>` from your Mac |
@@ -1062,9 +1074,6 @@ On a Mac:
 - **A Mac with FileVault on is never ordered `macos`.** The report does not yet say whether the
   update account is a FileVault user, so every Mac not reported off is left out
   (`filevault_not_ready`). The authenticated restart is built in the daemon for when it does.
-- **No Mac reports a major upgrade due.** The daemon reports one only with
-  `--maintenance-macos-major`, and the Mac's launchd job runs `hostkeeper daemon` with no flag, so a
-  group's `macos_major` has nothing to count yet.
 - **The update account's making is not proven on a Mac.** That `sysadminctl` takes both passwords
   on a pipe, and the Secure Token grant, are still to be shown (the proof's MP-A2 to MP-A5). Its
   password is changed by hand only.

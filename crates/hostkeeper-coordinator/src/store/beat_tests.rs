@@ -15,6 +15,7 @@ fn who() -> Identity {
 fn entry(service: &str, running: &str) -> ServiceBeat {
     ServiceBeat {
         local_halt: None,
+        health_reason: None,
         name: service.to_owned(),
         version: version(running),
         health: Health::Healthy,

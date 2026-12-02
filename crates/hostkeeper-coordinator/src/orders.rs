@@ -1,6 +1,7 @@
 //! The typed orders a heartbeat answer carries on a transport that carries them: the
 //! operator's, which go instead of the rollout gate's update (an `abort` an operator queued,
 //! `Hosts.Abort`, a `clear_record` one queued, `Hosts.ClearRecord` ([`crate::clear_record`]),
+//! the coordinator's own forces ([`crate::auto_force`]),
 //! and the `force` of a standing force, [`crate::force`]); the gate's update
 //! itself, with the terms the JSON answer carries ([`Order::Update`]); the gate's own
 //! `install` and `uninstall` ([`crate::decide`]); and a maintenance run's `maintain`
@@ -10,9 +11,11 @@
 //! ([`crate::service::Coordinator::heartbeat_with_orders`], the `Order` of
 //! `hostkeeper.agent.v1`), and only to a daemon that announced the order's feature: [`ABORT_FEATURE`]
 //! for an abort, [`crate::clear_record::FEATURE`] for a clear-record, [`crate::force::FEATURE`]
-//! for a force, [`INSTALL_FEATURE`] for an install or an uninstall, [`crate::maintenance::FEATURE`]
-//! for a `maintain`. The JSON heartbeat route
-//! carries none of the operator's orders, an install or an uninstall, so its answers never name
+//! for a force (the coordinator's own among them), [`INSTALL_FEATURE`] for an install or an
+//! uninstall, [`crate::maintenance::FEATURE`] for a `maintain`. The gate's update to a version
+//! below the one the host runs goes as a `force_rollback` ([`Order::ForceRollback`]) to a daemon
+//! that announced [`crate::force_rollback::FEATURE`], and as an `update` to any other. The JSON
+//! heartbeat route carries none of the operator's orders, an install or an uninstall, so its answers never name
 //! them, and an abort or a clear-record queued for a host that cannot be sent it waits. An
 //! abort, a clear-record and a force take no update slot; an install and an uninstall take it as
 //! an update does.
@@ -123,6 +126,26 @@ pub enum Order {
         /// daemon that announced [`crate::picks::TARGET_FEATURE`]; its digest is `digest`.
         target: Option<PickedTarget>,
     },
+    /// The rollout gate's update to a version below the one the host runs, as a daemon that
+    /// announced [`crate::force_rollback::FEATURE`] is sent it ([`crate::force_rollback`]): the
+    /// hooked update that the daemon does not refuse `below_running`. Its terms are the update's.
+    ForceRollback {
+        /// The service.
+        service: String,
+        /// The version to run, below the one the host runs.
+        version: Version,
+        /// The package digest of the entry picked for the host.
+        digest: PackageDigest,
+        /// The digest of the release index set beside the targets; none for a set with none.
+        index_digest: Option<Digest>,
+        /// The order's id: the update's ([`crate::order_terms::order_id_text`]).
+        order_id: String,
+        /// The try ([`Fleet::next_try`]).
+        order_try: u64,
+        /// The entry of the release picked for the host, for a version set with targets and a
+        /// daemon that announced [`crate::picks::TARGET_FEATURE`]; its digest is `digest`.
+        target: Option<PickedTarget>,
+    },
     /// Stop the service's running step and end its order in the halt phase.
     Abort {
         /// The service.
@@ -138,7 +161,8 @@ pub enum Order {
         /// ([`crate::clear_record::order_id`]).
         order_id: String,
     },
-    /// Hookless: stop the service's units, switch to the version, link, start them, report.
+    /// No step of an update: stop the service's units, switch to the version, link, run the
+    /// target's boot step, start them, report.
     Force {
         /// The service.
         service: String,
@@ -295,6 +319,25 @@ impl Order {
                     target: target_of(target.as_ref()),
                 }),
             ),
+            Self::ForceRollback {
+                service,
+                version,
+                digest,
+                index_digest,
+                order_id,
+                order_try,
+                target,
+            } => (
+                order_id,
+                *order_try,
+                agent::order::Verb::ForceRollback(agent::ForceRollback {
+                    service: service.clone(),
+                    version: version.to_string(),
+                    package_digest: digest.as_str().to_owned(),
+                    index_digest: index_text(index_digest.as_ref()),
+                    target: target_of(target.as_ref()),
+                }),
+            ),
             Self::Abort { service, order_id } => (
                 order_id,
                 1,
@@ -379,9 +422,10 @@ impl Order {
 }
 
 /// The operator's order for the host `id` at this heartbeat, if one is due: an abort queued for
-/// it first, then a clear-record queued for it (each taken, so it is sent once), then the force
-/// of the first of `names` (the order the gate goes by) whose standing force orders the host
-/// and is not done there. The force of a package of a host group stands in the group's marks, and
+/// it first, then a clear-record queued for it (each taken, so it is sent once), then a force the
+/// coordinator queued for it ([`crate::auto_force`]: a readiness restart or a repair, taken, so it
+/// is sent once), then the force of the first of `names` (the order the gate goes by) whose standing
+/// force orders the host and is not done there. The force of a package of a host group stands in the group's marks, and
 /// a coordinator that holds a group reads no other.
 pub(crate) fn next(
     fleet: &mut Fleet,
@@ -403,6 +447,10 @@ pub(crate) fn next(
     if !fleet.announced(id, crate::force::FEATURE) {
         return None;
     }
+    if let Some((service, force)) = fleet.autos.take(id) {
+        let order_try = fleet.next_try(&service, id);
+        return Some(force.into_order(service, order_try));
+    }
     names.iter().find_map(|service| {
         let force = standing(fleet, state, services, service)?;
         force_for(fleet, service, force, id)
@@ -422,6 +470,20 @@ fn standing<'a>(
         None if fleet.in_group_mode() => None,
         None => state.services.get(service)?.force.as_ref(),
     }
+}
+
+/// Whether a standing force of an operator orders the host `id` to run `service` now: the order
+/// [`next`] would send for it.
+pub(crate) fn force_orders(
+    fleet: &Fleet,
+    state: &OpsState,
+    services: &Services,
+    service: &str,
+    id: &HostId,
+) -> bool {
+    standing(fleet, state, services, service)
+        .and_then(|force| force_for(fleet, service, force, id))
+        .is_some()
 }
 
 /// The order of the standing force `force` of `service` for the host `id`, if it orders the host

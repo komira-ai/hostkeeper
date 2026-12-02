@@ -167,9 +167,9 @@ message HeartbeatRequest {
   // `prerequisites-v1`, which asks for `HeartbeatResponse.prerequisites`, makes sure of them on
   // the host and reports `prerequisites`, `ssh-v1`, which asks for `HeartbeatResponse.ssh`,
   // sets up the host's sshd to trust the certificates it names and reports `ssh`,
-  // `maintenance-v1`, which reports `maintenance` and takes `Maintain`, announced, like `ssh-v1`,
-  // only once advertised, and `host-health-v1`, which reports `health` and asks for
-  // `HeartbeatResponse.health_written`, announced, like `ssh-v1`, only once advertised):
+  // `maintenance-v1` (reports `maintenance`, takes `Maintain`), `host-health-v1` (reports
+  // `health`, asks for `HeartbeatResponse.health_written`) and `force-rollback-v1` (takes the
+  // `ForceRollback` verb), each announced, like `ssh-v1`, only once advertised):
   // at most 32, each 1 to 32 bytes of `[a-z0-9-]`, none twice; at most 16 to a coordinator that
   // does not advertise `ssh-v1` (a coordinator of a release before it drops a longer list
   // whole), so an agent announces `ssh-v1` only once the coordinator advertised it. An agent
@@ -655,7 +655,8 @@ enum FailurePhase {
   // After the commit point, any other failure.
   FAILURE_PHASE_AFTER_COMMIT = 4;
   // A check whose failure no version can repair. The coordinator halts the service: no host of
-  // it is ordered until an operator clears the halt (`Releases.ClearHalt`).
+  // it is ordered until the halt is cleared (an operator's `Releases.ClearHalt`, or the
+  // coordinator's own clear: host-updates design 3.9).
   FAILURE_PHASE_HALT = 5;
 }
 
@@ -691,11 +692,16 @@ message UpdateResult {
   // The order this is the verdict of (`Order.order_id`). The coordinator counts a verdict once per
   // host, order id and try, however often the daemon resends it. Absent from kbf's agent.
   optional string order_id = 8;
-  // The verdict of a `Force` order, which runs no hook: SUCCEEDED; FAILED before anything changed
+  // The verdict of a `Force` order, which runs no step of an update (only the target's boot step,
+  // after the switch): SUCCEEDED; FAILED before anything changed
   // on the host (`package_digest_mismatch`, `path_conflict` and the like); or FAILED after the switch, with
-  // the reason `link_failed`, `daemon_reload_failed` or `start_failed`.
+  // the reason `link_failed`, `daemon_reload_failed`, `boot_step_failed` (the target's boot step
+  // did not exit 0, and no unit was started), `hook_not_run` (the target runs no unit and has a
+  // hook but no boot step, so the force applied nothing of it) or `start_failed`.
   bool forced = 9;
-  // What the hook or the daemon said of the outcome, at most 512 bytes.
+  // What the hook or the daemon said of the outcome, at most 512 bytes, ending in `…` when it
+  // was cut. A verify window that ended with the hook deferring says so here:
+  // `verify deferred N times over S seconds; last reason: R; last detail: D`.
   optional string detail = 10;
   // The last lines of the step's output, at most 20, each at most 200 bytes. When a heartbeat
   // would exceed 16 KiB, these and the other optional facts are the first dropped.
@@ -717,6 +723,29 @@ message StepRun {
   string name = 1;
   // The try, from 1.
   uint32 attempt = 2;
+  // Present while the step is `verify` and it has deferred in the update's verify window: what
+  // the host waits for. A hostkeeper daemon sends `step` only then. Read only over gRPC; a
+  // coordinator that predates it skips it, and the first of a service's facts a heartbeat over
+  // its 16 KiB leaves out, with `deferred`.
+  StepDeferrals deferrals = 3;
+}
+
+// How the `verify` of a running update has deferred (exit 75) in its verify window. When the
+// window ends with it still deferring, the update fails with the class of the last deferral, its
+// reason (`verify_deadline` when it gave none) and the detail
+// `verify deferred N times over S seconds; last reason: R; last detail: D`.
+message StepDeferrals {
+  // How many runs of `verify` deferred, from 1.
+  uint32 count = 1;
+  // The reason the last of them gave, a token of 1 to 64 bytes of `[a-z0-9_]`; absent when it
+  // gave none.
+  optional string reason = 2;
+  // The detail the last of them gave, at most 512 bytes, ending in `…` when it was cut; absent
+  // when it gave none.
+  optional string detail = 3;
+  // When the first of them ended, in unix seconds by the host's clock; absent when the host
+  // cannot tell (it was stamped in another boot).
+  optional uint64 since_unix = 4;
 }
 
 // An update the host declined for a reason about its moment.
@@ -900,9 +929,10 @@ message Order {
     // version. Only for a daemon that announced `install-v1` and lists every service it runs
     // (`heartbeat-v2`).
     Install install = 4;
-    // A hooked update to a lower version, which automatic rollback sends.
+    // A hooked update to a lower version; only for a daemon that announced `force-rollback-v1`.
     ForceRollback force_rollback = 5;
-    // Hookless: stop the service's units, switch to the version, link, start the units, report.
+    // No step of an update: stop the service's units, switch to the version, link, run the
+    // target's boot step, start the units, report.
     // Refused for the service `hostkeeper`. Only for a daemon that announced `forced-v1`.
     Force force = 6;
     // Stop the service's units, run its `uninstall` hook and remove its package and placed paths.

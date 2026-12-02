@@ -281,10 +281,15 @@ pub struct ScriptedLauncher {
     running: AtomicUsize,
     most_running: AtomicUsize,
     tools: Mutex<Option<ToolAnswer>>,
+    steps: Mutex<Option<StepAnswer>>,
 }
 
 /// What answers each tool run ([`StepLauncher::run_tool`]) of a [`ScriptedLauncher`].
 pub type ToolAnswer = Arc<dyn Fn(&ToolCall<'_>) -> Result<ToolExit, LaunchError> + Send + Sync>;
+
+/// What answers a step run ([`StepLauncher::run`]) of a [`ScriptedLauncher`], as a hook would from
+/// its call and params file; `None` leaves the run to the script.
+pub type StepAnswer = Arc<dyn Fn(&StepCall<'_>) -> Option<StepExit> + Send + Sync>;
 
 impl ScriptedLauncher {
     pub fn new() -> Arc<ScriptedLauncher> {
@@ -295,6 +300,12 @@ impl ScriptedLauncher {
     /// launcher that runs no tool.
     pub fn answer_tools(&self, answer: ToolAnswer) {
         *lock(&self.tools) = Some(answer);
+    }
+
+    /// Every later step run, once a hold on it is released, is answered by `answer` first: a
+    /// test's hook, which reads the call and its params file and keeps a record of its own.
+    pub fn answer_steps(&self, answer: StepAnswer) {
+        *lock(&self.steps) = Some(answer);
     }
 
     /// The exit codes of the next runs of `step` for `service`.
@@ -352,7 +363,7 @@ impl ScriptedLauncher {
     }
 
     /// Holds the next run of `step` for `service` until a stop of its unit works, as a unit
-    /// that runs until it is stopped (an unbounded `prepare`), or the test releases it.
+    /// that runs until it is stopped (a `prepare` that never returns), or the test releases it.
     pub fn hold_until_stopped(&self, service: &str, step: Step) -> Gate {
         let gate = self.hold(service, step);
         let key = (service.to_owned(), step);
@@ -449,20 +460,24 @@ impl StepLauncher for ScriptedLauncher {
             lock(&self.stoppable).remove(call.unit);
         }
         let lost = lock(&self.losses).remove(&key);
-        let code = lock(&self.exits)
-            .get_mut(&key)
-            .and_then(VecDeque::pop_front)
-            .unwrap_or(0);
-        let last_line = lock(&self.lines)
-            .get_mut(&key)
-            .and_then(VecDeque::pop_front);
+        let answer = lock(&self.steps).clone();
+        let exit = answer.and_then(|answer| answer(call)).unwrap_or_else(|| {
+            let code = lock(&self.exits)
+                .get_mut(&key)
+                .and_then(VecDeque::pop_front)
+                .unwrap_or(0);
+            let last_line = lock(&self.lines)
+                .get_mut(&key)
+                .and_then(VecDeque::pop_front);
+            StepExit {
+                code: Some(code),
+                last_line,
+            }
+        });
         self.running.fetch_sub(1, Ordering::SeqCst);
         match lost {
             true => Err(LaunchError::Launcher(format!("{} was lost", call.unit))),
-            false => Ok(StepExit {
-                code: Some(code),
-                last_line,
-            }),
+            false => Ok(exit),
         }
     }
 

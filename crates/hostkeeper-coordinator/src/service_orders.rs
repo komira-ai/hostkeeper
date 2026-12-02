@@ -97,7 +97,10 @@ impl Coordinator {
                     );
                     let service = (Some(name) != asked.legacy).then(|| name.to_owned());
                     let reply = ServiceReply::Update { service, version };
-                    let typed = order_terms::typed(&reply, terms.as_ref(), Some(picked.target));
+                    // Below the version the host runs, the update is a `force_rollback` to a
+                    // daemon that takes one ([`crate::force_rollback`]).
+                    let typed = order_terms::typed(&reply, terms.as_ref(), Some(picked.target))
+                        .map(|order| crate::force_rollback::hooked(order, fleet, id));
                     return Some((reply, typed, terms));
                 }
                 Decision::Install {

@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use hostkeeper_hook::{Params, Scalar, Step};
+use hostkeeper_hook::{Params, Scalar};
 
 use super::Failure;
 use crate::cli::release_url;
@@ -22,20 +22,21 @@ pub(crate) struct HookParams {
     pub(crate) boot_dir: PathBuf,
     /// The unit that runs `serve`.
     pub(crate) unit: String,
-    /// The version being installed: `updater.target_version` for the steps that name a boot set,
-    /// empty for `verify` and `uninstall`, which use none.
+    /// The version being installed: `updater.target_version` for the steps that name a boot set
+    /// (the boot step `reconcile` among them), empty for `verify` and `uninstall`, which use
+    /// none.
     pub(crate) target: String,
     /// The version it replaces, when there is one.
     pub(crate) previous: Option<String>,
 }
 
 impl HookParams {
-    /// The params of `step` in `params`; `updater.target_version` is required by the steps that
-    /// name a boot set.
+    /// The params of a step in `params`; `updater.target_version` is required when
+    /// `needs_target`, as by the steps that name a boot set.
     ///
     /// # Errors
     /// Class `environment`, reason `bad_params`, naming the param.
-    pub(crate) fn of(params: &Params, step: Step) -> Result<HookParams, Failure> {
+    pub(crate) fn of(params: &Params, needs_target: bool) -> Result<HookParams, Failure> {
         let bad = |text: String| Failure::environment("bad_params", text);
         let text = |key: &str| match params.get(key) {
             Some(Scalar::Text(text)) => Ok(text.as_str()),
@@ -61,7 +62,6 @@ impl HookParams {
                 "param unit must be a plain unit name ending .service".to_owned()
             ));
         }
-        let needs_target = !matches!(step, Step::Verify | Step::Uninstall);
         let target = match (params.target_version(), needs_target) {
             (Some(value), _) => version("updater.target_version", value)?,
             (None, true) => return Err(bad("updater.target_version is missing".to_owned())),

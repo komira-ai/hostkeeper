@@ -4,7 +4,8 @@
 use hostkeeper_hook::Phase;
 use hostkeeper_link::testing::{FakeSink, World};
 use hostkeeper_link::{
-    ANNOUNCED, DeferredReport, Feature, Features, Outcome, Reason, Reply, ServiceFacts,
+    ANNOUNCED, DeferredReport, FORCE_ROLLBACK, Feature, Features, Order, Outcome, Reason, Reply,
+    ServiceFacts, Verb,
 };
 
 use crate::verdict;
@@ -173,4 +174,63 @@ fn a_halt_is_shown_as_one_only_with_halt_v1() {
     assert_eq!(failed.shaped(&Features::default()), failed);
     let succeeded = verdict(&update("o-1", 1, "x", "2.0"), Outcome::Succeeded);
     assert_eq!(succeeded.shaped(&Features::default()), succeeded);
+}
+
+/// Catches `force-rollback-v1` named to a coordinator that did not advertise it (a coordinator of
+/// a release before `ssh-v1` drops a list of more than 16 names whole, and a daemon with every
+/// port names 16 already), or not named once one did (that coordinator then orders the host no
+/// rollback): the first heartbeat names exactly [`ANNOUNCED`]; after a reply that advertises the
+/// feature the next names [`ANNOUNCED`] and `force-rollback-v1`; after a reply that no longer
+/// advertises it, [`ANNOUNCED`] again.
+#[test]
+fn force_rollback_v1_is_announced_only_after_a_reply_advertised_it() {
+    let rig = Rig::new("features-force-rollback");
+    let mut heartbeater = rig.heartbeater();
+    rig.world
+        .link
+        .answer(Ok(reply(None, &[Feature::ForceRollbackV1])));
+    heartbeater.beat_once();
+    heartbeater.beat_once();
+    heartbeater.beat_once();
+    let mut with = ANNOUNCED.to_vec();
+    with.push(FORCE_ROLLBACK);
+    let sent: Vec<Vec<Feature>> = rig
+        .world
+        .link
+        .beats()
+        .into_iter()
+        .map(|beat| beat.features)
+        .collect();
+    assert_eq!(sent, [ANNOUNCED.to_vec(), with, ANNOUNCED.to_vec()]);
+    assert_eq!(Feature::parse("force-rollback-v1"), Some(FORCE_ROLLBACK));
+    assert!(!ANNOUNCED.contains(&FORCE_ROLLBACK));
+}
+
+/// Catches a `force_rollback` the loop does not hand to the executor, or reports as a forced
+/// order: the order of a reply goes to the executor as it came, and its verdict is reported in
+/// the next heartbeat as an update's is, with its id, try and target, not forced.
+#[test]
+fn a_force_rollback_goes_to_the_executor_and_its_verdict_is_not_forced() {
+    let rig = Rig::new("features-force-rollback-order");
+    rig.install(vec![recorded("x", "2.0")]);
+    let mut heartbeater = rig.heartbeater();
+    let order = Order {
+        verb: Verb::ForceRollback(
+            update("o-1", 1, "x", "1.0")
+                .target()
+                .expect("a target")
+                .clone(),
+        ),
+        ..update("o-1", 1, "x", "1.0")
+    };
+    rig.world
+        .link
+        .answer(Ok(reply(Some(order.clone()), &[Feature::ForceRollbackV1])));
+    heartbeater.beat_once();
+    assert!(rig.world.dispatch.run_next());
+    heartbeater.beat_once();
+    assert_eq!(rig.world.orders.orders(), std::slice::from_ref(&order));
+    let shown = only_service(&rig, 1).last_update.expect("the verdict");
+    assert_eq!(shown, verdict(&order, Outcome::Succeeded));
+    assert!(!shown.forced);
 }

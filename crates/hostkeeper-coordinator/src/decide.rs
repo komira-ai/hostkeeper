@@ -24,8 +24,9 @@
 //!    outstanding for it, and it is not in its turn of a maintenance run (a host does one thing at
 //!    a time; [`crate::decide_maintenance`]);
 //! 3. the host is behind: it does not run the desired version (a rollback is a desired
-//!    version older than the one the hosts run, under the same rules), or does not run the
-//!    service at all;
+//!    version older than the one the hosts run, under the same rules, sent as a
+//!    `force_rollback` and so only to a daemon that announced it, else [`Skip::Unsupported`]:
+//!    [`crate::force_rollback`]), or does not run the service at all;
 //! 4. the host did not fail an update or an install to this very version (it is not told
 //!    again; setting another version lifts it);
 //! 5. the host did not decline an update to this version within its wait
@@ -48,11 +49,13 @@
 //!    not leave fewer live hosts of its role up than its `min_up` (`below_min_up`). A host holds
 //!    a slot while updating, while its promotion is pending, after a failed update until it
 //!    heartbeats healthy, and from the order the coordinator gave it (an update, an install or an
-//!    uninstall) until the host reports it or the order ages out, [`crate::fleet::ORDER_AGE`].
+//!    uninstall) until the host reports it or the order ages out, [`crate::fleet::ORDER_AGE`],
+//!    while the host still heartbeats (a silent host keeps it, for at most
+//!    [`crate::silent::SILENT_UPDATE_AFTER`]: [`crate::fleet::Fleet::is_ordered`]).
 //!    The asking host's own order is never counted against it, so a host asking again under its
 //!    own order is told the same again. A host the service no longer counts (excluded, out of its
 //!    selector, not announcing it) still holds its slot until its beats or its order's age free
-//!    it ([`Fleet::occupants_of`]).
+//!    it, the age only while it still heartbeats ([`Fleet::occupants_of`]).
 //!
 //! A host moved into its group ([`crate::moving`]) is told [`Gate::Moving`] for every package, before
 //! every rule above but a halt, until the group's plans admit it and, if its daemon announced
@@ -104,13 +107,14 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use hostkeeper_wire::HostId;
-use hostkeeper_wire::version::Version;
+use hostkeeper_wire::version::{Version, host_order};
 use hostkeeper_wire::wire::{Health, Outcome, Reply};
 use serde::Serialize;
 
 use crate::agent_service::runs_itself;
 use crate::desired::Desired;
 use crate::fleet::{Fleet, Host};
+use crate::force_rollback::refused_as_update;
 use crate::install_order;
 use crate::membership::HEARTBEAT_V2;
 use crate::orders::INSTALL_FEATURE;
@@ -145,7 +149,9 @@ pub fn decide_in(
 #[serde(rename_all = "snake_case")]
 pub enum Gate {
     /// The service is halted: a host reported a failure no version can repair and an operator
-    /// has not cleared it. Checked before every other rule ([`crate::halt::decide`]).
+    /// has not cleared it, and the halt holds this host (every host while the desired version is
+    /// one the halt was raised for, else the hosts that reported it: [`crate::halt::HaltScope`]).
+    /// Checked before every other rule ([`crate::halt::decide`]).
     Halted,
     /// The host holds a halt of the service of its own (its beat's `local_halt`) that no halt of
     /// this coordinator stands for, under a generation this coordinator has issued: it refuses
@@ -228,7 +234,11 @@ pub enum Skip {
     /// its wait is not over.
     Deferred,
     /// The pair needs an install or an uninstall, and the host's agent did not announce that it
-    /// takes them ([`crate::orders::INSTALL_FEATURE`]); or the service is the host's agent
+    /// takes them ([`crate::orders::INSTALL_FEATURE`]); or a rollback, an update to a version
+    /// below the one the host runs, and the agent did not announce that it takes the
+    /// `force_rollback` ([`crate::force_rollback::FEATURE`]: an earlier daemon, which would refuse
+    /// the update `below_running`, or a daemon in its first heartbeat since it started, which
+    /// announces it at the next); or the service is the host's agent
     /// itself, whose install of the desired version succeeded while the agent kept running
     /// another, and the agent cannot take an update to the release it installed
     /// ([`crate::agent_service`]): it is ordered the next version set.
@@ -421,9 +431,19 @@ pub(crate) fn heard<'a>(fleet: &'a Fleet, service: &str, id: &HostId) -> Option<
     })
 }
 
-/// Whether the host `id` runs `service`, at any version.
+/// Whether the host `id` runs `service`, at any version, whether or not the service counts the
+/// host: the beat of a service an operator excluded the host from, or whose selector no longer
+/// takes it, is kept apart from the service's hosts ([`Fleet::occupant`]) and counts too. False
+/// for a service the host's last heartbeat no longer lists, as [`heard`] has no word of it.
 pub(crate) fn installed_on(fleet: &Fleet, service: &str, id: &HostId) -> bool {
-    heard(fleet, service, id).is_some_and(|h| h.beat.health != Health::Absent)
+    fleet
+        .occupant(service, id)
+        .filter(|_| {
+            fleet
+                .node(id)
+                .is_none_or(|node| node.announced.contains_key(service))
+        })
+        .is_some_and(|h| h.beat.health != Health::Absent)
 }
 
 /// The rules of the decision that come before the plan, for the host `id`, the assigned `def`
@@ -466,9 +486,18 @@ pub(crate) fn consider(
             index_digest: package.index_digest,
         })
     };
-    let failed_here = beat
-        .and_then(|b| b.last_update.as_ref())
-        .is_some_and(|r| r.outcome == Outcome::Failed && r.target == desired.version);
+    // A rollback, an update to a version below the one the host runs ([`crate::force_rollback`]).
+    let rollback =
+        beat.is_some_and(|b| host_order(desired.version.as_str(), b.version.as_str()).is_lt());
+    // A refusal of the `update` a coordinator sent for a rollback before it sent `force_rollback`
+    // is no failure of the version: the host is ordered the rollback.
+    let failed_here = beat.is_some_and(|b| {
+        b.last_update.as_ref().is_some_and(|r| {
+            r.outcome == Outcome::Failed
+                && r.target == desired.version
+                && !refused_as_update(r, &b.version)
+        })
+    });
     // The agent's own service, installed at the desired version by an agent that still runs
     // another: an agent that installs its own release without switching to it (one before the
     // install of `hostkeeper` ran its self-update) cannot take an update to the release it has
@@ -483,6 +512,11 @@ pub(crate) fn consider(
                     .as_ref()
                     .is_some_and(|r| r.outcome == Outcome::Succeeded && r.target == desired.version)
         });
+    // A rollback goes as a `force_rollback`, which only a daemon that announced it takes: an
+    // `update` below the running version is refused `below_running`, and a failed update to the
+    // desired version is not ordered again ([`crate::force_rollback`]).
+    let rollback_unsupported =
+        installed && rollback && !fleet.announced(id, crate::force_rollback::FEATURE);
     let rules = [
         (fleet.is_held(service, id), Decision::Gate(Gate::Held)),
         (fleet.is_quiet(now), Decision::Gate(Gate::Quiet)),
@@ -513,6 +547,8 @@ pub(crate) fn consider(
             (true, Decision::Skip(why))
         }),
         (order.is_none(), Decision::Skip(Skip::NoDigest)),
+        // After the picks: a host no entry is picked for says why, whatever its daemon takes.
+        (rollback_unsupported, Decision::Skip(Skip::Unsupported)),
         (failed_here, Decision::Skip(Skip::FailedHere)),
         (
             fleet
@@ -526,6 +562,7 @@ pub(crate) fn consider(
         .find_map(|(holds, why)| holds.then_some(why));
     let unreachable = (!installed && !fleet.announced(id, INSTALL_FEATURE))
         || installed_not_run
+        || rollback_unsupported
         || unpicked.is_some()
         || order.is_none();
     Considered {

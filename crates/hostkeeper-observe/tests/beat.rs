@@ -50,6 +50,7 @@ fn succeeded_record() -> Record {
         order_try: None,
         forced: false,
         force: None,
+        after_force_untold: false,
     }
 }
 
@@ -124,6 +125,8 @@ fn observation(state: ServiceState, version: VersionView, health: HealthView) ->
         version,
         health,
         recorded: Some("1.5.0".to_owned()),
+        health_body: None,
+        restarts: Vec::new(),
     }
 }
 

@@ -191,6 +191,7 @@ pub fn update_result(result: &OrderResult) -> UpdateResult {
 pub fn service_beat(facts: &ServiceFacts) -> ServiceBeat {
     ServiceBeat {
         local_halt: None,
+        health_reason: None,
         name: facts.name.as_str().to_owned(),
         version: wire_version(facts.version.as_str()),
         health: wire_health(facts.health),
@@ -413,6 +414,7 @@ impl Host {
             maintenance: None,
             bmc: None,
             serial_console: None,
+            health: None,
         };
         Host {
             heartbeater: links.heartbeater(&daemon),

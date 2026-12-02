@@ -5,10 +5,10 @@
 //! limit of `hostkeeper-proto`, and is at most [`MAX_HEARTBEAT_BYTES`] as JSON with the wire's
 //! names ([`Heartbeat::encoded_len`]). [`fit`] keeps it: a heartbeat with more services is
 //! refused, never cut short; one with too many bytes loses its optional facts, a group at a
-//! time in the order of [`DROP_ORDER`] (the host health's memory devices and source states, then
-//! the services' health bodies and restarts, then the Remote Login probe, then the health detail,
-//! then the deferral detail, then the observer's detail), then sends fewer host health records,
-//! and is refused when that is not enough. The
+//! time in the order of [`DROP_ORDER`] (the host health's memory devices, source states and
+//! filesystems, then the services' health bodies and restarts, then the Remote Login probe, then
+//! the health detail, then the deferral detail, then the observer's detail), then sends fewer host
+//! health records, and is refused when that is not enough. The
 //! service, its version, its health, the update running and the last verdict are never
 //! dropped, nor are the host's clock and certificate facts ([`Heartbeat::sent_unix`],
 //! [`Heartbeat::renewal`]), whose one text is at most
@@ -30,8 +30,8 @@
 //! as `serial_console`: a port, a state and a detail). The host's maintenance report ([`Heartbeat::maintenance`], as `maintenance`: the
 //! daemon's own message, at most about 5 KiB) is counted and never dropped. The host's hardware
 //! health ([`Heartbeat::health`], as `health`: the daemon's own message, at most
-//! [`hostkeeper_proto::health::MAX_HEALTH_BYTES`] encoded) is counted too: its memory devices and
-//! source states are the first group dropped, and its records the last thing given up, from the
+//! [`hostkeeper_proto::health::MAX_HEALTH_BYTES`] encoded) is counted too: its memory devices,
+//! source states and filesystems are the first group dropped, and its records the last thing given up, from the
 //! least severe and newest, each left for a later heartbeat; the rest of it is never dropped.
 
 use hostkeeper_config::names::{ServiceName, Version};
@@ -47,7 +47,7 @@ use crate::maintenance::maintenance_json;
 use crate::names::Reason;
 use crate::operator_keys::KeysReport;
 use crate::order::{DeferredReport, OrderResult};
-use crate::ports::{Drift, HeldHalt};
+use crate::ports::{Drift, HeldHalt, RecordedDeferrals};
 use crate::prerequisites::PrerequisitesReport;
 use crate::probe::RemoteLoginProbe;
 use crate::repositories::RepositoriesReport;
@@ -137,9 +137,15 @@ pub enum Feature {
     /// `host-health-v1`: the daemon reports its host's hardware health ([`Heartbeat::health`])
     /// and drops the records the coordinator names written (`HeartbeatResponse.health_written`,
     /// [`crate::Reply::health_written`]). Announced, like `maintenance-v1`, only once the
-    /// coordinator advertised it, by a daemon that reads its host's health; no daemon of this
-    /// release does, and no coordinator of it advertises it. Not in [`ANNOUNCED`].
+    /// coordinator advertised it, by a daemon with a [`crate::HostHealthSource`]; no coordinator
+    /// of this release advertises it. Not in [`ANNOUNCED`].
     HostHealthV1,
+    /// `force-rollback-v1`: the daemon takes the `force_rollback` order, the hooked update to a
+    /// version below the one it runs, which the coordinator sends for a desired version set back.
+    /// Announced, like `maintenance-v1`, only once the coordinator advertised it, so that the
+    /// names sent to a coordinator of a release before `ssh-v1` stay within the 16 it reads; not
+    /// in [`ANNOUNCED`] ([`FORCE_ROLLBACK`]).
+    ForceRollbackV1,
 }
 
 /// The features every heartbeat announces, in this order. Each names something the loop does:
@@ -179,6 +185,9 @@ pub const MAINTENANCE: Feature = Feature::MaintenanceV1;
 /// The feature a daemon that reads its host's hardware health announces to a coordinator that
 /// advertises it, after [`MAINTENANCE`].
 pub const HOST_HEALTH: Feature = Feature::HostHealthV1;
+/// The feature every daemon announces to a coordinator that advertises it, after
+/// [`HOST_HEALTH`]: the loop hands a `force_rollback` order to the executor.
+pub const FORCE_ROLLBACK: Feature = Feature::ForceRollbackV1;
 
 impl Feature {
     /// Its wire name.
@@ -203,6 +212,7 @@ impl Feature {
             Feature::PrerequisitesV1 => "prerequisites-v1",
             Feature::MaintenanceV1 => "maintenance-v1",
             Feature::HostHealthV1 => "host-health-v1",
+            Feature::ForceRollbackV1 => "force-rollback-v1",
         }
     }
 
@@ -219,6 +229,7 @@ impl Feature {
                 SSH,
                 MAINTENANCE,
                 HOST_HEALTH,
+                FORCE_ROLLBACK,
             ])
             .find(|feature| feature.as_str() == name)
     }
@@ -368,6 +379,56 @@ pub struct ServiceFacts {
     /// over gRPC only (`ServiceBeat.restarts`), counted toward the bound on both, and dropped with
     /// [`ServiceFacts::health_body`].
     pub restarts: Option<ServiceRestarts>,
+    /// The deferrals of `verify` while the running update waits in its verify window
+    /// ([`VerifyDeferrals`]); none otherwise. Sent over gRPC only (`ServiceBeat.step`), counted
+    /// toward the bound on both, and dropped with [`ServiceFacts::deferred`]
+    /// ([`OptionalFact::DeferralDetail`]).
+    pub deferring: Option<VerifyDeferrals>,
+}
+
+/// What the host waits for while its update's `verify` defers: the run it is at, how many runs
+/// deferred, the last one's reason and detail, and since when. The coordinator shows it in the
+/// host's view while the update runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifyDeferrals {
+    /// The run of `verify` the update is at, from 1.
+    pub attempt: u32,
+    /// How many runs of it deferred.
+    pub count: u32,
+    /// The reason the last of them gave; none when it gave none.
+    pub reason: Option<Reason>,
+    /// The detail the last of them gave; none when it gave none.
+    pub detail: Option<String>,
+    /// When the first of them ended, in unix seconds; none when that cannot be told.
+    pub since_unix: Option<u64>,
+}
+
+impl VerifyDeferrals {
+    /// The report of `recorded` at `now`, in unix seconds: the first deferral `age_secs` before
+    /// it (at the epoch when the age is greater than `now`).
+    pub fn at(recorded: RecordedDeferrals, now: u64) -> VerifyDeferrals {
+        VerifyDeferrals {
+            attempt: recorded.attempt,
+            count: recorded.count,
+            reason: recorded.reason,
+            detail: recorded.detail,
+            since_unix: recorded.age_secs.map(|age| now.saturating_sub(age)),
+        }
+    }
+
+    /// The report as JSON, with the wire's names: the step `verify`, its run, and the deferrals.
+    pub fn to_json(&self) -> Value {
+        json!({
+            "name": "verify",
+            "attempt": self.attempt,
+            "deferrals": {
+                "count": self.count,
+                "reason": self.reason.as_ref().map(Reason::as_str),
+                "detail": self.detail,
+                "since_unix": self.since_unix,
+            },
+        })
+    }
 }
 
 /// A halt the host holds of a service, as the heartbeat reports it: the coordinator shows the
@@ -437,6 +498,9 @@ impl ServiceFacts {
         }
         if let Some(restarts) = &self.restarts {
             facts["restarts"] = restarts_json(restarts);
+        }
+        if let Some(deferring) = &self.deferring {
+            facts["step"] = deferring.to_json();
         }
         facts
     }
@@ -545,8 +609,8 @@ pub struct Heartbeat {
     pub maintenance: Option<MaintenanceReport>,
     /// The host's hardware health (`host-health-v1`); none from a daemon that reads none, or to a
     /// coordinator that does not advertise the feature. Sent over gRPC only, and counted toward
-    /// the bound on both; [`fit`] drops its memory devices and source states first, and gives up
-    /// its records last.
+    /// the bound on both; [`fit`] drops its memory devices, source states and filesystems first,
+    /// and gives up its records last.
     pub health: Option<HostHealth>,
 }
 
@@ -659,6 +723,7 @@ impl Heartbeat {
             OptionalFact::RemoteLoginProbe => self.remote_login_probe.is_some(),
             OptionalFact::HostHealthDetail => self.health.as_ref().is_some_and(|health| {
                 !health.sources.is_empty()
+                    || !health.filesystems.is_empty()
                     || health
                         .baseline
                         .as_ref()
@@ -684,6 +749,7 @@ impl Heartbeat {
             // Each is dropped only from a heartbeat that holds it ([`Heartbeat::holds`], `fit`).
             OptionalFact::HostHealthDetail => self.health.iter_mut().for_each(|health| {
                 health.sources.clear();
+                health.filesystems.clear();
                 health
                     .baseline
                     .iter_mut()
@@ -697,7 +763,10 @@ impl Heartbeat {
                 service.restarts = None;
             }),
             OptionalFact::HealthDetail => services.for_each(|service| service.health_detail = None),
-            OptionalFact::DeferralDetail => services.for_each(|service| service.deferred = None),
+            OptionalFact::DeferralDetail => services.for_each(|service| {
+                service.deferred = None;
+                service.deferring = None;
+            }),
             OptionalFact::ObserverDetail => services.for_each(|service| service.observed = None),
         }
     }
@@ -706,8 +775,8 @@ impl Heartbeat {
 /// A group of optional facts a heartbeat loses, every service's at once, to fit its bound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OptionalFact {
-    /// The memory devices of [`Heartbeat::health`]'s baseline and its source states, the host's
-    /// own: sent again in a later heartbeat.
+    /// The memory devices of [`Heartbeat::health`]'s baseline, its source states and its
+    /// filesystems, the host's own: sent again in a later heartbeat.
     HostHealthDetail,
     /// [`ServiceFacts::health_body`] and [`ServiceFacts::restarts`].
     ServiceHealthBody,
@@ -715,7 +784,7 @@ pub enum OptionalFact {
     RemoteLoginProbe,
     /// [`ServiceFacts::health_detail`].
     HealthDetail,
-    /// [`ServiceFacts::deferred`].
+    /// [`ServiceFacts::deferred`] and [`ServiceFacts::deferring`].
     DeferralDetail,
     /// [`ServiceFacts::observed`].
     ObserverDetail,

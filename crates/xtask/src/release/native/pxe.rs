@@ -17,6 +17,11 @@ pub(crate) const NAME: &str = "pxe";
 /// Where the `.deb` installs the program, and the program of the hook command.
 pub(crate) const DEB_PROGRAM: &str = "/usr/lib/pxe/pxe";
 
+/// The hook's boot step, which the manifest names: the daemon runs it at each start and after a
+/// force, and it fetches the version's boot sets and points `current` at them when it does not
+/// point there yet.
+pub(crate) const BOOT_STEP: &str = "reconcile";
+
 /// The unit the package installs and the manifest runs.
 pub(crate) const UNIT: &str = "pxe.service";
 

@@ -670,6 +670,7 @@ fn step_record(dir: &std::path::Path, state: State) -> Record {
         order_try: Some(1),
         forced: false,
         force: None,
+        after_force_untold: false,
     }
 }
 

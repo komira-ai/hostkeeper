@@ -81,7 +81,8 @@ export namespace hostkeeper_operator_v1 {
     | "ALERT_KIND_SERVICE_UNHEALTHY"
     | "ALERT_KIND_SERVICE_CRASH_LOOP"
     | "ALERT_KIND_HOST_NOT_MONITORED"
-    | "ALERT_KIND_BMC_MISSING";
+    | "ALERT_KIND_BMC_MISSING"
+    | "ALERT_KIND_SILENT_WHILE_UPDATING";
   export type AlertSeverity = "ALERT_SEVERITY_UNSPECIFIED" | "ALERT_SEVERITY_CRITICAL" | "ALERT_SEVERITY_WARNING";
   export interface ApiTokenInfo { name?: string; source?: hostkeeper_operator_v1.ApiTokenSource; createdBy?: string; createdUnix?: string; owner?: string; }
   export type ApiTokenSource = "API_TOKEN_SOURCE_UNSPECIFIED" | "API_TOKEN_SOURCE_STORE" | "API_TOKEN_SOURCE_TOKENS_FILE";
@@ -271,7 +272,7 @@ export namespace hostkeeper_operator_v1 {
   export interface GetRepositoryRequest { name?: string; }
   export interface GetRepositoryResponse { repository?: hostkeeper_operator_v1.RegisteredRepository; }
   export interface GroupPackage { package?: string; desiredVersion?: string; minVersion?: string; convergence?: hostkeeper_operator_v1.Convergence; }
-  export interface HaltRecord { nodeId?: string; check?: string; target?: string; report?: hostkeeper_agent_v1.UpdateResult; }
+  export interface HaltRecord { nodeId?: string; check?: string; target?: string; report?: hostkeeper_agent_v1.UpdateResult; forceCommand?: string; }
   export interface HaltRequest { service?: string; reason?: string; }
   export interface HaltResponse { entry?: hostkeeper_operator_v1.AuditEntry; }
   export interface HardwareLogRequest {
@@ -750,6 +751,7 @@ export namespace hostkeeper_operator_v1 {
     liveRollouts?: number;
     maintenance?: hostkeeper_operator_v1.MaintenancePolicy;
     failedHosts?: hostkeeper_operator_v1.FailedHosts;
+    selfHealPaused?: boolean;
   }
   export interface RunningService { service?: string; version?: string; installer?: string; }
   export interface ScheduleMaintenanceRequest {

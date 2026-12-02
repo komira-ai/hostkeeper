@@ -244,8 +244,9 @@ Hostkeeper's own update asks nothing of the new binary: a release is judged by i
 
 launchd has no counterpart of `RuntimeMaxSec=`, so the launcher enforces the bound itself: a
 step bounded at `n` seconds that is still running at the first read at or after `n` seconds is
-booted out. A `prepare` declared with `prepare = 0` is unbounded: the launcher never boots it
-out, and nothing but the hook's own end ends it. Because the bound is the launcher's, a bounded
+booted out. A `prepare` declared with `prepare = 0` runs under the updater's ceiling of 3600 s
+and is booted out there like any bounded step; a run with no bound at all (a maintenance `drain`
+with no deadline) is never booted out, and nothing but the hook's own end ends it. Because the bound is the launcher's, a bounded
 job outlives a daemon that dies while it runs; the daemon, back, finds the step `running` in its
 record and stops its job by name before it runs the step again.
 
@@ -416,6 +417,61 @@ reporting `NOT_GRANTED` or `UNDETERMINED` is shown as that. The Host page's Over
 for a Mac whose last heartbeat the coordinator holds but which carries no state), and a warning line naming the profile's document while the
 grant is not granted; a host that is not a Mac, or whose heartbeat the coordinator does not hold (since its start), shows no row.
 
+### Hardware health
+
+The Mac's daemon reads its hardware sources into the host's hardware event log
+(docs/design/host-health-alerts.md section 3.2): each is a hardware source of
+`crates/hostkeeper-daemon/src/mac_health.rs`, read on a worker of its own as a Linux host's are
+(`hardware_sources.rs`), so a slow program holds no heartbeat. It only
+reads: it removes no report and runs each program with a fixed argument list.
+
+- **Kernel panic reports.** The `.panic` files of `/Library/Logs/DiagnosticReports`, and its
+  `.ips` files whose header says `bug_type` 210 (any other `.ips` is an app's crash or a hang);
+  regular files of the directory itself only, so `Retired/` is not read, the newest 512 of them.
+  Each is read once, to at
+  most 256 KiB, and is one record by its `incident_id` (`panic:<incident id>`), so the `.panic` and
+  `.ips` reports of one panic are one record (`crates/hostkeeper-daemon/src/mac_panic.rs`). A report
+  in the old text form, or with no usable id, is known by its file's name. An SError or an AMCC
+  (memory controller) fault is `panic_hardware`, critical; a watchdog (the SoC's, or a userspace
+  one naming the process), a kernel extension that is not Apple's and anything else are
+  `panic_software`, warnings. Read at the start, 2 minutes later, then every 5 minutes; on the
+  first read on a host, reports older than 7 days are `info` history.
+- **An unexpected restart.** In a boot whose boot before ended with no clean-shutdown marker, one
+  `host` warning, `unexpected_reboot`, merged with that boot's panic report when there is one;
+  judged 2 minutes after the daemon's start, once a boot, a restart of the daemon included. The marker is advisory on a Mac: launchd's SIGTERM at a shutdown and at
+  a `bootout` look alike.
+- **Capacity.** `sysctl -n hw.memsize hw.physicalcpu hw.logicalcpu` and
+  `system_profiler -json SPHardwareDataType SPNVMeDataType`, at the start, 2 minutes later, then daily: the
+  memory, the CPUs and each internal disk (BSD name, size, a digest of its serial;
+  `crates/hostkeeper-daemon/src/mac_capacity.rs`). A Mac lists no memory modules, and its memory
+  errors are not monitored (Apple silicon has no error counters to read).
+- **The internal disk's SMART verdict.** `diskutil info -plist disk0` every 15 minutes
+  (`crates/hostkeeper-daemon/src/mac_disk.rs`): `SMARTStatus` `Failing` is one critical
+  `disk_failing` record, asserted once however long it stays; `Verified` after it ends it with a
+  critical deassertion. `Not Supported` is the source `unsupported`; any other word, or output
+  that is not a property list with a `SMARTStatus`, is `unreadable` with its reason.
+- **Thermal pressure.** `pmset -g therm` every minute (`crates/hostkeeper-daemon/src/mac_thermal.rs`):
+  a thermal or performance warning level above 0, or a CPU speed or scheduler limit under 100,
+  means macOS limits the Mac for heat, and only then `powermetrics --samplers thermal -n 1` is run,
+  at most once in 5 minutes, for the pressure level. Five samples in a row at `heavy` or worse
+  assert one `thermal_pressure` record, a warning, or critical when one of them was `trapping` or
+  `sleeping`; a `trapping` sample while a warning is open escalates it with a critical assertion;
+  10 minutes of `nominal` samples end it.
+
+Each source's state is sent with the records (`panic`, `system_profiler`, `diskutil`, `thermal`:
+read, unsupported, or unreadable with its reason), so a source that could not be read never looks
+like one that found nothing.
+
+**Restarts of the Mac's services.** launchd keeps no restart counter, so the daemon reads each run
+job's `runs` from `launchctl print` (the times launchd spawned it since it was loaded, less the
+first) and keeps the counts at which it changed in its health state file, the `runs` ring
+(`crates/hostkeeper-daemon/src/mac_runs.rs`). Each heartbeat's `restarts` of a service is made
+from it as on Linux (docs/service-observation.md): its count, the restarts of the last 10 minutes,
+and the last result (`signal`, `success` or `exit-code`) with the exit code. Because the ring is in
+the file, a restart of the daemon keeps it, so the daemon's own job in a crash loop is counted. A
+`bootout` and `bootstrap` of a job (a changed plist loaded again) start its count at 0, which is
+not counted; a `kickstart` is counted as a restart.
+
 ### The Remote Login probe
 
 Whether the daemon needs Full Disk Access to turn on Remote Login (sshd) is not stated by Apple
@@ -516,9 +572,9 @@ empty environment, no standard input, a deadline and capped output:
   names. The listing is read by one parser, `parse_softwareupdate_list`
   (`maintenance_softwareupdate.rs`), pinned by fixtures; a line it does not know is counted in the
   report's `unparsed_lines`. A macOS update of the running major version is due, with a reboot when
-  it says `Action: restart`. A major upgrade is never due unless the daemon runs with
-  `--maintenance-macos-major`; then `softwareupdate --list-full-installers` is listed too and the
-  newest major upgrade of either listing is due.
+  it says `Action: restart`. `softwareupdate --list-full-installers` is listed too, and the newest
+  major upgrade of either listing is in the report's `due`, whatever the group allows: no flag of
+  the daemon decides it, the group's `macos_major` does, at the coordinator (below).
 - `boot` (`maintenance_boot.rs`): the boot id, `kern.bootsessionuuid` as the step record reads it
   (`hostkeeper_launchd::SysctlBootId`, below), and the boot time, the `sec` of
   `sysctl -n kern.boottime`, so that a restart shows in the report as a new `boot_id` and
@@ -557,8 +613,8 @@ reason, shown as the host's `skipped_because` by `Schedule` and `Get`:
 
 Only `macos` is left out: the Mac's other kinds of the same run, an `xcode` install, still go, and
 the Mac is shown `skipped` only when `macos` was all its turn held. A major upgrade the Mac reports
-counts as due only when its group's `macos_major` is true, and the `maintain` order carries that
-setting, so the daemon stages a major upgrade only for such a group.
+counts as due (`Schedule`, `updates_due`, `Host.maintenance.due`) only when its group's `macos_major`
+is true, and the `maintain` order carries it, so the daemon stages a major only for such a group.
 
 ### The Xcode install
 

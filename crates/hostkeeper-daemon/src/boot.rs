@@ -57,11 +57,12 @@ use hostkeeper_hook::{Params, STAGED_RELEASE_KEY, Scalar, TARGET_VERSION_KEY, Ve
 use hostkeeper_steps::record::{Loaded, Record, RecordError, State};
 use hostkeeper_steps::runner::REASON_ARTIFACT_CHANGED;
 use hostkeeper_steps::{
-    AdditiveCall, ArtifactError, Bound, Bounds, Clock, Finished, LaunchError, Layout, ResumeAction,
-    RunError, Seal, Staged, StepExit, UpdateOrder, read_seal, resume,
+    ArtifactError, Bounds, Clock, Finished, ResumeAction, RunError, Staged, StepExit, UpdateOrder,
+    resume,
 };
 
 use crate::archive_versions::ArchiveVersion;
+use crate::boot_step::{self, Caller, NotRun};
 use crate::executor::{Ctx, Daemon, Reply};
 use crate::files::{self, WriteStep};
 use crate::installed::{self, CURRENT};
@@ -366,7 +367,7 @@ fn forced(service: &ServiceName, reply: Reply) -> Outcome {
 fn bounds(hook: &Hook) -> Bounds {
     let timeouts = &hook.timeout_secs;
     Bounds {
-        // `prepare = 0` is the unbounded `prepare` of the manifest.
+        // `prepare = 0`: the runner bounds it by its ceiling (`PREPARE_CEILING_SECS`).
         prepare_secs: timeouts.prepare.map_or(0, NonZeroU64::get),
         cutover_secs: timeouts.cutover.get(),
         verify_secs: timeouts.verify.get(),
@@ -786,108 +787,25 @@ impl Daemon {
         report.ready = Some(sent);
     }
 
-    /// The `boot` step of `service`, run and judged.
+    /// The `boot` step of `service`, run and judged ([`boot_step::run`]). A unit that could not
+    /// be stopped keeps the service locked for the life of the daemon (`unstoppable_unit`).
     fn boot_step(&self, service: &ServiceName) -> BootStep {
+        let ctx = self.ctx();
         let failed = |why: String| {
-            self.ctx()
-                .alert(ALERT_BOOT_STEP, &format!("service={service}: {why}"));
+            ctx.alert(ALERT_BOOT_STEP, &format!("service={service}: {why}"));
             BootStep::Failed(why)
         };
-        match self.run_boot_step(service) {
+        match boot_step::run(ctx, service, Caller::Start) {
             Ok(None) => BootStep::NotRun,
             Ok(Some(StepExit { code: Some(0), .. })) => BootStep::Succeeded,
-            Ok(Some(exit)) => failed(format!(
-                "the boot step ended with code {:?}: {}",
-                exit.code,
-                exit.last_line.unwrap_or_default()
-            )),
-            Err(why) => failed(why),
+            Ok(Some(exit)) => failed(boot_step::failed_exit(exit)),
+            Err(NotRun::Failed(why)) => failed(why),
+            Err(NotRun::Unstoppable { why, package }) => {
+                let locked = package.and_then(|package| ctx.locks.take(service, package).ok());
+                locked.into_iter().for_each(ServiceGuard::keep);
+                ctx.alert(ALERT_UNSTOPPABLE, &format!("service={service}: {why}"));
+                failed(why)
+            }
         }
-    }
-
-    /// Runs the `boot` step of `service` from `current`: a tree that still has the digest of its
-    /// seal, the manifest's hook, the params file of the update mechanism, the unit
-    /// `updater-<service>-boot-<generation>` (a unit of that name left by an earlier start is
-    /// stopped first), bounded by the manifest's `cutover` bound. `None` when there is nothing to
-    /// run.
-    ///
-    /// A launcher that fails after it may have started the unit (anything but `NoStart`) leaves
-    /// the unit possibly alive: it is stopped before its params file goes, and when it cannot be
-    /// stopped the params file stays and the service is locked for good (`unstoppable_unit`), so
-    /// that no order of it runs beside the step.
-    fn run_boot_step(&self, service: &ServiceName) -> Result<Option<StepExit>, String> {
-        let ctx = self.ctx();
-        let package_dir = ctx.dirs.packages.join(service.as_str());
-        let Some(version) = current_version(&package_dir)? else {
-            return Ok(None);
-        };
-        let layout = Layout::package(&package_dir);
-        let dir = layout.version_path(version.as_str());
-        let expected = Expected {
-            name: service.clone(),
-            version: version.clone(),
-            platform: hostkeeper_config::platform::Platform::current(),
-        };
-        let manifest = crate::target::manifest(&dir, &expected, &ctx.own_version).map_err(text)?;
-        let Some(step) = manifest.hook.boot.as_deref() else {
-            return Ok(None);
-        };
-        let seal = read_seal(&layout.seal_path(version.as_str())).map_err(text)?;
-        let seal = Seal::parse(&seal).map_err(text)?;
-        let staged = Staged::seal(&dir).map_err(text)?;
-        if staged.digest() != seal.tree_digest() {
-            return Err(format!(
-                "{REASON_ARTIFACT_CHANGED}: {} is not the tree its seal names",
-                dir.display()
-            ));
-        }
-        let command = &manifest.hook.command;
-        let hook = command.first().map(PathBuf::from).unwrap_or_default();
-        let hook_args = command.get(1..).unwrap_or_default();
-        let executable = staged.check(&hook).map_err(text)?;
-        let params = boot_params(&manifest, &dir, &version)?;
-        files::make_private(&ctx.service_dir(service)).map_err(text)?;
-        let store = ctx.store(service);
-        let generation = match store.load() {
-            Ok(Loaded::Current(rec)) => rec.generation,
-            _ => 0,
-        };
-        let unit = format!("updater-{service}-boot-{generation}");
-        ctx.launcher.stop(&unit).map_err(text)?;
-        store.save_params(&params.to_toml()).map_err(text)?;
-        let ran = ctx.launcher.run_additive(&AdditiveCall {
-            service: service.as_str(),
-            step,
-            hook_args,
-            params: &store.params_path(),
-            executable: &executable,
-            unit: &unit,
-            bound: Bound::Secs(manifest.hook.timeout_secs.cutover),
-        });
-        let ended = match ran {
-            Ok(exit) => Ok(Some(exit)),
-            Err(error @ LaunchError::NoStart(_)) => Err(error.to_string()),
-            // The unit may have started and run on: it is stopped before its params file goes.
-            Err(error) => match ctx.launcher.stop(&unit) {
-                Ok(()) => Err(format!("{error}; its unit {unit} was stopped")),
-                Err(stop) => {
-                    // The seal's package digest was checked when the seal was read.
-                    let package = PackageDigest::new(seal.package_digest()).map(|digest| Package {
-                        verb: HookedVerb::Update,
-                        version,
-                        digest,
-                    });
-                    let locked = package.and_then(|package| ctx.locks.take(service, package).ok());
-                    locked.into_iter().for_each(ServiceGuard::keep);
-                    let why = format!(
-                        "{error}; its unit {unit} could not be stopped ({stop}), so {service} stays locked"
-                    );
-                    ctx.alert(ALERT_UNSTOPPABLE, &format!("service={service}: {why}"));
-                    return Err(why);
-                }
-            },
-        };
-        store.remove_params().map_err(text)?;
-        ended
     }
 }

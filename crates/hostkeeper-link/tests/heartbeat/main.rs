@@ -12,6 +12,7 @@ mod certs;
 mod clear_record;
 mod coordinator;
 mod deferral;
+mod deferring;
 mod dial;
 mod facts;
 mod features;
@@ -22,6 +23,7 @@ mod grpc_reply;
 mod halts;
 mod health;
 mod host_facts;
+mod host_health_source;
 mod host_ssh;
 mod kbf;
 mod link;
@@ -32,6 +34,7 @@ mod orders;
 mod pki;
 mod ports;
 mod prerequisites;
+mod reach;
 mod remote_login_probe;
 mod repositories;
 mod resend;
@@ -157,6 +160,7 @@ pub fn recorded(name: &str, at: &str) -> RecordedService {
         last_result: None,
         record_try: None,
         installer: None,
+        deferring: None,
     }
 }
 

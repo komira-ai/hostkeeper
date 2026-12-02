@@ -1,14 +1,15 @@
 //! The host's hardware health (`host-health-v1`): counted toward the heartbeat's bound as
 //! `health`, with a service's health reason, body and restarts beside its other facts; the two
-//! groups [`fit`] drops first (the memory devices and source states, then the services' health
-//! bodies and restarts) and the records it gives up last; and nothing announced or sent by a
-//! daemon of this release, whatever the coordinator advertises. Its mapping onto the gRPC request
-//! is tested in `proto_map`.
+//! groups [`fit`] drops first (the memory devices, source states and filesystems, then the services' health
+//! bodies and restarts) and the records it gives up last; a service's reason, body and restarts
+//! taken from the observer; and no `host-health-v1` announced and no `health` sent by a daemon
+//! that reads no health, whatever the coordinator advertises (`host_health_source` tests one that
+//! reads it). Its mapping onto the gRPC request is tested in `proto_map`.
 
 use hostkeeper_link::beat::DROP_ORDER;
 use hostkeeper_link::{
-    ANNOUNCED, BeatOutcome, Feature, Fitted, Health, Heartbeat, MAX_HEARTBEAT_BYTES, OptionalFact,
-    Outcome, Oversize, Platform, Reply, ServiceFacts, fit,
+    ANNOUNCED, BeatOutcome, Feature, Fitted, Health, Heartbeat, Liveness, MAX_HEARTBEAT_BYTES,
+    Observation, OptionalFact, Outcome, Oversize, Platform, Reply, ServiceFacts, fit,
 };
 use hostkeeper_proto::health::{
     MAX_CODE, MAX_EVENT_ID, MAX_HEALTH_BODY, MAX_HEALTH_BYTES, MAX_HEALTH_REASON, MAX_LAST_RESULT,
@@ -18,7 +19,7 @@ use hostkeeper_proto::hostkeeper::agent::v1 as pb;
 use prost::Message as _;
 use serde_json::json;
 
-use crate::{Rig, reply, service, update, verdict, version};
+use crate::{Rig, recorded, reply, service, update, verdict, version};
 
 /// A service with a failed verdict whose detail is `detail_len` bytes, and no optional fact.
 fn required(name: &str, detail_len: usize) -> ServiceFacts {
@@ -40,6 +41,7 @@ fn required(name: &str, detail_len: usize) -> ServiceFacts {
         health_reason: None,
         health_body: None,
         restarts: None,
+        deferring: None,
     }
 }
 
@@ -133,12 +135,30 @@ fn health(records: usize, devices: usize, sources: usize) -> pb::HostHealth {
                 reason: "database is locked".to_owned(),
             })
             .collect(),
+        filesystems: Vec::new(),
     }
 }
 
-/// `health` without its memory devices and source states.
+/// `health` with `n` filesystems, the first the root, each 97% used.
+fn with_filesystems(mut health: pb::HostHealth, n: usize) -> pb::HostHealth {
+    health.filesystems = (0..n)
+        .map(|i| pb::FilesystemUse {
+            mount: if i == 0 {
+                "/".to_owned()
+            } else {
+                format!("/srv/data{i}")
+            },
+            size_bytes: 100 << 30,
+            available_bytes: 3 << 30,
+        })
+        .collect();
+    health
+}
+
+/// `health` without its memory devices, source states and filesystems.
 fn without_detail(mut health: pb::HostHealth) -> pb::HostHealth {
     health.sources.clear();
+    health.filesystems.clear();
     if let Some(baseline) = &mut health.baseline {
         baseline.memory_devices.clear();
     }
@@ -158,7 +178,7 @@ fn len(detail_len: usize, body: bool, health: Option<pb::HostHealth>) -> usize {
 /// `health`.
 #[test]
 fn the_health_is_counted_as_json_with_the_names_of_the_message() {
-    let mut health = health(1, 1, 1);
+    let mut health = with_filesystems(health(1, 1, 1), 1);
     health.events[0] = pb::HardwareEvent {
         event_id: "sel:01a4@1790000000".to_owned(),
         time_unix: 1_795_662_012,
@@ -218,6 +238,11 @@ fn the_health_is_counted_as_json_with_the_names_of_the_message() {
                 "status": "SOURCE_STATUS_UNREADABLE",
                 "reason": "database is locked",
             }],
+            "filesystems": [{
+                "mount": "/",
+                "size_bytes": 107_374_182_400_u64,
+                "available_bytes": 3_221_225_472_u64,
+            }],
         })
     );
     assert_eq!(
@@ -257,13 +282,14 @@ fn the_health_groups_are_dropped_first() {
     );
 }
 
-/// Catches the memory devices and source states kept while the services' health facts go, a
-/// group dropped when the one before it was enough, or a record given up while a group was left:
-/// one byte over the bound with the host health's detail, that detail alone goes; one byte over
-/// without it, the services' health bodies and restarts go too, and nothing else.
+/// Catches the memory devices, source states and filesystems kept while the services' health
+/// facts go, a group dropped when the one before it was enough, or a record given up while a group
+/// was left: one byte over the bound with the host health's detail, that detail alone goes (the 8
+/// filesystems with it, so the heartbeat says nothing of fullness rather than part of it); one
+/// byte over without it, the services' health bodies and restarts go too, and nothing else.
 #[test]
 fn a_heartbeat_over_the_bound_loses_the_health_detail_then_the_health_bodies() {
-    let whole = health(1, 32, 12);
+    let whole = with_filesystems(health(1, 32, 12), 8);
     let detail_pad = MAX_HEARTBEAT_BYTES + 1 - len(0, true, Some(whole.clone()));
     let over = beat(
         vec![with_health(required("js-agent", detail_pad))],
@@ -315,7 +341,7 @@ fn a_health_group_the_heartbeat_does_not_hold_is_passed_over() {
 
 /// Catches a group whose test of what the heartbeat holds reads only one of its parts, and a group
 /// that clears only some services: each part alone (memory devices without sources, sources
-/// without memory devices or with no baseline at all, a health body without restarts, restarts without a health body) makes
+/// without memory devices or with no baseline at all, filesystems alone, a health body without restarts, restarts without a health body) makes
 /// its group dropped and listed, and the services' group clears every service's body and restarts.
 #[test]
 fn each_part_of_a_health_group_alone_makes_it_dropped() {
@@ -328,7 +354,13 @@ fn each_part_of_a_health_group_alone_makes_it_dropped() {
 
     let mut no_baseline = health(1, 0, 2);
     no_baseline.baseline = None;
-    for health in [health(1, 2, 0), health(1, 0, 2), no_baseline] {
+    let filesystems_only = with_filesystems(health(1, 0, 0), 1);
+    for health in [
+        health(1, 2, 0),
+        health(1, 0, 2),
+        no_baseline,
+        filesystems_only,
+    ] {
         let fitted = over(vec![required("js-agent", 0)], health.clone());
         assert_eq!(groups(&fitted), [OptionalFact::HostHealthDetail]);
         assert_eq!(fitted.beat.health, Some(without_detail(health)));
@@ -454,10 +486,11 @@ fn a_heartbeat_with_every_health_fact_at_its_bound_fits_whole() {
     );
 }
 
-/// Proves a daemon of this release announces no `host-health-v1` and sends no health, before
-/// any reply and after one that advertises it and names records written, and keeps beating.
+/// Proves a daemon with no health source announces no `host-health-v1` and sends no health,
+/// before any reply and after one that advertises it and names records written, and keeps
+/// beating; a service the observer gives no reason, body or restarts of has none in its facts.
 ///
-/// Catches: the name announced, or health sent, before the daemon reads its host's health.
+/// Catches: the name announced, or health sent, by a daemon that does not read its host's health.
 #[test]
 fn nothing_is_announced_or_sent_whatever_the_coordinator_advertises() {
     let rig = Rig::new("health-none");
@@ -481,4 +514,100 @@ fn nothing_is_announced_or_sent_whatever_the_coordinator_advertises() {
             );
         }
     }
+}
+
+/// Proves a service's facts carry what the observer saw of it: its detail as `health_reason`
+/// when the detail is a reason token, its health body and its restarts; a detail that is not a
+/// token (white space in it) is no reason; and a service the observer gave none of them has
+/// none. Each beat takes them from that beat's observation, with no feature advertised.
+///
+/// Catches: the observer's reason, body or restarts left out of the heartbeat (a restart loop
+/// the coordinator is never told of), carried to another service, or a detail outside the
+/// token grammar sent as a reason the coordinator would refuse.
+#[test]
+fn the_observers_reason_body_and_restarts_are_the_services_facts() {
+    let rig = Rig::new("health-service-facts");
+    rig.install(vec![
+        recorded("looping", "1.0"),
+        recorded("odd", "1.0"),
+        recorded("plain", "1.0"),
+    ]);
+    let looping = Observation {
+        liveness: Liveness::Running,
+        version: Some(version("1.0")),
+        health: Health::Unhealthy,
+        health_detail: Some("status_non_2xx".to_owned()),
+        drift: None,
+        health_body: Some("503 not placeable: memory short".to_owned()),
+        restarts: Some(restarts()),
+    };
+    rig.world.observer.set(&service("looping"), looping.clone());
+    rig.world.observer.set(
+        &service("odd"),
+        Observation {
+            health_detail: Some("probe refused".to_owned()),
+            health_body: None,
+            restarts: None,
+            ..looping.clone()
+        },
+    );
+    let mut heartbeater = rig.heartbeater();
+    assert_eq!(heartbeater.beat_once(), BeatOutcome::Sent);
+    let first = rig.world.link.beats().remove(0);
+    let [looping_facts, odd, plain] = &first.services[..] else {
+        panic!("three services: {first:?}");
+    };
+    assert_eq!(
+        (looping_facts.name.as_str(), health_of(looping_facts)),
+        (
+            "looping",
+            (
+                Some("status_non_2xx"),
+                Some("503 not placeable: memory short"),
+                Some(&restarts())
+            )
+        )
+    );
+    assert_eq!(
+        (odd.name.as_str(), health_of(odd)),
+        ("odd", (None, None, None))
+    );
+    assert_eq!(
+        (plain.name.as_str(), health_of(plain)),
+        ("plain", (None, None, None))
+    );
+
+    // The loop recovered: the next beat says so, with no body and the restarts as they are now.
+    let recovered = pb::ServiceRestarts {
+        recent: 0,
+        last_result: "success".to_owned(),
+        exit_status: None,
+        ..restarts()
+    };
+    rig.world.observer.set(
+        &service("looping"),
+        Observation {
+            health: Health::Healthy,
+            health_detail: None,
+            health_body: None,
+            restarts: Some(recovered.clone()),
+            ..looping
+        },
+    );
+    assert_eq!(heartbeater.beat_once(), BeatOutcome::Sent);
+    let second = rig.world.link.beats().remove(1);
+    assert_eq!(second.services[0].name.as_str(), "looping");
+    assert_eq!(
+        health_of(&second.services[0]),
+        (None, None, Some(&recovered))
+    );
+}
+
+/// A service's reason, body and restarts.
+fn health_of(facts: &ServiceFacts) -> (Option<&str>, Option<&str>, Option<&pb::ServiceRestarts>) {
+    (
+        facts.health_reason.as_deref(),
+        facts.health_body.as_deref(),
+        facts.restarts.as_ref(),
+    )
 }

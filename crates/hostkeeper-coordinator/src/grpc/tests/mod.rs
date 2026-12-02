@@ -43,6 +43,7 @@ mod remote_login_probe;
 mod report;
 mod repositories;
 mod repository_serve;
+mod restart;
 mod rollouts;
 mod serial_console;
 mod services_put;

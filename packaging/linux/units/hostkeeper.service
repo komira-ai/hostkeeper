@@ -60,6 +60,17 @@ RestartMode=direct
 # systemd starts the watchdog once the daemon is ready, so the boot pass is not bound by it. The
 # packaging test holds WatchdogSec= to at least three periods of this command line's heartbeat.
 WatchdogSec=60
+# Memory protection (packaging/linux/README.md, "Memory protection"). In a host-wide memory
+# stall the kernel reclaims the daemon's pages along with everyone else's, and a daemon that
+# cannot run cannot feed its watchdog or be stopped in time. MemoryMin= keeps its pages out of
+# reclaim while the rest of the host has any: 0.48 GB measured on a build-farm node
+# (MemoryCurrent= of this unit) with a third more. The packaging test holds it to at least that
+# measurement, and system.slice's drop-in to at least the sum of its protected children.
+# OOMScoreAdjust=-900 makes the OOM killer pick nearly any other process first. A step's hook
+# runs as a transient unit of its own (systemd-run), outside this unit's cgroup and at systemd's
+# default score; a program the daemon starts itself is in this cgroup and inherits the score.
+MemoryMin=640M
+OOMScoreAdjust=-900
 
 [Install]
 WantedBy=multi-user.target
