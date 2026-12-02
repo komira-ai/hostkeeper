@@ -1,0 +1,10 @@
+// Installed by hostkeeper's deb and rpm as /etc/apt/apt.conf.d/99hostkeeper-maintenance, and by
+// a boot image through packaging/linux/overlay/ (packaging/linux/README.md, "OS updates").
+// hostkeeper's maintenance is the one updater of this host's packages: it installs the updates in
+// the windows of the host's group, after draining the host and within the group's minServing,
+// and restarts the host when the updates need it. apt.systemd.daily (apt-daily-upgrade.service)
+// runs unattended-upgrade only while this value is not "0", so the daily timer installs nothing
+// and restarts nothing. The file sorts after Ubuntu's 20auto-upgrades, whose "1" it replaces. The
+// daily refresh of the package lists (Update-Package-Lists) is left as the host has it: it
+// installs nothing.
+APT::Periodic::Unattended-Upgrade "0";
