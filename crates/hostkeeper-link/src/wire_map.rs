@@ -104,6 +104,7 @@ fn service(facts: &ServiceFacts) -> Result<ServiceBeat, Unsendable> {
     };
     Ok(ServiceBeat {
         local_halt: None,
+        health_reason: None,
         name: name.to_owned(),
         version: version(&facts.version)?,
         health: health(facts.health),

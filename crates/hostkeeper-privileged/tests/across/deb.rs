@@ -7,11 +7,15 @@
 //!   ([`unit_text`]: the rig's, which starts `current` of the test's binary directory), the
 //!   tmpfiles rules and the config template of `packaging/linux/`, and its one issue link
 //!   ([`ISSUE_LINK`]), with the shipped `postinst` and `prerm` (`packaging/linux/scripts/`) as its
-//!   maintainer scripts. Two files of nfpm.yaml's list are left out because the host is a
+//!   maintainer scripts. The other files of nfpm.yaml's list are left out because the host is a
 //!   test's: the pinned `gh` and the Sigstore
 //!   trusted root, which the end-to-end rig installed at their fixed paths with the test signer's
 //!   root (a package that replaced it with the production root would refuse every later
-//!   package). It is built with `dpkg-deb`, gzip at level 1 (the binaries
+//!   package), the memory drop-ins for `systemd-networkd`, the ssh server and
+//!   `system.slice`, which would change units of the machine the test runs on rather than of the
+//!   daemon it installs, the networkd drop-in for the farm LAN interface, which would change that
+//!   machine's network, and the apt and needrestart settings of `packaging/linux/os-updates/`,
+//!   which would change how the machine's own apt runs. It is built with `dpkg-deb`, gzip at level 1 (the binaries
 //!   are debug builds).
 //! - **The repository** is a signed apt repository (`../install_apt/repo.rs`: the suite `hk`, its
 //!   one component `main`, `InRelease` clear-signed by a key made for the test) in the test's

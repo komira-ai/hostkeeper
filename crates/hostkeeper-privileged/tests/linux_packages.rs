@@ -7,7 +7,9 @@
 //! `linux-releases.toml` in a step of its own. For each release the test runs a container of its
 //! image, with no pull and no network and the packages directory mounted read only, which
 //! installs the release's package with the format's own tool (where the image has no `systemctl`
-//! or `systemd-tmpfiles`, after putting a stand-in for it: no container runs a service manager)
+//! or `systemd-tmpfiles`, after putting a stand-in for it: no container runs a service manager;
+//! on a deb release, after turning apt's unattended upgrades on as Debian's and Ubuntu's
+//! `20auto-upgrades` does, and failing unless apt reads them off once the package is installed)
 //! and runs `/usr/bin/hostkeeper --version` and
 //! `/usr/lib/hostkeeper/gh --version`. The run must exit 0 and print what the same staged
 //! programs print on the runner, so no version is written here. The containers are removed when

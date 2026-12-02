@@ -48,6 +48,8 @@ mod wire_features_tests;
 #[cfg(test)]
 mod wire_halts_tests;
 #[cfg(test)]
+mod wire_health_reason_tests;
+#[cfg(test)]
 mod wire_legacy_tests;
 #[cfg(test)]
 mod wire_local_halt_tests;

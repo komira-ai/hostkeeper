@@ -272,7 +272,7 @@ export namespace hostkeeper_operator_v1 {
   export interface GetRepositoryRequest { name?: string; }
   export interface GetRepositoryResponse { repository?: hostkeeper_operator_v1.RegisteredRepository; }
   export interface GroupPackage { package?: string; desiredVersion?: string; minVersion?: string; convergence?: hostkeeper_operator_v1.Convergence; }
-  export interface HaltRecord { nodeId?: string; check?: string; target?: string; report?: hostkeeper_agent_v1.UpdateResult; }
+  export interface HaltRecord { nodeId?: string; check?: string; target?: string; report?: hostkeeper_agent_v1.UpdateResult; forceCommand?: string; }
   export interface HaltRequest { service?: string; reason?: string; }
   export interface HaltResponse { entry?: hostkeeper_operator_v1.AuditEntry; }
   export interface HoldMark { scope?: hostkeeper_operator_v1.HoldScope; service?: string; reason?: string; setBy?: string; setUnix?: string; }
@@ -740,6 +740,7 @@ export namespace hostkeeper_operator_v1 {
     liveRollouts?: number;
     maintenance?: hostkeeper_operator_v1.MaintenancePolicy;
     failedHosts?: hostkeeper_operator_v1.FailedHosts;
+    selfHealPaused?: boolean;
   }
   export interface RunningService { service?: string; version?: string; installer?: string; }
   export interface ScheduleMaintenanceRequest {

@@ -140,7 +140,9 @@ check (the `.pkg` signer check on a Mac), `apt-mark hold` once installed, and `p
 same name installed by hand. The `run` units are not checked against the package either: hostkeeper never refuses one.
 It writes the `[Install]` links (`WantedBy=`, `RequiredBy=`) of a `run` unit whose file is in the tree, as before, and
 leaves any link already there. At `cutover` and at every daemon start it starts each `run` unit that has no such link
-(no `[Install]` targets, or no unit file in the package), so a unit that nothing enables still runs.
+(no `[Install]` targets, or no unit file in the package), so a unit that nothing enables still runs. At a daemon start
+it starts none of a service whose hook names a `boot` step: that step, run right after, decides which units run (an
+instance of a template pair, such as tierstore's `tierstore@a` and `tierstore@b`, of which only one serves).
 
 **What the daemon checks before it runs anything**, in order, each before the next reads a byte:
 
@@ -479,7 +481,7 @@ these items: whichever of S3 and A19 lands second carries the other's change to 
 | What replaces `manifest.toml` | The package's control fields for its identity, the entry's manifest for the rest; nothing hostkeeper-specific in the package at all | The manifest is built, checked twice and audited; a file in the package would be a second place and a hostkeeper format again |
 | The hook | The manifest's `hook.command`: an absolute path of a file the package installs, and leading arguments; run from its sealed copy in the version's tree with today's contract; empty means the built-in steps | One convention for a service to follow, the hook contract; the program is still a file of the signed, pinned bytes, and the manifest is checked twice and audited |
 | Maintainer scripts and paths | Allowed, with any paths; on `apt` a `policy-rc.d` that exits 101 is written around every dpkg run that can run a script; `package_scripts` is no longer produced | Hostkeeper installs any package; what it holds is integrity (pin, signature, hold, `package_not_ours`), and the hand-over stays hostkeeper's because no script starts a unit through `invoke-rc.d` or `deb-systemd-invoke` meanwhile |
-| Units a service's package installs | Any; hostkeeper never refuses a `run` unit, writes the `[Install]` links of one whose file is in the tree, and starts at `cutover` and at every daemon start each `run` unit with no such link | A unit with no `[Install]` is a valid way to ship a unit hostkeeper alone starts |
+| Units a service's package installs | Any; hostkeeper never refuses a `run` unit, writes the `[Install]` links of one whose file is in the tree, and starts at `cutover` and at every daemon start each `run` unit with no such link (at a daemon start, only of a service whose hook names no `boot` step) | A unit with no `[Install]` is a valid way to ship a unit hostkeeper alone starts |
 | The attestation | Leaves the host; the publish job that alone holds the signing keys checks it before it signs; a `macos-pkg` entry carries none | The key and the pin bind the bytes on every platform; one trust model; the loss is stated in 10.3 |
 | `release_channel` and `[trusted_signers]` | Accepted by the loader (`release_channel` also when absent); the daemon stops reading them | An older binary requires them after a fallback, `pxe` reads the signers, and `hostkeeper.toml` is never rewritten |
 | `hostkeeper-package` | Shrunk, not deleted: pxe's attestation check and `macos-pkg`'s fetch by digest stay | Both still have users; moving them would only rename them |

@@ -52,6 +52,7 @@ fn every_key() -> Policy {
             drain_deadline_secs: 7200,
             return_secs: 900,
         },
+        self_heal_paused: true,
     }
 }
 
@@ -196,6 +197,7 @@ fn a_policy_reads_back_as_it_was_put_with_every_key_named() {
                 drain_deadline_secs: 7200,
                 return_secs: 900,
             }),
+            self_heal_paused: true,
         }
     );
     assert_eq!(policy_of(Some(&said)), Ok(every_key()));

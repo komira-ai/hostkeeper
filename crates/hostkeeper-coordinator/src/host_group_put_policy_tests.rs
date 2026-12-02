@@ -305,6 +305,7 @@ fn a_policy_is_read_back_as_it_was_put() {
             drain_deadline_secs: 600,
             return_secs: 1800,
         }),
+        self_heal_paused: true,
     };
     world
         .put_with("alpha", &[SELF], Some(policy.clone()), None)
@@ -333,6 +334,7 @@ fn a_policy_is_read_back_as_it_was_put() {
     assert_eq!(default.max_updating, None);
     assert_eq!(default.stages, Vec::new());
     assert_eq!(default.live_rollouts, None);
+    assert!(!default.self_heal_paused);
     assert_eq!(
         default.maintenance,
         Some(proto::MaintenancePolicy {

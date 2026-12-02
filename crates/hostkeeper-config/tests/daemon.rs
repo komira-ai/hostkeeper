@@ -280,6 +280,7 @@ fn design_example_loads_with_every_value() {
             fetch_timeout_secs: 2_100,
             attestation_timeout_secs: 60,
             force_start_secs: 60,
+            force_settle_secs: 15,
         }
     );
     assert_eq!(config.bounds, Bounds::default());
@@ -486,6 +487,7 @@ fn huge_values_do_not_overflow_the_bound_check() {
         fetch_timeout_secs: u64::MAX,
         attestation_timeout_secs: u64::MAX,
         force_start_secs: u64::MAX,
+        force_settle_secs: u64::MAX,
     };
     let error = huge.check().expect_err("refused");
     assert!(error.to_string().contains("too large"), "{error}");
@@ -521,6 +523,23 @@ fn zero_bounds_are_refused() {
         assert!(error.to_string().contains("is 0"), "{error}");
         assert_eq!(invalid_key(error), format!("bounds.{key}"));
     }
+}
+
+/// B8: `force_settle_secs` is an optional bound. A config without it (every config of an earlier
+/// release, and the generated ones) loads with 15; one that gives it reads it; 0 is refused,
+/// naming it.
+/// Catches a settle bound that is required, ignored, or allowed to be 0 (a force that watches
+/// nothing).
+#[test]
+fn force_settle_secs_is_optional_defaults_to_15_and_is_not_0() {
+    let config = DaemonConfig::parse(EXAMPLE).expect("loads without it");
+    assert_eq!(config.bounds.force_settle_secs, 15);
+    let given = DaemonConfig::parse(&format!("{EXAMPLE}force_settle_secs = 30\n")).expect("loads");
+    assert_eq!(given.bounds.force_settle_secs, 30);
+    assert_eq!(given.bounds.force_start_secs, 60);
+    let zero = refusal(&format!("{EXAMPLE}force_settle_secs = 0\n"));
+    assert!(zero.to_string().contains("is 0"), "{zero}");
+    assert_eq!(invalid_key(zero), "bounds.force_settle_secs");
 }
 
 /// Catches an unpacked bound below the package bound; equal is accepted.

@@ -109,7 +109,9 @@ from the coordinator, as root, with no command typed on it, is
 [docs/operations/host-prerequisites.md](docs/operations/host-prerequisites.md). Installing a new Linux machine
 from the farm LAN with `pxe`, and the router and board checks before the first one, is
 [docs/operations/network-install.md](docs/operations/network-install.md); its settings files
-are parsed with that program's own parser. Setting up the console (the network path to the BMCs,
+are parsed with that program's own parser. How a farm node keeps its LAN address when networkd fails the link,
+and what an operator does for it, is
+[docs/operations/host-network.md](docs/operations/host-network.md). Setting up the console (the network path to the BMCs,
 how the coordinator finds each BMC's address, the console files, `ipmitool` beside the coordinator, the BMC and
 BIOS settings) and moving an installed server to the serial console baseline is
 [docs/operations/console.md](docs/operations/console.md); its file examples are read by the
@@ -179,6 +181,7 @@ only, never from the environment:
 | `--ready-file <file>` | none | once the boot work is over, write the file with the daemon's pid: the readiness notice the OpenRC init script removes before a start and waits for after; not with `--notify-systemd` |
 | `--package-lock-wait-secs` | `300` | seconds a step of the repository installer (`apt`) waits at most for the host's package manager's lock, from 1 to 3600: apt's own wait (`DPkg::Lock::Timeout`) for an install, a try every 2 seconds for `dpkg --purge` and `apt-mark`, whose wait is logged (`alert=lock_wait`) at its start and every 30 seconds (apt's own wait is not); a lock still held then defers the order (`package_manager_busy`), which halts nothing. The same bound is the maintenance look's: each run of `apt-get update`, a dnf listing or `apk update` that finds the lock held is tried again every 2 seconds for at most this long, and a lock still held then fails the look (`look_failed`, naming the lock) |
 | `--keep-versions` | `4` | how many versions of each service the host keeps besides `current`, `previous`, the one its pin names and the ones an unfinished update or force still uses, from 0 to 32: the newest, by the time each was staged. The pin is the file `pins/<service>` beside the state directory (`/var/lib/updater/pins/<service>`): one version, with one newline or none, which root writes with `hostkeeper pin`; a pin that cannot be read, holds anything else or is not root's regular file closed to group and others deletes nothing and is the alert `prune_failed`. The prune after a confirmed switch deletes the rest, and nothing while an update of the service is on trial |
+| `--launchd-unload-secs` | `300` | on a Mac, seconds a stop of a service's launchd job waits at most, after `launchctl bootout` exits, for launchd to unload the job, from 1 to 3600: the job is printed every second until it is not loaded, so the start that follows (a force, a hook's restart, a reload) bootstraps it again instead of finding it still draining; a job still loaded then fails the stop with its last printed state. A Linux host does not read it |
 | `--maintenance-linux-scope` | `security` | which Linux updates the host reports due in its heartbeat (`maintenance-v1`): `security`, security updates and newer kernels; `all`, every update. A package of hostkeeper's own is never reported; the flag applies to a Linux host alone |
 | `--heartbeat-secs` | `15` | seconds between two heartbeats, at least 1; the end of a running order is reported within a second, without waiting for the period |
 | `--trusted-root-max-age-days` | `90` | days after which the Sigstore trusted root that package attestations are checked against is reported `trusted_root_stale` and stale in every gRPC heartbeat (`hk hosts get`, the `trusted_root` alert), at least 1; a signal only, package checks go on (see [docs/deploy/verify-a-release.md](docs/deploy/verify-a-release.md#the-trusted-root-on-a-host)) |
@@ -272,6 +275,11 @@ life, for the same key and with no approval
 
 ## Force on a host
 
+When a host is halted or its service is stuck, which of `hk releases force`, `hk hosts retry` and
+`hk releases clear-halt` to use is in
+[docs/operations/holds-and-force.md](docs/operations/holds-and-force.md#force-retry-or-clear-a-halt-which-one);
+the coordinator's readiness restart and its repair of a halted host are forces of its own.
+
 A `force` order (design section 5.6) switches one service to a version with no hook, because a
 broken hook is often the thing that is broken. It names the service, the version, the package
 digest and a halt generation. **A force cuts running work**: a hooked step of the service that is
@@ -297,13 +305,13 @@ own.
 | 6. Wait for the runner to yield | the record is closed `Failed`, `forced_over`; no `rollback` or `cleanup` runs | the closed record | the resend goes on to step 7 |
 | 7. Take the service's lock | nothing on disk | nothing | from step 7 |
 | 8. Write the force record | the step record becomes the force's journal, phase `started` | the journal | the start pass, or the resend, runs steps 9 to 16 from the top |
-| 9. Stop the units the version left runs | its `run` units, and those `placed.json` holds enabled, stop | stopped units | the same, again from step 9 |
+| 9. Stop the units the version left runs | its `run` units, the target's `run` units that are active, and those `placed.json` holds enabled, stop; a manifest of the version left that cannot be read is logged, and the target's active units are stopped alone | stopped units | the same, again from step 9 |
 | 10. Unlink what the target does not list | units are stopped, disabled and unlinked, files unlinked, `daemon-reload` | some links gone, `placed.json` saying which | again from step 9; an absent link is no error |
 | 11. Switch `current` | `previous` names the version left, `current` the target | either link whole | again from step 9; a switch to the version `current` names changes nothing |
 | 12. Link the target | its units, `WantedBy=` links and files are linked, written ahead in `placed.json` | links that `placed.json` lists | again from step 9; a link already right is left |
 | 13. `daemon-reload` | the service manager reads the units | a reload owed in `placed.json` | again from step 9 |
 | 14. Start the target's `run` units | the units start | started units | again from step 9 |
-| 15. Wait until each is active | each must be seen active once within `force_start_secs`, polled every second | nothing more | again from step 9 |
+| 15. Wait until the run set is live, and settled | one unit must be seen active within `force_start_secs`, polled every second; the units seen active are then watched for `force_settle_secs` (15 by default), and one that stops is started once more, failing `start_failed`, naming the unit, if it is not active again | nothing more | again from step 9 |
 | 16. Record the verdict | phase `verdicted` with `Succeeded`, or `Failed` with its reason | the verdict | nothing: a resend is answered from it |
 | 17. Report | the verdict, with the order's id and try, is what the daemon's status gives the heartbeat until the next order | the verdict | nothing |
 | 18. Prune | when `current` moved, the versions the host does not keep are deleted (see below); a failed prune is an alert and leaves the verdict | a version renamed to `.stage-prune-*`, or a seal with no tree, both removed later | nothing; the next confirmed switch prunes again |

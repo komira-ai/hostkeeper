@@ -19,6 +19,7 @@ use hostkeeper_config::daemon::DaemonConfig;
 use hostkeeper_config::manifest::HostkeeperVersion;
 use hostkeeper_config::names::ServiceName;
 use hostkeeper_daemon::adapters::{Adapters, host_clock};
+use hostkeeper_daemon::cli::DEFAULT_LAUNCHD_UNLOAD_SECS;
 use hostkeeper_daemon::executor::{Dirs, Placement};
 use hostkeeper_daemon::macos_pkg;
 use hostkeeper_daemon::packages::{PackageError, Packages, Pinned};
@@ -30,7 +31,7 @@ use hostkeeper_install::host::Host;
 use hostkeeper_install::tools::{ToolError, ToolOutput};
 use hostkeeper_install::version::Owner;
 use hostkeeper_install::{HostTools, Tool, Tools};
-use hostkeeper_launchd::Platform;
+use hostkeeper_launchd::{Platform, UnloadWait};
 use hostkeeper_observe::fake::{
     FakeExpectedExe, FakeHealthClient, FakeProcessProbe, FakeServiceManager,
 };
@@ -229,7 +230,14 @@ pub fn daemon(signers_file: &Path) -> MacDaemon {
     });
     let announcement = macos_pkg::announced(host, pkg.as_ref());
     let names = announcement.names();
-    let adapters = Adapters::for_platform(&Platform::macos()).expect("the Mac's adapters");
+    let adapters = Adapters::for_platform(
+        &Platform::macos(),
+        UnloadWait {
+            clock: Arc::new(host_clock()),
+            bound_secs: DEFAULT_LAUNCHD_UNLOAD_SECS,
+        },
+    )
+    .expect("the Mac's adapters");
     let observer = Observer::new(
         hostkeeper_observe::Ports {
             manager: Box::new(FakeServiceManager::default()),

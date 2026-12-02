@@ -31,6 +31,7 @@ pub mod descriptor;
 pub mod grammar;
 pub mod installer;
 pub mod manifest;
+pub mod readiness;
 pub mod receipt;
 pub mod registry;
 pub mod staged;

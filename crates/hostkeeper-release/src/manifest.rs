@@ -12,7 +12,8 @@
 //!
 //! The rules run in a fixed order, and the first broken one is the answer: the size, the counts,
 //! `min_hostkeeper`, the hook, `run`, the health URL, `place`, `params`, the containers, the
-//! installer bounds; then, in [`check_for`], the installer's fields, the hook's last.
+//! installer bounds, the readiness policy; then, in [`check_for`], the installer's fields, the
+//! hook's last.
 
 use std::collections::BTreeSet;
 
@@ -303,6 +304,15 @@ pub enum ManifestError {
         /// Its value.
         secs: u64,
     },
+    /// `readiness` is set and the manifest has no `health_url` to ask.
+    #[error("readiness needs a health_url; the restart is decided by it")]
+    ReadinessWithoutHealthUrl,
+    /// `readiness.restart_after_secs` is outside 60 to 3600.
+    #[error("readiness.restart_after_secs is {0}, not 60 to 3600")]
+    ReadinessRestartAfter(u64),
+    /// `readiness.max_restarts_per_hour` is outside 1 to 12.
+    #[error("readiness.max_restarts_per_hour is {0}, not 1 to 12")]
+    ReadinessMaxRestarts(u32),
 }
 
 /// Applies the rules of every manifest of `service` for `platform`, whatever its installer and
@@ -342,6 +352,7 @@ pub fn check(
     if let Some(bounds) = &manifest.installer_bounds {
         installer_bounds(bounds)?;
     }
+    crate::readiness::check(manifest)?;
     Ok(())
 }
 

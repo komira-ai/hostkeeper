@@ -10,11 +10,11 @@ use std::fs;
 use std::sync::Arc;
 
 use hostkeeper_daemon::host_health::{BootFacts, HealthKeeper};
-use hostkeeper_daemon::link_adapters::DaemonObserver;
+use hostkeeper_daemon::link_adapters::{DaemonObserver, DaemonRecords};
 use hostkeeper_daemon::shutdown_probe::{GoingDown, ShutdownProbe};
 use hostkeeper_daemon::testing::manifest;
 use hostkeeper_link::testing::{FakeClock, RecordingLog};
-use hostkeeper_link::{Health, Liveness, ServiceObserver, UnixClock};
+use hostkeeper_link::{Health, Liveness, ServiceObserver, ServiceRecords, UnixClock};
 use hostkeeper_observe::{ActiveState, UnitRestarts, UnitState};
 use hostkeeper_proto::hostkeeper::agent::v1::ServiceRestarts;
 use support::{Rig, d, name};
@@ -191,6 +191,45 @@ fn a_service_not_observed_has_no_restarts_and_is_forgotten() {
     assert_eq!(
         observer.observe(&js_agent).restarts,
         Some(restarts(14, 0, "exit-code", Some(1)))
+    );
+}
+
+/// Proves an installed service whose run unit the service manager does not know (a launchd job
+/// that is not loaded) is reported stopped and unhealthy with the detail `stopped`, and is listed
+/// at its installed version, not reported absent; and once loaded and running it is live; and a
+/// service with no `current` is not observed.
+///
+/// Catches: a forced switch that left the job not loaded reported as absent, which the
+/// coordinator reads as not installed (it drops the installed version and may order an install).
+#[test]
+fn an_installed_service_whose_unit_is_not_loaded_is_stopped_not_absent() {
+    let rig = Rig::new("observer-not-loaded");
+    installed(&rig);
+    let observer = DaemonObserver::new(Arc::new(rig.daemon()));
+    let js_agent = name("js-agent");
+    let seen = observer.observe(&js_agent);
+    assert_eq!(
+        (seen.liveness, seen.health, seen.health_detail.as_deref()),
+        (Liveness::Stopped, Health::Unhealthy, Some("stopped"))
+    );
+    let records = DaemonRecords::new(Arc::new(rig.daemon()));
+    let listed = records.installed().expect("the installed services");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].version.as_str(), "1.0.0");
+
+    rig.manager.set(UNIT, ActiveState::Active, Some(4242));
+    rig.health.answer(URL, 200);
+    let running = observer.observe(&js_agent);
+    assert_eq!(
+        (running.liveness, running.health),
+        (Liveness::Running, Health::Healthy)
+    );
+
+    fs::remove_file(rig.packages.join("js-agent").join("current")).expect("current removed");
+    let gone = observer.observe(&js_agent);
+    assert_eq!(
+        (gone.liveness, gone.health_detail.as_deref()),
+        (Liveness::Unobserved, Some("not_observed"))
     );
 }
 

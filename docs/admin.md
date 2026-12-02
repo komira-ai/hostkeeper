@@ -144,8 +144,10 @@ coordinator shows the deferral's reason, `pinned`. `hk hosts get` shows the vers
   the backoff of its deferrals (at most an hour). The daemon may run meanwhile.
 - `hostkeeper pin --service <service> --version <version>` pins without switching, for a version
   the host keeps.
-- A coordinator force to the pinned version (`hk releases force`) removes the pin and hands the
-  service back to the coordinator.
+- An operator's force to the pinned version (`hk releases force`, whose order id is
+  `force-<generation>`) removes the pin and hands the service back to the coordinator. A force the
+  coordinator issues on its own (a readiness restart or a repair, order ids `readiness-restart-<n>`
+  and `repair-<n>`) to the pinned version runs and leaves the pin.
 
 The pin is the file `/var/lib/updater/pins/<service>` (beside the daemon's `--state-dir`): the
 version and one newline, mode 0600, root's. A file there that is a link, another account's or

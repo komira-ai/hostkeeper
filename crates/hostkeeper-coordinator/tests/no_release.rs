@@ -148,8 +148,9 @@ async fn a_set_with_a_digest_an_index_or_neither_is_accepted_and_orders_nothing(
 }
 
 /// Proves: `Releases.Force` of a version set with a package digest is accepted, and orders no
-/// host: every host that runs the service is skipped `no_build_for_host` and none is targeted,
-/// though the version is the desired one now.
+/// host: the host behind is skipped `no_build_for_host`, the host that runs the version healthy
+/// already is skipped `already_runs_version`, and none is targeted, though the version is the
+/// desired one now.
 /// Catches: a force of a registered digest ordering every host that digest, as it did.
 #[tokio::test]
 async fn a_force_of_a_version_set_with_a_digest_orders_no_host() {
@@ -188,7 +189,7 @@ async fn a_force_of_a_version_set_with_a_digest_orders_no_host() {
     // A force targets the hosts that run the service: `d2` does not.
     assert_eq!(
         skipped,
-        [("d1", "no_build_for_host"), ("d3", "no_build_for_host")]
+        [("d1", "no_build_for_host"), ("d3", "already_runs_version")]
     );
     for daemon in daemons() {
         assert_eq!(said(&grpc_beat(&rig, &daemon).await), None);
