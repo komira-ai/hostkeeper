@@ -270,15 +270,18 @@ that the force passed.
 
 The reply lists the hosts ordered (`targeted`), the held pairs it skipped (`held`), and the
 other hosts it does not order with a reason: `daemon_too_old` for a daemon that did not
-announce the `forced-v1` feature, `unknown_target` for a listed host that does not run the
+announce the `forced-v1` feature, `already_runs_version` for a host that runs the version
+already, with its service not absent and no failed update to it, `unknown_target` for a listed host that does not run the
 service, `no_package_for_platform` for a host whose platform the version's release index lists
 no package for, and, for a version set with targets, `no_target`, `no_build_for_host` or
 `installer_dropped` for a host the release picks no entry for (each host forced is ordered the
 entry the rollout gate would pick it). A held pair is ordered only when the call sets `include_held`, for that call only, and
 no hold is removed.
 
-A host that reports the force failed is not ordered again; a second force, to another version,
-orders it again. A host whose service root pinned on the host defers a force to any other version
+A host that reports the force failed is not ordered again; a second force orders it again, to
+another version or to the same one: a host a force left on its version with the service absent
+or the failure as its last update is ordered the new force until it reports that force's
+verdict. A host whose service root pinned on the host defers a force to any other version
 (`pinned`); a force to the pinned version removes the pin. A force whose targets are all held or too old orders no host and still makes
 every change above. The force stands until CI or an operator sets another version or another force replaces it.
 While it stands, the automatic rollback of the service is suspended, and the hosts it orders

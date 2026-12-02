@@ -20,10 +20,11 @@
 //! an update does.
 //!
 //! An abort and a clear-record are each sent once: taken from the queue when answered. A force's order goes
-//! to each host the force orders at every heartbeat until the host runs the version, is running
-//! the force (it reports updating to the version) or reported a verdict of the force's order id;
-//! so a lost answer is sent again, and a host that reported the force failed is not ordered
-//! again. A pair an operator held after the force was ordered is not sent it, unless the force
+//! to each host the force orders at every heartbeat until the host runs the version and is settled
+//! there (its service not absent, its last update no failure to the version), is running the
+//! force (it reports updating to the version) or reported a verdict of the force's order id; so a
+//! lost answer is sent again, a host that reported the force failed is not ordered again, and a
+//! host left on the version by an earlier force that failed is ordered a new force of it. A pair an operator held after the force was ordered is not sent it, unless the force
 //! included held pairs.
 
 use std::sync::Arc;
@@ -466,7 +467,10 @@ fn standing<'a>(
 }
 
 /// The order of the standing force `force` of `service` for the host `id`, if it orders the host
-/// and the host neither runs the version, nor is running the force, nor reported a verdict of it.
+/// and the host neither runs the version and is settled there ([`crate::force::settled_at`]: not
+/// absent, and no failed update to it), nor is running the force, nor reported a verdict of it. A
+/// host that runs the version after an earlier force of it failed is ordered until it reports this
+/// force's verdict.
 fn force_for(fleet: &Fleet, service: &str, force: &ForceRecord, id: &HostId) -> Option<Order> {
     let host = fleet.get_in(service, id)?;
     let order_id = force.order_id();
@@ -476,7 +480,7 @@ fn force_for(fleet: &Fleet, service: &str, force: &ForceRecord, id: &HostId) -> 
         .as_ref()
         .and_then(|last| last.order_id.as_ref())
         .is_some_and(|reported| reported.as_str() == order_id);
-    let done = host.beat.version == force.version
+    let done = crate::force::settled_at(&host.beat, &force.version)
         || host.beat.updating.as_ref() == Some(&force.version)
         || reported;
     let ordered = force.hosts.iter().any(|host| host == id.as_str());
