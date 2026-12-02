@@ -23,8 +23,8 @@ hex.workspace = true
 # type of the release contract. The packaging test (tests/packaging) also loads the config
 # template with the daemon config's loader.
 hostkeeper-config = { path = "../hostkeeper-config" }
-# The operator docs' test (tests/enrollment_doc.rs) reads hk's global flags from its docs/cli.md
-# text, its command table, and the protos' descriptors; the workflow lint reads which commands hk
+# The operator docs' test (tests/enrollment_doc.rs) reads hk's global flags from its Markdown
+# reference (`hostkeeper_hk::markdown`), its command table, and the protos' descriptors; the workflow lint reads which commands hk
 # serves.
 hostkeeper-hk = { path = "../hostkeeper-hk" }
 hostkeeper-proto = { path = "../hostkeeper-proto" }

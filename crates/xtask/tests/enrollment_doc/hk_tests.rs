@@ -1,5 +1,5 @@
 //! The reading of hk's command line on a fixture table that holds one field of every kind,
-//! and the global flags on `docs/cli.md`'s table as `hostkeeper_hk::markdown` writes it.
+//! and the global flags on the table of the Markdown reference `hostkeeper_hk::markdown` writes.
 
 use hostkeeper_proto::ctl::{COMMANDS, Command, EnumValue, Field, FieldKind, Input, Label};
 
@@ -82,7 +82,7 @@ const FIXTURE: &[Command] = &[
     command("hostkeeper.agent.v1", "coordinator", "heartbeat"),
 ];
 
-/// hk's global flags, from the real `docs/cli.md` text.
+/// hk's global flags, from the real command table's Markdown reference.
 fn globals() -> Vec<Global> {
     globals_of(&hostkeeper_hk::markdown(COMMANDS)).expect("the global flags")
 }

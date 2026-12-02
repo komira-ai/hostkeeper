@@ -195,7 +195,7 @@ jq -r '(.host // .).heartbeat.ssh.hostKeyFingerprints[]' $P/get-ssh.json
 # --fingerprints once for each line, exactly the set the last heartbeat reported
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> ssh pin-host-keys --host-id <node-id> --fingerprints <SHA256:first> --fingerprints <SHA256:second>
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> ssh host-keys --host-id <node-id>
-# hk ssh (docs/cli.md):
+# hk ssh (docs/operator-cli.md):
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> ssh <node-id> --reason "Mac proof shell" -- -t
 # on the Mac, as the administrator:
 id; sw_vers; sudo -n true; echo "sudo-n exit=$?"

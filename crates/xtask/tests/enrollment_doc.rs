@@ -4,9 +4,9 @@
 //! the code they describe.
 //!
 //! - Every command line in a fenced block that begins `hk` is read as hk reads it
-//!   ([`hk::parse`]): its global flags are those of `docs/cli.md`'s table, and its service,
-//!   method and flags those of the command table hk is generated from, the one `docs/cli.md`
-//!   is written from. A renamed RPC or flag, a flag hk does not have (`hostkeeper ctl`'s
+//!   ([`hk::parse`]): its global flags are those of the table of the Markdown reference
+//!   `hostkeeper_hk::markdown` writes, and its service, method and flags those of the command
+//!   table hk is generated from, the one that reference is written from. A renamed RPC or flag, a flag hk does not have (`hostkeeper ctl`'s
 //!   `--output`), a value a bool, enum or integer flag does not take, or a call without the
 //!   endpoint, CA file and token it needs, fails here. A line continued with a trailing `\` is
 //!   one line; words are split as a shell splits them, by white space, with `'...'` and `"..."`
@@ -183,7 +183,7 @@ fn words(line: &str) -> Result<Vec<String>, String> {
     Ok(words)
 }
 
-/// hk's global flags, from `docs/cli.md` as the generator writes it.
+/// hk's global flags, from the Markdown reference as `hostkeeper_hk::markdown` writes it.
 fn globals() -> Vec<Global> {
     hk::globals_of(&hostkeeper_hk::markdown(COMMANDS)).expect("the global flags")
 }

@@ -24,7 +24,7 @@ It is made of two programs:
   coordinator refuses to start; the plain files it kept before stay selectable as the way back
   until they are removed ([docs/operations/coordinator-state.md](docs/operations/coordinator-state.md),
   [design](docs/design/coordinator-storage.md)). Operators use it through the operator API,
-  `hk`, the generated command line ([docs/cli.md](docs/cli.md)), and the web UI (`ui/`). A new
+  `hk`, the generated command line ([docs/operator-cli.md](docs/operator-cli.md)), and the web UI (`ui/`). A new
   host asks the coordinator to enroll it, and an operator approves the request. Macs enroll through
   the same approval, after a small bootstrap package that Apple Business device management installs
   puts the daemon and its config on them ([macOS](docs/macos.md)); the coordinator no longer runs an
@@ -67,7 +67,7 @@ update coordinator, `hostkeeper-coordinator serve`. The parts are being moved he
 | [`hostkeeper-pxe-seed`](crates/hostkeeper-pxe-seed) | what a network-installed machine boots into: the fixed `grub.cfg`, the install or local-disk menu of a MAC, and its autoinstall seed, each a pure function of the inventory record, the daemon config and the flags ([design](docs/design/network-install.md), item N6) |
 | [`hostkeeper-wire`](crates/hostkeeper-wire) | what the coordinator and a host exchange: the heartbeat and its reply, versions, host ids, role names and platforms, the certificate identity, the secret-file rule |
 | [`hostkeeper-proto`](crates/hostkeeper-proto) | the protobuf services of the coordinator (`hostkeeper.agent.v1`, `hostkeeper.operator.v1`) and the frozen file of the daemon's former admin socket (`hostkeeper.local.v1`, no code generated from it), the messages of a release (`hostkeeper.release.v1`), the command table `hk` and the UI's generated client are made from, and the compatibility test |
-| [`hostkeeper-hk`](crates/hostkeeper-hk) | `hk`, the operator's command line, one Rust binary generated at build time from the command table: every method of the operator API (`hk <service> <method>`), the SSH commands through the coordinator (`hk ssh`, `ssh-proxy`, `ssh-revoke`, `ssh-status`: the byte-stream proxy over `Ssh/Tunnel`, the one-host certificate and the pinned host keys), and `hk xcode add`, which uploads an Xcode archive Apple signed from the operator's Mac to the coordinator's store, [docs/cli.md](docs/cli.md) ([design](docs/design/hk.md)) |
+| [`hostkeeper-hk`](crates/hostkeeper-hk) | `hk`, the operator's command line, one Rust binary generated at build time from the command table: every method of the operator API (`hk <service> <method>`), the SSH commands through the coordinator (`hk ssh`, `ssh-proxy`, `ssh-revoke`, `ssh-status`: the byte-stream proxy over `Ssh/Tunnel`, the one-host certificate and the pinned host keys), and `hk xcode add`, which uploads an Xcode archive Apple signed from the operator's Mac to the coordinator's store, [docs/operator-cli.md](docs/operator-cli.md) ([design](docs/design/hk.md)) |
 | [`hostkeeper-coordinator`](crates/hostkeeper-coordinator) | the update coordinator: the host groups (the packages, rollout policy and hosts of each), the desired version of each package per group, the repository of each package (`Services.SetRepository`), the heartbeat endpoint, the operator endpoint, the convergence of a fleet, and its state in Postgres (the migrations, the advisory lock and `export`) or in the file store kept as the way back |
 | [`hostkeeper-enrollment`](crates/hostkeeper-enrollment) | the coordinator's certificate authority (profile, certificates, key file, CA bundle) and its durable enrollment store |
 | [`hostkeeper-oidc`](crates/hostkeeper-oidc) | the verifier of OIDC tokens (CI tokens) against an allow-list, with its issuer keys fetched over HTTPS |
@@ -96,8 +96,10 @@ The design is [docs/design/hostkeeper-design.md](docs/design/hostkeeper-design.m
 [docs/design/host-updates.md](docs/design/host-updates.md) remains the long-form reference for
 the hook contract and the step record.
 
-Every command of `hk`, with its flags and exit codes, is in [docs/cli.md](docs/cli.md), which a
-test of `hostkeeper-hk` regenerates from the protos and compares, so it cannot drift from them.
+How the commands of `hk` are organised, its global flags and its exit codes are in
+[docs/operator-cli.md](docs/operator-cli.md). The reference of every command and flag is built
+from the protos and never checked in: `hk --help` prints it, at each level, and the docs site
+publishes it at `/reference/cli/`.
 `hkctl` and `hkssh` are gone; use `hk`, with the same flags.
 Enrolling a node, from its inventory record to its first heartbeat, with every refusal on the way,
 is [docs/operations/enrollment.md](docs/operations/enrollment.md). Putting the operators' SSH public keys

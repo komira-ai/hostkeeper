@@ -173,10 +173,10 @@ const WITHDRAWN: [(&str, &str); 54] = [
 ];
 
 /// Why the `hkctl` script and its bundle left the release.
-const HKCTL_WITHDRAWN: &str = "the bash script hkctl is withdrawn: `hk-<version>-<platform>.tar.gz` carries the command line as a binary (docs/cli.md)";
+const HKCTL_WITHDRAWN: &str = "the bash script hkctl is withdrawn: `hk-<version>-<platform>.tar.gz` carries the command line as a binary (docs/operator-cli.md)";
 
 /// Why the SSH client's tarballs left the release.
-const HKSSH_WITHDRAWN: &str = "the SSH client hkssh is withdrawn: its tunnel is built into `hk` (`hk ssh`, `hk ssh-proxy`), shipped in `hk-<version>-<platform>.tar.gz` (docs/cli.md)";
+const HKSSH_WITHDRAWN: &str = "the SSH client hkssh is withdrawn: its tunnel is built into `hk` (`hk ssh`, `hk ssh-proxy`), shipped in `hk-<version>-<platform>.tar.gz` (docs/operator-cli.md)";
 
 /// Why the Arch Linux package and its bundle left the release.
 const ARCH_WITHDRAWN: &str = "the Arch package is withdrawn (no daemon ever listed the arch installer, docs/design/packages-repositories.md section 0)";

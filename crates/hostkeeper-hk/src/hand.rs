@@ -1,7 +1,7 @@
 //! The methods of a generated service that are written by hand: `hk xcode verify` is a method of
 //! the service `xcode`, which the table of the protos gives only `list` and `remove`. A hand
 //! method is found by the service's command word and its own, listed after the generated
-//! methods in `hk <service> --help` and in `docs/cli.md`, and run by its function in place of a
+//! methods in `hk <service> --help` and in the Markdown reference ([`crate::markdown`]), and run by its function in place of a
 //! gateway call. A service that the table does not have has none.
 
 use crate::args::Globals;
@@ -10,7 +10,7 @@ use crate::{Flow, World};
 /// What a hand method runs: the words after its name, and the global flags given before them.
 type Run = fn(&mut World<'_>, Globals, &[Vec<u8>]) -> Flow<()>;
 
-/// A flag of a hand method, for `docs/cli.md`.
+/// A flag of a hand method, for the Markdown reference.
 pub(crate) struct Flag {
     pub(crate) name: &'static str,
     pub(crate) value: &'static str,
@@ -23,7 +23,7 @@ pub(crate) struct Method {
     pub(crate) service: &'static str,
     /// The command word of the method.
     pub(crate) method: &'static str,
-    /// What it does, in the one paragraph `--help` and `docs/cli.md` show.
+    /// What it does, in the one paragraph `--help` and the Markdown reference show.
     pub(crate) doc: &'static str,
     /// Its own flags, none or more (the global flags are not listed here).
     pub(crate) flags: &'static [Flag],

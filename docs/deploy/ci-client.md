@@ -8,7 +8,7 @@ service calls it; it does not write the step itself.
 
 The workflow does these steps, in this order (docs/design/two-programs.md, section 5). Steps 2, 3
 and 6 run the checks of [Verify a release](verify-a-release.md) (steps 2, 3 and 6 there) on
-`hk`, the command line of the coordinator ([docs/cli.md](../cli.md)), with `--format json`
+`hk`, the command line of the coordinator ([docs/operator-cli.md](../operator-cli.md)), with `--format json`
 added to the attestation check so that step 4 can read it; step 1 downloads with `curl` instead of
 `gh release download`, and step 4 is a further check of the attested commit. The workflow lint
 keeps steps 2 and 3 equal to the commands of that page, word for word, step 6 equal to its

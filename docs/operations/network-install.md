@@ -7,7 +7,7 @@ board that does not try network boot before its disk. The design, and the
 reason for every rule below, is [network-install.md](../design/network-install.md) (cited here as
 "the design"). Enrolling the machine once it has posted its request is
 [enrollment.md](enrollment.md), and every `hk` command and flag is
-[cli.md](../cli.md).
+[operator-cli.md](../operator-cli.md).
 
 The parts:
 

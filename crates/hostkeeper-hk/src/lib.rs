@@ -25,7 +25,8 @@
 //!   `tailscale` and the clock of `hk tailnet-wait`. The tests of this crate run it with fakes for
 //!   all of them.
 //! - [`main`]: the program's `main`, which builds the real [`World`] from the process.
-//! - [`markdown`]: `docs/cli.md`, from a command table.
+//! - [`markdown`]: the Markdown reference of `hk`, from a command table; never checked in. The
+//!   hand-written page is `docs/operator-cli.md`.
 //! - [`stamp`]: the version `hk --version` prints, with the commit of a release build.
 //!
 //! What `hk` takes from the table: every command of a package other than the host API's
@@ -68,7 +69,7 @@ use hostkeeper_proto::ctl::{COMMANDS, Command};
 pub use doc::markdown;
 pub use table::is_served;
 
-/// The program's name: the word `--help` and `docs/cli.md` use, and the diagnostic prefix, and
+/// The program's name: the word `--help` and [`markdown`] use, and the diagnostic prefix, and
 /// what `--version` starts with.
 pub const PROGRAM: &str = "hk";
 

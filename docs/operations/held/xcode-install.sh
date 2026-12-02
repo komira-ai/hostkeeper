@@ -3,7 +3,7 @@
 # maintenance run of the kind `xcode` (stage, drain, apply, check, put back).
 #
 # Run by the owner only, from an operator box whose `hk` has its settings file
-# (`hk settings init`, docs/cli.md), with `jq` on PATH. Nothing else runs it.
+# (`hk settings init`, docs/operator-cli.md), with `jq` on PATH. Nothing else runs it.
 #
 # Without --apply (the default) it changes nothing: for each Mac it reads the host
 # (`hk hosts get`), the store (`hk xcode list`) and the coordinator's Schedule preview (a

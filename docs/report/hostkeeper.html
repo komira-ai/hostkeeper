@@ -862,8 +862,9 @@ CI&rsquo;s set gets, and on <code>Converge</code>, which changes nothing; the fr
 <p><strong><code>hk</code> is generated from the protos.</strong> The build of <code>hostkeeper-proto</code> writes one
 command per method of every non-local service. <code>hk</code> is one Rust program that reads that
 table when it is built and calls the gateway over HTTPS, and it carries the ssh commands through the coordinator too
-(<a href="https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-hk">crates/hostkeeper-hk</a>, <a href="https://github.com/komira-ai/hostkeeper/blob/main/docs/cli.md">docs/cli.md</a>). The test
-<code>docs_cli_md_is_current</code> regenerates <a href="https://github.com/komira-ai/hostkeeper/blob/main/docs/cli.md">docs/cli.md</a> and fails when it differs, and a
+(<a href="https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-hk">crates/hostkeeper-hk</a>, <a href="https://github.com/komira-ai/hostkeeper/blob/main/docs/operator-cli.md">docs/operator-cli.md</a>). Its reference of every command is built from the
+protos and never checked in. The test <code>cli_help_still_lists_every_service_method</code> fails when <code>hk --help</code> leaves out a
+service or a method of the descriptor set, and a
 golden test makes a removed flag or a changed exit code fail. A release job runs
 <code>hk releases set-desired</code> and then <code>hk releases wait-converged</code>, one held call of
 <code>Releases.WaitConverged</code>
