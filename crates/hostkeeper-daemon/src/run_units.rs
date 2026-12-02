@@ -14,13 +14,15 @@
 //! steps.
 //!
 //! A service whose hook names a `boot` step is skipped: that step runs at every start, right after
-//! this one, and it is the hook that decides which of its units run. A start of such a unit here
-//! is not harmless even when another unit of the service is active: tierstore runs
-//! `tierstore@a.service` and `tierstore@b.service`, instances of one template, of which only one
-//! serves; neither instance has a unit file of its own name in the tree, so both have no link,
-//! and a start of the idle one begins a hand-over that the serving one answers by draining. After
-//! a reboot the hook's `boot` step brings the service up, as does any enablement link an instance
-//! has on the host.
+//! this one ([`Daemon::after_boot`]), and the hook decides there which of its units run. A start of
+//! such a unit here is not harmless even when another unit of the service is active: tierstore
+//! runs `tierstore@a.service` and `tierstore@b.service`, instances of one template of which only
+//! one serves (its unit file and update hook say so); neither instance has a unit file of its own
+//! name in the tree, so both count as having no link, and a start of the idle one is, to
+//! tierstore, the start of a hand-over. When the `boot` step is held or fails, nothing here starts
+//! the service's units in its place: they are left to their enablement links, and the step's
+//! failure is its own alert. This skip is of the apt pass alone; the archive pass below is not
+//! changed.
 //!
 //! A service whose update the start pass left unfinished or held is skipped, as is hostkeeper's
 //! own package (its unit runs this daemon) and a version with no `target.json` or staged by
@@ -151,7 +153,11 @@ impl Daemon {
             return Vec::new();
         }
         let manifest = entry.manifest.unwrap_or_default();
-        if manifest.hook.as_ref().is_some_and(|hook| hook.boot.is_some()) {
+        if manifest
+            .hook
+            .as_ref()
+            .is_some_and(|hook| hook.boot.is_some())
+        {
             return Vec::new();
         }
         enable::unlinked(&tree_of(&dir), &manifest.run)

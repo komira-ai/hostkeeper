@@ -528,7 +528,8 @@ keeps (the steps, the exit codes, the params file) is that of
 
 Without a hook command the built-in steps stop, swap and start the `run` units. A `run` unit needs no `[Install]`
 section: hostkeeper writes the links of one that has `[Install]` targets, and starts any other, or one whose file is
-not in the package, at `cutover` and at every daemon start.
+not in the package, at `cutover` and at every daemon start. At a daemon start it starts none of a service whose hook
+names a `boot` step: that step, run right after, decides which of the units run.
 
 ## What the release workflow does
 
