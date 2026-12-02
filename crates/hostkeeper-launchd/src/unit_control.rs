@@ -192,7 +192,7 @@ impl<L: Launchctl> LaunchdUnitControl<L> {
                     info.state.word()
                 )));
             }
-            clock.sleep_secs(UNLOAD_POLL_SECS.min(bound - spent));
+            clock.sleep_secs(UNLOAD_POLL_SECS);
         }
     }
 

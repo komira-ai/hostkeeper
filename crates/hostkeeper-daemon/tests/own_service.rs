@@ -81,10 +81,6 @@ fn printed(label: &str, state: &str, extra: &str) -> LaunchctlOutput {
     ))
 }
 
-/// A Mac host: hostkeeper's package of `version` installed and sealed with no `[units]` (as the
-/// macOS package is), the binary directory holding `staged`, each with its own bytes and switched
-/// to in turn, and its `current` naming `version` when it is one of them (the last of `staged`
-/// otherwise).
 /// The wait for the unload of the Mac's unit control, which these tests never stop a job through.
 fn unload() -> UnloadWait {
     UnloadWait {
@@ -93,6 +89,10 @@ fn unload() -> UnloadWait {
     }
 }
 
+/// A Mac host: hostkeeper's package of `version` installed and sealed with no `[units]` (as the
+/// macOS package is), the binary directory holding `staged`, each with its own bytes and switched
+/// to in turn, and its `current` naming `version` when it is one of them (the last of `staged`
+/// otherwise).
 fn mac_host(name: &str, version: &str, staged: &[&str]) -> Rig {
     let rig = Rig::new(name);
     rig.running(HK, version);
