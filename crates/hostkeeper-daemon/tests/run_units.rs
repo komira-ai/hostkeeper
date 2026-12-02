@@ -188,7 +188,8 @@ fn a_policy_file_that_cannot_be_looked_at_is_an_alert_and_the_start_goes_on() {
 }
 
 /// The two instances of the hooked service's template, as tierstore runs `tierstore@a` and
-/// `tierstore@b`: the hook alternates between them, and only one serves at a time.
+/// `tierstore@b`: the hook alternates between them, and only one serves at a time. Template
+/// instances are systemd's, so the two tests that use them run on Linux alone.
 const INSTANCES: [&str; 2] = ["web@a.service", "web@b.service"];
 
 /// The step the hooked service's manifest names as its `boot` step, as tierstore's names
@@ -237,6 +238,10 @@ fn install_hooked_with(apt: &AptRig, deb: Deb, run: &[&str], boot: Option<&str>)
 ///
 /// Catches: a restart of the daemon that starts the idle instance of tierstore's pair, which then
 /// takes the listening sockets over from the one that serves, at every restart.
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a template instance (`web@a.service`) is a systemd unit, not a launchd label: a Mac's daemon refuses the run entry"
+)]
 #[test]
 fn a_restart_starts_no_unit_of_a_hooked_service_beside_the_instance_that_serves() {
     for (serving, idle) in [(INSTANCES[1], INSTANCES[0]), (INSTANCES[0], INSTANCES[1])] {
@@ -289,6 +294,10 @@ impl StepLauncher for RestoringLauncher {
 /// Catches: a start pass that brings both instances up at a boot (the later one takes the
 /// sockets over and the earlier one drains), or a fix that leaves the hooked service down after
 /// a reboot because its boot step no longer runs.
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a template instance (`web@a.service`) is a systemd unit, not a launchd label: a Mac's daemon refuses the run entry"
+)]
 #[test]
 fn a_start_after_a_reboot_brings_up_exactly_one_instance_of_a_hooked_service() {
     let apt = AptRig::new("run-units-hooked-reboot");
