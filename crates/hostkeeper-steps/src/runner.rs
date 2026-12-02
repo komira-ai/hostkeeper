@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex};
 
 use hostkeeper_config::names::{MAX_UNIT_NAME, is_service_name};
 use hostkeeper_hook::{
-    ARTIFACT_DIGEST_KEY, Context, Invocation, Next, Outcome, PREVIOUS_RELEASE_KEY,
+    AFTER_FORCE_KEY, ARTIFACT_DIGEST_KEY, Context, Invocation, Next, Outcome, PREVIOUS_RELEASE_KEY,
     PREVIOUS_VERSION_KEY, Params, Phase, Report, STAGED_RELEASE_KEY, Scalar, Step,
     TARGET_VERSION_KEY, Verdict, next,
 };
@@ -480,6 +480,7 @@ impl StepRunner {
             });
         }
         self.store.check_private()?;
+        let mut after_force = false;
         let generation = match self.store.load()? {
             Loaded::Newer { schema } => return Err(RunError::RecordNewer(schema)),
             Loaded::Absent => 1,
@@ -516,18 +517,20 @@ impl StepRunner {
                 if matches!(rec.state, State::Running { .. }) {
                     self.launcher.stop(&rec.unit(rec.step))?;
                 }
+                after_force = rec.after_force_next();
                 rec.generation + 1
             }
         };
-        let rec = self.begin(order, generation, staged, previous)?;
+        let rec = self.begin(order, (generation, after_force), staged, previous)?;
         self.advance(order, rec, handoff)
     }
 
-    /// Writes the params file and the first record of an update.
+    /// Writes the params file and the first record of an update; `after_force` puts
+    /// `updater.after_force` in the params file.
     fn begin(
         &self,
         order: &UpdateOrder,
-        generation: u64,
+        (generation, after_force): (u64, bool),
         staged: &str,
         previous: Option<&str>,
     ) -> Result<Record, RunError> {
@@ -548,6 +551,9 @@ impl StepRunner {
         if let Some(version) = &order.previous_version {
             params.insert(PREVIOUS_VERSION_KEY, text(version));
         }
+        if after_force {
+            params.insert(AFTER_FORCE_KEY, Scalar::Bool(true));
+        }
         self.store.save_params(&params.to_toml())?;
         let rec = Record {
             schema: SCHEMA,
@@ -566,6 +572,7 @@ impl StepRunner {
             order_try: order.order_try,
             forced: false,
             force: None,
+            after_force_untold: after_force,
         };
         self.store.save(&rec)?;
         Ok(rec)
@@ -760,6 +767,11 @@ impl StepRunner {
             return Err(RunError::Unstopped { unit, error });
         }
         let reached = self.clock.mono_secs() >= deadline_secs;
+        // A hook that ran to its own exit has read the params file: the step's end, written next,
+        // no longer carries `updater.after_force` to the next update.
+        if let Ok(StepExit { code: Some(_), .. }) = &result {
+            rec.after_force_untold = false;
+        }
         match result {
             Ok(exit) => Ok(Some(Ran::Exit(crate::ceiling::read(
                 order, rec.step, exit, reached,

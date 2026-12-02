@@ -19,8 +19,10 @@
 //!   with no verdict by a crash is the journal the daemon's start pass runs again from its top
 //!   ([`super::resume`]); an `activate` run before that starts a force record of its own over it.
 //!
-//! The switch is final, as a force's is: no hook runs, nothing is reverted when the target's
-//! units do not start (`start_failed`), and the repair is another `activate`. The force record
+//! The switch is final, as a force's is: no step of an update runs (the target's `boot` step
+//! does, as for any force), nothing is reverted when the target's boot step fails or its units
+//! do not start (`boot_step_failed`, `hook_not_run`, `start_failed`), and the repair is another
+//! `activate`. The force record
 //! names no order id and keeps the try of the service's last record, so the coordinator's tries
 //! go on past it.
 
@@ -115,7 +117,7 @@ pub fn activate(ctx: &Ctx, service: &ServiceName, version: &Version, pin: bool) 
         Err(reply) => return reply,
     };
     match begin(ctx, journal, &target) {
-        Ok((rec, force)) => switch::run(ctx, &guard, rec, force, &target),
+        Ok((rec, force)) => switch::run(ctx, guard, rec, force, &target),
         Err(refused) => refused,
     }
 }

@@ -353,7 +353,7 @@ is not ordered it again.
 
 To roll some hosts back last, hold them (`hk services hold`), let the plan move the others, and
 release them one at a time. `hk releases force` stays the repair that passes the plan, the hook and
-holds: it stops the units and switches with no hook ([Force, holds and abort](#force-holds-and-abort)).
+holds: it stops the units and switches with no step of an update, running only the target's boot step ([Force, holds and abort](#force-holds-and-abort)).
 
 ## Across services: `--live-rollouts`
 

@@ -1,11 +1,13 @@
-//! `cutover`, `verify`, `rollback`, `cleanup` and `uninstall`: what each does to the boot
-//! directory and asks of `systemctl`, run again, and at its boundaries.
+//! `cutover`, `verify`, `rollback`, `cleanup` and `uninstall`, and the boot step `reconcile`:
+//! what each does to the boot directory and asks of `systemctl`, run again, and at its
+//! boundaries.
 
 use std::fs;
 
 use hostkeeper_hook::{Class, Outcome, Step};
 
-use super::kit::{FakeSystemctl, Setup, plain};
+use super::kit::{FakeSystemctl, Fetches, Setup, VERSION, plain, reconcile, sealing, unreached};
+use crate::platform::BootPlatform;
 
 /// Cutover points `current` at the target with a relative link, restarts the unit, and run
 /// again does the same; a later version replaces the link.
@@ -277,4 +279,124 @@ fn uninstall_removes_the_boot_directory_whole() {
     }
     assert!(systemctl.called().is_empty());
     assert!(setup.settings.exists());
+}
+
+/// The boot step after a force to a version whose boot sets were never fetched (no `prepare`
+/// ran): it fetches and seals them, points `current` at them, and asks `systemctl try-restart`,
+/// which restarts a running server and starts none; the params of a force's run
+/// (`updater.after_force`) change nothing. Run again, it finds `current` there and does nothing.
+///
+/// Catches a forced pxe that starts on a missing `current`, or serves the boot sets of the
+/// version before it, because nothing but `prepare` and `cutover` fetch and point them.
+#[test]
+fn reconcile_fetches_the_targets_boot_sets_and_points_current_at_them() {
+    let setup = Setup::new("reconcile-fetch");
+    setup.versions(&["1.0.0"]);
+    std::os::unix::fs::symlink("1.0.0", setup.boot.join("current")).expect("current");
+    let fetches = Fetches::default();
+    let systemctl = FakeSystemctl::default();
+    let params = setup.params(Some(VERSION), None, "\"updater.after_force\" = true\n");
+    let ended = reconcile(&setup, &params, &systemctl, &sealing(&fetches, VERSION));
+    assert_eq!((ended.code, ended.out.as_str()), (0, ""), "{ended:?}");
+    assert_eq!(setup.current().as_deref(), Some(VERSION));
+    assert_eq!(fetches.borrow().len(), 1);
+    assert_eq!(fetches.borrow()[0].0, setup.boot.join(VERSION));
+    assert_eq!(systemctl.called(), ["try-restart pxe.service"]);
+    assert_eq!(setup.listing(), ["1.0.0", VERSION, "current"]);
+
+    let again = reconcile(&setup, &params, &systemctl, &unreached);
+    assert_eq!(
+        (again.code, again.out.as_str(), again.err.as_str()),
+        (0, "", "")
+    );
+    assert_eq!(systemctl.called(), ["try-restart pxe.service"]);
+}
+
+/// On a host where no version was ever served (a first install by force), the step makes the
+/// boot directory, fetches, and points the new `current`; a boot set already sealed for the
+/// target is kept and not fetched again; a unit that is not loaded (`try-restart` exit 5) is no
+/// error.
+///
+/// Catches a first forced install that refuses for want of `current`, and a fetch of several GiB
+/// run again over a sealed set.
+#[test]
+fn reconcile_makes_current_on_a_first_install_and_keeps_a_sealed_set() {
+    let setup = Setup::new("reconcile-first");
+    let fetches = Fetches::default();
+    let params = setup.params(Some(VERSION), None, "");
+    let systemctl = FakeSystemctl::answering(&[5]);
+    let ended = reconcile(&setup, &params, &systemctl, &sealing(&fetches, VERSION));
+    assert_eq!((ended.code, ended.out.as_str()), (0, ""), "{ended:?}");
+    assert_eq!(setup.current().as_deref(), Some(VERSION));
+    assert_eq!(fetches.borrow().len(), 1);
+
+    let sealed = Setup::new("reconcile-sealed");
+    sealed.seal(VERSION, &BootPlatform::ALL);
+    let systemctl = FakeSystemctl::default();
+    let params = sealed.params(Some(VERSION), None, "");
+    let ended = reconcile(&sealed, &params, &systemctl, &unreached);
+    assert_eq!((ended.code, ended.out.as_str()), (0, ""), "{ended:?}");
+    assert_eq!(
+        ended.err,
+        format!(
+            "pxe prepare: {} is already sealed\n",
+            sealed.boot.join(VERSION).display()
+        )
+    );
+    assert_eq!(sealed.current().as_deref(), Some(VERSION));
+    assert_eq!(systemctl.called(), ["try-restart pxe.service"]);
+}
+
+/// A boot set the fetch refuses fails the step as `prepare` fails (`boot_set_refused`, release):
+/// `current` still names the version served before and nothing is restarted, so the force that
+/// ran it fails and starts no unit. A restart that fails is `not_restarted`; params with no
+/// target are `bad_params` and change nothing.
+///
+/// Catches a reconcile that points `current` at a directory that is not there, or reports a
+/// refused fetch as a success.
+#[test]
+fn reconcile_refuses_what_it_cannot_fetch_or_restart() {
+    let setup = Setup::new("reconcile-refused");
+    setup.versions(&["1.0.0"]);
+    std::os::unix::fs::symlink("1.0.0", setup.boot.join("current")).expect("current");
+    let systemctl = FakeSystemctl::default();
+    let params = setup.params(Some(VERSION), None, "");
+    let refusing = |_: &crate::hook::FetchJob, _: u32| -> Result<crate::seal::Seal, String> {
+        Err("the attestation is refused".to_owned())
+    };
+    let ended = reconcile(&setup, &params, &systemctl, &refusing);
+    let detail = ended.refused(Outcome::Failure, Class::Release, "boot_set_refused");
+    assert_eq!(detail, "the attestation is refused");
+    assert!(ended.err.starts_with("pxe reconcile: "), "{ended:?}");
+    assert_eq!(setup.current().as_deref(), Some("1.0.0"));
+    assert!(systemctl.called().is_empty());
+
+    let fetches = Fetches::default();
+    let failing = FakeSystemctl::answering(&[1]);
+    let ended = reconcile(&setup, &params, &failing, &sealing(&fetches, VERSION));
+    let report = ended.report();
+    assert_eq!(i32::from(ended.code), Outcome::Failure.code(), "{ended:?}");
+    assert_eq!(
+        (
+            report.class,
+            report.reason.as_deref(),
+            report.detail.as_deref()
+        ),
+        (
+            Class::Release,
+            Some("not_restarted"),
+            Some("systemctl try-restart pxe.service exited 1")
+        )
+    );
+    assert!(
+        ended
+            .err
+            .ends_with("pxe reconcile: systemctl try-restart pxe.service exited 1\n"),
+        "{ended:?}"
+    );
+
+    let no_target = setup.params(None, None, "");
+    let ended = reconcile(&setup, &no_target, &systemctl, &unreached);
+    let detail = ended.refused(Outcome::Failure, Class::Environment, "bad_params");
+    assert_eq!(detail, "updater.target_version is missing");
 }

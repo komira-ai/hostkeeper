@@ -15,8 +15,9 @@
 //!   `install` are checked by the daemon itself ([`checks`]) and run through the step runner of
 //!   `hostkeeper-steps` under the service's lock and the host's step lock ([`locks`]); each is
 //!   switched by the runner's switch ([`place`]). `force` is checked the same way but for `busy`
-//!   and the standing halt, runs no hook, and switches the service under its lock alone, through
-//!   the installer of its version ([`verbs::force`]).
+//!   and the standing halt, runs no step of an update, and switches the service under its lock
+//!   alone, through the installer of its version, then runs the target's `boot` step before its
+//!   units start ([`verbs::force`]; the step is run by the crate's `boot_step` module).
 //!   `uninstall` runs the sequence of design section 4.7 ([`uninstall`]), resumed from its
 //!   tombstone in `placed.json`. Before any of these, a service's pin ([`pin`]) defers every
 //!   order that would change what it runs.
@@ -171,6 +172,7 @@ pub mod authorized_keys;
 pub mod auto_install;
 pub mod bmc;
 pub mod boot;
+mod boot_step;
 pub mod builtin;
 pub mod capacity;
 pub mod checks;

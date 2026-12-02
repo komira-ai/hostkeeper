@@ -56,6 +56,27 @@ with the hook's class, `75` `Deferred`, `76` halt.
 **A hook still validates every value it reads from this file against its own record directory and
 the manifest it shipped with**: a value read from a file is untrusted input.
 
+**After a force.** A force switches the service with no step of an update (design section 5.6):
+it stops any update under way, and no step of that update runs again, so the hook's record can
+keep an update that is over, in flight or committed, and what that update held (a hold, a drain,
+a lease) is not let go by its `rollback` or `cleanup`. The one step a force runs is the target's
+boot step (the manifest's `[hook] boot`), after the switch and before the target's units start;
+its params file holds `updater.after_force = true`. A boot step is the hook's reconcile: it runs
+at every daemon start and after every force, with no `prepare` before it, so it must be safe to
+run again and safe on a host no step of an update has touched; told a force came, it sets the
+hook's record at rest and lets go of what the stopped update held. The force fails
+`boot_step_failed` when it does not exit 0, and then starts no unit. A package with no `run` unit
+whose whole effect is its hook must declare one: a force of one that has none fails
+`hook_not_run`. The updater also tells the next update, with the same reserved key,
+`updater.after_force` (a boolean, `true`), in the params file of every step of the next update,
+and of the updates after it until the hook has run one of their steps to its own exit (a step
+that could not start, or was killed at its bound, has not read it). It is absent otherwise. A hook
+that finds in its record another update than the one its params name, with this key set, sets the
+record at rest from what the host runs now and goes on with the update its params name, rather
+than refusing them; without the key it decides as before. Accessor: `Params::after_force`
+(`false` when absent); `Params::parse` refuses any value but a boolean. A hook released before the
+key ignores it, as every unknown `updater.*` key, and the conformance harness does not check it.
+
 `updater.previous_release` and `updater.previous_version` go together: a first install has neither,
 an update has both (`Params::parse` and `Params::validate` refuse one without the other). The
 release paths are absolute (a relative path is refused). A hook MAY refuse an unknown key of its own

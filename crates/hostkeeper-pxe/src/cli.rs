@@ -1,5 +1,6 @@
 //! The command line of `pxe`, the boot server of network install: `serve` ([`crate::serve`])
-//! and `update-hook`, the six steps of the hook the `pxe` .deb ships ([`crate::hook`]).
+//! and `update-hook`, the six steps of the hook the `pxe` .deb ships and its boot step
+//! `reconcile` ([`crate::hook`]).
 //!
 //! ```text
 //! pxe serve --mode proxy|router --address <IPv4> --dir <sealed directory>
@@ -10,7 +11,7 @@
 //!     [--serial-console <port>] [--repositories <dir>] [--reinstall <host id>]...
 //!     [--tftp-timeout-ms <n>] [--settings <file>] [--notify-systemd]
 //! pxe update-hook prepare <staged release> --params <file>
-//! pxe update-hook cutover|verify|rollback|cleanup|uninstall --params <file>
+//! pxe update-hook cutover|verify|rollback|cleanup|uninstall|reconcile --params <file>
 //! ```
 //!
 //! `serve` (network-install.md section 3, "What it serves, and how it runs"):
@@ -281,6 +282,15 @@ fn update_hook(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
+    if args.first().map(OsString::as_os_str) == Some(OsStr::new(hook::RECONCILE_STEP)) {
+        return match reconcile_params(args.get(1..).unwrap_or_default()) {
+            Ok(params) => hook::run_reconcile(host, &params, out, err),
+            Err(why) => {
+                drop(writeln!(err, "pxe update-hook: {why}"));
+                2
+            }
+        };
+    }
     let call = match Invocation::parse(args.iter().cloned()) {
         Ok(call) => call,
         Err(why) => {
@@ -296,6 +306,17 @@ fn update_hook(
         return 2;
     };
     hook::run(host, call.step, &params, call.artifact.as_deref(), out, err)
+}
+
+/// The params file of the boot step: its arguments are `--params <file>` and nothing else.
+fn reconcile_params(rest: &[OsString]) -> Result<PathBuf, String> {
+    match rest {
+        [flag, file] if flag == "--params" => Ok(PathBuf::from(file)),
+        _ => Err(format!(
+            "{} takes --params <file> and nothing else",
+            hook::RECONCILE_STEP
+        )),
+    }
 }
 
 /// `args` with, for a `serve` that names `--settings`, the file's `[serve]` table expanded into

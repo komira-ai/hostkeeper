@@ -992,17 +992,17 @@ With <code>rollback = "automatic"</code>, release-class failures reaching the la
 hosts and a minimum count mark the desired version bad and set desired back to the last version that
 converged and baked (<a href="https://github.com/komira-ai/hostkeeper/blob/main/crates/hostkeeper-coordinator/src/reconcile.rs">crates/hostkeeper-coordinator/src/reconcile.rs</a>).
 That rollback, like any desired version below the one a host runs, goes out as a <code>force_rollback</code>, the hooked update the daemon does not refuse <code>below_running</code>, through the plan and every step of the hook, so a host that took the bad version is moved back;
-only to a daemon that announced <code>force-rollback-v1</code> (another is told <code>unsupported</code>). <code>Releases.Force</code>, hookless and past the plan, stays the operator&rsquo;s repair.</p>
+only to a daemon that announced <code>force-rollback-v1</code> (another is told <code>unsupported</code>). <code>Releases.Force</code>, with no update step and past the plan, stays the operator&rsquo;s repair.</p>
 <p><strong>Holds.</strong> <code>Services.Hold</code> holds one service on one host, on a role or on the whole fleet, with a
 reason (<a href="https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/holds-and-force.md">docs/operations/holds-and-force.md</a>). A held pair is
 ordered nothing, takes no slot and is never a canary. At most
 <span data-cell="c-holds" data-source="crates/hostkeeper-coordinator/src/holds.rs" data-item="MAX_HOLDS">4096</span>
 holds are kept, and they survive a restart. <code>Hosts.Exclude</code> takes a host out of a
 service (with <code>abandon</code>, it also frees the host&rsquo;s slot at once).</p>
-<p><strong>Force and abort.</strong> <code>Releases.Force</code> orders a hookless <code>force</code> of a service to a version on the
+<p><strong>Force and abort.</strong> <code>Releases.Force</code> orders a <code>force</code>, with no update step, of a service to a version on the
 whole fleet, a role or named hosts, at each target&rsquo;s next heartbeat, past the update plan, canary,
 bake, bad marks and halts. The daemon fetches the package if needed, stops the old units, switches
-<code>current</code>, links, starts the new units and reports, running no hook
+<code>current</code>, links, starts the new units and reports, running no step of an update (only the target&rsquo;s boot step)
 (<a href="https://github.com/komira-ai/hostkeeper/blob/main/crates/hostkeeper-coordinator/src/force.rs">crates/hostkeeper-coordinator/src/force.rs</a>,
 <a href="https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-daemon/src/verbs/force">crates/hostkeeper-daemon/src/verbs/force</a>,
 <a href="https://github.com/komira-ai/hostkeeper/blob/main/docs/design/hostkeeper-design.md#56-force-the-fleet-wide-fix">design: Force</a>). A force reaches only

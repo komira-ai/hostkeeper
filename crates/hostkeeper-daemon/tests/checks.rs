@@ -146,6 +146,7 @@ fn record(version: &str, order_try: Option<u64>, state: State) -> Record {
         order_try,
         forced: false,
         force: None,
+        after_force_untold: false,
     }
 }
 
