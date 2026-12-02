@@ -11,7 +11,14 @@
 //!     `current` switched to the target; `previous` becomes the version left, and a switch to the
 //!     version `current` names changes nothing;
 //! 12. nothing, for the same reason;
-//! 13. `daemon-reload`;
+//! 13. `daemon-reload`; then step 13a, the reconcile: the target's `[hook] boot` step, from
+//!     `current`, as the daemon's start runs it but with `updater.after_force = true` in its params ([`crate::boot_step`]), so
+//!     that what the hook sets up and keeps (its record, the holds and drains of the update the
+//!     force stopped, files its steps make) is put right before the target runs. It must exit 0,
+//!     or the force fails `boot_step_failed` and starts nothing. A target whose manifest runs no
+//!     unit and has a hook command makes its whole effect in its hook: with no boot step the
+//!     force has applied nothing of it, and fails `hook_not_run` rather than report the host
+//!     converged. A target with run units and no boot step runs nothing here;
 //! 14. and 15. the target's `run` units are started, and the run set must be seen live (one of
 //!     its units active, as the observer reads a run set; a standby unit kept inactive by design
 //!     fails nothing) within `force_start_secs`, polled on the daemon's clock; then the units seen
@@ -19,7 +26,10 @@
 //!     ([`crate::builtin::start_and_settle`]), the last look being the last thing before the
 //!     verdict;
 //! 16. the verdict, `Succeeded` or `Failed` with `link_failed` (steps 9 to 12),
-//!     `daemon_reload_failed` (step 13) or `start_failed` (steps 14 and 15, the settle included);
+//!     `daemon_reload_failed` (step 13), `boot_step_failed` or `hook_not_run` (step 13a) or
+//!     `start_failed` (steps 14 and 15, the settle included). The force record keeps
+//!     `start_failed` for the two of step 13a, which an earlier release reads; the step record's
+//!     reason, which the reply and the heartbeat carry, names them;
 //! 18. when the force switched `current` to another version, the prune, whatever the verdict
 //!     ([`crate::prune::confirmed_switch`]), after the force lock point
 //!     ([`crate::prune::ForceLockPoint`]).
@@ -27,17 +37,24 @@
 //! Step 17, the report, is the verdict in the record: the status read model reports it
 //! ([`crate::ServiceStatus::forced`]). After a failure the host stays where it is: nothing is
 //! rolled back, the daemon does not try again, and the repair is a second force. Every part is
-//! safe to run twice, so a force journaled with no verdict is run again from its top.
+//! safe to run twice (the boot step is the hook's reconcile, which a daemon's start runs again
+//! too), so a force journaled with no verdict is run again from its top. A boot step whose unit
+//! cannot be stopped ends the force `boot_step_failed` and keeps the service's lock for good, as
+//! at the daemon's start (`unstoppable_unit`).
 
 use std::collections::BTreeSet;
 
-use hostkeeper_config::manifest::Expected;
+use hostkeeper_config::manifest::{Expected, Manifest};
 use hostkeeper_config::names::{ServiceName, Version};
 use hostkeeper_hook::{Class, Phase, Verdict};
 use hostkeeper_steps::record::{Record, State};
-use hostkeeper_steps::{ForceFailure, ForcePhase, ForceRecord, ForceVerdict, Layout, RecordStore};
+use hostkeeper_steps::{
+    ForceFailure, ForcePhase, ForceRecord, ForceVerdict, Layout, RecordStore, StepExit,
+};
 
 use super::Target;
+use crate::boot::ALERT_UNSTOPPABLE;
+use crate::boot_step::{self, Caller, NotRun};
 use crate::executor::{Ctx, Reply};
 use crate::locks::ServiceGuard;
 use crate::prune;
@@ -45,11 +62,55 @@ use crate::refusal::Refusal;
 
 /// The alert of a force that ended `Failed` once it had begun to change the host.
 pub const ALERT_FORCE_FAILED: &str = "force_failed";
+/// The reason of a force whose target's boot step (step 13a) did not exit 0, or could not run.
+pub const REASON_BOOT_STEP_FAILED: &str = "boot_step_failed";
+/// The reason of a force whose target runs no unit and has a hook but no boot step (step 13a):
+/// its hook is its whole effect, and the force ran none of it.
+pub const REASON_HOOK_NOT_RUN: &str = "hook_not_run";
+
+/// What failed, once the force had begun to change the host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Failure {
+    /// Steps 9 to 12: `link_failed`.
+    Link,
+    /// Step 13: `daemon_reload_failed`.
+    Reload,
+    /// Step 13a: the boot step, `boot_step_failed`.
+    BootStep,
+    /// Step 13a: a hook-only target with no boot step, `hook_not_run`.
+    HookNotRun,
+    /// Steps 14 and 15: `start_failed`.
+    Start,
+}
+
+impl Failure {
+    /// What the force record keeps: a failure of step 13a is kept as `start_failed`, one of the
+    /// tokens an earlier release reads (none of the target's units was started).
+    fn recorded(self) -> ForceFailure {
+        match self {
+            Failure::Link => ForceFailure::LinkFailed,
+            Failure::Reload => ForceFailure::DaemonReloadFailed,
+            Failure::BootStep | Failure::HookNotRun | Failure::Start => ForceFailure::StartFailed,
+        }
+    }
+
+    /// The reason the step record, the reply and the heartbeat give.
+    fn token(self) -> &'static str {
+        match self {
+            Failure::BootStep => REASON_BOOT_STEP_FAILED,
+            Failure::HookNotRun => REASON_HOOK_NOT_RUN,
+            Failure::Link | Failure::Reload | Failure::Start => self.recorded().token(),
+        }
+    }
+}
 
 /// Why the parts of a force stopped before the end.
 enum Stop {
     /// A part failed: the force ends `Failed` with this reason, and the text says what failed.
-    Failed(ForceFailure, String),
+    Failed(Failure, String),
+    /// The boot step's unit could not be stopped: the force ends `Failed` with
+    /// `boot_step_failed`, and the service's lock is kept for good.
+    Stuck(String),
     /// The record could not be written: the force stops without a verdict, and a resend of the
     /// order, or the next start, runs it again from its top.
     Journal(Reply),
@@ -57,36 +118,44 @@ enum Stop {
 
 /// A part of steps 9 to 12 that failed.
 fn link_failed(error: impl ToString) -> Stop {
-    Stop::Failed(ForceFailure::LinkFailed, error.to_string())
+    Stop::Failed(Failure::Link, error.to_string())
 }
 
 /// Steps 8 to 18 for the force `force` journals in `rec`, to `target`, with `held` the service's
-/// lock.
+/// lock, which is kept for good when the boot step's unit could not be stopped.
 pub(super) fn run(
     ctx: &Ctx,
-    held: &ServiceGuard<'_>,
+    held: ServiceGuard<'_>,
     mut rec: Record,
     mut force: ForceRecord,
     target: &Target,
 ) -> Reply {
     let service = &target.manifest.name;
     let store = ctx.store(service);
+    let mut stuck = false;
     let failure = match parts(ctx, &store, &mut rec, &mut force, target) {
         Ok(()) => None,
-        Err(Stop::Failed(failure, why)) => {
-            ctx.alert(
-                ALERT_FORCE_FAILED,
-                &format!("service={service}: {}: {why}", failure.token()),
-            );
-            Some(failure)
+        Err(Stop::Failed(failure, why)) => Some((failure, why)),
+        Err(Stop::Stuck(why)) => {
+            stuck = true;
+            Some((Failure::BootStep, why))
         }
         Err(Stop::Journal(reply)) => return reply,
     };
+    let failure = failure.map(|(failure, why)| {
+        ctx.alert(
+            ALERT_FORCE_FAILED,
+            &format!("service={service}: {}: {why}", failure.token()),
+        );
+        failure
+    });
     let switched = force.phase >= ForcePhase::Switched;
     let (verdict, reason) = verdict_of(switched, failure);
     force.verdict = Some(match failure {
         None => ForceVerdict::Succeeded,
-        Some(reason) => ForceVerdict::Failed { reason },
+        Some(failure) => ForceVerdict::Failed {
+            reason: failure.recorded(),
+        },
     });
     force.phase = ForcePhase::Verdicted;
     rec.state = State::Finished {
@@ -105,7 +174,10 @@ pub(super) fn run(
     // an alert, and the verdict stands.
     if moved {
         ctx.force_lock_point.after_switch_before_prune();
-        prune::confirmed_switch(ctx, held, service, &target.manifest.version);
+        prune::confirmed_switch(ctx, &held, service, &target.manifest.version);
+    }
+    if stuck {
+        held.keep();
     }
     Reply::Finished {
         verdict,
@@ -115,9 +187,9 @@ pub(super) fn run(
 }
 
 /// The verdict of a force and its reason: a failure after the switch is past the commit, one
-/// before it is not; a target whose units do not start is blamed on the release, a failure to
-/// link or reload on the host.
-fn verdict_of(switched: bool, failure: Option<ForceFailure>) -> (Verdict, Option<String>) {
+/// before it is not; a target whose boot step fails, that has none to apply its hook with, or
+/// whose units do not start is blamed on the release, a failure to link or reload on the host.
+fn verdict_of(switched: bool, failure: Option<Failure>) -> (Verdict, Option<String>) {
     let Some(failure) = failure else {
         return (
             Verdict::Succeeded {
@@ -131,8 +203,8 @@ fn verdict_of(switched: bool, failure: Option<ForceFailure>) -> (Verdict, Option
         false => Phase::BeforeCommit,
     };
     let class = match failure {
-        ForceFailure::StartFailed => Class::Release,
-        ForceFailure::LinkFailed | ForceFailure::DaemonReloadFailed => Class::Environment,
+        Failure::BootStep | Failure::HookNotRun | Failure::Start => Class::Release,
+        Failure::Link | Failure::Reload => Class::Environment,
     };
     (
         Verdict::Failed { phase, class },
@@ -159,7 +231,7 @@ fn journal(
     })
 }
 
-/// Steps 8 to 15. Steps 10 and 12 have nothing to do for a version a repository installer
+/// Steps 8 to 15, 13a among them. Steps 10 and 12 have nothing to do for a version a repository installer
 /// staged, which places nothing, and stay in the journal as the phases a record of an earlier
 /// release names.
 fn parts(
@@ -192,10 +264,45 @@ fn parts(
     journal(store, rec, force, ForcePhase::Linked)?;
     placer
         .reload()
-        .map_err(|error| Stop::Failed(ForceFailure::DaemonReloadFailed, error.to_string()))?;
+        .map_err(|error| Stop::Failed(Failure::Reload, error.to_string()))?;
     journal(store, rec, force, ForcePhase::Reloaded)?;
-    start(ctx, &manifest.run).map_err(|why| Stop::Failed(ForceFailure::StartFailed, why))?;
+    reconcile(ctx, manifest)?;
+    start(ctx, &manifest.run).map_err(|why| Stop::Failed(Failure::Start, why))?;
     journal(store, rec, force, ForcePhase::UnitsStarted)
+}
+
+/// Step 13a: the boot step of the target `manifest`, which `current` now names, run as a force
+/// runs it ([`boot_step::run`], [`Caller::Force`]). It passes when the step exits 0, or when the
+/// manifest names none and the target has a `run` unit or no hook command (the built-in steps);
+/// a target that runs no unit and has a hook command but no boot step fails `hook_not_run`.
+fn reconcile(ctx: &Ctx, manifest: &Manifest) -> Result<(), Stop> {
+    let service = &manifest.name;
+    match boot_step::run(ctx, service, Caller::Force) {
+        Ok(Some(StepExit { code: Some(0), .. })) => Ok(()),
+        Ok(Some(exit)) => Err(Stop::Failed(
+            Failure::BootStep,
+            boot_step::failed_exit(exit),
+        )),
+        Ok(None) if hook_only(manifest) => Err(Stop::Failed(
+            Failure::HookNotRun,
+            format!(
+                "{service} {} runs no unit and has a hook but no boot step, so a force applies nothing of it",
+                manifest.version
+            ),
+        )),
+        Ok(None) => Ok(()),
+        Err(NotRun::Failed(why)) => Err(Stop::Failed(Failure::BootStep, why)),
+        Err(NotRun::Unstoppable { why, .. }) => {
+            ctx.alert(ALERT_UNSTOPPABLE, &format!("service={service}: {why}"));
+            Err(Stop::Stuck(why))
+        }
+    }
+}
+
+/// Whether the whole effect of `manifest` is its hook's: it runs no unit, and it has a hook
+/// command (a version with none runs the built-in steps, which do nothing but start units).
+fn hook_only(manifest: &Manifest) -> bool {
+    manifest.run.is_empty() & !manifest.hook.command.is_empty()
 }
 
 /// Step 9: stops the `run` units of the version `from`, which `current` named when the force

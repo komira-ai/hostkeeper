@@ -148,7 +148,7 @@ service Releases {
   // How far a service's hosts are from its desired version. Changes nothing. Takes CI's OIDC
   // token or the operator token.
   rpc Converge(ConvergeRequest) returns (ConvergeResponse);
-  // Switch a service to a version on the targeted hosts at once, with no hook (see
+  // Switch a service to a version on the targeted hosts at once, with no step of an update (see
   // `ForceRequest`).
   rpc Force(ForceRequest) returns (ForceResponse);
   // Lift a bad mark from a version, so that it may be ordered and CI may set it again.
@@ -1044,9 +1044,11 @@ message HostCounts {
   uint32 installer_dropped = 9;
 }
 
-// Fix a service on every targeted host at once, with no hook, because a broken hook is often
-// the thing that is broken: each targeted host stops the service's units, switches to `version`,
-// links, starts the units and reports (the `force` verb of `hostkeeper.agent.v1.Order`). A force
+// Fix a service on every targeted host at once, with no step of an update, because a broken hook
+// is often the thing that is broken: each targeted host stops the service's units, switches to
+// `version`, links, runs the target's boot step (its reconcile; `boot_step_failed` or
+// `hook_not_run` when it fails or a package that runs no unit has none), starts the units and
+// reports (the `force` verb of `hostkeeper.agent.v1.Order`). A force
 // may cut running work: the units stop without a drain.
 //
 // The coordinator fills the order's package digest from the one CI registered for this service

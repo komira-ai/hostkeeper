@@ -692,9 +692,12 @@ message UpdateResult {
   // The order this is the verdict of (`Order.order_id`). The coordinator counts a verdict once per
   // host, order id and try, however often the daemon resends it. Absent from kbf's agent.
   optional string order_id = 8;
-  // The verdict of a `Force` order, which runs no hook: SUCCEEDED; FAILED before anything changed
+  // The verdict of a `Force` order, which runs no step of an update (only the target's boot step,
+  // after the switch): SUCCEEDED; FAILED before anything changed
   // on the host (`package_digest_mismatch`, `path_conflict` and the like); or FAILED after the switch, with
-  // the reason `link_failed`, `daemon_reload_failed` or `start_failed`.
+  // the reason `link_failed`, `daemon_reload_failed`, `boot_step_failed` (the target's boot step
+  // did not exit 0, and no unit was started), `hook_not_run` (the target runs no unit and has a
+  // hook but no boot step, so the force applied nothing of it) or `start_failed`.
   bool forced = 9;
   // What the hook or the daemon said of the outcome, at most 512 bytes, ending in `…` when it
   // was cut. A verify window that ended with the hook deferring says so here:
@@ -928,7 +931,8 @@ message Order {
     Install install = 4;
     // A hooked update to a lower version; only for a daemon that announced `force-rollback-v1`.
     ForceRollback force_rollback = 5;
-    // Hookless: stop the service's units, switch to the version, link, start the units, report.
+    // No step of an update: stop the service's units, switch to the version, link, run the
+    // target's boot step, start the units, report.
     // Refused for the service `hostkeeper`. Only for a daemon that announced `forced-v1`.
     Force force = 6;
     // Stop the service's units, run its `uninstall` hook and remove its package and placed paths.
