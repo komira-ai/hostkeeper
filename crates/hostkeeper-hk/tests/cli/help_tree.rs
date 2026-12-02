@@ -26,16 +26,19 @@ fn kebab(name: &str) -> String {
     out
 }
 
-/// The commands the descriptors in `pool` give: each service of a `hostkeeper.` package other
-/// than the host API's (`hostkeeper.agent.`) and the admin socket's (`hostkeeper.local.`), with
-/// its unary methods and its hand-written ones, sorted.
+/// The commands the descriptors in `pool` give: each service of a package whose first part is
+/// `hostkeeper` and whose second is neither `agent` (the host API) nor `local` (the admin
+/// socket), read part by part as the generator reads it, with its unary methods and its
+/// hand-written ones, sorted.
 fn described(pool: &DescriptorPool) -> BTreeMap<String, Vec<String>> {
     let mut tree = BTreeMap::new();
     for service in pool.services() {
         let package = service.package_name();
-        if !package.starts_with("hostkeeper.")
-            || package.starts_with("hostkeeper.agent.")
-            || package.starts_with("hostkeeper.local.")
+        let mut parts = package.split('.');
+        if parts.next() != Some("hostkeeper")
+            || parts
+                .next()
+                .is_none_or(|second| ["agent", "local"].contains(&second))
         {
             continue;
         }
