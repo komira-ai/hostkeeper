@@ -19,7 +19,9 @@ const PACKAGE: &str = "js";
 const HALTED: Option<Why> = Some(Why::Gate(Gate::Halted));
 
 /// A group of four hosts, `m1` to `m4`, that wants `js` 2.0 in one stage with every host updating
-/// at once, and `m1` reporting the hook's halt of its update to 2.0.
+/// at once, and `m1` reporting the hook's halt of its update to 2.0. The group pauses
+/// self-healing, which would retry the halt of `m1` once a newer version is desired
+/// ([`crate::halt_heal`]): the halt stands narrowed to its host, as these tests read it.
 fn halted_farm(name: &str) -> Farm {
     let farm = Farm::new(name);
     farm.group(
@@ -28,6 +30,7 @@ fn halted_farm(name: &str) -> Farm {
         Some(policy(|p| {
             p.stages = stages(&[100]);
             p.max_updating = Some(4);
+            p.self_heal_paused = true;
         })),
     );
     for host in ["m1", "m2", "m3", "m4"] {

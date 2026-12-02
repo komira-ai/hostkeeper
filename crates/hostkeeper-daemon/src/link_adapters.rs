@@ -556,10 +556,33 @@ fn own_running(service: &ServiceName, observed: Observation) -> Observation {
     }
 }
 
+/// The detail of an installed service none of whose run units the service manager has loaded:
+/// the token of [`ServiceState::Stopped`].
+pub const STOPPED: &str = "stopped";
+
+/// `observed`, the observation of an installed service (one with a `current`), as the heartbeat
+/// reports it: observed absent (the service manager finds none of its run units, as a launchd job
+/// that is not loaded) is stopped and unhealthy, [`STOPPED`], with its version kept. The
+/// coordinator reads absent as not installed and orders the install over what is installed; a
+/// service that is installed but not running is stopped. Any other observation is reported as
+/// observed.
+fn installed_stopped(observed: Observation) -> Observation {
+    if observed.liveness != Liveness::Absent {
+        return observed;
+    }
+    Observation {
+        liveness: Liveness::Stopped,
+        health: Health::Unhealthy,
+        health_detail: Some(STOPPED.to_owned()),
+        ..observed
+    }
+}
+
 impl ServiceObserver for DaemonObserver {
     /// One observation of `service` ([`observer::observe`]); a service the daemon does not
-    /// observe is `unobserved`, never absent or stopped, and the daemon's own service is never
-    /// absent ([`own_running`]). A repository package's observation also carries its drift
+    /// observe is `unobserved`, never absent or stopped, the daemon's own service is never
+    /// absent ([`own_running`]), and no other installed service is: one whose run units the
+    /// service manager does not know is stopped ([`installed_stopped`]). A repository package's observation also carries its drift
     /// ([`drift`]). Its restarts are its run units' counts at this observation, with the
     /// restarts of the last ten minutes the window counted ([`RestartWindow::record`], at the
     /// daemon's monotonic second; or the keeper's `runs` ring, [`HealthKeeper::runs`], at the
@@ -593,7 +616,7 @@ impl ServiceObserver for DaemonObserver {
                 health_body: None,
                 restarts: None,
             },
-            |seen| own_running(service, observation(&seen)),
+            |seen| installed_stopped(own_running(service, observation(&seen))),
         );
         Observation {
             drift: drift(ctx, service),

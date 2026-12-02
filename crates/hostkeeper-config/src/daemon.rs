@@ -21,6 +21,10 @@
 //! force_start_secs         = 60
 //! ```
 //!
+//! `force_settle_secs` (from 1, default 15; not in the generated configs, so that a daemon of an
+//! earlier release, which refuses a key it does not know, loads them) is how long a force watches
+//! the run units it saw active, after its start, before it reports `Succeeded`.
+//!
 //! `coordinator_ip` (an IPv4 or IPv6 address, without brackets or port; absent by default) is
 //! the coordinator's address beside its name: the daemon dials it after the addresses the name
 //! of `coordinator` looks up to and the address it last reached the coordinator at, so that a
@@ -78,6 +82,7 @@ const BOUNDS: &[(&str, Shape)] = &[
     ("fetch_timeout_secs", Shape::Value),
     ("attestation_timeout_secs", Shape::Value),
     ("force_start_secs", Shape::Value),
+    ("force_settle_secs", Shape::Value),
 ];
 
 const TOP: &[(&str, Shape)] = &[
@@ -230,6 +235,10 @@ pub struct Bounds {
     pub fetch_timeout_secs: u64,
     pub attestation_timeout_secs: u64,
     pub force_start_secs: u64,
+    /// How long a force watches the units it saw active after its start, started again once when
+    /// one stops (design section 5.6, step 15). Left out of a config, it is 15 seconds: longer
+    /// than launchd's throttle between two starts of a job (10 seconds).
+    pub force_settle_secs: u64,
 }
 
 impl Default for Bounds {
@@ -242,6 +251,7 @@ impl Default for Bounds {
             fetch_timeout_secs: 2_100,
             attestation_timeout_secs: 60,
             force_start_secs: 60,
+            force_settle_secs: 15,
         }
     }
 }
@@ -263,6 +273,7 @@ impl Bounds {
             ("fetch_timeout_secs", self.fetch_timeout_secs),
             ("attestation_timeout_secs", self.attestation_timeout_secs),
             ("force_start_secs", self.force_start_secs),
+            ("force_settle_secs", self.force_settle_secs),
         ];
         if let Some((key, _)) = all.iter().find(|(_, value)| *value == 0) {
             return Err(invalid(key, "is 0; every bound is from 1 up"));
@@ -405,6 +416,7 @@ fn bounds(top: &Fields<'_>) -> Result<Bounds, Problem> {
         attestation_timeout_secs: fields
             .number_or("attestation_timeout_secs", default.attestation_timeout_secs)?,
         force_start_secs: fields.number_or("force_start_secs", default.force_start_secs)?,
+        force_settle_secs: fields.number_or("force_settle_secs", default.force_settle_secs)?,
     })
 }
 

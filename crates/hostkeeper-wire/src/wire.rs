@@ -519,6 +519,15 @@ pub struct ServiceBeat {
         deserialize_with = "lenient"
     )]
     pub local_halt: Option<LocalHalt>,
+    /// Why the health is what it is: the observer's reason token (`status_non_2xx`,
+    /// `unreachable`, ...), as the daemon sent it over gRPC; absent when it gave none and from an
+    /// agent that predates it. A value that is no text reads as `None`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub health_reason: Option<String>,
 }
 
 impl ServiceBeat {

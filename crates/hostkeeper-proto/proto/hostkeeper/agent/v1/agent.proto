@@ -655,7 +655,8 @@ enum FailurePhase {
   // After the commit point, any other failure.
   FAILURE_PHASE_AFTER_COMMIT = 4;
   // A check whose failure no version can repair. The coordinator halts the service: no host of
-  // it is ordered until an operator clears the halt (`Releases.ClearHalt`).
+  // it is ordered until the halt is cleared (an operator's `Releases.ClearHalt`, or the
+  // coordinator's own clear: host-updates design 3.9).
   FAILURE_PHASE_HALT = 5;
 }
 

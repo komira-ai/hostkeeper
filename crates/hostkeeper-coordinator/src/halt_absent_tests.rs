@@ -14,7 +14,9 @@ use crate::halt::ABSENT_REASON;
 use crate::marks_support::{WEB, operator, rig, runs, set};
 use crate::ops::{AuditEntry, Halt, HaltOrigin, OpsState, ServiceOps};
 use crate::orders::Order;
-use crate::rollback_tests::{AUTO, ONE, restart, rig as legacy_rig, rig_over, unwritable, who};
+use crate::rollback_tests::{
+    AUTO, ONE, TWO, restart, rig as legacy_rig, rig_over, unwritable, who,
+};
 use crate::testutil::{LEGACY, Rig, beat, version};
 
 /// `service` at 1.0 in `health`, reporting that its install of 2.0 halted.
@@ -218,7 +220,7 @@ fn legacy_beat(health: Health) -> Heartbeat {
 /// Catches: a clear that reads only the listed services.
 #[tokio::test]
 async fn the_legacy_service_of_a_host_reporting_it_absent_is_cleared() {
-    let mut rig = legacy_rig("halt-absent-legacy", AUTO, ONE).await;
+    let mut rig = legacy_rig("halt-absent-legacy", AUTO, TWO).await;
     crate::rollback_tests::seed(&rig, |marks| *marks = legacy_halt());
     restart(&mut rig, AUTO);
     rig.coordinator

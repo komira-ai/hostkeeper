@@ -80,6 +80,7 @@ fn service_beat(running: &str) -> hostkeeper_wire::wire::ServiceBeat {
     let b = beat(running);
     hostkeeper_wire::wire::ServiceBeat {
         local_halt: None,
+        health_reason: None,
         name: "other".to_owned(),
         version: b.version,
         health: b.health,

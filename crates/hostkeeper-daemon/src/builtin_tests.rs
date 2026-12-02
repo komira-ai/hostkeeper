@@ -659,3 +659,213 @@ fn a_unit_whose_state_cannot_be_asked_defers_verify() {
     assert_eq!(exit.code, Some(75));
     assert_eq!(line(&exit)["detail"], "not active: web.service");
 }
+
+/// A service manager whose `is-active` answers come from a script per unit: each ask takes the
+/// next answer of the unit's script, and once the script is spent the unit gives its last answer
+/// again. A unit with no script is active. Every start is recorded; the start numbered
+/// `fail_start_number` (from 1, counted over all units) fails.
+struct Scripted {
+    answers: std::sync::Mutex<std::collections::HashMap<String, Vec<bool>>>,
+    starts: std::sync::Mutex<Vec<String>>,
+    fail_start_number: Option<usize>,
+}
+
+impl Scripted {
+    fn new(scripts: &[(&str, &[bool])]) -> Scripted {
+        let answers = scripts
+            .iter()
+            .map(|(unit, script)| ((*unit).to_owned(), script.iter().rev().copied().collect()))
+            .collect();
+        Scripted {
+            answers: std::sync::Mutex::new(answers),
+            starts: std::sync::Mutex::new(Vec::new()),
+            fail_start_number: None,
+        }
+    }
+
+    fn starts(&self) -> Vec<String> {
+        self.starts.lock().expect("the starts").clone()
+    }
+}
+
+impl UnitControl for Scripted {
+    fn daemon_reload(&self) -> Result<(), UnitControlError> {
+        Ok(())
+    }
+
+    fn stop_unit(&self, _unit: &str) -> Result<(), UnitControlError> {
+        Ok(())
+    }
+
+    fn start_unit(&self, unit: &str) -> Result<(), UnitControlError> {
+        let mut starts = self.starts.lock().expect("the starts");
+        starts.push(unit.to_owned());
+        match self.fail_start_number == Some(starts.len()) {
+            true => Err(UnitControlError {
+                action: format!("start {unit}"),
+                why: "the manager refuses".to_owned(),
+            }),
+            false => Ok(()),
+        }
+    }
+
+    fn is_active(&self, unit: &str) -> Result<bool, UnitControlError> {
+        let mut answers = self.answers.lock().expect("the answers");
+        Ok(match answers.get_mut(unit) {
+            None => true,
+            // The script is kept reversed: the next answer is the last; the final one stays.
+            Some(script) if script.len() > 1 => script.pop().unwrap_or(true),
+            Some(script) => script.first().copied().unwrap_or(true),
+        })
+    }
+}
+
+fn names(units: &[&str]) -> Vec<String> {
+    units.iter().map(|unit| (*unit).to_owned()).collect()
+}
+
+/// Proves a unit that stays active through the settle window is started once and the settle
+/// succeeds, ending when the window is over on the clock.
+#[test]
+fn a_unit_that_stays_active_settles_without_a_second_start() {
+    let units = Scripted::new(&[]);
+    let clock = FakeClock::new();
+    let result = start_and_settle(&units, &*clock, &names(&["web.service"]), 3, "the bound", 5);
+    assert_eq!(result, Ok(()));
+    assert_eq!(units.starts(), ["web.service"]);
+    assert_eq!(clock.mono_secs(), 1005);
+}
+
+/// Proves a unit that is active at the start and gone at a look of the window is started once
+/// more, and the settle succeeds once it stays active: the window begins again at the restart,
+/// here at the third look, so the settle ends five seconds after it.
+/// Catches a settle that ends the window where it began, or fails on the first drop.
+#[test]
+fn a_unit_that_drops_once_is_started_again_and_the_window_begins_again() {
+    let units = Scripted::new(&[("web.service", &[true, true, true, true, false, true])]);
+    let clock = FakeClock::new();
+    let result = start_and_settle(&units, &*clock, &names(&["web.service"]), 3, "the bound", 5);
+    assert_eq!(result, Ok(()));
+    assert_eq!(units.starts(), ["web.service", "web.service"]);
+    assert_eq!(clock.mono_secs(), 1000 + 3 + 5);
+}
+
+/// Proves a unit that is not active at a look after its second start fails the settle, naming the
+/// unit and `force_settle_secs`, with no third start.
+#[test]
+fn a_unit_that_drops_twice_fails_the_settle() {
+    let units = Scripted::new(&[("web.service", &[true, false, true, false])]);
+    let clock = FakeClock::new();
+    let result = start_and_settle(&units, &*clock, &names(&["web.service"]), 3, "the bound", 5);
+    assert_eq!(
+        result,
+        Err("web.service: was active, stopped, and was not active again after one more start, within force_settle_secs (5)".to_owned())
+    );
+    assert_eq!(units.starts(), ["web.service", "web.service"]);
+}
+
+/// Proves a standby that was never active is not watched: with `a` active and `b` never, the
+/// settle succeeds and `b` is not started again.
+#[test]
+fn a_standby_never_seen_active_is_left_out_of_the_settle() {
+    let units = Scripted::new(&[("b.service", &[false])]);
+    let clock = FakeClock::new();
+    let run = names(&["a.service", "b.service"]);
+    assert_eq!(
+        start_and_settle(&units, &*clock, &run, 3, "the bound", 4),
+        Ok(())
+    );
+    assert_eq!(units.starts(), ["a.service", "b.service"]);
+}
+
+/// Proves each watched unit has its own one restart: `a` drops at the first look of the window
+/// and `b` at a later look, after `a` was started again; both are started once more and the
+/// settle succeeds when both stay active.
+#[test]
+fn two_units_that_drop_at_different_looks_are_each_started_once_more() {
+    let units = Scripted::new(&[
+        ("a.service", &[true, false, true]),
+        ("b.service", &[true, true, true, false, true]),
+    ]);
+    let clock = FakeClock::new();
+    let run = names(&["a.service", "b.service"]);
+    assert_eq!(
+        start_and_settle(&units, &*clock, &run, 3, "the bound", 5),
+        Ok(())
+    );
+    assert_eq!(
+        units.starts(),
+        ["a.service", "b.service", "a.service", "b.service"]
+    );
+}
+
+/// Proves a unit that was started again and drops once more fails the settle while another unit
+/// that never dropped is not named.
+#[test]
+fn only_the_unit_that_dropped_twice_is_named() {
+    let units = Scripted::new(&[
+        ("a.service", &[true, false, true, false]),
+        ("b.service", &[true]),
+    ]);
+    let clock = FakeClock::new();
+    let run = names(&["a.service", "b.service"]);
+    assert_eq!(
+        start_and_settle(&units, &*clock, &run, 3, "the bound", 5),
+        Err("a.service: was active, stopped, and was not active again after one more start, within force_settle_secs (5)".to_owned())
+    );
+}
+
+/// Proves a second start that errors fails the settle with the manager's words and the unit.
+#[test]
+fn a_second_start_that_errors_fails_the_settle() {
+    let mut units = Scripted::new(&[("web.service", &[true, false])]);
+    units.fail_start_number = Some(2);
+    let clock = FakeClock::new();
+    let result = start_and_settle(&units, &*clock, &names(&["web.service"]), 3, "the bound", 5);
+    assert_eq!(
+        result,
+        Err("web.service: was active, stopped, and starting it again failed: start web.service failed: the manager refuses".to_owned())
+    );
+}
+
+/// Proves a unit that does not answer in the window counts as not active, so the settle starts
+/// it again and then fails it: the one unit seen active through the live check goes mute.
+#[test]
+fn a_unit_that_stops_answering_is_a_unit_that_stopped() {
+    struct Goes(
+        std::sync::atomic::AtomicUsize,
+        std::sync::Mutex<Vec<String>>,
+    );
+    impl UnitControl for Goes {
+        fn daemon_reload(&self) -> Result<(), UnitControlError> {
+            Ok(())
+        }
+        fn stop_unit(&self, _unit: &str) -> Result<(), UnitControlError> {
+            Ok(())
+        }
+        fn start_unit(&self, unit: &str) -> Result<(), UnitControlError> {
+            self.1.lock().expect("starts").push(unit.to_owned());
+            Ok(())
+        }
+        fn is_active(&self, unit: &str) -> Result<bool, UnitControlError> {
+            match self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+                0 => Ok(true),
+                _ => Err(UnitControlError {
+                    action: format!("is-active {unit}"),
+                    why: "no answer".to_owned(),
+                }),
+            }
+        }
+    }
+    let units = Goes(Default::default(), Default::default());
+    let clock = FakeClock::new();
+    let result = start_and_settle(&units, &*clock, &names(&["web.service"]), 3, "the bound", 5);
+    assert!(
+        matches!(&result, Err(why) if why.starts_with("web.service: was active, stopped")),
+        "{result:?}"
+    );
+    assert_eq!(
+        *units.1.lock().expect("starts"),
+        ["web.service", "web.service"]
+    );
+}

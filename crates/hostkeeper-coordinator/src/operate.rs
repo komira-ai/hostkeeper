@@ -157,7 +157,7 @@ pub(crate) fn past_held(marks: &mut ServiceOps, held: Option<u64>) -> Option<Lif
 
 /// The `clear_halt` entry of what `by` lifted of `service` in `group`, with `reason`: a halt
 /// that stood names the host that raised it; one only hosts held names none.
-fn lifted_entry(
+pub(crate) fn lifted_entry(
     by: &(impl AuditBy + ?Sized),
     service: &str,
     group: Option<&crate::host_groups::GroupName>,

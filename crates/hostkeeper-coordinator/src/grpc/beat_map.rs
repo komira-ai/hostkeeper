@@ -133,6 +133,9 @@ fn facts(entry: &proto::ServiceBeat) -> Map<String, Value> {
             }),
         );
     }
+    if let Some(reason) = &entry.health_reason {
+        object.insert("health_reason".to_owned(), reason.clone().into());
+    }
     if let Some(halt) = &entry.local_halt {
         object.insert(
             "local_halt".to_owned(),
