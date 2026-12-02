@@ -264,6 +264,7 @@ fn the_dead_man_stops_a_unit_by_name() {
         StepExit {
             code: None,
             last_line: None,
+            stderr_tail: vec!["fixture: cutover runs until it is stopped".to_owned()],
         }
     );
     assert_eq!(Outcome::from_exit(exit.code), Outcome::Failure);
@@ -324,6 +325,7 @@ fn a_long_output_is_kept_to_its_last_bytes_with_the_last_line() {
         StepExit {
             code: Some(0),
             last_line: Some(report.to_line()),
+            stderr_tail: vec!["fixture: cleanup ok".to_owned()],
         }
     );
     let logged = logged.lock().expect("the log");

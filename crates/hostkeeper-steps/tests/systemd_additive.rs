@@ -313,11 +313,15 @@ fn the_exit_and_last_line_of_systemd_run_are_the_additive_step_exit() {
     let exit = |code: Option<i32>, last_line: Option<&str>| StepExit {
         code,
         last_line: last_line.map(str::to_owned),
+        stderr_tail: Vec::new(),
     };
     assert_eq!(
         exits,
         [
-            exit(Some(0), Some(r#"{"detail":"removed"}"#)),
+            StepExit {
+                stderr_tail: vec!["svc: uninstall ok".to_owned()],
+                ..exit(Some(0), Some(r#"{"detail":"removed"}"#))
+            },
             exit(Some(1), Some(r#"{"reason":"busy"}"#)),
             exit(None, None),
         ]
@@ -340,6 +344,7 @@ fn the_exit_and_last_line_of_systemd_run_are_the_additive_step_exit() {
         StepExit {
             code: Some(3),
             last_line: Some("x".to_owned()),
+            stderr_tail: Vec::new(),
         }
     );
 }

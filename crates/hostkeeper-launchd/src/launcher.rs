@@ -356,6 +356,7 @@ fn step_exit(captured: &Captured) -> StepExit {
     StepExit {
         code: captured.code,
         last_line: captured.stdout.last_line(),
+        stderr_tail: captured.stderr.tail_lines(),
     }
 }
 

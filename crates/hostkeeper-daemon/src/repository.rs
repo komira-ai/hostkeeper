@@ -433,6 +433,7 @@ pub fn exit_of(failure: &Failure) -> StepExit {
     StepExit {
         code: Some(code),
         last_line: Some(line.to_string()),
+        stderr_tail: Vec::new(),
     }
 }
 

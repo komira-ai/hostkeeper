@@ -156,6 +156,7 @@ fn a_step_the_launcher_stopped_reports_no_exit_code() {
         StepExit {
             code: None,
             last_line: Some(LAST_LINE.to_owned()),
+            stderr_tail: Vec::new(),
         }
     );
     assert_eq!(held.stops(), [unit]);
@@ -199,6 +200,7 @@ fn a_stop_before_the_run_says_nothing_of_the_run() {
         StepExit {
             code: Some(0),
             last_line: Some(LAST_LINE.to_owned()),
+            stderr_tail: Vec::new(),
         }
     );
     assert_eq!(held.stops(), [unit]);
@@ -248,6 +250,7 @@ fn an_additive_step_the_launcher_stopped_reports_no_exit_code() {
             StepExit {
                 code,
                 last_line: Some(LAST_LINE.to_owned()),
+                stderr_tail: Vec::new(),
             },
             "stopping {stop}"
         );
@@ -274,6 +277,7 @@ fn a_stop_before_an_additive_step_says_nothing_of_it() {
         StepExit {
             code: Some(0),
             last_line: Some(LAST_LINE.to_owned()),
+            stderr_tail: Vec::new(),
         }
     );
     assert_eq!(held.stops(), [unit]);

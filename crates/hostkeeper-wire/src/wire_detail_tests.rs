@@ -150,3 +150,67 @@ fn the_deferrals_of_a_step_are_read_and_written_back() {
     assert_eq!(step(older).deferrals, None);
     assert_eq!(serde_json::to_string(&step(older)).expect("json"), older);
 }
+
+/// Catches the end of a hook's standard error lost on reading or on writing back, and a key
+/// written for none: a verdict with lines is written back byte for byte, and one without writes
+/// no `log_tail`.
+#[test]
+fn the_log_tail_of_a_verdict_is_read_and_written_back() {
+    let text = r#"{"target":"2.0","outcome":"failed","phase":"gate_release","reason":"not_ready","log_tail":["GET /readyz: 503","cache lock held"]}"#;
+    let result = read(text);
+    assert_eq!(result.log_tail, ["GET /readyz: 503", "cache lock held"]);
+    assert_eq!(serde_json::to_string(&result).expect("json"), text);
+    let none = r#"{"target":"2.0","outcome":"failed"}"#;
+    assert_eq!(read(none).log_tail, Vec::<String>::new());
+    assert_eq!(serde_json::to_string(&read(none)).expect("json"), none);
+}
+
+/// Catches a log tail kept whole however long it is, the first lines kept instead of the last,
+/// and a long line kept whole: of 25 lines, the last `MAX_LOG_TAIL_LINES` are kept; a line of
+/// `MAX_LOG_TAIL_LINE` bytes is kept and one a byte longer is cut to the bound with the mark.
+#[test]
+fn a_long_log_tail_keeps_its_last_lines_each_cut_to_the_bound() {
+    use crate::wire::{MAX_LOG_TAIL_LINE, MAX_LOG_TAIL_LINES};
+    assert_eq!(MAX_LOG_TAIL_LINES, 20);
+    assert_eq!(MAX_LOG_TAIL_LINE, 200);
+    let of = |lines: Vec<String>| {
+        let text = serde_json::json!({"target": "2.0", "outcome": "failed", "log_tail": lines});
+        read(&text.to_string()).log_tail
+    };
+    let lines: Vec<String> = (0..25).map(|n| format!("line {n}")).collect();
+    assert_eq!(of(lines.clone()), lines[5..]);
+    let exact = "x".repeat(MAX_LOG_TAIL_LINE);
+    let over = format!("{exact}y");
+    let cut = format!("{}\u{2026}", "x".repeat(MAX_LOG_TAIL_LINE - CUT_MARK.len()));
+    assert_eq!(of(vec![exact.clone(), over]), [exact, cut]);
+}
+
+/// Catches a log tail that is not a list of strings refusing the whole verdict, or being kept:
+/// each reads as empty and the rest of the verdict stands.
+#[test]
+fn a_log_tail_that_is_not_a_list_of_strings_reads_as_empty() {
+    for text in [
+        r#"{"target":"2.0","outcome":"failed","reason":"bad_unit","log_tail":"one line"}"#,
+        r#"{"target":"2.0","outcome":"failed","reason":"bad_unit","log_tail":null}"#,
+        r#"{"target":"2.0","outcome":"failed","reason":"bad_unit","log_tail":["a",7]}"#,
+    ] {
+        let result = read(text);
+        assert_eq!(result.log_tail, Vec::<String>::new(), "{text}");
+        assert_eq!(
+            result.reason.as_ref().map(|r| r.as_str()),
+            Some("bad_unit"),
+            "{text}"
+        );
+    }
+}
+
+/// Catches a halt or an acknowledgement that no longer matches its verdict because one copy
+/// holds the log tail and the other not (one stored by a coordinator before the field existed):
+/// two verdicts that differ only in their log tail are equal.
+#[test]
+fn two_verdicts_that_differ_only_in_their_log_tail_are_equal() {
+    let stored = read(r#"{"target":"2.0","outcome":"failed","reason":"not_ready"}"#);
+    let said =
+        read(r#"{"target":"2.0","outcome":"failed","reason":"not_ready","log_tail":["why"]}"#);
+    assert_eq!(stored, said);
+}

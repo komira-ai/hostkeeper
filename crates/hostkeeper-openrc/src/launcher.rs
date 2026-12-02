@@ -549,6 +549,7 @@ impl OpenrcLauncher {
             // documentation); a step ended by its bound has none already.
             code: captured.code.filter(|_| !was_stopped),
             last_line: captured.stdout.last_line(),
+            stderr_tail: captured.stderr.tail_lines(),
         })
     }
 

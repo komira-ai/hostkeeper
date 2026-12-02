@@ -140,6 +140,24 @@ pub struct Progress {
     /// Additive: written only when set, and a record without it loads as `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<HookDetail>,
+    /// The end of the standard error of the last step that did not succeed
+    /// ([`crate::Ring::tail_lines`]), empty when it wrote none: what [`Record::finished_stderr`]
+    /// gives with a verdict other than `Succeeded`. Additive: written only when not empty, and a
+    /// record without it loads as empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stderr_tail: Vec<String>,
+    /// [`Progress::stderr_tail`] as it was when the update was sent to `rollback`: a `rollback`
+    /// that succeeds reports the failure with it ([`Progress::restore_cause`]), whatever the
+    /// `rollback` itself wrote. Additive: written only when not empty, and a record without it
+    /// loads as empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cause_stderr_tail: Vec<String>,
+    /// When the running `rollback` first deferred: its window, `Bounds::rollback_defer_secs`
+    /// long, in which it is run again at the hook's wait, begins then. `None` until it defers,
+    /// and again once another `rollback` begins. Additive: written only when set, and a record
+    /// without it loads as `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rollback_deferred: Option<Stamp>,
 }
 
 /// The deferrals of `verify` in one verify window ([`Progress::deferrals`]).
@@ -232,6 +250,7 @@ impl Progress {
             text: detail.map(|kept| kept.text.clone()).unwrap_or_default(),
         })
         .filter(|cause| !cause.text.is_empty());
+        self.cause_stderr_tail = self.stderr_tail.clone();
     }
 
     /// The reason a `rollback` that succeeded reports the failure that sent the update to it
@@ -242,6 +261,7 @@ impl Progress {
         if let Some(cause) = self.cause.take() {
             self.detail = Some(cause);
         }
+        self.stderr_tail = std::mem::take(&mut self.cause_stderr_tail);
         self.reason.clone()
     }
 }
@@ -381,6 +401,18 @@ impl Record {
         }
         let kept = self.progress.detail.as_ref()?;
         (kept.reason == *reason).then_some(kept.text.as_str())
+    }
+
+    /// The end of the standard error of the step that decided how the update ended
+    /// ([`Progress::stderr_tail`]) when the record is finished with a verdict other than
+    /// `Succeeded`, and nothing otherwise.
+    pub fn finished_stderr(&self) -> &[String] {
+        match &self.state {
+            State::Finished { verdict, .. } if !matches!(verdict, Verdict::Succeeded { .. }) => {
+                &self.progress.stderr_tail
+            }
+            _ => &[],
+        }
     }
 
     /// Whether the update that follows this record carries `updater.after_force`: this record is

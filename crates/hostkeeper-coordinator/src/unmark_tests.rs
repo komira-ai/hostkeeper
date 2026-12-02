@@ -37,6 +37,7 @@ fn report(target: &str, phase: Phase, class: Option<Class>) -> UpdateResult {
         order_id: None,
         order_try: None,
         detail: None,
+        log_tail: Vec::new(),
     }
 }
 

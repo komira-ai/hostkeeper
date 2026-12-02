@@ -374,6 +374,7 @@ fn a_verdict_is_acknowledged_in_the_same_way_on_the_json_and_the_grpc_link() {
         reason: None,
         forced: false,
         detail: None,
+        log_tail: Vec::new(),
     });
     let beat = beat(vec![web]);
     let acknowledged = vec![Acknowledged {

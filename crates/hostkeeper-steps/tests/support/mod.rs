@@ -96,6 +96,8 @@ pub fn secs_of(bound: Bound) -> u64 {
 pub enum Reply {
     /// Exits with the code, the last line on standard output.
     Exit(i32, Option<&'static str>),
+    /// Exits as [`Reply::Exit`], the end of its standard error these lines.
+    Wrote(i32, Option<&'static str>, &'static [&'static str]),
     /// Killed by its bound or a signal: no code.
     Killed,
     /// The launcher cannot start the hook.
@@ -239,10 +241,17 @@ impl StepLauncher for Fake {
             Reply::Exit(code, line) => Ok(StepExit {
                 code: Some(code),
                 last_line: line.map(str::to_owned),
+                stderr_tail: Vec::new(),
+            }),
+            Reply::Wrote(code, line, stderr) => Ok(StepExit {
+                code: Some(code),
+                last_line: line.map(str::to_owned),
+                stderr_tail: stderr.iter().map(|line| (*line).to_owned()).collect(),
             }),
             Reply::Killed => Ok(StepExit {
                 code: None,
                 last_line: None,
+                stderr_tail: Vec::new(),
             }),
             Reply::NoStart => Err(LaunchError::NoStart("no such file".to_owned())),
             Reply::Lost => Err(LaunchError::Launcher("the updater died".to_owned())),
@@ -302,6 +311,7 @@ impl Rig {
             verify_deadline_secs: 1600,
             promotion_ceiling_secs: 3600,
             cleanup_retries: 3,
+            rollback_defer_secs: 600,
         }
     }
 

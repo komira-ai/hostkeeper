@@ -20,6 +20,7 @@ fn ended(code: i32, line: &str) -> SwitchError {
     SwitchError::Ended(StepExit {
         code: Some(code),
         last_line: Some(line.to_owned()),
+        stderr_tail: Vec::new(),
     })
 }
 
@@ -107,6 +108,7 @@ fn a_switch_that_ends_cutover_without_a_code_fails_the_step() {
         Toward::Target => Err(SwitchError::Ended(StepExit {
             code: None,
             last_line: None,
+            stderr_tail: Vec::new(),
         })),
         _ => Ok(()),
     });
@@ -252,6 +254,7 @@ fn a_builtin_that_fails_cutover_rolls_back() {
         Step::Cutover => StepExit {
             code: Some(1),
             last_line: Some(r#"{"class":"release","reason":"units_down"}"#.to_owned()),
+            stderr_tail: Vec::new(),
         },
         _ => BUILTIN_EXIT,
     });

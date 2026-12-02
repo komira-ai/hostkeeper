@@ -872,6 +872,7 @@ impl KeepingHook {
         Some(StepExit {
             code: Some(code),
             last_line: line,
+            stderr_tail: Vec::new(),
         })
     }
 

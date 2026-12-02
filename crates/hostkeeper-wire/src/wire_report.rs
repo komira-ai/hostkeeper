@@ -571,3 +571,23 @@ impl<'de> Deserialize<'de> for Answer {
         })
     }
 }
+
+/// The most lines of a [`crate::wire::UpdateResult::log_tail`] a reader keeps.
+pub const MAX_LOG_TAIL_LINES: usize = 20;
+/// The most bytes of a line of a [`crate::wire::UpdateResult::log_tail`] a reader keeps.
+pub const MAX_LOG_TAIL_LINE: usize = 200;
+
+/// A log tail as [`crate::wire::UpdateResult::log_tail`] reads it: its last
+/// [`MAX_LOG_TAIL_LINES`] lines, each cut to [`MAX_LOG_TAIL_LINE`] with the mark
+/// ([`crate::wire::cut_marked`]), and empty for anything but a list of strings.
+pub(crate) fn log_tail_lines<'de, D>(d: D) -> Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let lines: Vec<String> = lenient(d)?.unwrap_or_default();
+    let skip = lines.len().saturating_sub(MAX_LOG_TAIL_LINES);
+    Ok(lines[skip..]
+        .iter()
+        .map(|line| crate::wire::cut_marked(line, MAX_LOG_TAIL_LINE))
+        .collect())
+}
