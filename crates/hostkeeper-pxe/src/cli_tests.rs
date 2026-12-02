@@ -446,6 +446,57 @@ fn each_update_hook_step_reaches_its_step() {
     fs::remove_file(setup.path("params.toml")).expect("remove");
 }
 
+/// `update-hook reconcile --params <file>` reaches the boot step, which names itself on its
+/// refusal and does nothing when `current` already points at the target; any other arguments
+/// after `reconcile` exit 2 with one line and run nothing.
+///
+/// Catches a manifest's `hook.boot` that the program refuses as an unknown step, so that no
+/// daemon start or force could ever run it.
+#[test]
+fn update_hook_reconcile_reaches_the_boot_step() {
+    let setup = Setup::new("verbs-reconcile");
+    let missing = setup.path("missing.toml").display().to_string();
+    let (status, out, err) = run_step(
+        &["update-hook", "reconcile", "--params", &missing],
+        setup.owner,
+        &[],
+    );
+    assert_eq!(status, 1);
+    assert!(
+        err.starts_with(&format!("pxe reconcile: {missing}: ")),
+        "{err}"
+    );
+    assert!(out.contains("\"reason\":\"bad_params\""), "{out}");
+
+    setup.versions(&["1.2.3"]);
+    std::os::unix::fs::symlink("1.2.3", setup.boot.join("current")).expect("current");
+    let params = setup.params(Some("1.2.3"), None, "").display().to_string();
+    let (status, out, err) = run_step(
+        &["update-hook", "reconcile", "--params", &params],
+        setup.owner,
+        &[],
+    );
+    assert_eq!((status, out.as_str(), err.as_str()), (0, "", ""));
+
+    for args in [
+        vec!["update-hook", "reconcile"],
+        vec!["update-hook", "reconcile", "--params"],
+        vec!["update-hook", "reconcile", "--params", "p", "q"],
+        vec!["update-hook", "reconcile", "/staged", "--params", "p"],
+    ] {
+        let (status, out, err) = run_step(&args, setup.owner, &[]);
+        assert_eq!(
+            (status, out.as_str(), err.as_str()),
+            (
+                2,
+                "",
+                "pxe update-hook: reconcile takes --params <file> and nothing else\n"
+            ),
+            "{args:?}"
+        );
+    }
+}
+
 /// `update-hook drain` and `update-hook resume` parse and reach the hook, which refuses each with
 /// valid params: exit 1, `pxe <step>: <detail>` on standard error, and the report of class
 /// `environment` and reason `unsupported_step` on standard output. pxe's manifest names neither

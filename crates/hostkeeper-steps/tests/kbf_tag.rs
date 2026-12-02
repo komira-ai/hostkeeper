@@ -55,6 +55,7 @@ fn expected(name: &str) -> Record {
         order_try: None,
         forced: false,
         force: None,
+        after_force_untold: false,
     };
     match name {
         "pending" => Record {
@@ -316,6 +317,7 @@ fn kbf_ci_record() -> Record {
         order_try: None,
         forced: false,
         force: None,
+        after_force_untold: false,
     }
 }
 

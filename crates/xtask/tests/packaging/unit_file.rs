@@ -5,6 +5,7 @@
 use hostkeeper_link::CALL_SECS;
 
 use crate::daemon_flags::parse_flags;
+use crate::memory::{DAEMON_MEMORY, check_daemon_memory};
 use crate::unit::{self, Unit};
 use crate::{Kind, altered, refuses};
 
@@ -48,6 +49,8 @@ fn unit_keys() -> Vec<(&'static str, Vec<&'static str>)> {
         "RestartSec",
         "RestartMode",
         "WatchdogSec",
+        "MemoryMin",
+        "OOMScoreAdjust",
     ];
     vec![
         (
@@ -770,5 +773,72 @@ fn each_unit_holds_only_the_keys_the_design_names() {
             "[Service] ExecStartPre= is not",
         ));
         refuses(check_unit_keys, &cases);
+    }
+}
+
+/// Catches a daemon unit that a host-wide memory stall can starve or the OOM killer can pick
+/// first: no `MemoryMin=`, one under the daemon's measured memory, one that is a percentage or
+/// `infinity` rather than an amount or overflows, and an `OOMScoreAdjust=` that is missing, 0 or
+/// above, under -1000, or not a number.
+#[test]
+fn hostkeeper_unit_protects_memory() {
+    for kind in Kind::ALL {
+        let text = kind.read();
+        let check = |t: &str| check_daemon_memory(t).map(|_| ());
+        assert_eq!(check(&text), Ok(()), "{}", kind.path());
+        let min = "MemoryMin=640M\n";
+        let oom = "OOMScoreAdjust=-900\n";
+        let cases = [
+            (altered(&text, min, ""), "[Service] has no MemoryMin="),
+            (altered(&text, min, "MemoryMin=0\n"), "MemoryMin=0 is under"),
+            (
+                altered(&text, min, "MemoryMin=256M\n"),
+                "MemoryMin=256M is under the 480000000 bytes",
+            ),
+            (
+                altered(&text, min, &format!("MemoryMin={}\n", DAEMON_MEMORY - 1)),
+                "MemoryMin=479999999 is under",
+            ),
+            (
+                altered(&text, min, "MemoryMin=5%\n"),
+                "MemoryMin=5% is not an amount",
+            ),
+            (
+                altered(&text, min, "MemoryMin=infinity\n"),
+                "MemoryMin=infinity is not an amount",
+            ),
+            (
+                altered(&text, min, "MemoryMin=99999999999T\n"),
+                "MemoryMin=99999999999T is not an amount",
+            ),
+            (altered(&text, oom, ""), "[Service] has no OOMScoreAdjust="),
+            (
+                altered(&text, oom, "OOMScoreAdjust=0\n"),
+                "OOMScoreAdjust=0 is not below 0",
+            ),
+            (
+                altered(&text, oom, "OOMScoreAdjust=500\n"),
+                "OOMScoreAdjust=500 is not below 0",
+            ),
+            (
+                altered(&text, oom, "OOMScoreAdjust=-1001\n"),
+                "OOMScoreAdjust=-1001 is not below 0 and at least -1000",
+            ),
+            (
+                altered(&text, oom, "OOMScoreAdjust=low\n"),
+                "OOMScoreAdjust=low is not a whole number",
+            ),
+        ];
+        refuses(check, &cases);
+        // The bounds themselves: exactly the measured memory, in bytes and with a suffix, and
+        // the scores -1 and -1000.
+        let exact = altered(&text, min, &format!("MemoryMin={DAEMON_MEMORY}\n"));
+        assert_eq!(check_daemon_memory(&exact), Ok(DAEMON_MEMORY));
+        let suffixed = altered(&text, min, "MemoryMin=1G\n");
+        assert_eq!(check_daemon_memory(&suffixed), Ok(1 << 30));
+        for score in ["-1", "-1000"] {
+            let text = altered(&text, oom, &format!("OOMScoreAdjust={score}\n"));
+            assert_eq!(check(&text), Ok(()), "{score}");
+        }
     }
 }

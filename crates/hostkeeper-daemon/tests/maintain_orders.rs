@@ -198,6 +198,7 @@ fn an_unfinished_step_record_refuses_the_turn() {
         order_try: Some(1),
         forced: false,
         force: None,
+        after_force_untold: false,
     };
     RecordStore::new(&dir)
         .save(&pending)

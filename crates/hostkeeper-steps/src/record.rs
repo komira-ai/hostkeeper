@@ -349,6 +349,12 @@ pub struct Record {
     /// Additive: written only when set, and a record without it loads as `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub force: Option<ForceRecord>,
+    /// The params file of this update carries `updater.after_force`
+    /// ([`hostkeeper_hook::AFTER_FORCE_KEY`]) and the hook has not yet run a step of it to an
+    /// exit: until it has, the next update carries the key too ([`Record::after_force_next`]).
+    /// Additive: written only when set, and a record without it loads as `false`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub after_force_untold: bool,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -375,6 +381,13 @@ impl Record {
         }
         let kept = self.progress.detail.as_ref()?;
         (kept.reason == *reason).then_some(kept.text.as_str())
+    }
+
+    /// Whether the update that follows this record carries `updater.after_force`: this record is
+    /// the journal of a `force`, which stopped whatever update the hook's record holds, or of an
+    /// update that carries the key and whose hook has not yet run a step of it to an exit.
+    pub fn after_force_next(&self) -> bool {
+        self.force.is_some() || self.after_force_untold
     }
 
     /// Closes the update as a `force` closes one it stopped: `forced` set, and `Failed` with the
