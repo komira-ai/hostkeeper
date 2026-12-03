@@ -27,7 +27,10 @@ with a reason; `Services.Unhold` releases it. A hold freezes the service where i
   place in a stage and does not count towards one being done), never holds back a bake, and is
   left out of the convergence and of the hosts an automatic rollback is counted against, so it
   never blocks the others. An update the host was already running, or had been ordered, when the
-  hold was set finishes, and holds the slot until it ends (`Hosts.Abort` stops it).
+  hold was set finishes, and holds the slot until it ends (`Hosts.Abort` stops it). An order the
+  host had not yet reported when the hold was set no longer holds the other services' rollouts
+  (`rollout_elsewhere`): holding a stuck host frees them, while the host itself still takes no
+  other update until the order ends.
 - Automatic rollback and a version marked bad do not reach a held pair. A held host that runs a
   version marked bad is an alert: `Alerts.List` lists it, an error-level log line with
   `alert=held_on_bad_version` is logged once when it appears, and the status flags the host.

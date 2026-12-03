@@ -7,8 +7,11 @@
 //! version marked bad does not reach it. A held pair takes no update slot, is in no stage of the
 //! service's update plan ([`crate::stages`]: it takes no place in a stage and does not count
 //! towards one being done), never holds back a bake and is left out of the convergence and of the
-//! hosts a rollback is counted against; an update it was already running, or an order it was
-//! given, when the hold was set still counts as live until it ends. The host never learns of the hold.
+//! hosts a rollback is counted against; an update it was already running when the hold was set
+//! still counts as live until it ends. An order it was given before the hold still holds its slot
+//! and keeps the host busy for its other services until it ends, but no longer makes the
+//! service's rollout live ([`crate::fleet::Fleet::order_is_live`]): a host held because it is
+//! stuck does not hold every other service's rollout. The host never learns of the hold.
 //!
 //! The holds are kept in the ops file ([`crate::ops::OpsState::holds`]), so they survive a
 //! restart. A role hold is matched against the host's role at the time of each decision, so a
