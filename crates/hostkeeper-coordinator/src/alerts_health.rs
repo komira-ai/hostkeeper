@@ -1,8 +1,8 @@
 //! The host alerts derived from a host's hardware health (docs/design/host-health-alerts.md
 //! section 5.1), one function per input. Built: [`storage_failing`] of a nearly full filesystem,
-//! from the heartbeat's `HostHealth.filesystems`. The derivations from the hardware event log, the
-//! store of each host's last health and the alerts' raising and clearing are HH5's, which calls
-//! these.
+//! from the heartbeat's `HostHealth.filesystems`, which [`super::log_alerts`] calls for the last
+//! health of each host; it derives the alerts from the hardware event log as well, and
+//! [`super::journal`] writes the alerts' raising and clearing to the log.
 //!
 //! **A nearly full filesystem** is `storage_failing` at 90% used a warning and at 97% critical
 //! ([`FULL_WARNING_PERCENT`], [`FULL_CRITICAL_PERCENT`]), "used" being the size less the

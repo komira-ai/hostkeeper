@@ -65,7 +65,7 @@ pub(crate) struct Migration {
 }
 
 /// The migrations this binary ships, in order.
-pub(crate) const SHIPPED: [(i32, &str, &str); 33] = [
+pub(crate) const SHIPPED: [(i32, &str, &str); 34] = [
     (1, "state", include_str!("migrations/0001_state.sql")),
     (
         2,
@@ -210,6 +210,11 @@ pub(crate) const SHIPPED: [(i32, &str, &str); 33] = [
         33,
         "hardware_events",
         include_str!("migrations/0033_hardware_events.sql"),
+    ),
+    (
+        34,
+        "host_baselines",
+        include_str!("migrations/0034_host_baselines.sql"),
     ),
 ];
 

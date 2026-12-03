@@ -2,7 +2,8 @@
 //! section 8), of the MDM setup's (`docs/design/coordinator-mdm.md`, section 4.9, the `mdm_*`
 //! ones), of the console's (`docs/design/console-broker.md`, decision D4), of the Xcode store's
 //! (`xcode_put`, `xcode_remove`, `xcode_partial_remove`) and of the maintenance runs' (`maintenance_schedule`,
-//! `maintenance_cancel`, `maintenance_retry_host`, `maintenance_put_back`, and the coordinator's `maintenance_start` and `maintenance_step`). Each is an additive string of the existing `action` field; `by` and
+//! `maintenance_cancel`, `maintenance_retry_host`, `maintenance_put_back`, and the coordinator's `maintenance_start` and `maintenance_step`)
+//! and of the alerts' (`alert_acknowledge`, `alert_rebaseline`). Each is an additive string of the existing `action` field; `by` and
 //! `subject` say who did it and whom or what it concerned.
 //!
 //! The console's lines change no operations state: they are appended with
@@ -137,6 +138,12 @@ pub const MAINTENANCE_START: &str = "maintenance_start";
 /// for `macos` left out, by why (`run <id> waiting mdm_conflict`, `run <id> skipped
 /// no_update_account`).
 pub const MAINTENANCE_STEP: &str = "maintenance_step";
+/// An operator's `Alerts.Acknowledge` of a host's alert, by the operator, with the host as the
+/// entry's `node_id` and the notes as its reason.
+pub const ALERT_ACKNOWLEDGE: &str = "alert_acknowledge";
+/// An operator's `Alerts.Rebaseline` of a host's capacity, by the operator, with the host as the
+/// entry's `node_id` and the notes as its reason.
+pub const ALERT_REBASELINE: &str = "alert_rebaseline";
 
 /// The action of an audit line that changes no operations state: one of the console's, which
 /// [`crate::ops::OpsStore::append_audit_only`] appends outside the `/v1/status` ring.

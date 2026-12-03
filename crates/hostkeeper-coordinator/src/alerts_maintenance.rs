@@ -101,6 +101,16 @@ pub(super) fn not_back(ops: &OpsState) -> Vec<Alert> {
         .collect()
 }
 
+/// Whether the host `host` is in its turn of a run: a turn of it is stored at a step that has
+/// started and not ended ([`Step::in_turn`]), as `Hosts.Move` reads it. An alert that a planned
+/// reboot would raise is not raised while it stands.
+pub(crate) fn in_turn(ops: &OpsState, host: &str) -> bool {
+    ops.maintenance_runs
+        .iter()
+        .flat_map(|run| run.hosts.iter())
+        .any(|turn| turn.host_id == host && turn.step.in_turn())
+}
+
 /// Whether the host `host` has a turn of any run stored rebooting or not back.
 fn away(ops: &OpsState, host: &str) -> bool {
     ops.maintenance_runs

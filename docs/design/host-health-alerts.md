@@ -2,7 +2,8 @@
 
 Status: design, built in part (the wire of HH1, the daemon's state file of HH3, its Linux capacity report of HH4, its rasdaemon
 source of HH9, its SMART and hwmon sources of HH11, the Linux kernel sources of HH10, its reader of the BMC's event log of HH8,
-and the Mac's sources of HH12 and HH13, marked **Built** where they are). It extends the alerts of
+the Mac's sources of HH12 and HH13, and the coordinator's baseline, alerts, notes and heartbeat of HH5, marked **Built** where they
+are). It extends the alerts of
 [hostkeeper-design.md](hostkeeper-design.md) section 6.7 (Built: `Alerts.List`, `hk alerts list`,
 `crates/hostkeeper-coordinator/src/alerts.rs` and its `alerts_*.rs` modules, the book `alerts_book.rs`), the daemon's observation of
 its services ([service-observation.md](../service-observation.md); Built: `crates/hostkeeper-observe`), the maintenance runs' drain
@@ -138,8 +139,8 @@ A table of the coordinator's operations store, `hardware_events`, keyed by `host
 and by time (Built: migration `0033_hardware_events.sql`, `store/postgres/hardware_rows.rs`), or, over files, the file
 `<state-file>.hardware-events`, one JSON line per record (Built: `hardware_files.rs`), the two held to one behaviour by one contract
 test (`hardware_log_tests.rs`, `conformance`). A record is written by a conditional insert on its key, so a record that two
-coordinators receive, or that a daemon sends again, is written once (Built: `Coordinator::write_hardware_events`, which no heartbeat
-calls until HH5). `Hardware.Log` (Built, `hk hardware log --host-id <host>` or `--serial <serial>`, `--since-unix`, `--component`,
+coordinators receive, or that a daemon sends again, is written once (Built: `Coordinator::write_hardware_events`, which the heartbeat calls with the `events` of each beat's `HostHealth`,
+by `Coordinator::hear_health` of `host_health.rs`, HH5). `Hardware.Log` (Built, `hk hardware log --host-id <host>` or `--serial <serial>`, `--since-unix`, `--component`,
 `--severity`, the least severity listed) lists a log newest first, paged; the host's page shows it (HH15). A
 DIMM slot that fails twice in a year, or a machine whose disks keep failing, is one filter away.
 
@@ -281,7 +282,8 @@ what they record. Macs need nothing installed.
 
 A new optional message on the heartbeat, `HostHealth` (`HeartbeatRequest` field 21, New: fields 1 to 20 are taken), sent once the
 coordinator's answer has advertised the feature `host-health-v1`, the mechanism of `maintenance-v1` (Built: the daemon's features and
-the coordinator's `OFFERED` in `crates/hostkeeper-coordinator/src/features.rs` each gain the name). It goes on the gRPC route only
+the coordinator's `FEATURES` and `OFFERED` in `crates/hostkeeper-coordinator/src/features.rs` each have the name, and the gRPC heartbeat
+hands the health to `Coordinator::hear_health` of `host_health.rs`, HH5). It goes on the gRPC route only
 (the JSON route is frozen) and counts toward the heartbeat's bound on both, as the trusted root does (Built:
 `crates/hostkeeper-link/src/beat.rs`).
 
@@ -321,12 +323,12 @@ non-2xx reply, so js-agent's `503 not placeable: <reason>` reaches the coordinat
 restarts in the last 10 minutes, the last result and exit status).
 
 **Held until written** (Built: `crates/hostkeeper-daemon/src/health_state.rs`, the queue, and `host_health.rs`, the
-`HostHealthSource` of `crates/hostkeeper-link/src/host_health.rs`, which no coordinator advertises yet). The daemon keeps every
+`HostHealthSource` of `crates/hostkeeper-link/src/host_health.rs`, which every coordinator of this release advertises). The daemon keeps every
 record it has made in a queue of its state file (at most 256; past that the oldest
 `info` records of a source are folded into one `info` record that counts them, and no warning or critical record is ever folded). It
 sends at most 6 of them in a beat, the most severe first, then the oldest. The coordinator writes each to the log by its `event_id` and
-answers with the ids it wrote (New: `HeartbeatResponse.health_written`, an answer field sent only to an agent that announced
-`host-health-v1`, so it joins `GATED_FIELDS` of `features.rs`, Built); the daemon then drops them from its queue. A record whose beat
+answers with the ids it wrote (Built: `HeartbeatResponse.health_written`, an answer field sent only to an agent that announced
+`host-health-v1`, so it joins `GATED_FIELDS` of `features.rs`, Built: HH5, which fills it with the ids of every event of a health the coordinator wrote, and none when the write failed); the daemon then drops them from its queue. A record whose beat
 was lost, or that a coordinator restart missed, is sent again, and the conditional insert writes it once. A burst of 20 SEL entries
 takes four beats, and loses none. A condition stays in the log as asserted until its `deasserted` record is written, so nothing needs
 sending twice to stay visible.
@@ -383,13 +385,16 @@ The daemon reports the capacity in every beat (Built, on Linux: `crates/hostkeep
 every heartbeat that has room for them (the daemon is not told which heartbeats arrived, so a count of first heartbeats could be
 spent on lost ones), with the source state
 `smbios`: `unsupported` with no entries, `unreadable` when an entry does not decode; on a board of more than 32 slots the populated
-ones go first); the coordinator keeps the baseline per host in its operations store (New: a table of
-both backends; the files-store coordinator keeps its fleet in memory, and the Postgres one only each host's last beat, so a baseline
-must be a record of its own) and judges memory by two comparisons:
+ones go first); the coordinator keeps the baseline per host (Built, HH5: the table `host_baselines` of the Postgres store, migration
+`0034_host_baselines.sql` and `store/postgres/baseline_rows.rs`, or over files `<state-file>.baselines`, `baseline_files.rs`; the
+judging is the pure function of `baseline_judge.rs`, the rest `baseline.rs`; the files-store coordinator keeps its fleet in memory,
+and the Postgres one only each host's last beat, so a baseline is a record of its own, keyed by the host id) and judges memory by two comparisons:
 
 - **(a) The DIMM list against the inventory.** The inventory record gains the installed memory, `installed_memory_bytes` and
-  `memory_modules` (New: `InventoryRecord` fields 18 and 19 of `enrollment.proto`; fields 1 to 17 are taken; set with
-  `Enrollment.UpdateRecord`, Built, and shown on the Inventory page). The populated SMBIOS slots must number `memory_modules` and their
+  `memory_modules` (`InventoryRecord` fields 18 and 19 of `enrollment.proto`; fields 1 to 17 are taken; set with
+  `Enrollment.UpdateRecord`, Built, whose request gains the optional fields 5 and 6, Built: HH5, both or neither, the bytes zero exactly when the modules are; the
+  coordinator keeps the installed memory with the host's baseline, keyed by the host id, not in the operations file, and fills the two
+  fields of every record it answers from it; the Inventory page's fields are HH15). The populated SMBIOS slots must number `memory_modules` and their
   sizes must sum to `installed_memory_bytes`, exactly: SMBIOS reports module sizes, not usable memory, so there is no tolerance. A
   slot empty or smaller is a `capacity_short` record naming the slot. A firmware that maps a failed module out may still list it [V:
   how each board reports a disabled DIMM], which is why (b) exists.
@@ -476,7 +481,10 @@ that changes the host, the cordon, is a maintenance run, which runs each service
 
 Alerts stay derived, as today (Built: `alerts.rs`, one function per kind, `Subject` the identity); the new hardware kinds are derived
 from the log. `alerts.rs` is at 998 lines (R12), so HH0 (section 12) first moves `Kind` and its `log_token`, `severity` and `proto` to
-their own module; the new derivations go in `alerts_health.rs`.
+their own module (Built: `alerts_kind.rs`); the new derivations go in `alerts_log.rs` (Built, HH5: the five kinds `hardware_fault`,
+`capacity_regressed`, `storage_failing`, `unexpected_reboot` and `bmc_missing`, from each heard host's log and last health), and the
+journal of `alert_raised` and `alert_cleared` records in `alerts_journal.rs`. The other two new kinds, the service ones and
+`host_not_monitored`, are HH7 and HH16.
 
 | Kind (log token) | `AlertKind` | Derived from | Severity | Cordons (6) |
 |---|---|---|---|---|
@@ -496,7 +504,7 @@ when it is first observed and an `alert_cleared` record when it ends (5.2), unde
 host's log holds the whole history of its alerts (decision 7), hardware or not.
 
 **`silent_host` becomes critical** (decision 4: a host that is completely off or silent is critical): its arm moves from the warning
-list to the critical list of `Kind::severity` (Built: `alerts.rs`). Its identity, meaning, threshold and log token do not change, and
+list to the critical list of `Kind::severity` (Built, HH5: `alerts_kind.rs`). Its identity, meaning, threshold and log token do not change, and
 the coordinator writes a `host` record to the log when it begins and ends. This is the one change to an existing kind.
 
 The `ALERT_KIND_*` values and their log tokens are added to `operator.proto`, nothing renumbered (B8). Each threshold is a coordinator
@@ -504,10 +512,10 @@ flag with the default above (S2: flags, not environment), like the alert flags o
 `Alert` message (Built: fields 1 to 14) gains `last_seen_unix` 15, `acknowledged` 16, `likely_cause` 17, `events` 18 (the `event_id`s
 of the log records it is derived from) and `finding` 19 (below).
 
-**Identity.** The `Subject` (Built: kind, service, host, version, request, other host, group) gains one part, `finding`: the records'
+**Identity.** The `Subject` (Built: kind, service, host, version, request, other host, group) gains one part, `finding` (Built, HH5): the records'
 `code` and `subject` (`memory_uncorrectable/DIMM D1`), and for `unexpected_reboot` the boot id, so two DIMMs' faults are two alerts and
-the same DIMM's hundredth record is one. The new kinds are not written to the `alerts` rows (Built: `store/postgres/alert_rows.rs`,
-keyed by the first six parts), which decide which coordinator logs an alert: a coordinator of the release before deletes every row it
+the same DIMM's hundredth record is one. The new kinds are not written to the `alerts` rows (Built, HH5: `Kind::noted_in_rows` of `alerts_kind.rs`; the rows
+of `store/postgres/alert_rows.rs` are keyed by the first six parts), which decide which coordinator logs an alert: a coordinator of the release before deletes every row it
 did not derive. Their once-logging is the log's own conditional insert (2.3).
 
 `service_unhealthy` keeps an `unhealthy_since` per host and service in the operations store (New, both backends), the same on every
@@ -519,17 +527,20 @@ for one service at once (a lease-server outage answers 503 to every js-agent), i
 ### 5.2 Clearing, acknowledging, notes: records of the same log
 
 - **Clearing.** An alert ends when its records no longer derive it: the condition is deasserted, or the event is older than its
-  window, or the service is healthy again. Today the book forgets an alert and logs nothing; New, the coordinator writes a record
-  `alert_cleared` (`about` the alert's first record) and a `cleared` log line (`alert=cleared kind=<kind> host=<host>`).
+  window, or the service is healthy again. Today the book forgets an alert and logs nothing; Built (HH5, `alerts_journal.rs`): the coordinator writes a record
+  `alert_cleared` (`about` the alert's `alert_raised` record) and a `cleared` log line (`alert=cleared kind=<kind> host=<host>`).
 - **Silence.** A host that stops beating keeps its records and its alerts, shown "as of <time>"; records are not cleared by silence.
 - **Acknowledge, rebaseline and put back** are the coordinator's: an acknowledgement held by the daemon is lost with its state file and
   cannot be given to a host that is down. **Any operator** may do each, and **each needs notes on what was done** (decision 3): the call
   is refused `notes_required` without them, and a CI token is refused all three, as it is `Alerts.List`. Each writes a `note` record
   to the host's log (`source` `operator`, `by` the operator, `about` the alert's first record, `message` the notes) and is audited
-  under the caller's name, the notes as the entry's reason. New RPCs of `operator.proto`, and so new verbs of `hk`, whose commands are
-  generated from the protos (Built: `ctl_gen.rs` of `hostkeeper-proto`): `hk alerts ack --host-id <host> --finding <code/subject> --notes <text>` (the alert's `finding`, so two DIMMs are told apart)
-  and `hk alerts rebaseline --host-id <host> --notes <text>`; putting a host back is the Built `Maintenance.PutBack`
-  (`hk maintenance put-back`), whose `reason` becomes required for every turn and is written to the log as the put back's notes.
+  under the caller's name, the notes as the entry's reason. Built (HH5): the RPCs `Alerts.Acknowledge` and `Alerts.Rebaseline` of `operator.proto` (`alerts_notes.rs`), and so the verbs of `hk`,
+  whose commands are generated from the protos (Built: `ctl_gen.rs` of `hostkeeper-proto`): `hk alerts acknowledge --host-id <host> --finding <code/subject> --notes <text>` (the alert's `finding`, so two DIMMs are told apart)
+  and `hk alerts rebaseline --host-id <host> --notes <text>`. The notes are 1 to 120 bytes with no control character; the refusals are
+  `notes_required` (no notes), `invalid_request` (too long, a control character, a host id that is no node id, an empty or over long
+  finding), `unknown_alert` (no current alert of the host with that finding), `unknown_host` (no baseline held of the host) and
+  `audit_unavailable` (the audit entry could not be written, so nothing else is); putting a host back is the Built `Maintenance.PutBack`
+  (`hk maintenance put-back`), whose `reason` becomes required for every turn and is written to the log as the put back's notes (New, HH14).
 - An acknowledged alert is still derived but flagged: it leaves the banner, and comes back as new on a new boot id or a worse
   severity. A rebaseline replaces the stored baseline (and confirms an `unconfirmed` one), and the `capacity_short` record is
   deasserted.
@@ -594,7 +605,7 @@ alert, and `ui/health.js` turns the alerts that name a host, and its unhealthy s
   "2 hosts need attention", one line each with the alert's first line, by time, linking to the host. An acknowledged alert leaves it.
   The alert strip stays. The banner reads `Alerts.List`, which `ui/calls.json` then lists for every page.
 - **A badge per host**: red for critical, amber for warning, grey for sources not monitored, blue "cordoned for repair", on the fleet
-  and the rack and lab views ([ui-shell-lab.md](ui-shell-lab.md)). `HEALTH_ALERTS` of `ui/health.js` gains the new kinds.
+  and the rack and lab views ([ui-shell-lab.md](ui-shell-lab.md)). `HEALTH_ALERTS` of `ui/health.js` has the five kinds of HH5 (Built: `ui/health.js`, a reason for each finding, an acknowledged alert still a reason).
 - **The host's page**: a **Hardware** panel with the baseline (memory against the inventory, the DIMM slots, CPUs, disks, NICs, as of
   which boot), each source's state, the repair cordon's state, the open alerts with their records, and the **hardware event log**,
   newest first, filtered by component and severity, each record with its normalized message and, unfolded, its raw line;
@@ -683,7 +694,7 @@ and each refusal; and the incident from end to end.
   that puts hosts back must pass one.
 - **`silent_host`**: the same alert, now critical; a script that filters on severity sees it among the critical ones.
 - **Stores**: new tables (`hardware_events`, the baseline, `unhealthy_since`) by new migrations from `0033_hardware_events.sql` on
-  and their files counterparts; `maintenance_runs.kinds` gains `repair`; no shipped migration edited; the `alerts` rows and their key
+  and their files counterparts (Built: `hardware_events`, and the baseline as `host_baselines`, `0034_host_baselines.sql`, HH5); `maintenance_runs.kinds` gains `repair`; no shipped migration edited; the `alerts` rows and their key
   unchanged.
 - **The inventory**: two optional fields; a record without them is a host with no installed memory known.
 - **The log's schema** is additive from its first release (B8): a later record may carry a new field, a new `component`, `source` or
@@ -716,7 +727,7 @@ Each lands with its own tests, among them one that fails without it. A daemon pu
 | HH2 | Coordinator: the hardware event log (`hardware_events`, both backends), `Hardware.Log`, `hk hardware log` | HH1 |
 | HH3 | Daemon: the state file, the boot id, the clean-shutdown marker, held events, the first run's history marks | HH1 |
 | HH4 | Daemon, Linux: the capacity report (memory with the SMBIOS devices, CPUs, disks, NICs, with the device filters) | HH3 |
-| HH5 | Coordinator: the baseline and the inventory seed, `capacity_short` records, `alert_raised` and `alert_cleared` records of every host alert, `capacity_regressed`, `unexpected_reboot`, `hardware_fault`, `storage_failing`, `bmc_missing`, `silent_host` critical, `hk alerts ack` and `rebaseline` with notes as log records, the `ui/health.js` kinds; advertises `host-health-v1` | HH0, HH2, HH4 |
+| HH5 | Coordinator: the baseline and the inventory seed, `capacity_short` records, `alert_raised` and `alert_cleared` records of every host alert, `capacity_regressed`, `unexpected_reboot`, `hardware_fault`, `storage_failing`, `bmc_missing`, `silent_host` critical, `hk alerts acknowledge` and `rebaseline` with notes as log records, the `ui/health.js` kinds; advertises `host-health-v1` (Built) | HH0, HH2, HH4 |
 | HH6 | Observer and daemon, Linux: `NRestarts`, `Result`, `start-limit-hit`, the health reason and body | HH1 |
 | HH7 | Coordinator: `service_unhealthy` and `service_crash_loop`, the likely-cause join | HH5, HH6 |
 | HH8 | Daemon, Linux: the SEL and SDR decoder, `Get Device ID` | HH3 |
@@ -731,8 +742,7 @@ Each lands with its own tests, among them one that fails without it. A daemon pu
 | HH17 | The incident replayed end to end (section 8), last | HH1 to HH16 |
 | future | A notification system (section 11): not planned until the owner decides the end state | |
 
-HH6 can be reviewed once HH1 has landed, and HH8 to HH12 in parallel once HH3 has; HH13 follows HH12. Each updates `docs/cli.md` and
-the goldens its verbs change (T19), and HH5 updates the severity of `silent_host` in [hostkeeper-design.md](hostkeeper-design.md)
+HH6 can be reviewed once HH1 has landed, and HH8 to HH12 in parallel once HH3 has; HH13 follows HH12. Each updates the goldens its verbs change (T19; the CLI's reference is generated from the protos and not checked in), and HH5 updates the severity of `silent_host` in [hostkeeper-design.md](hostkeeper-design.md)
 section 6.7 and the operations docs that name it.
 
 ## 13. Decisions and questions

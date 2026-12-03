@@ -69,10 +69,11 @@ use tonic::{Code, Status};
 
 use self::agent::{AgentService, beat_status};
 use self::operator::{
-    AlertsService, AuditService, EnrollmentService, HostsService, ReleasesService, RolloutsService,
+    AuditService, EnrollmentService, HostsService, ReleasesService, RolloutsService,
     ServicesService,
 };
 use self::operator_accounts::{ApiTokensService, UsersService};
+use self::operator_alerts::AlertsService;
 use self::operator_console::ConsoleService;
 use self::operator_hardware::HardwareService;
 use self::operator_host_groups::HostGroupsService;
@@ -100,6 +101,7 @@ pub(crate) mod gateway;
 mod not_yet;
 pub(crate) mod operator;
 mod operator_accounts;
+mod operator_alerts;
 mod operator_console;
 mod operator_hardware;
 mod operator_host_groups;

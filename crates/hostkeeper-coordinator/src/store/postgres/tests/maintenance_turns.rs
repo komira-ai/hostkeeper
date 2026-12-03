@@ -108,8 +108,9 @@ fn the_release_before_runs_on_a_database_with_0030_and_this_one_on_its() {
             vec![Some("30".to_owned())],
             vec![Some("31".to_owned())],
             vec![Some("32".to_owned())],
-            vec![Some("33".to_owned())]
+            vec![Some("33".to_owned())],
+            vec![Some("34".to_owned())]
         ],
-        "0030 to 0033 after it ran"
+        "0030 to 0034 after it ran"
     );
 }

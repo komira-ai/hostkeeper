@@ -5,6 +5,9 @@
 
 mod support;
 
+#[path = "host_health/kinds.rs"]
+mod kinds;
+
 use serde_json::{Value, json};
 use support::Ui;
 use support::pages::{bodies, m, page_driver};

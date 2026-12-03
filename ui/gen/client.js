@@ -12,6 +12,8 @@ export function createClient(call) {
   return Object.freeze({
     alerts: Object.freeze({
       list: (request) => call("hostkeeper.operator.v1.Alerts/List", request),
+      acknowledge: (request) => call("hostkeeper.operator.v1.Alerts/Acknowledge", request),
+      rebaseline: (request) => call("hostkeeper.operator.v1.Alerts/Rebaseline", request),
     }),
     apiTokens: Object.freeze({
       list: (request) => call("hostkeeper.operator.v1.ApiTokens/List", request),

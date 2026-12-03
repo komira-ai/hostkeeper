@@ -154,6 +154,9 @@ pub(crate) fn alerts(refusal: AlertsRefusal) -> Status {
         AlertsRefusal::Unspecified | AlertsRefusal::StoreFailed => Code::Internal,
         AlertsRefusal::Unauthorized => Code::Unauthenticated,
         AlertsRefusal::Forbidden => Code::PermissionDenied,
+        AlertsRefusal::NotesRequired | AlertsRefusal::InvalidRequest => Code::InvalidArgument,
+        AlertsRefusal::UnknownAlert | AlertsRefusal::UnknownHost => Code::NotFound,
+        AlertsRefusal::AuditUnavailable => Code::Unavailable,
     };
     refused(code, refusal.as_str_name(), "ALERTS_REFUSAL_")
 }

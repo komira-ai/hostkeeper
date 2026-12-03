@@ -300,6 +300,9 @@ async fn advertised_features_equal_the_handled_set() {
         } else if *name == crate::maintenance::FEATURE {
             // The report of a host is kept and shown, whatever the route.
             crate::maintenance::tests::maintenance_v1_is_acted_on();
+        } else if *name == crate::host_health::FEATURE {
+            // The health of a host is written, kept and judged from a gRPC heartbeat's field.
+            crate::host_health::tests::host_health_v1_is_acted_on();
         } else if let Some(extra) = uses.get(name) {
             let without = typed_text(&rig, "d1", "daemon", &beat("1.0", &announce)).await;
             let with_it = beat("1.0", &format!("{announce}{extra}"));
@@ -324,6 +327,7 @@ async fn advertised_features_equal_the_handled_set() {
     handled.push(crate::ssh_heartbeat::FEATURE);
     handled.push(crate::prerequisites::FEATURE);
     handled.push(crate::maintenance::FEATURE);
+    handled.push(crate::host_health::FEATURE);
     handled.sort_unstable();
     proven.sort_unstable();
     assert_eq!(proven, handled);

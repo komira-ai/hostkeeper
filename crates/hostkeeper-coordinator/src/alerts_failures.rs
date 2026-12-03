@@ -165,6 +165,7 @@ fn failed_updates(
                     detail,
                     tries: report.order_try.unwrap_or_default(),
                     since_unix: 0,
+                    ..Said::default()
                 },
             });
         }
@@ -216,6 +217,7 @@ fn repeated_deferrals(
                     detail: String::new(),
                     tries: u64::from(times),
                     since_unix: 0,
+                    ..Said::default()
                 },
             });
         }
@@ -275,6 +277,7 @@ fn host_halts(
                     detail: String::new(),
                     tries: 0,
                     since_unix: halt.age_secs.map_or(0, |age| at.unix.saturating_sub(age)),
+                    ..Said::default()
                 },
             });
         }

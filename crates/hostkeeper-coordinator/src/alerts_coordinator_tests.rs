@@ -14,13 +14,8 @@ use crate::testutil::{LEGACY, Log, beat, secs};
 /// What a [`Subject`] of `kind` says of `host`, with nothing else.
 fn subject(kind: Kind, host: &str) -> Subject {
     Subject {
-        kind,
-        service: String::new(),
         host: host.to_owned(),
-        version: String::new(),
-        request: String::new(),
-        other_host: String::new(),
-        group: String::new(),
+        ..Subject::of(kind)
     }
 }
 

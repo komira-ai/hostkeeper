@@ -77,7 +77,12 @@ async fn a_stored_verdict_is_acknowledged_alike_on_grpc_and_json() {
     // With the features the coordinator offers to every agent that announces features.
     assert_eq!(
         response.features,
-        ["force-rollback-v1", VERDICT_ACKS_FEATURE, "maintenance-v1"]
+        [
+            "force-rollback-v1",
+            VERDICT_ACKS_FEATURE,
+            "maintenance-v1",
+            "host-health-v1"
+        ]
     );
 }
 

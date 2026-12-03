@@ -5,7 +5,7 @@ use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use super::Kind;
 
 /// Every kind, in the order `Alerts.List` answers them.
-const ALL: [Kind; 21] = [
+const ALL: [Kind; 26] = [
     Kind::Halt,
     Kind::WaitingForOperator,
     Kind::Duplicate,
@@ -26,6 +26,11 @@ const ALL: [Kind; 21] = [
     Kind::MaintenanceHalted,
     Kind::MaintenanceNotBack,
     Kind::RepeatedDeferral,
+    Kind::HardwareFault,
+    Kind::CapacityRegressed,
+    Kind::StorageFailing,
+    Kind::UnexpectedReboot,
+    Kind::BmcMissing,
     Kind::SilentWhileUpdating,
 ];
 
@@ -53,7 +58,53 @@ const fn listed(kind: Kind) -> usize {
         Kind::MaintenanceHalted => 17,
         Kind::MaintenanceNotBack => 18,
         Kind::RepeatedDeferral => 19,
-        Kind::SilentWhileUpdating => 20,
+        Kind::HardwareFault => 20,
+        Kind::CapacityRegressed => 21,
+        Kind::StorageFailing => 22,
+        Kind::UnexpectedReboot => 23,
+        Kind::BmcMissing => 24,
+        Kind::SilentWhileUpdating => 25,
+    }
+}
+
+/// Proves: the five kinds of host health are not noted in the rows of `alerts` and the 21 kinds
+/// before them are.
+///
+/// Catches: a host-health kind noted in the rows, whose key holds no finding, and a kind from
+/// before host health left out of the rows, which the coordinators of one database no longer log
+/// once.
+#[test]
+fn only_the_kinds_before_host_health_are_noted_in_the_rows() {
+    let health = [
+        Kind::HardwareFault,
+        Kind::CapacityRegressed,
+        Kind::StorageFailing,
+        Kind::UnexpectedReboot,
+        Kind::BmcMissing,
+    ];
+    for kind in ALL {
+        assert_eq!(kind.noted_in_rows(), !health.contains(&kind), "{kind:?}");
+    }
+    assert_eq!(ALL.iter().filter(|kind| kind.noted_in_rows()).count(), 21);
+}
+
+/// Proves: `silent_host` is critical (a host that stopped heartbeating is a risk now), and the
+/// kinds derived from a host's hardware are warnings by default: their alerts carry the severity
+/// of their own records.
+///
+/// Catches: `silent_host` left at warning, and a hardware kind that answers critical for every
+/// record whatever the record's severity.
+#[test]
+fn a_silent_host_is_critical_and_the_hardware_kinds_default_to_warning() {
+    assert_eq!(Kind::SilentHost.severity(), proto::AlertSeverity::Critical);
+    for kind in [
+        Kind::HardwareFault,
+        Kind::StorageFailing,
+        Kind::CapacityRegressed,
+        Kind::UnexpectedReboot,
+        Kind::BmcMissing,
+    ] {
+        assert_eq!(kind.severity(), proto::AlertSeverity::Warning, "{kind:?}");
     }
 }
 
@@ -102,7 +153,7 @@ fn every_kind_keeps_its_token_severity_and_wire_value() {
                 7,
                 "ALERT_KIND_ABANDONED_WHILE_UPDATING"
             ),
-            ("silent_host", Warning, 8, "ALERT_KIND_SILENT_HOST"),
+            ("silent_host", Critical, 8, "ALERT_KIND_SILENT_HOST"),
             (
                 "cert_near_expiry",
                 Warning,
@@ -155,6 +206,21 @@ fn every_kind_keeps_its_token_severity_and_wire_value() {
                 24,
                 "ALERT_KIND_REPEATED_DEFERRAL"
             ),
+            ("hardware_fault", Warning, 25, "ALERT_KIND_HARDWARE_FAULT"),
+            (
+                "capacity_regressed",
+                Warning,
+                26,
+                "ALERT_KIND_CAPACITY_REGRESSED"
+            ),
+            ("storage_failing", Warning, 27, "ALERT_KIND_STORAGE_FAILING"),
+            (
+                "unexpected_reboot",
+                Warning,
+                28,
+                "ALERT_KIND_UNEXPECTED_REBOOT"
+            ),
+            ("bmc_missing", Warning, 32, "ALERT_KIND_BMC_MISSING"),
             (
                 "silent_while_updating",
                 Critical,
@@ -167,8 +233,8 @@ fn every_kind_keeps_its_token_severity_and_wire_value() {
 
 /// Catches a kind missing from the list or listed twice, the list out of the order `Alerts.List`
 /// answers in (the order of [`Kind`]), and two kinds sharing a log token or a wire value: each
-/// kind is at its own place in the list, the list is strictly ascending, and the 21 tokens and
-/// the 21 wire values are distinct, none of them `ALERT_KIND_UNSPECIFIED`.
+/// kind is at its own place in the list, the list is strictly ascending, and the 26 tokens and
+/// the 26 wire values are distinct, none of them `ALERT_KIND_UNSPECIFIED`.
 #[test]
 fn the_list_holds_every_kind_once_in_answer_order_with_distinct_tokens_and_values() {
     for (place, kind) in ALL.into_iter().enumerate() {

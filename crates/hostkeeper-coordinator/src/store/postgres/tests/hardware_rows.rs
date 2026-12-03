@@ -225,8 +225,8 @@ fn a_lost_store_writes_and_reads_nothing() {
 
 /// Proves (B8, both ways, for `0033`): the release before (migrations `0001` to `0032`) runs on a
 /// database this release migrated and holds records, running nothing and leaving them; this
-/// release, started on a database the release before migrated, runs `0033` alone and makes the
-/// table empty.
+/// release, started on a database the release before migrated, runs `0033` and then `0034` and
+/// makes the table empty.
 ///
 /// Catches: a `0033` that is not `may-run`, which would turn a rollback into a restore, and a
 /// table the start does not make.
@@ -262,9 +262,9 @@ fn the_release_before_runs_on_a_database_with_0033_and_this_one_on_its() {
     assert!(every(&PgHardwareLog::new(store.clone())).is_empty());
     store.stop();
     assert_eq!(
-        old.rows("SELECT version FROM schema_version WHERE version > 32"),
-        [vec![Some("33".to_owned())]],
-        "0033 alone ran"
+        old.rows("SELECT version FROM schema_version WHERE version > 32 ORDER BY version"),
+        [vec![Some("33".to_owned())], vec![Some("34".to_owned())]],
+        "0033 ran, and 0034 after it"
     );
 }
 

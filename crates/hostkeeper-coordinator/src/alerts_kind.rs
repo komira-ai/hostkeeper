@@ -49,6 +49,19 @@ pub enum Kind {
     MaintenanceNotBack,
     /// A host declined a service's desired version several times in a row for one reason.
     RepeatedDeferral,
+    /// A fault in the host's memory, CPU, PCIe, thermal, power or board the hardware event log
+    /// holds ([`crate::alerts::log_alerts`]); its severity is the record's.
+    HardwareFault,
+    /// The host's capacity (memory, CPUs, disks or network interfaces) is short of its baseline:
+    /// a `capacity_short` record asserted and not deasserted.
+    CapacityRegressed,
+    /// A disk of the host is failing, or a filesystem of it is nearly full; its severity is the
+    /// record's.
+    StorageFailing,
+    /// The host rebooted with no clean shutdown, outside a maintenance turn.
+    UnexpectedReboot,
+    /// A Linux host's BMC is absent or does not answer.
+    BmcMissing,
     /// A host whose last word of a service is an update running has been silent long enough that
     /// the word holds no update slot and no rollout place ([`crate::silent`]).
     SilentWhileUpdating,
@@ -81,11 +94,18 @@ impl Kind {
             Self::MaintenanceHalted => "maintenance_halted",
             Self::MaintenanceNotBack => "maintenance_not_back",
             Self::RepeatedDeferral => "repeated_deferral",
+            Self::HardwareFault => "hardware_fault",
+            Self::CapacityRegressed => "capacity_regressed",
+            Self::StorageFailing => "storage_failing",
+            Self::UnexpectedReboot => "unexpected_reboot",
+            Self::BmcMissing => "bmc_missing",
             Self::SilentWhileUpdating => "silent_while_updating",
         }
     }
 
-    /// How soon it needs a person: a stop, or a risk now, is critical.
+    /// How soon it needs a person: a stop, or a risk now, is critical. `hardware_fault` and
+    /// `storage_failing` are warnings here: each alert of them carries the severity of its own
+    /// records ([`crate::alerts::Said::severity`]).
     #[must_use]
     pub const fn severity(self) -> proto::AlertSeverity {
         match self {
@@ -98,19 +118,42 @@ impl Kind {
             | Self::MaintenanceHalted
             | Self::MaintenanceNotBack
             | Self::RepeatedDeferral
+            | Self::SilentHost
             | Self::SilentWhileUpdating => proto::AlertSeverity::Critical,
             Self::WaitingForOperator
             | Self::DuplicateClaimPending
             | Self::HeldOnBadVersion
             | Self::AbandonedWhileUpdating
-            | Self::SilentHost
             | Self::CertNearExpiry
             | Self::TrustedRoot
             | Self::PrerequisiteFailed
             | Self::XcodeReleaseWaiting
             | Self::XcodeVersionTaken
-            | Self::UpdatesDue => proto::AlertSeverity::Warning,
+            | Self::UpdatesDue
+            | Self::HardwareFault
+            | Self::CapacityRegressed
+            | Self::StorageFailing
+            | Self::UnexpectedReboot
+            | Self::BmcMissing => proto::AlertSeverity::Warning,
         }
+    }
+
+    /// Whether the alerts of the kind are noted in the rows of `alerts` over a database
+    /// ([`crate::alerts::Book::over`]): the 21 kinds before host health are, keyed by six parts
+    /// that name no finding. The five kinds of host health are not, for two reasons: a coordinator
+    /// of the release before deletes the rows of the kinds it did not derive, and two findings of
+    /// one kind and host would share a key. Their alerts are first observed by the book's memory,
+    /// and logged by the coordinator that first observes them.
+    #[must_use]
+    pub const fn noted_in_rows(self) -> bool {
+        !matches!(
+            self,
+            Self::HardwareFault
+                | Self::CapacityRegressed
+                | Self::StorageFailing
+                | Self::UnexpectedReboot
+                | Self::BmcMissing
+        )
     }
 
     /// Its value in `hostkeeper.operator.v1`.
@@ -137,6 +180,11 @@ impl Kind {
             Self::MaintenanceHalted => proto::AlertKind::MaintenanceHalted,
             Self::MaintenanceNotBack => proto::AlertKind::MaintenanceNotBack,
             Self::RepeatedDeferral => proto::AlertKind::RepeatedDeferral,
+            Self::HardwareFault => proto::AlertKind::HardwareFault,
+            Self::CapacityRegressed => proto::AlertKind::CapacityRegressed,
+            Self::StorageFailing => proto::AlertKind::StorageFailing,
+            Self::UnexpectedReboot => proto::AlertKind::UnexpectedReboot,
+            Self::BmcMissing => proto::AlertKind::BmcMissing,
             Self::SilentWhileUpdating => proto::AlertKind::SilentWhileUpdating,
         }
     }
