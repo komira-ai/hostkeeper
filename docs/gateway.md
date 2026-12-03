@@ -14,7 +14,7 @@ site's build is to publish the API reference at [`/reference/api/`](/reference/a
 
 One route per unary method of the `hostkeeper.operator.v1` services (`Hosts`, `Releases`,
 `Services`, `Enrollment`, `Audit`, `Alerts`, `Rollouts`, `Repositories`, `HostGroups`, `Users`,
-`ApiTokens`, `Layout`, `Ssh`, `Console`, `Xcode`, `Maintenance`):
+`ApiTokens`, `Layout`, `Ssh`, `Console`, `Xcode`, `Maintenance`, `Hardware`):
 
 ```
 POST /<package>.<Service>/<Method>

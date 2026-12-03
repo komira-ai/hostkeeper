@@ -19,6 +19,8 @@
 //! - `golden`: the help texts of the fixture's table against their files;
 //! - `help_tree`: the services and methods the help lists against the descriptor set;
 //! - `methods`: the requests of the methods of the real protos that the operator's tools use;
+//! - `hardware`: `hk hardware log`'s request, its enum flags' usage errors, and its answer
+//!   through the real gateway of a coordinator whose log holds no record;
 //! - `maintenance`: the `Maintenance` calls' requests, their enum flags' usage errors, and the
 //!   answer of every one through the real gateway of an empty coordinator;
 //! - `xcode`: the commands of the service `xcode`: their paths, bodies, answers and a refusal;
@@ -64,6 +66,7 @@ mod farm_rig;
 mod flags;
 mod gateway;
 mod golden;
+mod hardware;
 mod help_tree;
 mod maintenance;
 mod methods;
