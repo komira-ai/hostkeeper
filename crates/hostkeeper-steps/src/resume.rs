@@ -151,6 +151,7 @@ pub fn resume(rec: &mut Record, rebooted: bool, clock: &dyn Clock) -> (ResumeAct
     let before = rec.clone();
     restamp(&mut rec.progress.verify_started, &now);
     restamp(&mut rec.progress.watching, &now);
+    restamp(&mut rec.progress.rollback_deferred, &now);
     match action {
         ResumeAction::RollbackThenDeferred { reason } => {
             move_to_rollback(rec);
@@ -196,13 +197,14 @@ fn read_as_killed(rec: &mut Record) {
     };
 }
 
-/// `rollback` from the new release is the next step, its retries not yet used.
+/// `rollback` from the new release is the next step, its window not yet begun.
 fn move_to_rollback(rec: &mut Record) {
     rec.step = Step::Rollback;
     rec.attempt = 1;
     rec.state = State::Pending;
     rec.hook = HookSel::New;
     rec.progress.retry = 0;
+    rec.progress.rollback_deferred = None;
 }
 
 /// A step whose unit ended with the host runs again as its next attempt (a count that has

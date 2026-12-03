@@ -472,6 +472,7 @@ impl StepLauncher for ScriptedLauncher {
             StepExit {
                 code: Some(code),
                 last_line,
+                stderr_tail: Vec::new(),
             }
         });
         self.running.fetch_sub(1, Ordering::SeqCst);
@@ -508,10 +509,12 @@ impl StepLauncher for ScriptedLauncher {
             None => Ok(StepExit {
                 code: Some(code),
                 last_line,
+                stderr_tail: Vec::new(),
             }),
             Some(AdditiveFault::Killed) => Ok(StepExit {
                 code: None,
                 last_line: None,
+                stderr_tail: Vec::new(),
             }),
             Some(AdditiveFault::NoStart) => Err(LaunchError::NoStart("no such file".to_owned())),
             Some(AdditiveFault::Lost) => Err(lost()),

@@ -253,6 +253,32 @@ fn a_promotion_ceiling_is_absent_or_above_0() {
     }
 }
 
+/// Catches: a rollback window of 0 passing, which would give a deferred `rollback` up at once,
+/// or an absent or 1 s one refused.
+#[test]
+fn a_rollback_window_is_absent_or_above_0() {
+    assert_eq!(
+        check_hook(Hook {
+            rollback_defer_secs: Some(0),
+            ..hook()
+        }),
+        Err(ManifestError::ZeroRollbackDefer)
+    );
+    assert_eq!(
+        ManifestError::ZeroRollbackDefer.to_string(),
+        "hook.rollback_defer_secs is 0; leave it out for the rollback bound"
+    );
+    for window in [None, Some(1)] {
+        assert_eq!(
+            check_hook(Hook {
+                rollback_defer_secs: window,
+                ..hook()
+            }),
+            Ok(())
+        );
+    }
+}
+
 /// Catches: an installer bound of 0 or over 3600 passing, or 1 or 3600 refused, for any of the
 /// three.
 #[test]

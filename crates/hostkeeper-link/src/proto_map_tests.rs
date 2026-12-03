@@ -83,6 +83,7 @@ fn verdict(target: &str, outcome: Outcome) -> OrderResult {
         reason: None,
         forced: false,
         detail: None,
+        log_tail: Vec::new(),
     }
 }
 

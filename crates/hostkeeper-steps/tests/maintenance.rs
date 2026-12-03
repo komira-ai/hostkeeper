@@ -97,6 +97,7 @@ fn exit(code: Option<i32>) -> Result<StepExit, LaunchError> {
     Ok(StepExit {
         code,
         last_line: None,
+        stderr_tail: Vec::new(),
     })
 }
 
@@ -278,6 +279,7 @@ fn a_last_line_over_the_limit_is_dropped() {
         Ok(StepExit {
             code: Some(code),
             last_line: Some("a".repeat(len)),
+            stderr_tail: Vec::new(),
         })
     };
     let unbounded = DRAIN.default_bound();

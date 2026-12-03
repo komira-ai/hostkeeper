@@ -204,6 +204,7 @@ fn exit(code: i32, class: &str, reason: &str, detail: &str, retry: Option<u64>) 
     StepExit {
         code: Some(code),
         last_line: Some(line.to_string()),
+        stderr_tail: Vec::new(),
     }
 }
 

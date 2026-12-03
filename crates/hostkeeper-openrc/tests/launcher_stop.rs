@@ -20,6 +20,7 @@ fn failed() -> StepExit {
     StepExit {
         code: None,
         last_line: None,
+        stderr_tail: Vec::new(),
     }
 }
 

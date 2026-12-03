@@ -13,9 +13,11 @@
 //! that entry is the JSON top level and the others are `services`. In every other case the top
 //! level is the agent itself, as `hostkeeper-link` sends it on the JSON route (the agent's
 //! version, health `healthy`, no update) and every entry is in `services`, which is sent even
-//! when it is empty. A fact that has no field in the JSON (the log tail and start of an update,
-//! a pin) is left out. An update's detail is kept, as its `detail` key, which the JSON reader
-//! cuts to `MAX_DETAIL_BYTES`, ending in `…` when it is cut; so are the deferrals of a running
+//! when it is empty. A fact that has no field in the JSON (the start of an update, a pin) is left
+//! out. An update's detail is kept, as its `detail` key, which the JSON reader cuts to
+//! `MAX_DETAIL_BYTES`, ending in `…` when it is cut; so is its log tail, as its `log_tail` key
+//! when it holds a line, which the reader holds to `MAX_LOG_TAIL_LINES` lines of at most
+//! `MAX_LOG_TAIL_LINE` bytes; so are the deferrals of a running
 //! `verify`, as `step.deferrals`. The host's clock and certificate (`sent_unix`,
 //! `cert_not_after_unix`, `last_renew_error`) are top-level keys, each only when the request
 //! sets it. So is the maintenance report, as `maintenance`: standard base64 of its encoding
@@ -173,6 +175,9 @@ fn update_result(update: &proto::UpdateResult) -> Value {
     }
     if let Some(detail) = &update.detail {
         object.insert("detail".to_owned(), detail.clone().into());
+    }
+    if !update.log_tail.is_empty() {
+        object.insert("log_tail".to_owned(), update.log_tail.clone().into());
     }
     Value::Object(object)
 }

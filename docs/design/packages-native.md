@@ -90,7 +90,7 @@ leading arguments. A tierstore entry with `["/usr/bin/tierstore", "update-hook"]
 `crates/hostkeeper-hook` is unchanged (the steps `prepare`, `cutover`, `verify`, `rollback`, `cleanup`, `uninstall`,
 `boot`, `drain` and `resume`, the exit codes, the last line, the params file). A service ships no wrapper for it. An empty `command` gets the
 built-in steps (packages-lifecycle.md section 6.3), and `hook.boot`, `hook.drain` and `hook.resume` need a command, for every installer. The hook's
-bounds, `timeout_secs`, `verify_deadline_secs`, `boot`, `promotion_ceiling_secs` and `cleanup_retries`, stay in the
+bounds, `timeout_secs`, `verify_deadline_secs`, `boot`, `promotion_ceiling_secs`, `cleanup_retries` and `rollback_defer_secs`, stay in the
 manifest's `Hook`.
 
 The daemon runs the sealed copy of that file in the version's extracted tree, `<version dir>/tree/<path>`, following

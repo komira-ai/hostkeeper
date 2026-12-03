@@ -113,8 +113,9 @@ fn an_install_whose_hold_finds_the_lock_held_for_a_while_waits_and_succeeds() {
 /// Proves a first install that never gets the package manager's lock, neither for its install
 /// nor for the purge of its rollback (an unattended upgrade that outlasts every wait), ends
 /// `Deferred` with the reason `package_manager_busy`, to be ordered again on this host, and not
-/// in a `halt`, which would stop the service on every host: the rollback is run again three
-/// times, each purge waiting the whole bound, and then the update is over.
+/// in a `halt`, which would stop the service on every host: the rollback is run again until its
+/// window (the manifest's `timeout_secs.rollback`, 60 seconds) has passed, each purge waiting the
+/// whole bound, and then the update is over.
 ///
 /// Catches: a host's busy package manager halting a service farm-wide.
 #[test]
@@ -130,8 +131,9 @@ fn a_first_install_whose_rollback_never_gets_the_lock_is_deferred_not_halted() {
     assert_eq!(reply, deferred("package_manager_busy"));
     assert_eq!(apt.host.installed(SERVICE), None);
     assert_eq!(linked(&apt, "current"), None);
-    // Four rollbacks (the first and three more), each purge tried every two seconds for ten.
-    assert_eq!(apt.host.calls_of("dpkg --purge").len(), 4 * 6);
+    // Two rollbacks, each purge tried every two seconds for ten: the first defers, waits the
+    // whole 60 seconds of its window, and the second defers 70 seconds after the first, past it.
+    assert_eq!(apt.host.calls_of("dpkg --purge").len(), 2 * 6);
 }
 
 /// Proves a service keeps the installer it was installed with: a service whose running version

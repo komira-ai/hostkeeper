@@ -60,6 +60,7 @@ pub(crate) fn failure(phase: Option<Phase>, class: Option<Class>, target: &str) 
         order_id: None,
         order_try: None,
         detail: None,
+        log_tail: Vec::new(),
     });
     b
 }

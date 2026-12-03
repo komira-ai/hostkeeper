@@ -233,6 +233,7 @@ impl StepLauncher for HelloLauncher {
         Ok(StepExit {
             code: Some(code),
             last_line,
+            stderr_tail: Vec::new(),
         })
     }
 

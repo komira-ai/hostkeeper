@@ -132,8 +132,8 @@ pub(crate) fn clear_standing(marks: &mut ServiceOps) -> Option<Halt> {
 
 /// What a `clear_halt` lifted ([`past_held`]).
 pub(crate) enum Lifted {
-    /// The halt that stood.
-    Standing(Halt),
+    /// The halt that stood, boxed: a halt holds its report, and the other variant nothing.
+    Standing(Box<Halt>),
     /// No halt stood: only the halts hosts hold of their own.
     Held,
 }
@@ -148,7 +148,7 @@ pub(crate) enum Lifted {
 pub(crate) fn past_held(marks: &mut ServiceOps, held: Option<u64>) -> Option<Lifted> {
     let issued = marks.halt_generation.max(held.unwrap_or(0));
     let lifted = match clear_standing(marks) {
-        Some(halt) => Lifted::Standing(halt),
+        Some(halt) => Lifted::Standing(Box::new(halt)),
         None => held.map(|_| Lifted::Held)?,
     };
     marks.halt_generation = issued.saturating_add(1);

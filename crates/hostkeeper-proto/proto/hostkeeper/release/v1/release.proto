@@ -169,6 +169,11 @@ message Hook {
   // The hook's additive step a maintenance run puts the service back with: `resume`, or a name
   // `boot` may take, and neither `boot`'s nor `drain`'s. Needs a `command` and `drain`.
   optional string resume = 8;
+  // How long a `rollback` that defers (exit 75) is run again, at the hook's `retry_after_secs`,
+  // from its first deferral; once it has passed, a deferral is read as a failure. A hook whose
+  // `rollback` waits for an instance to drain declares at least its longest drain. Not 0.
+  // Absent: `timeout_secs.rollback`.
+  optional uint64 rollback_defer_secs = 9;
 }
 
 // The bound of each hook step, in seconds. Every bound but `prepare` is above 0; `prepare` 0 is

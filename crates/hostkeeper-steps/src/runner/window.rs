@@ -12,6 +12,13 @@
 //! ([`REASON_VERIFY_DEADLINE`] when it gave none) and the detail
 //! `verify deferred N times over S seconds; last reason: R; last detail: D`: never the class
 //! `release` of a run the window cut off, which wrote no line.
+//!
+//! The rollback window: a `rollback` that defers is run again at the hook's wait, never less
+//! than a second, until it completes or `rollback_defer_secs` has passed since its first
+//! deferral; the last wait is cut to what is left of the window, so that the last run is at its
+//! end. A deferral after that is read as a failure (see [`hostkeeper_hook::next`]). The window
+//! is measured as the verify window is ([`StepRunner::spent`]): on the monotonic clock, through
+//! a restart of the updater, and from the first look after a boot.
 
 use std::num::NonZeroU64;
 use std::sync::PoisonError;
@@ -109,7 +116,41 @@ pub(super) fn verdict_reason(
     }
 }
 
+/// How long to wait before a deferred step runs again: the hook's `wait`, and for a `rollback`
+/// in its window (`left`, from [`StepRunner::rollback_left`]) at least a second and at most what
+/// is left of the window.
+pub(super) fn rollback_wait(wait: u64, left: Option<u64>) -> u64 {
+    match left {
+        Some(left) => wait.clamp(1, left),
+        None => wait,
+    }
+}
+
 impl StepRunner {
+    /// The seconds left of the window of the `rollback` `rec` is at, after a run of it that
+    /// ended as `outcome`: for a deferral, the window begun at its first deferral (now, for the
+    /// first), `None` once nothing is left; `None` for any other step or ending.
+    pub(super) fn rollback_left(
+        &self,
+        order: &UpdateOrder,
+        rec: &mut Record,
+        outcome: Outcome,
+    ) -> Option<u64> {
+        if (rec.step != Step::Rollback) | (outcome != Outcome::Deferred) {
+            return None;
+        }
+        let began = rec
+            .progress
+            .rollback_deferred
+            .get_or_insert_with(|| Stamp::now(&*self.clock))
+            .clone();
+        let left = order
+            .bounds
+            .rollback_defer_secs
+            .saturating_sub(self.spent(&began));
+        (left > 0).then_some(left)
+    }
+
     /// The bound of the step about to run: its own, and for `verify` before the update has
     /// succeeded no more than the time left of the verify window. `None` when nothing is left.
     pub(super) fn bound(&self, order: &UpdateOrder, rec: &Record) -> Option<Bound> {
@@ -202,9 +243,11 @@ impl StepRunner {
         })
     }
 
-    /// Writes `rec`, a `verify` that deferred, before its wait, so that the deferral is on disk
-    /// for the heartbeat while the host waits. `true` when the write closed the update (a force
-    /// flagged it, or an abort asked to end it): nothing more is done of it.
+    /// Writes `rec`, a `verify` or a `rollback` that deferred, before its wait, so that the
+    /// deferral is on disk for the heartbeat while the host waits, and the start of a
+    /// `rollback`'s window outlives an updater that dies in the wait. `true` when the write
+    /// closed the update (a force flagged it, or an abort asked to end it): nothing more is done
+    /// of it.
     pub(super) fn written_before_the_wait(&self, rec: &mut Record) -> Result<bool, RunError> {
         self.write(rec)?;
         Ok(matches!(rec.state, State::Finished { .. }))

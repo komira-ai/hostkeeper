@@ -63,6 +63,7 @@ fn failed(
         order_id: None,
         order_try: Some(2),
         detail: detail.map(str::to_owned),
+        log_tail: Vec::new(),
     });
     heartbeat
 }

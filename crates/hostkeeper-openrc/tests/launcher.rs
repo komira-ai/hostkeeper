@@ -28,6 +28,7 @@ fn exit(code: Option<i32>, last_line: Option<&str>) -> StepExit {
     StepExit {
         code,
         last_line: last_line.map(str::to_owned),
+        stderr_tail: Vec::new(),
     }
 }
 
@@ -154,7 +155,11 @@ fn output_past_the_ring_is_cut_to_its_last_bytes() {
         .launcher
         .run(&step_call(&hook, UNIT, secs(1000)))
         .expect("the step ran");
-    assert_eq!(got, exit(Some(0), Some("END")));
+    let want = StepExit {
+        stderr_tail: vec!["err".to_owned()],
+        ..exit(Some(0), Some("END"))
+    };
+    assert_eq!(got, want);
     let log = rig.log();
     let captured = &log[0].1;
     assert!(captured.stdout.cut());

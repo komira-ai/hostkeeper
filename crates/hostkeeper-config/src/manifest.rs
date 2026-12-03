@@ -187,6 +187,19 @@ pub struct Hook {
     pub promotion_ceiling_secs: Option<NonZeroU64>,
     pub cleanup_retries: u32,
     pub timeout_secs: Timeouts,
+    /// How long a `rollback` that defers is run again from its first deferral, as the hook
+    /// declares it; `None` when it declares none ([`Hook::rollback_defer_secs`]).
+    pub rollback_defer: Option<NonZeroU64>,
+}
+
+impl Hook {
+    /// How long a `rollback` that defers is run again from its first deferral: what the hook
+    /// declares, and the bound of one `rollback` (`timeout_secs.rollback`) when it declares
+    /// none. A hook whose `rollback` waits for an instance to drain declares at least its
+    /// longest drain.
+    pub fn rollback_defer_secs(&self) -> NonZeroU64 {
+        self.rollback_defer.unwrap_or(self.timeout_secs.rollback)
+    }
 }
 
 /// One `[[files]]` entry: `source` under `files/` of the version directory, placed at `path`.

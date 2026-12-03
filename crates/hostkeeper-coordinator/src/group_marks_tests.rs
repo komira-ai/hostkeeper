@@ -417,6 +417,7 @@ fn forgetting_verdicts_leaves_another_groups_hosts() {
             order_id: None,
             order_try: None,
             detail: None,
+            log_tail: Vec::new(),
         });
         beat
     };

@@ -286,6 +286,7 @@ pub fn of_entry(
             promotion_ceiling_secs: hook.promotion_ceiling_secs.and_then(NonZeroU64::new),
             cleanup_retries: hook.cleanup_retries.unwrap_or(DEFAULT_CLEANUP_RETRIES),
             timeout_secs,
+            rollback_defer: hook.rollback_defer_secs.and_then(NonZeroU64::new),
         },
         unit_files: BTreeSet::new(),
         run: manifest.run.clone(),
