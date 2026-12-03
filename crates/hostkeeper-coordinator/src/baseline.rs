@@ -250,6 +250,11 @@ impl Coordinator {
         bytes: u64,
         modules: u32,
     ) -> Result<(), String> {
+        let _changing = self
+            .health
+            .changing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let held = self.health.baselines.get(host_id)?;
         if held.is_none() && bytes == 0 && modules == 0 {
             return Ok(());
@@ -275,6 +280,11 @@ impl Coordinator {
         &self,
         host: &HostId,
     ) -> Result<Vec<String>, RebaselineError> {
+        let _changing = self
+            .health
+            .changing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let held = self
             .health
             .baselines
@@ -311,6 +321,11 @@ impl Coordinator {
         host: &HostId,
         health: &agent::HostHealth,
     ) -> Result<(), String> {
+        let _changing = self
+            .health
+            .changing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let prev = self
             .health
             .baselines

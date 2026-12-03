@@ -12,7 +12,9 @@
 //!   one no `deasserted` record is about. The alert's severity is the worst of its records;
 //! - `capacity_regressed`: a `capacity_short` record of the source `baseline`, asserted and not
 //!   deasserted;
-//! - `storage_failing`: the same of the component `disk`, whatever the code, and each filesystem
+//! - `storage_failing`: a record of the component `disk`, whatever the code, read as for
+//!   `hardware_fault` (at warning or above, from a source other than the coordinator's own, an
+//!   `event` of the last 7 days or an `asserted` one not deasserted), and each filesystem
 //!   the host's last health reports nearly full ([`super::health::storage_failing`]; no record
 //!   holds it, so it names no event);
 //! - `unexpected_reboot`: an `unexpected_reboot` record of the last 24 hours, one alert for each

@@ -82,6 +82,9 @@ pub(crate) struct HealthState {
     pub(crate) reports: HealthReports,
     /// Each host's capacity baseline.
     pub(crate) baselines: Arc<dyn BaselineStore>,
+    /// Held across each read, change and write of a baseline, so that a heard health, a
+    /// rebaseline and an inventory update do not write over each other's change.
+    pub(crate) changing: Mutex<()>,
 }
 
 impl Default for HealthState {
@@ -90,6 +93,7 @@ impl Default for HealthState {
         Self {
             reports: HealthReports::default(),
             baselines: Arc::new(MemoryBaselines::default()),
+            changing: Mutex::new(()),
         }
     }
 }
