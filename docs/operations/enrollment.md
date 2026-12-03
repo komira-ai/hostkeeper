@@ -10,7 +10,7 @@ coordinator then writes the host's record from what it claimed, unless the recor
 lists every enrolled host, with its record or without one. The
 coordinator's side (its flags, its CA, its state files) is
 [enrollment-coordinator.md](../enrollment-coordinator.md); every command, flag and exit code of
-`hk` is [cli.md](../cli.md).
+`hk` is [operator-cli.md](../operator-cli.md).
 
 `hk` is the operator's command line. It is one program, in the release asset
 `hk-<version>-<platform>.tar.gz` (`linux-x86_64`, `linux-arm64` or `macos-arm64`), verified and

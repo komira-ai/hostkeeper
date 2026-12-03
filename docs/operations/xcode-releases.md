@@ -53,7 +53,7 @@ hk xcode add
 ```
 
 The coordinator's address, the CA and the token file come from the settings file
-`~/.hostkeeper/hk.toml` (`hk settings init`, [cli.md](../cli.md)); the global flags `--endpoint`,
+`~/.hostkeeper/hk.toml` (`hk settings init`, [operator-cli.md](../operator-cli.md)); the global flags `--endpoint`,
 `--ca-file` and `--token-file` override it. `hk xcode-push <version> | <path>` is a second name of the
 same command for one release: it says `hk xcode-push is now hk xcode add` on stderr and then does what
 `hk xcode add` does.

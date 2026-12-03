@@ -17,6 +17,7 @@
 //! - `ssh`: the ssh commands, which hand their flags and the path of the token file to the ssh
 //!   module, and the methods of the service `ssh`, which stay gateway calls;
 //! - `golden`: the help texts of the fixture's table against their files;
+//! - `help_tree`: the services and methods the help lists against the descriptor set;
 //! - `methods`: the requests of the methods of the real protos that the operator's tools use;
 //! - `maintenance`: the `Maintenance` calls' requests, their enum flags' usage errors, and the
 //!   answer of every one through the real gateway of an empty coordinator;
@@ -63,6 +64,7 @@ mod farm_rig;
 mod flags;
 mod gateway;
 mod golden;
+mod help_tree;
 mod maintenance;
 mod methods;
 mod oidc;

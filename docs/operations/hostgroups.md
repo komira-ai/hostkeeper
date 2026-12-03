@@ -5,7 +5,7 @@ Every enrolled host is in one group or is unassigned (there is no built-in group
 packages its group lists, at the group's desired version of each, and an unassigned host is ordered none. This page is what the coordinator does with groups.
 The design is [hostgroups.md](../design/hostgroups.md). A fleet that was placed by roles and a
 rollout file moves through the operator API, by [Moving a fleet from roles to host groups](#moving-a-fleet-from-roles-to-host-groups).
-`hk` is [cli.md](../cli.md).
+`hk` is [operator-cli.md](../operator-cli.md).
 
 Every `HostGroups` call takes the operator token only: a CI token is refused with `forbidden`, no
 token with `unauthorized`, and a refused call changes nothing. A call that changes something needs
@@ -573,10 +573,10 @@ below is safe at every step.
    names a group the store does not hold, which at this point is every group. Start the release.
    Every host keeps running what it runs and is ordered nothing.
 2. **Put each group.** `hk host-groups put` with the group's packages in install order and its
-   policy ([cli.md](../cli.md#hk-host-groups-put), [The calls](#the-calls)). Name a group after
+   policy (`hk host-groups put --help`, [The calls](#the-calls)). Name a group after
    the role whose hosts it takes.
 3. **Move each enrolled host into its group.** `hk host-groups move` for each host, the hosts
-   of a role into the group of that name ([cli.md](../cli.md#hk-host-groups-move),
+   of a role into the group of that name (`hk host-groups move --help`,
    [Moving a host](#moving-a-host)).
 4. **Set what the rollout file held per package.** `hk services set-repository` for each
    package whose repository is not `komira` (put the registry's entries in place first,
