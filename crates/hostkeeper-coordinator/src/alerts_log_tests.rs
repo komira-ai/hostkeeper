@@ -493,12 +493,13 @@ fn a_host_in_its_maintenance_turn_raises_no_unexpected_reboot() {
         ..event("shutdown:b1", "unexpected_reboot", "host", UNIX - 60)
     };
     let enrollment = facts(vec![reboot], None);
-    let turns = |id: &str, step: Step| OpsState {
-        maintenance_runs: vec![run_of(
+    let turns = |id: &str, step: Step| {
+        let mut ops = OpsState::default();
+        ops.maintenance_runs = vec![run_of(
             "run-1",
             vec![host_at(id, "web", step, UNIX, &[RunKind::Linux])],
-        )],
-        ..OpsState::default()
+        )];
+        ops
     };
     let kinds = |ops: &OpsState| findings(&derived_over(ops, &enrollment));
     let raised = [(Kind::UnexpectedReboot, "unexpected_reboot/b1".to_owned())];

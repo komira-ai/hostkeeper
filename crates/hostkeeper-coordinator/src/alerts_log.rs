@@ -212,12 +212,10 @@ impl<'a> Host<'a> {
     fn alert(&self, kind: Kind, finding: &str, found: Finding<'_>, own_severity: bool) -> Alert {
         let mut events = found.events;
         events.reverse();
-        let severity = own_severity.then(|| {
-            if found.critical {
-                proto::AlertSeverity::Critical
-            } else {
-                proto::AlertSeverity::Warning
-            }
+        let severity = own_severity.then_some(if found.critical {
+            proto::AlertSeverity::Critical
+        } else {
+            proto::AlertSeverity::Warning
         });
         let shown = severity.unwrap_or(kind.severity());
         let anchor = events.first().map_or("", String::as_str);

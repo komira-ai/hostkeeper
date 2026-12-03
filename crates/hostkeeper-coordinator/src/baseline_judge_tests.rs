@@ -588,7 +588,10 @@ fn a_nic_that_lost_its_carrier_is_a_pcie_record() {
         "NIC eno1 lost its link, was 10000 Mb/s",
         "nic eno1: no carrier, was 10000 Mb/s",
     );
-    assert_eq!(records(&prev, &with(Vec::new())), [want.clone()]);
+    assert_eq!(
+        records(&prev, &with(Vec::new())),
+        std::slice::from_ref(&want)
+    );
     assert_eq!(records(&prev, &with(vec![nic("eno1", 0)])), [want]);
 }
 
