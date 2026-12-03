@@ -44,6 +44,7 @@ pub(crate) fn read(order: &UpdateOrder, step: Step, exit: StepExit, reached: boo
         true => StepExit {
             code: Some(Outcome::Deferred.code()),
             last_line: Some(format!(r#"{{"reason":"{REASON_PREPARE_CEILING}"}}"#)),
+            stderr_tail: Vec::new(),
         },
         false => exit,
     }

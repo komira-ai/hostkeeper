@@ -238,6 +238,10 @@ fn install_hooked_with(apt: &AptRig, deb: Deb, run: &[&str], boot: Option<&str>)
 /// Catches: a restart of the daemon that starts the idle instance of tierstore's pair, which then
 /// takes the listening sockets over from the one that serves, at every restart.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a Mac takes only launchd labels as run entries, and a systemd template instance such as `web@a.service` has `@`, which no label holds"
+)]
 fn a_restart_starts_no_unit_of_a_hooked_service_beside_the_instance_that_serves() {
     for (serving, idle) in [(INSTANCES[1], INSTANCES[0]), (INSTANCES[0], INSTANCES[1])] {
         let apt = AptRig::new("run-units-hooked-pair");
@@ -290,6 +294,10 @@ impl StepLauncher for RestoringLauncher {
 /// sockets over and the earlier one drains), or a fix that leaves the hooked service down after
 /// a reboot because its boot step no longer runs.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a Mac takes only launchd labels as run entries, and a systemd template instance such as `web@a.service` has `@`, which no label holds"
+)]
 fn a_start_after_a_reboot_brings_up_exactly_one_instance_of_a_hooked_service() {
     let apt = AptRig::new("run-units-hooked-reboot");
     install_hooked_with(&apt, pair_package("1.0.0-1"), &INSTANCES, Some(RESTORE));

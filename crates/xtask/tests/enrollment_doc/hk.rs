@@ -1,5 +1,5 @@
-//! `hk`'s command line, read as `hk` reads it: the global flags of `docs/cli.md`'s table
-//! (written by `hostkeeper_hk::markdown`), then a service and a method of the command table
+//! `hk`'s command line, read as `hk` reads it: the global flags of the table of the
+//! Markdown reference `hostkeeper_hk::markdown` writes, then a service and a method of the command table
 //! hk serves (`hostkeeper_hk::is_served`), then that method's flags; or one of the hand verbs
 //! of the ssh tunnel, `ssh <host-id>`, `ssh-proxy`, `ssh-revoke` and `ssh-status`, or
 //! `xcode-push <version>|<archive>` (until X7), `tailnet-wait` and `settings init`, which are not in the table (a word after `ssh` that is a method of the service `ssh` is that method, any
@@ -38,7 +38,7 @@ pub(crate) struct Global {
     pub(crate) value: bool,
 }
 
-/// The heading of the global flags' table in `docs/cli.md`.
+/// The heading of the global flags' table in the Markdown reference.
 const GLOBALS_HEADING: &str = "## Global flags";
 
 /// The flags of [`GLOBALS_HEADING`]'s table in `cli`, the text `hostkeeper_hk::markdown`

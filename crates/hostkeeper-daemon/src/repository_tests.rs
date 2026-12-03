@@ -635,6 +635,7 @@ fn order(scratch: &Scratch, service: &str, version: &str) -> UpdateOrder {
             verify_deadline_secs: 1,
             promotion_ceiling_secs: 1,
             cleanup_retries: 0,
+            rollback_defer_secs: 1,
         },
         declared_params: hostkeeper_hook::Params::default(),
         min_updater_protocol: None,

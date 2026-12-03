@@ -10,7 +10,7 @@ use crate::group_decision_support::Farm;
 use crate::host_groups::GroupName;
 use crate::marks_support::{NEW_DAEMON, ask, beat_of, runs};
 use crate::operate::{Lifted, past_held};
-use crate::ops::{Halt, ServiceOps};
+use crate::ops::ServiceOps;
 use crate::testutil::OPERATOR;
 
 const GROUP: &str = "farm-linux";
@@ -99,7 +99,7 @@ fn a_clear_issues_one_past_the_generation_issued_and_the_one_held() {
     let mut alone = standing(3);
     assert!(matches!(
         past_held(&mut alone, None),
-        Some(Lifted::Standing(Halt { .. }))
+        Some(Lifted::Standing(_))
     ));
     assert_eq!((alone.halt_generation, alone.halt.is_none()), (4, true));
 

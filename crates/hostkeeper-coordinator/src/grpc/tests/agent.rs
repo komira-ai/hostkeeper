@@ -258,7 +258,7 @@ fn a_service_entry_is_the_json_entry_of_its_facts() {
             "target": "3.1", "outcome": "failed", "phase": "after_commit",
             "class": "environment", "reason": "disk_tainted",
             "order_id": "update-0123456789abcdef0123456789abcdef", "order_try": 2,
-            "detail": "detail",
+            "detail": "detail", "log_tail": ["line"],
         },
         "updating": "3.2",
         "step": {"name": "verify", "attempt": 2, "deferrals": {
@@ -294,6 +294,10 @@ fn a_service_entry_is_the_json_entry_of_its_facts() {
             .as_ref()
             .and_then(|u| u.detail.as_deref()),
         Some("detail")
+    );
+    assert_eq!(
+        listed[0].last_update.as_ref().map(|u| u.log_tail.clone()),
+        Some(vec!["line".to_owned()])
     );
     assert_eq!(listed[0].record_try, Some(2));
     let deferrals = listed[0]

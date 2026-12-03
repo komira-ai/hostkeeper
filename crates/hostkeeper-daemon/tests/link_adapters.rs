@@ -139,6 +139,7 @@ fn plain(order: &Order, outcome: Outcome) -> OrderResult {
         reason: None,
         forced: order.is_forced(),
         detail: None,
+        log_tail: Vec::new(),
     }
 }
 

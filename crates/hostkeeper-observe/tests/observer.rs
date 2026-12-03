@@ -843,6 +843,7 @@ fn manifest(run: &[&str], health_url: Option<&str>) -> Manifest {
                 cleanup: bound(1300),
                 uninstall: None,
             },
+            rollback_defer: None,
         },
         unit_files: BTreeSet::from(["tierstore@.service".to_owned()]),
         run: run.iter().map(|unit| (*unit).to_owned()).collect(),

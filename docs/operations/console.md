@@ -6,7 +6,7 @@ the web app's Console page and host page or from `hk console`; and a Mac's scree
 Desktop page ([A Mac's Desktop](#a-macs-desktop)). The design, and the reason for
 every rule below, is [console-broker.md](../design/console-broker.md) (cited here as "the
 design"); the Console page is described in [ui-serving.md](../ui-serving.md), every `hk
-console` command in [cli.md](../cli.md#console), and the coordinator's package and its files in
+console` command in `hk console --help` and the CLI reference ([operator-cli.md](../operator-cli.md)), and the coordinator's package and its files in
 [package.md](../deploy/coordinator/package.md).
 
 The parts, and where each is set up:

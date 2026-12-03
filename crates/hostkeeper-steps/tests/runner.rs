@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use hostkeeper_hook::{Class, Params, Phase, Step, Verdict};
 use hostkeeper_steps::record::{RECORD_FILE, State};
-use hostkeeper_steps::runner::{DEFAULT_RETRY_SECS, ROLLBACK_ATTEMPTS, WATCH_POLL_SECS};
+use hostkeeper_steps::runner::{DEFAULT_RETRY_SECS, WATCH_POLL_SECS};
 use hostkeeper_steps::{Finished, Loaded, RunError, Staged};
 use support::{DEFER, ENV_FAIL, FAIL, HALT, IRREVERSIBLE_OK, OK, PENDING, Reply, Rig};
 
@@ -267,29 +267,6 @@ fn a_halt_runs_nothing_further() {
         assert_eq!(run(&rig), fin(Verdict::Halt));
         assert_eq!(rig.fake.steps().len(), ran, "{step}");
     }
-}
-
-/// Catches a deferred `rollback` that is never repeated, or repeated for ever: it is run again
-/// `ROLLBACK_ATTEMPTS` times and then read as a failure.
-#[test]
-fn a_deferred_rollback_is_run_again_a_bounded_number_of_times() {
-    let rig = Rig::new("run-rollback-defers");
-    rig.fake.say(Step::Prepare, &[FAIL]);
-    rig.fake.say(Step::Rollback, &[DEFER, DEFER, OK]);
-    assert_eq!(run(&rig), failed(Phase::BeforeCommit, Class::Release));
-    assert_eq!(rig.fake.steps().len(), 4);
-
-    let rig = Rig::new("run-rollback-defers-for-ever");
-    rig.fake.say(Step::Prepare, &[FAIL]);
-    rig.fake.say(Step::Rollback, &[DEFER; 10]);
-    assert_eq!(run(&rig), fin(Verdict::Halt));
-    let rollbacks = rig
-        .fake
-        .steps()
-        .into_iter()
-        .filter(|s| *s == Step::Rollback)
-        .count();
-    assert_eq!(rollbacks as u32, ROLLBACK_ATTEMPTS + 1);
 }
 
 /// Catches a `cleanup` that fails being rolled back, or retried without end: it is run again
@@ -1002,7 +979,10 @@ fn a_huge_retry_after_is_clamped() {
     let rig = Rig::new("run-clamp-rollback");
     rig.fake.say(Step::Prepare, &[FAIL]);
     rig.fake.say(Step::Rollback, &[HUGE_DEFER, OK]);
-    run(&rig);
+    // A window longer than the wait, so that the window does not cut it.
+    let mut order = rig.order();
+    order.bounds.rollback_defer_secs = 2 * max;
+    rig.runner().run(&order).unwrap();
     assert_eq!(rig.clock.slept(), [max]);
 
     let rig = Rig::new("run-clamp-cleanup");

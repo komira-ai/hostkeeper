@@ -2,9 +2,12 @@
 //! and reason of each refusal, the name of a boot step, the health URL and the paths a package
 //! may not place a file at.
 
+use std::num::NonZeroU64;
+
 use hostkeeper_config::manifest::{
-    BadHostkeeperVersion, Class, HealthUrlError, HostkeeperVersion, MAX_BOOT_NAME, ManifestRefusal,
-    REFUSED_PREFIXES, STEP_NAMES, check_health_url, is_boot_step, is_drain_step, is_resume_step,
+    BadHostkeeperVersion, Class, HealthUrlError, Hook, HostkeeperVersion, MAX_BOOT_NAME,
+    ManifestRefusal, REFUSED_PREFIXES, STEP_NAMES, Timeouts, check_health_url, is_boot_step,
+    is_drain_step, is_resume_step,
 };
 use hostkeeper_config::names::is_within;
 
@@ -292,4 +295,35 @@ fn the_refused_prefixes_cover_the_directories_a_package_may_not_place_a_file_in(
     ] {
         assert!(REFUSED_PREFIXES.contains(&own), "{own}");
     }
+}
+
+/// Catches a rollback window taken from a constant, or a declared one not used: a hook that
+/// declares none has the bound of its `rollback`; one that declares a window has it.
+#[test]
+fn a_rollback_window_is_declared_or_the_bound_of_rollback() {
+    let secs = |n: u64| NonZeroU64::new(n).unwrap_or_else(|| panic!("{n} is 0"));
+    let hook = Hook {
+        command: run(&["hook"]),
+        boot: None,
+        drain: None,
+        resume: None,
+        verify_deadline_secs: 2500,
+        promotion_ceiling_secs: None,
+        cleanup_retries: 3,
+        timeout_secs: Timeouts {
+            prepare: None,
+            cutover: secs(300),
+            verify: secs(600),
+            rollback: secs(1500),
+            cleanup: secs(1300),
+            uninstall: None,
+        },
+        rollback_defer: None,
+    };
+    assert_eq!(hook.rollback_defer_secs(), secs(1500));
+    let declared = Hook {
+        rollback_defer: Some(secs(960)),
+        ..hook
+    };
+    assert_eq!(declared.rollback_defer_secs(), secs(960));
 }

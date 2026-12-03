@@ -172,6 +172,9 @@ pub enum ManifestError {
     /// `promotion_ceiling_secs` is 0.
     #[error("hook.promotion_ceiling_secs is 0; leave it out for no ceiling")]
     ZeroPromotionCeiling,
+    /// `rollback_defer_secs` is 0.
+    #[error("hook.rollback_defer_secs is 0; leave it out for the rollback bound")]
+    ZeroRollbackDefer,
     /// A `run` entry is not a unit or a label of the service.
     #[error("the run entry {unit:?} {why}")]
     RunUnit {
@@ -534,6 +537,9 @@ fn check_hook(hook: &Hook) -> Result<(), ManifestError> {
     }
     if hook.promotion_ceiling_secs == Some(0) {
         return Err(ManifestError::ZeroPromotionCeiling);
+    }
+    if hook.rollback_defer_secs == Some(0) {
+        return Err(ManifestError::ZeroRollbackDefer);
     }
     Ok(())
 }

@@ -150,6 +150,10 @@ pub struct StepExit {
     /// [`crate::LAST_LINE_MAX`] or one whose beginning fell out of the kept
     /// [`crate::RING_BYTES`]: the report is then `{}` and the exit code decides.
     pub last_line: Option<String>,
+    /// The end of what the hook wrote to standard error ([`crate::Ring::tail_lines`]), which
+    /// says why a step that did not succeed ended as it did; empty when it wrote nothing there,
+    /// and from a launcher that keeps no standard error (a built-in step, a test's).
+    pub stderr_tail: Vec<String>,
 }
 
 /// How a built-in step ends (`UpdateOrder::builtin_steps`): as a hook that exits 0 and prints
@@ -157,6 +161,7 @@ pub struct StepExit {
 pub const BUILTIN_EXIT: StepExit = StepExit {
     code: Some(0),
     last_line: None,
+    stderr_tail: Vec::new(),
 };
 
 /// Why a step could not be run to an end.

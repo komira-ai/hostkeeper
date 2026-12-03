@@ -20,7 +20,7 @@ once the host is back.
 
 This document supersedes, where they disagree: the verb list of `hostkeeper` in [hostkeeper-design.md](hostkeeper-design.md)
 section 4.1 and its admin socket; the self-update fallback unit and the protocol probe of its section 6.6;
-`hostkeeper ctl` and `hostkeeper ci` in [docs/ctl.md](../ctl.md) and [docs/deploy/ci-client.md](../deploy/ci-client.md);
+`hostkeeper ctl` and `hostkeeper ci` in `docs/ctl.md` (since removed) and [docs/deploy/ci-client.md](../deploy/ci-client.md);
 the "separate binary, run in the foreground" answer of [network-install.md](network-install.md) section 3 and the
 shipping of `hostkeeper-pxe` in the deb and the rpm in its sections 3 and 9; and the `hostkeeper-mdm` kit of
 hostkeeper-mdm.md (hostkeeper-mdm.md, removed) section 3 (its row "`hostkeeper-mdm` kit", and the daemon's postinstall verb in

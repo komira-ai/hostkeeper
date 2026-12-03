@@ -13,7 +13,7 @@
 # `mdm_<version>_amd64.deb`, with their bundles) are withdrawn with the MDM (docs/design/mac-bootstrap.md).
 # `hk-<version>-<platform>.tar.gz` (with its SBOM and bundle) is the operator's command line for all three
 # platforms: the one file `hk`. `hkctl-<version>` (the bash script) and the `hkssh-*`
-# tarballs are withdrawn with it (docs/cli.md).
+# tarballs are withdrawn with it (docs/operator-cli.md).
 SHA256SUMS
 hk-<version>-linux-arm64.cdx.json
 hk-<version>-linux-arm64.tar.gz

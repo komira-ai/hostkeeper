@@ -4,7 +4,7 @@
 # group's policy (batch, min_serving, drain deadline; mac-policy.sh sets them).
 #
 # Run by the owner only, from an operator box whose `hk` has its settings file
-# (`hk settings init`, docs/cli.md), with `jq` on PATH. Nothing else runs it.
+# (`hk settings init`, docs/operator-cli.md), with `jq` on PATH. Nothing else runs it.
 #
 # A run's window is the only schedule the coordinator holds: there is no standing, repeating one
 # (komira-ai/hostkeeper#603). So the standing schedule is this script, run once for each window;

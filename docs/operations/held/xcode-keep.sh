@@ -3,7 +3,7 @@
 # else of the group.
 #
 # Run by the owner only, from an operator box whose `hk` has its settings file
-# (`hk settings init`, docs/cli.md), with `jq` and `diff` on PATH. Nothing else runs it.
+# (`hk settings init`, docs/operator-cli.md), with `jq` and `diff` on PATH. Nothing else runs it.
 #
 # A group is replaced whole (`hk host-groups put`), so this script never writes a body of its
 # own: it reads the group (`hk host-groups get`), changes the two keys in the group exactly as

@@ -10,7 +10,7 @@ use hostkeeper_hook::{Class, Phase, Step, Verdict};
 use hostkeeper_steps::record::{HookSel, PARAMS_FILE, Progress, RECORD_FILE, SCHEMA, State};
 use hostkeeper_steps::runner::{
     DEFAULT_RETRY_SECS, MAX_RETRY_SECS, REASON_ARTIFACT_CHANGED, REASON_HALT_CLEARED,
-    REASON_UPDATER_OLD, ROLLBACK_ATTEMPTS, UPDATER_PROTOCOL, WATCH_POLL_SECS,
+    REASON_UPDATER_OLD, UPDATER_PROTOCOL, WATCH_POLL_SECS,
 };
 use hostkeeper_steps::selfupdate::Layout;
 use hostkeeper_steps::systemd::unit_name;
@@ -98,6 +98,9 @@ fn expected(name: &str) -> Record {
                 detail: None,
                 deferrals: None,
                 cause: None,
+                stderr_tail: Vec::new(),
+                cause_stderr_tail: Vec::new(),
+                rollback_deferred: None,
             },
             ..base("api", "1.4.2", 12, Step::Rollback)
         },
@@ -313,6 +316,9 @@ fn kbf_ci_record() -> Record {
             detail: None,
             deferrals: None,
             cause: None,
+            stderr_tail: Vec::new(),
+            cause_stderr_tail: Vec::new(),
+            rollback_deferred: None,
         },
         order_try: None,
         forced: false,
@@ -416,7 +422,6 @@ fn constants_match_kbf_at_the_tag() {
     assert_eq!(RECORD_FILE, "step-record.json");
     assert_eq!(PARAMS_FILE, "params.toml");
     assert_eq!(UPDATER_PROTOCOL, 1);
-    assert_eq!(ROLLBACK_ATTEMPTS, 3);
     assert_eq!(DEFAULT_RETRY_SECS, 60);
     assert_eq!(WATCH_POLL_SECS, 30);
     assert_eq!(MAX_RETRY_SECS, 3600);

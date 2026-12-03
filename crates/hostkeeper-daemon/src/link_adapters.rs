@@ -105,30 +105,36 @@ impl DaemonOrders {
 }
 
 impl OrderSink for DaemonOrders {
-    /// The daemon's reply as its verdict ([`order_result`]), with the hook's own `detail` of a
-    /// verdict the step record holds ([`hook_detail`]) when the reply gives none.
+    /// The daemon's reply as its verdict ([`order_result`]), with what the step record of the
+    /// verdict ([`record_of`]) holds of it: the hook's own `detail`
+    /// ([`Record::finished_detail`], cut to [`MAX_DETAIL`] bytes) when the reply gives none, and
+    /// the end of the standard error of the step that decided it ([`Record::finished_stderr`]).
     fn execute(&self, order: &Order, target: &Version) -> OrderResult {
         let reply = self.daemon.order(&wire_order(order));
         let mut result = order_result(order, target, &reply);
-        if matches!(reply, Reply::Finished { .. }) & result.detail.is_none() {
-            result.detail = hook_detail(self.daemon.ctx(), order, target);
+        let record = matches!(reply, Reply::Finished { .. })
+            .then(|| record_of(self.daemon.ctx(), order, target))
+            .flatten();
+        if let Some(record) = record {
+            if result.detail.is_none() {
+                result.detail = record.finished_detail().map(bounded);
+            }
+            result.log_tail = record.finished_stderr().to_vec();
         }
         result
     }
 }
 
-/// The hook's `detail` of how `order` ended at `target` ([`Record::finished_detail`]), cut to
-/// [`MAX_DETAIL`] bytes: from the service's step record when it is finished and is the record of
-/// that try at that version. `None` when the record holds none, is of another order or version
-/// (a verdict answered without a step record, such as a refused entry), or cannot be read.
-fn hook_detail(ctx: &Ctx, order: &Order, target: &Version) -> Option<String> {
+/// The service's step record when it is the record of `order`'s try at `target`. `None` when it
+/// is of another order or version (a verdict answered without a step record, such as a refused
+/// entry), or cannot be read.
+fn record_of(ctx: &Ctx, order: &Order, target: &Version) -> Option<Record> {
     let Ok(Loaded::Current(record)) = ctx.store(order.service()).load() else {
         return None;
     };
     let same =
         (record.order_try == Some(order.order_try)) & (record.target_version == target.as_str());
-    same.then(|| record.finished_detail().map(bounded))
-        .flatten()
+    same.then_some(*record)
 }
 
 /// `order` as the protobuf `Order` the daemon takes, every field as it is: the id, the try, and
@@ -234,6 +240,7 @@ pub fn order_result(order: &Order, target: &Version, reply: &Reply) -> OrderResu
         reason: None,
         forced: order.is_forced(),
         detail: None,
+        log_tail: Vec::new(),
     };
     match reply {
         Reply::Running => OrderResult::busy(order, target.clone()),
@@ -472,7 +479,8 @@ fn recorded_installer(ctx: &Ctx, service: &ServiceName) -> Option<String> {
 /// The verdict a finished record of an update of hostkeeper itself keeps to report: under the
 /// order id the settlement kept (`Progress::report_order_id`) and the record's try, at its
 /// target, as an order that ended with the record's verdict ([`finished`]), with the hook's
-/// `detail` the record holds of it ([`Record::finished_detail`]); `None` for a record
+/// `detail` the record holds of it ([`Record::finished_detail`]) and the end of the standard error
+/// of the step that decided it ([`Record::finished_stderr`]); `None` for a record
 /// that keeps none, is unfinished, names no try, or whose id or target the loop cannot send.
 pub fn settled_result(record: &Record) -> Option<OrderResult> {
     let State::Finished { verdict, reason } = &record.state else {
@@ -490,10 +498,12 @@ pub fn settled_result(record: &Record) -> Option<OrderResult> {
         reason: None,
         forced: false,
         detail: None,
+        log_tail: Vec::new(),
     };
     let result = finished(base, verdict, reason.as_deref());
     Some(OrderResult {
         detail: result.detail.or(record.finished_detail().map(bounded)),
+        log_tail: record.finished_stderr().to_vec(),
         ..result
     })
 }

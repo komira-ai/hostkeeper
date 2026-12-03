@@ -5,8 +5,10 @@
 The coordinator's private listener serves the operator API twice: as gRPC, and as plain HTTP with
 JSON bodies, the gateway. `hk` (which has no other transport) and the operator web app
 ([docs/ui-serving.md](ui-serving.md)) call the gateway. Both ways reach the same handlers with
-the same checks; the gateway adds no rule of its own. Every command and request message is in
-[docs/cli.md](cli.md).
+the same checks; the gateway adds no rule of its own. How `hk` is organised is in
+[docs/operator-cli.md](operator-cli.md); every request and response message is in the protos
+(`crates/hostkeeper-proto/proto/hostkeeper/operator/v1`), from whose descriptor set the docs
+site's build is to publish the API reference at [`/reference/api/`](/reference/api/).
 
 ## Route
 
@@ -95,7 +97,7 @@ that does not arrive whole are all refused as `INVALID_ARGUMENT` with the reason
 A field the message does not have is what a coordinator older than its client refuses: the
 client sends a field a later release added. So `hk`, on an `invalid_request`, asks the
 coordinator's version (below) and says `coordinator_older` when the coordinator is older than
-its own release ([docs/cli.md](cli.md)).
+its own release ([docs/operator-cli.md](operator-cli.md)).
 
 ## The coordinator's version
 

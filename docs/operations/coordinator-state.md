@@ -651,7 +651,7 @@ routes exist even with no user, and no one can sign in until `--initial-admin-fi
 
 The operator API has two services for the accounts of the sign-in (`docs/design/operator-login.md`, section 7), served on the private
 listener as every operator call is, by gRPC and on the JSON gateway (`docs/gateway.md`), and by `hk users ...` and
-`hk api-tokens ...` (`docs/cli.md`). Every operator is equal: a token of the tokens file, a stored API token and a signed-in user
+`hk api-tokens ...` (`docs/operator-cli.md`). Every operator is equal: a token of the tokens file, a stored API token and a signed-in user
 call both, and the audit's `by` is the name of whichever called. A CI token is refused `forbidden`.
 
 - `Users.Create` takes a name and makes the user with a temporary password, which the answer carries once and the coordinator
@@ -687,7 +687,7 @@ A coordinator before this release has neither service: it answers the paths `UNI
 ## The lab layout
 
 The operator API has one service for the lab (`docs/design/ui-shell-lab.md`), `Layout`, which takes an operator only (a CI token is
-`forbidden`) and which `hk layout ...` (`docs/cli.md`) and the Home page call. A hostkeeper runs one lab: the layout has one
+`forbidden`) and which `hk layout ...` (`docs/operator-cli.md`) and the Home page call. A hostkeeper runs one lab: the layout has one
 cluster name, rows numbered 0, 1, 2, racks numbered within their row (each 1 to 60 U high, 42 by default) and placements. A
 placement puts a server in a rack from its lowest U, so many U high; U 1 is the bottom. It belongs to the physical server, which
 is its inventory entry when one matches the host (so a wipe and a new enrollment keep the place), else the host.

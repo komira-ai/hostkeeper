@@ -359,6 +359,7 @@ fn verdict(result: &OrderResult) -> Result<Option<pb::UpdateResult>, Unsendable>
         order_id: Some(result.order.id.as_str().to_owned()),
         forced: result.forced,
         detail: result.detail.clone(),
+        log_tail: result.log_tail.clone(),
         ..pb::UpdateResult::default()
     }))
 }

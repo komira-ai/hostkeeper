@@ -153,6 +153,7 @@ impl Rig {
                 verify_deadline_secs: 300,
                 promotion_ceiling_secs: u64::MAX,
                 cleanup_retries: 3,
+                rollback_defer_secs: 60,
             },
             declared_params: hostkeeper_hook::Params::default(),
             min_updater_protocol: None,

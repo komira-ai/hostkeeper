@@ -1,7 +1,7 @@
 # Rollout plans: stages, advance, pause and resume
 
 How a service rolls a new version out, and what an operator can do to it. The design is
-[rollout-update-plans.md](../design/rollout-update-plans.md). `hk` is [cli.md](../cli.md).
+[rollout-update-plans.md](../design/rollout-update-plans.md). `hk` is [operator-cli.md](../operator-cli.md).
 The plan of a package is the policy of each host group that lists it ([hostgroups.md](hostgroups.md)),
 and each group rolls it over its own hosts: the section Host groups below says how.
 Every `hk rollouts` call takes the operator token only: a CI token is refused with

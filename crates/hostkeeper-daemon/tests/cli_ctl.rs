@@ -1,5 +1,5 @@
 //! `ctl` is not a verb of the `hostkeeper` binary: the coordinator's command line is `hk`
-//! (docs/cli.md), generated from the protos, and nothing of the daemon's command line reaches
+//! (docs/operator-cli.md), generated from the protos, and nothing of the daemon's command line reaches
 //! the coordinator's API.
 
 use clap::Parser;

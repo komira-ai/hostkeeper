@@ -47,15 +47,13 @@ use crate::record::{HookSel, Loaded, Progress, Record, RecordError, RecordStore,
 pub use crate::switch::{Builtin, Switch, SwitchError, Toward};
 use crate::switch::{remove_after, remove_unstarted};
 pub use window::REASON_VERIFY_DEADLINE;
-use window::verdict_reason;
+use window::{rollback_wait, verdict_reason};
 
 mod window;
 
 /// The protocol version of this updater: an order's `min_updater_protocol` above it is
 /// `Deferred` with the reason `updater_old` until the updater has updated itself.
 pub const UPDATER_PROTOCOL: u32 = 1;
-/// How often a deferred `rollback` is run again before it is read as a failure.
-pub const ROLLBACK_ATTEMPTS: u32 = 3;
 /// The wait before a deferred step is run again when the hook gave no `retry_after_secs`.
 pub const DEFAULT_RETRY_SECS: u64 = 60;
 /// The wait between two runs of `verify` by the post-success watcher when the hook gave none.
@@ -93,6 +91,9 @@ pub struct Bounds {
     pub promotion_ceiling_secs: u64,
     /// How often a failed `cleanup` is run again.
     pub cleanup_retries: u32,
+    /// How long a deferred `rollback` is run again from its first deferral before a deferral is a
+    /// failure: the manifest's `hook.rollback_defer_secs`, else its `timeout_secs.rollback`.
+    pub rollback_defer_secs: u64,
 }
 
 impl Bounds {
@@ -616,7 +617,11 @@ impl StepRunner {
                 State::Pending => self.start(order, &mut rec)?,
                 State::Done { code, last_line } => {
                     // Removed only once `rollback` is recorded done: a crash never reruns it after.
-                    let exit = StepExit { code, last_line };
+                    let exit = StepExit {
+                        code,
+                        last_line,
+                        stderr_tail: Vec::new(),
+                    };
                     let sw = self.switch.as_ref();
                     let exit = remove_after(sw, order, rec.step, exit).map_err(RunError::Switch)?;
                     self.after(order, &mut rec, exit.code, exit.last_line)?
@@ -665,10 +670,16 @@ impl StepRunner {
             }
         };
         rec.state = match ran {
-            Ran::Exit(exit) => State::Done {
-                code: exit.code,
-                last_line: exit.last_line,
-            },
+            Ran::Exit(exit) => {
+                // A failed or deferred step leaves its standard error; a success keeps the last.
+                if exit.code != Some(0) {
+                    rec.progress.stderr_tail = exit.stderr_tail;
+                }
+                State::Done {
+                    code: exit.code,
+                    last_line: exit.last_line,
+                }
+            }
             Ran::NoStart => {
                 let sw = self.switch.as_ref();
                 let ended = remove_unstarted(sw, order, rec.step).map_err(RunError::Switch)?;
@@ -715,6 +726,7 @@ impl StepRunner {
             return Ok(Some(Ran::Exit(StepExit {
                 code: None,
                 last_line: None,
+                stderr_tail: Vec::new(),
             })));
         };
         let bound = Bound::Secs(secs);
@@ -759,6 +771,7 @@ impl StepRunner {
             return Ok(Some(Ran::Exit(StepExit {
                 code: None,
                 last_line: None,
+                stderr_tail: Vec::new(),
             })));
         }
         // A step the dead-man could not stop at its bound ran past it: what it reports is not
@@ -849,13 +862,14 @@ impl StepRunner {
             self.watching(order, rec, outcome, &report);
             return self.write(rec);
         }
+        let rollback_left = self.rollback_left(order, rec, outcome);
         let mut ctx = Context {
             committed: rec.progress.committed,
             promotion_pending: rec.progress.promotion_pending,
             then: rec.progress.then.clone(),
             verify_deadline_passed: self.verify_window_passed(order, rec, &report),
             retries_left: match step {
-                Step::Rollback => rec.progress.retry < ROLLBACK_ATTEMPTS,
+                Step::Rollback => rollback_left.is_some(),
                 Step::Cleanup => rec.progress.retry < order.bounds.cleanup_retries,
                 _ => false,
             },
@@ -893,11 +907,12 @@ impl StepRunner {
                 self.move_to(rec, then);
             }
             Next::Again { step, after_secs } => {
-                if (step == Step::Verify) && self.written_before_the_wait(rec)? {
+                let written = matches!(step, Step::Verify | Step::Rollback);
+                if written && self.written_before_the_wait(rec)? {
                     return Ok(());
                 }
-                self.clock
-                    .sleep_secs(wait_secs(after_secs, DEFAULT_RETRY_SECS));
+                let wait = wait_secs(after_secs, DEFAULT_RETRY_SECS);
+                self.clock.sleep_secs(rollback_wait(wait, rollback_left));
                 if step != Step::Verify {
                     rec.progress.retry += 1;
                 }
@@ -912,6 +927,7 @@ impl StepRunner {
                 }
                 rec.progress.keep_cause();
                 rec.progress.retry = 0;
+                rec.progress.rollback_deferred = None;
                 self.move_to(rec, Step::Rollback);
             }
             Next::Report(verdict) => {

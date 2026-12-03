@@ -511,7 +511,7 @@ path listed, with its reason, in `crates/xtask/tests/wallclock/allowed.txt`: cer
 enrollment-nonce validity, and the time stamp of the coordinator's audit file, which no decision
 reads.
 
-A command an operator doc gives is an `hk` command ([docs/cli.md](docs/cli.md)), written out
+A command an operator doc gives is an `hk` command ([docs/operator-cli.md](docs/operator-cli.md)), written out
 in full in a fenced block: `hk --endpoint https://<private-listener> --ca-file <ca.pem>
 --token-file <token-file> <service> <method> [flags]`. `cargo test -p xtask --test enrollment_doc`
 reads each such line of every Markdown file but the design documents (`docs/design/`) as `hk`

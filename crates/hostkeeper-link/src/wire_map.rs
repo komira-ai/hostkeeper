@@ -141,6 +141,7 @@ fn verdict(result: &OrderResult) -> Result<Option<UpdateResult>, Unsendable> {
         order_try: Some(result.order.order_try),
         // The route is frozen: the detail goes over gRPC only (`proto_map`).
         detail: None,
+        log_tail: Vec::new(),
     }))
 }
 

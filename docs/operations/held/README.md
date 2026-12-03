@@ -10,7 +10,7 @@ workflow, test or other script runs them. Each one:
 - never forces: it passes no flag that overrides a refusal (such as `--take-last-host`), and with
   `--apply` stops at the first refusal or failure rather than going on to the next change;
 - takes its settings as flags, and reaches the coordinator through `hk` and its settings file
-  (`hk settings init`, [docs/cli.md](../../cli.md)), so it holds no address, token or path of its
+  (`hk settings init`, [docs/operator-cli.md](../../operator-cli.md)), so it holds no address, token or path of its
   own;
 - writes files only into a directory it is given (`--record`), never under `/tmp`, and never
   overwrites or removes one;

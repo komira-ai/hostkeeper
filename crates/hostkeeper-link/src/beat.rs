@@ -7,10 +7,10 @@
 //! refused, never cut short; one with too many bytes loses its optional facts, a group at a
 //! time in the order of [`DROP_ORDER`] (the host health's memory devices, source states and
 //! filesystems, then the services' health bodies and restarts, then the Remote Login probe, then
-//! the health detail, then the deferral detail, then the observer's detail), then sends fewer host
-//! health records, and is refused when that is not enough. The
-//! service, its version, its health, the update running and the last verdict are never
-//! dropped, nor are the host's clock and certificate facts ([`Heartbeat::sent_unix`],
+//! the health detail, then the deferral detail, then the observer's detail, then the last
+//! verdicts' log tails), then sends fewer host health records, and is refused when that is not
+//! enough. The service, its version, its health, the update running and the last verdict (but its
+//! log tail) are never dropped, nor are the host's clock and certificate facts ([`Heartbeat::sent_unix`],
 //! [`Heartbeat::renewal`]), whose one text is at most
 //! [`hostkeeper_wire::wire::MAX_RENEW_ERROR`] bytes, nor its trusted root
 //! ([`Heartbeat::trusted_root`]). The trusted root goes out on the gRPC route only (the JSON
@@ -716,8 +716,9 @@ impl Heartbeat {
     }
 
     /// Whether the heartbeat holds anything of the group `fact`: the groups of the probe, of the
-    /// host health's detail and of the services' health bodies are passed over, not listed, when
-    /// it holds none; every other group is always dropped and listed.
+    /// host health's detail, of the services' health bodies and of the updates' log tails are
+    /// passed over, not listed, when it holds none; every other group is always dropped and
+    /// listed.
     fn holds(&self, fact: OptionalFact) -> bool {
         match fact {
             OptionalFact::RemoteLoginProbe => self.remote_login_probe.is_some(),
@@ -733,6 +734,12 @@ impl Heartbeat {
                 .services
                 .iter()
                 .any(|service| service.health_body.is_some() || service.restarts.is_some()),
+            OptionalFact::UpdateLogTail => self.services.iter().any(|service| {
+                service
+                    .last_update
+                    .as_ref()
+                    .is_some_and(|result| !result.log_tail.is_empty())
+            }),
             OptionalFact::HealthDetail
             | OptionalFact::DeferralDetail
             | OptionalFact::ObserverDetail
@@ -768,6 +775,12 @@ impl Heartbeat {
                 service.deferring = None;
             }),
             OptionalFact::ObserverDetail => services.for_each(|service| service.observed = None),
+            OptionalFact::UpdateLogTail => services.for_each(|service| {
+                service
+                    .last_update
+                    .iter_mut()
+                    .for_each(|result| result.log_tail.clear());
+            }),
         }
     }
 }
@@ -788,6 +801,9 @@ pub enum OptionalFact {
     DeferralDetail,
     /// [`ServiceFacts::observed`].
     ObserverDetail,
+    /// The `log_tail` of each [`ServiceFacts::last_update`]: the end of the standard error of
+    /// the step that decided it. Dropped last of [`DROP_ORDER`], as it says why an update failed.
+    UpdateLogTail,
     /// Records of [`Heartbeat::health`], given up one at a time from the last (the least severe,
     /// then the newest, by the order the daemon sends them in) only once every group of
     /// [`DROP_ORDER`] is dropped: they stay with the daemon until a heartbeat carries them and the
@@ -797,13 +813,14 @@ pub enum OptionalFact {
 }
 
 /// The order in which [`fit`] drops the optional facts.
-pub const DROP_ORDER: [OptionalFact; 6] = [
+pub const DROP_ORDER: [OptionalFact; 7] = [
     OptionalFact::HostHealthDetail,
     OptionalFact::ServiceHealthBody,
     OptionalFact::RemoteLoginProbe,
     OptionalFact::HealthDetail,
     OptionalFact::DeferralDetail,
     OptionalFact::ObserverDetail,
+    OptionalFact::UpdateLogTail,
 ];
 
 /// Why a heartbeat is not sent.
@@ -825,9 +842,9 @@ pub struct Fitted {
 
 /// `beat` within its bound: as it is, or without its optional facts, dropped a group at a time
 /// in the order of [`DROP_ORDER`] until it fits, then with fewer host health records
-/// ([`OptionalFact::HealthRecords`]). The groups of the probe, of the host health's detail and of
-/// the services' health bodies are dropped, and listed, only when the heartbeat holds something of
-/// them.
+/// ([`OptionalFact::HealthRecords`]). The groups of the probe, of the host health's detail, of
+/// the services' health bodies and of the updates' log tails are dropped, and listed, only when
+/// the heartbeat holds something of them.
 ///
 /// # Errors
 /// More services than [`MAX_SERVICES_PER_HEARTBEAT`], or more than [`MAX_HEARTBEAT_BYTES`] with

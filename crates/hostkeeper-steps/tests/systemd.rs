@@ -352,6 +352,7 @@ fn the_exit_and_last_line_of_systemd_run_are_the_step_exit() {
         StepExit {
             code: Some(75),
             last_line: Some("{\"retry_after_secs\":30}".to_owned()),
+            stderr_tail: vec!["a warning".to_owned()],
         }
     );
     assert_eq!(
@@ -359,6 +360,7 @@ fn the_exit_and_last_line_of_systemd_run_are_the_step_exit() {
         StepExit {
             code: None,
             last_line: None,
+            stderr_tail: Vec::new(),
         }
     );
     let want: Vec<String> = command(&step)
@@ -396,6 +398,7 @@ fn a_launcher_with_no_log_still_gives_the_step_exit() {
         StepExit {
             code: Some(0),
             last_line: Some("{\"reason\":\"tidy\"}".to_owned()),
+            stderr_tail: Vec::new(),
         }
     );
     assert_eq!(recorder.calls().len(), 1);
