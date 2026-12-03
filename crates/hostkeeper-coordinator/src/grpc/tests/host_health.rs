@@ -85,11 +85,12 @@ fn with_health(health: Option<agent::HostHealth>) -> agent::HeartbeatRequest {
     message
 }
 
-/// A coordinator over an enrollment that holds the host `s1`, and the certificate it was issued.
-fn enrolled_world(name: &str) -> (World, Vec<u8>) {
+/// A coordinator over an enrollment that holds the host `s1`, the certificate it was issued, and
+/// the enrollment's rig, which the caller keeps for as long as it beats: its files go with it.
+fn enrolled_world(name: &str) -> (World, Vec<u8>, EnrollmentRig) {
     let enrollment = EnrollmentRig::new(&format!("{name}-enrollment"));
     let certificate = enrolled(&enrollment.enrollment, &HostKey::new(), "machine-1", "s1");
-    (world_over(name, &enrollment), certificate)
+    (world_over(name, &enrollment), certificate, enrollment)
 }
 
 /// The answer to `message` from the host of `certificate`.
@@ -137,7 +138,7 @@ fn dropped(world: &World) -> Option<u64> {
 /// send its records for ever), names for records no log holds, and a repeat that doubles a record.
 #[tokio::test]
 async fn a_heartbeat_with_health_is_answered_with_the_records_it_wrote() {
-    let (world, certificate) = enrolled_world("grpc-host-health-written");
+    let (world, certificate, _enrollment) = enrolled_world("grpc-host-health-written");
     let mut sent = with_health(Some(incident()));
     let service = &mut sent.services[0];
     service.health_reason = Some("health_url_status".to_owned());
@@ -185,7 +186,7 @@ async fn a_heartbeat_with_health_is_answered_with_the_records_it_wrote() {
 #[tokio::test]
 async fn nothing_is_kept_for_a_daemon_that_did_not_announce_it_or_a_coordinator_that_does_not_advertise_it()
  {
-    let (world, certificate) = enrolled_world("grpc-host-health-unannounced");
+    let (world, certificate, _enrollment) = enrolled_world("grpc-host-health-unannounced");
     let mut plain = with_health(Some(incident()));
     plain.features.retain(|name| name != FEATURE);
     let reply = answer(&world, &certificate, &plain).await;
@@ -221,7 +222,7 @@ async fn nothing_is_kept_for_a_daemon_that_did_not_announce_it_or_a_coordinator_
 /// goes uncounted.
 #[tokio::test]
 async fn a_health_over_a_bound_is_dropped_whole_and_counted() {
-    let (world, certificate) = enrolled_world("grpc-host-health-bound");
+    let (world, certificate, _enrollment) = enrolled_world("grpc-host-health-bound");
     let mut health = incident();
     health.events = (0..7)
         .map(|n| agent::HardwareEvent {
@@ -342,7 +343,7 @@ async fn the_incident_is_one_capacity_short_record_naming_16_gib() {
 /// Catches: a retired host's report kept, which would be shown for a host that is gone.
 #[tokio::test]
 async fn retiring_a_host_forgets_its_last_health() {
-    let (world, certificate) = enrolled_world("grpc-host-health-retire");
+    let (world, certificate, _enrollment) = enrolled_world("grpc-host-health-retire");
     answer(&world, &certificate, &with_health(Some(incident()))).await;
     assert_eq!(
         world.coordinator.health.reports.last(&s1()),

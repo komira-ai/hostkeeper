@@ -172,17 +172,18 @@ async fn rebaseline_is_served_by_grpc_and_the_gateway() {
 #[tokio::test]
 async fn neither_call_takes_ci_s_token_or_none() {
     let world = world_with_a_fault("grpc-alerts-notes-refused");
-    let ci = ci_token();
-    for (bearer, want) in [
-        (Some(ci.as_str()), (Code::PermissionDenied, "forbidden")),
-        (None, (Code::Unauthenticated, "unauthorized")),
+    // A CI token is taken once (its `jti` is kept), so each call mints its own.
+    for (ci, want) in [
+        (true, (Code::PermissionDenied, "forbidden")),
+        (false, (Code::Unauthenticated, "unauthorized")),
     ] {
-        let (code, said, _) = grpc(&world, ACKNOWLEDGE, bearer, ack()).await;
+        let bearer = || ci.then(ci_token);
+        let (code, said, _) = grpc(&world, ACKNOWLEDGE, bearer().as_deref(), ack()).await;
         assert_eq!((code, said.as_str()), want);
-        let (code, said, _) = grpc(&world, REBASELINE, bearer, rebase()).await;
+        let (code, said, _) = grpc(&world, REBASELINE, bearer().as_deref(), rebase()).await;
         assert_eq!((code, said.as_str()), want);
     }
-    let (status, text) = gateway(&world, REBASELINE, &ci, r#"{"hostId":"d1"}"#).await;
+    let (status, text) = gateway(&world, REBASELINE, &ci_token(), r#"{"hostId":"d1"}"#).await;
     assert_eq!(
         (status, text),
         (
