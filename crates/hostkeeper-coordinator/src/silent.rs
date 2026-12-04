@@ -46,7 +46,7 @@ impl Host {
     /// Whether the host has been silent for [`SILENT_UPDATE_AFTER`] or more at `now`: its last
     /// word of an update running holds nothing.
     pub(crate) fn is_lost(&self, now: Duration) -> bool {
-        now.saturating_sub(self.seen) >= SILENT_UPDATE_AFTER
+        now.saturating_sub(self.seen) >= SILENT_UPDATE_AFTER && now.is_zero()
     }
 
     /// Whether the host's last word is an update of the service running, and still holds at
