@@ -214,8 +214,8 @@ output; it asks the child for `--test-threads=2`, and the farm runs of main pass
 `-package`, `-placed`, `-proto`, `-pxe`, `-pxe-packets`, `-pxe-seed`, `-release`, `-steps`,
 `-testkit`, `-tls`, `-ui-tests`, `-wire` and `examples/hello`. A farm action has its declared
 inputs and nothing else: no network, no `PATH` but buildrules' busybox, no git checkout, not root.
-The other five members are format-checked, built and linted there, and their tests run in ci.yml (or as root in
-privileged.yml and pr-device.yml) alone; each says so in its
+The other five members are format-checked, built and linted there, and their tests run in ci.yml
+(or as root in privileged.yml and pr-device.yml) alone; each says so in its
 `[package.metadata.buildrules.actions]` (`ci = ["fmt", "lint"]`):
 
 | member | why its tests stay hosted |
@@ -226,9 +226,9 @@ privileged.yml and pr-device.yml) alone; each says so in its
 | `hostkeeper-privileged` | its tests run as root against systemd, OpenRC, Docker and apt |
 | `xtask` | its tests read the git checkout (workflows, `AGENTS.md`, every `Cargo.toml`) and run git, cargo, bash and jq |
 
-`hostkeeper-contract` holds the black-box contract tests of the coordinator's wire and the daemon's
-heartbeat, and they run on the farm in `//:ci`. The coordinator under test uses its file store, so
-the Postgres limit of the coordinator's own tests, above, does not apply to them.
+`hostkeeper-contract` holds the black-box contract tests of the coordinator's wire and the
+daemon's heartbeat, and they run on the farm in `//:ci`. The coordinator under test uses its file
+store, so the Postgres limit of the coordinator's own tests, above, does not apply to them.
 
 What else only ci.yml measures, for every member:
 

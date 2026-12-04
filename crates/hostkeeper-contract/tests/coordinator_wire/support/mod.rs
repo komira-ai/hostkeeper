@@ -42,6 +42,12 @@ pub const STARTED_AT: u64 = 1_000;
 /// here on.
 pub const LATER: u64 = 2_000;
 
+// The three bounds below are the coordinator's documented ones, written out rather than
+// imported: the tests hold the coordinator to them from outside. The silent-host tests fail if
+// the coordinator's own values change: they check a silent host holds its place one second
+// inside `SILENT_UPDATE_AFTER` and frees it there, that an order is held past `ORDER_AGE`, and
+// they step the clock less than `DOWN_AFTER` at a time.
+
 /// How long a host may be silent before the coordinator calls it down, in seconds of its clock.
 pub const DOWN_AFTER: u64 = 45;
 

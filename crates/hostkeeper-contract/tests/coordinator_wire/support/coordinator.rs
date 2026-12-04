@@ -1,18 +1,26 @@
 //! The coordinator under test: the real serve loop (`config::run`) over real loopback TCP with
-//! mutual TLS, over the stores and enrollment `config::build_with` gives the coordinator of
-//! `serve` with the file store, and with a clock the test sets.
+//! mutual TLS, with a clock the test sets.
 //!
-//! What is the coordinator's own: its stores (the state file, the operations file, the verdicts,
-//! the accounts and the layout, in a scratch directory), its enrollment (a CA made at the start,
-//! the server certificate of the heartbeat listener, the enrollment store), its quiet start and
-//! its `--live-rollouts`, the TLS of both listeners, and the listeners. What the test hands it:
-//! the clock, the operator's token, CI's allow-list with the testkit's static issuer, and the
-//! `--client-ca` file (a CA no host uses, since every host's certificate is issued by the
-//! coordinator's enrollment). What it does not carry over from `serve`: the state files are
-//! opened by their own stores and not as one backend, so the coordinator places hosts by host
-//! group once it holds a group and not from its start; and none of the flags that have no use
-//! here (the SSH CA, the console, the web app, the PROXY protocol, the LAN and health listeners)
-//! is given, each at its default.
+//! `config::build_with` takes no clock, so this assembles the [`Parts`] that `run` serves by
+//! hand, from the same pieces `build_with` uses for `serve` with the file store. What is the
+//! coordinator's own: its stores (the state file, the operations file, the verdicts, the accounts
+//! and the layout, in a scratch directory), its enrollment (a CA made at the start, the server
+//! certificate of the heartbeat listener, the enrollment store), its quiet start and its
+//! `--live-rollouts`, the TLS of both listeners, and the listeners. What the test hands it: the
+//! clock, the operator's token, CI's allow-list with the testkit's static issuer and its static
+//! keys (where `serve` fetches the issuer's keys over HTTPS), and the `--client-ca` file (a CA no
+//! host uses, since every host's certificate is issued by the coordinator's enrollment).
+//!
+//! What it does not carry over from `build_with`:
+//! - the state files are opened by their own stores and not as one backend, so the coordinator
+//!   places hosts by host group once it holds a group and not from its start;
+//! - the operations file keeps no facts, marker or record window, and enrollment has no cap on
+//!   pending requests, no request lifetime and the default host certificate lifetime; enrollment
+//!   dates its certificates by the system clock, not the test's;
+//! - none of the settings that have no use here is given, each at its default: the OIDC clock
+//!   skew and legacy service, the prefixes, the repository origin, discovery, the alert
+//!   thresholds, the operator keys, the host prerequisites, the SSH CA, the console, the web app,
+//!   the PROXY protocol, and the LAN and health listeners.
 
 use std::net::SocketAddr;
 use std::path::Path;

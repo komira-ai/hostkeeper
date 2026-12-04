@@ -30,8 +30,8 @@ use crate::stand_in::{Advertise, Heard, Route, Said, StandIn};
 const LOOPBACK: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
 /// A health URL of a service whose probe nothing answers: the observer's fake client has no
-/// answer for it, so the probe is refused.
-const SILENT_URL: &str = "http://127.0.0.1:9302/healthz";
+/// answer for it, so the probe is refused. Nothing dials it.
+const SILENT_URL: &str = "http://127.0.0.1/silent";
 
 /// The heartbeats a daemon on `host` sends the stand-in when it beats twice: the first over JSON,
 /// the second over gRPC.

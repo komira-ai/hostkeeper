@@ -9,8 +9,9 @@
 //! ages in (`ORDER_AGE`) while the host is silent, and to the same bound.
 //!
 //! The hosts are stand-ins that heartbeat over mutual TLS; the operator reads the gate reasons
-//! and the alerts through the generated clients. The only clock is the coordinator's, set by the
-//! test: a host that "keeps beating" beats at each step the test sets it to.
+//! and the alerts through the generated clients. The coordinator decides by its own clock, set by
+//! the test (enrollment alone dates certificates by the system clock): a host that "keeps
+//! beating" beats at each step the test sets the clock to.
 
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 

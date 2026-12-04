@@ -6,22 +6,25 @@
 //! [`BackgroundLookup`] that waits [`hostkeeper_link::LOOKUP_SECS`] for it. [`Resolver`] is the
 //! inner lookup in its place, which the test sets to answer, to fail the way `getaddrinfo` does,
 //! or to hang until the test lets it go; [`Resolver::bounded`] puts it behind the daemon's own
-//! [`BackgroundLookup`] with a shorter bound, so that a lookup that hangs is given up on by the
-//! daemon's own code.
+//! [`BackgroundLookup`], so that a lookup that hangs is given up on by the daemon's own code.
+//!
+//! No outcome depends on how fast anything runs. A lookup that answers or fails is waited for
+//! with the daemon's own bound, [`hostkeeper_link::LOOKUP_SECS`], and returns at once, so no load
+//! makes the bound pass over it. A lookup that hangs never returns while the test runs, so the
+//! bound always passes over it, and the bound it is waited for with, [`HANG_BOUND`], is short
+//! only so that the test does not wait the daemon's seconds for the same outcome.
 
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
-use hostkeeper_link::{BackgroundLookup, Lookup};
+use hostkeeper_link::{BackgroundLookup, LOOKUP_SECS, Lookup};
 
-/// How long the daemon's [`BackgroundLookup`] waits for a lookup in these tests, in place of
-/// [`hostkeeper_link::LOOKUP_SECS`]. A lookup that answers answers at once, so the bound only
-/// ever passes for a lookup that hangs, which is given up on once it has passed; it is long
-/// enough that a loaded machine never lets it pass over a lookup that answers. No test asserts
-/// how long anything took.
-pub const LOOKUP_BOUND: Duration = Duration::from_secs(1);
+/// How long the daemon's [`BackgroundLookup`] waits for a lookup that hangs, in place of
+/// [`hostkeeper_link::LOOKUP_SECS`]. Such a lookup does not return until the test ends, so the
+/// bound passes over it however long it is.
+pub const HANG_BOUND: Duration = Duration::from_millis(100);
 
 /// How `getaddrinfo` fails, as the standard library words it: every failure of the resolver
 /// other than the system's own is `ErrorKind::Uncategorized` there, which no other crate can
@@ -139,10 +142,32 @@ impl Resolver {
     }
 
     /// The lookup the daemon is given: this resolver behind a [`BackgroundLookup`] of the
-    /// daemon's, bounded by [`LOOKUP_BOUND`]. It is what `host_lookup()` is, with the system
-    /// resolver replaced and its bound shortened.
+    /// daemon's. It is what `host_lookup()` is, with the system resolver replaced: a lookup that
+    /// answers or fails is waited for [`LOOKUP_SECS`], and one that hangs [`HANG_BOUND`].
     pub fn bounded(&self) -> Arc<dyn Lookup> {
-        Arc::new(BackgroundLookup::new(self.script.clone(), LOOKUP_BOUND))
+        Arc::new(Bounded {
+            script: self.script.clone(),
+            answers: BackgroundLookup::new(self.script.clone(), Duration::from_secs(LOOKUP_SECS)),
+            hangs: BackgroundLookup::new(self.script.clone(), HANG_BOUND),
+        })
+    }
+}
+
+/// The daemon's [`BackgroundLookup`] over the script, with the bound the script's mode calls
+/// for. The mode changes only between beats, on the test's thread, so the lookup a beat starts
+/// is the one this chose the bound for.
+struct Bounded {
+    script: Arc<Script>,
+    answers: BackgroundLookup,
+    hangs: BackgroundLookup,
+}
+
+impl Lookup for Bounded {
+    fn lookup(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+        match self.script.mode() {
+            Mode::Answers(_) | Mode::Fails(_) => self.answers.lookup(host, port),
+            Mode::Hangs => self.hangs.lookup(host, port),
+        }
     }
 }
 

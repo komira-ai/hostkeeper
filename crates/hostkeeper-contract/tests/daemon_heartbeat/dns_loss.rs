@@ -17,7 +17,8 @@
 //! Every test beats by hand (`Heartbeater::beat_once`) and judges by progress: the stand-in's
 //! count of the heartbeats it answered, and the beats the daemon says it sent. None waits for
 //! the heartbeat period, and none asserts how long anything took. A hung lookup is given up on
-//! after [`crate::resolver::LOOKUP_BOUND`] by the daemon's `BackgroundLookup`.
+//! by the daemon's `BackgroundLookup` at [`crate::resolver::HANG_BOUND`]; it never returns
+//! before.
 
 use std::fs;
 use std::io;
@@ -158,6 +159,7 @@ fn keeps_beating(name: &str, loss: Loss, advertise: Advertise) {
     );
     assert_eq!(reach_lines(&daemon), Vec::<String>::new());
 
+    let asked_before = resolver.asked().len();
     loss.on(&resolver);
     let total = GOOD_BEATS + FURTHER_BEATS;
     for beat in GOOD_BEATS + 1..=total {
@@ -187,6 +189,14 @@ fn keeps_beating(name: &str, loss: Loss, advertise: Advertise) {
         asked.len() > GOOD_BEATS,
         "the name was looked up again after it was lost: {asked:?}"
     );
+    if let Loss::Hangs = loss {
+        assert_eq!(
+            asked.len(),
+            asked_before + 1,
+            "one lookup was started after the resolver hung, and every later beat waited for it \
+             instead of starting another: {asked:?}"
+        );
+    }
     assert!(
         asked
             .iter()
