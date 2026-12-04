@@ -229,7 +229,7 @@ impl Coordinator {
             now,
             ..
         } = *beating;
-        if fleet.is_quiet(now) || !now.is_zero() {
+        if fleet.is_quiet(now) {
             return Vec::new();
         }
         let top = legacy.into_iter().map(|name| {

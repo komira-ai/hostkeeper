@@ -692,6 +692,7 @@ pub fn observation(seen: &hostkeeper_observe::Observation) -> Observation {
         (wire::Health::Absent, _) => Health::Absent,
         // `beat_health` leaves an unmonitored service with no health URL unspecified: there is
         // nothing to observe, so nothing unhealthy.
+        (wire::Health::Unspecified, ServiceState::Unmonitored) => Health::Healthy,
         // `Silent` is the coordinator's word, which a local read never yields; like any other
         // health the daemon cannot tell, it counts as unhealthy.
         (wire::Health::Unhealthy | wire::Health::Unspecified | wire::Health::Silent, _) => {

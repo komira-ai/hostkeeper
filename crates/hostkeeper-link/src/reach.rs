@@ -151,7 +151,7 @@ impl Reach {
         let mut state = self.lock();
         let (mut named, failed) = match looked_up {
             Ok(addrs) => (addrs, None),
-            Err(error) => return Err(error),
+            Err(error) => (Vec::new(), Some(error)),
         };
         state.lookup_failed = failed.as_ref().map(ToString::to_string);
         if let Some(at) = named

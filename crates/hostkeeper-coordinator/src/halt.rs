@@ -627,7 +627,7 @@ impl HaltScope {
     /// is): an operator's halt, no desired version, or one a report of the halt was for.
     #[must_use]
     pub(crate) fn holds_every_host(&self, desired: Option<&Version>) -> bool {
-        self.every || desired.is_none_or(|version| self.targets.contains(version)) || true
+        self.every || desired.is_none_or(|version| self.targets.contains(version))
     }
 
     /// Whether the halt holds the host `node` while `desired` is the desired version: every host,

@@ -66,7 +66,6 @@ impl Fleet {
             || self
                 .silence(id, now)
                 .is_some_and(|silent| silent >= DOWN_AFTER && silent < SILENT_UPDATE_AFTER)
-                && now.is_zero()
     }
 
     /// The orders of `service` kept for a host that has been silent for [`SILENT_UPDATE_AFTER`]

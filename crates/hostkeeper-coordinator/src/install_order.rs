@@ -122,6 +122,9 @@ fn holds_back(
         Some(Decision::Skip(
             Skip::NoTarget | Skip::NoPackageForPlatform | Skip::NoBuildForHost,
         )) => false,
-        Some(_) | None => true,
+        None | Some(Decision::Skip(Skip::Deferred) | Decision::Gate(Gate::BusyElsewhere)) => fleet
+            .deferred_until(name, id, &want.version, &earlier.defer_backoff)
+            .is_none(),
+        Some(_) => true,
     }
 }
