@@ -1,6 +1,5 @@
-//! The maintenance reports a stand-in host sends (`HeartbeatRequest.maintenance`): what a Mac or
-//! a Linux host says it runs and what is due on it, with the facts that make a Mac eligible for
-//! a macOS update (an update account that is an administrator with a Secure Token, FileVault
+//! The maintenance report a stand-in Mac sends (`HeartbeatRequest.maintenance`): what it says it
+//! runs and what is due on it, with the facts that make a Mac eligible for a macOS update (an update account that is an administrator with a Secure Token, FileVault
 //! off, no device-management conflict).
 
 use hostkeeper_proto::hostkeeper::agent::v1 as agent;
@@ -44,35 +43,6 @@ pub fn mac_report(os_version: &str, due: &[(&str, &str)]) -> agent::MaintenanceR
                 needs_reboot: true,
                 label: format!("macOS {to}"),
                 security: false,
-            })
-            .collect(),
-        looked_unix: 1,
-        ..agent::MaintenanceReport::default()
-    }
-}
-
-/// The report of a Linux host with each of `due` as a package update due on it, `(from, to)`,
-/// each a security update.
-pub fn linux_report(due: &[(&str, &str)]) -> agent::MaintenanceReport {
-    agent::MaintenanceReport {
-        host: Some(agent::MaintenanceHost {
-            os_name: "ubuntu".to_owned(),
-            os_version: "24.04".to_owned(),
-            running_kernel: "6.8.0-1".to_owned(),
-            newest_kernel: "6.8.0-1".to_owned(),
-            boot_id: "boot-1".to_owned(),
-            boot_unix: 1,
-            ..agent::MaintenanceHost::default()
-        }),
-        due: due
-            .iter()
-            .map(|(from, to)| agent::DueItem {
-                kind: agent::MaintenanceKind::Linux as i32,
-                from: (*from).to_owned(),
-                to: (*to).to_owned(),
-                needs_reboot: false,
-                label: "openssl".to_owned(),
-                security: true,
             })
             .collect(),
         looked_unix: 1,

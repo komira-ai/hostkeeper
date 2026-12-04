@@ -211,7 +211,10 @@ async fn serve(acceptor: TlsAcceptor, stream: TcpStream, dialed: SocketAddr, sha
         let service = service_fn(move |request: HttpRequest<Incoming>| {
             let mut server = server.clone();
             async move {
-                let Ok(()) = std::future::poll_fn(|cx| server.poll_ready(cx)).await;
+                let Ok(()) = std::future::poll_fn(|cx| {
+                    Service::<HttpRequest<Incoming>>::poll_ready(&mut server, cx)
+                })
+                .await;
                 server.call(request).await
             }
         });

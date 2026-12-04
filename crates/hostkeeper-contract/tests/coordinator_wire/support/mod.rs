@@ -20,14 +20,12 @@ pub mod host;
 pub mod releases;
 pub mod reports;
 
-pub use api::{Api, Bearer, Group, REASON};
+pub use api::{Api, Group};
 pub use coordinator::{Coordinator, Spec};
-pub use daemon::{
-    Daemon, FEATURES, INSTALLER, MAINTENANCE_V1, Runs, SELF, Said, maintain_of, said,
-};
+pub use daemon::{Daemon, Runs, Said, maintain_of, said};
 pub use host::Host;
-pub use releases::{PLATFORMS, config_release, digest, service_release, set_request};
-pub use reports::{linux_report, mac_report};
+pub use releases::{config_release, service_release};
+pub use reports::mac_report;
 
 use std::time::Duration;
 
