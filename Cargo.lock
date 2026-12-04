@@ -1815,6 +1815,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "hostkeeper-contract"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "hostkeeper-config",
+ "hostkeeper-coordinator",
+ "hostkeeper-daemon",
+ "hostkeeper-enrollment",
+ "hostkeeper-launchd",
+ "hostkeeper-link",
+ "hostkeeper-observe",
+ "hostkeeper-oidc",
+ "hostkeeper-placed",
+ "hostkeeper-proto",
+ "hostkeeper-testkit",
+ "hostkeeper-tls",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "rcgen",
+ "rustls",
+ "serde_json",
+ "sha2 0.11.0",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "tonic",
+]
+
+[[package]]
 name = "hostkeeper-coordinator"
 version = "0.1.0"
 dependencies = [
