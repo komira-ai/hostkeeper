@@ -31,6 +31,10 @@
 //! The agent package's files are `agent.proto`, `maintenance.proto` (the maintenance report and
 //! the `maintain` order) and `host_health.proto` (the host's hardware health); one package.
 //!
+//! The program `dump_descriptors` ([`dump`]) writes [`FILE_DESCRIPTOR_SET`] to a file, byte for
+//! byte; the Buck2 target `:proto_descriptors` of this package runs it, and the set it writes is a
+//! build output, never a file of the tree.
+//!
 //! The protos change additively only. `proto/compat/baseline.binpb` is the descriptor set of
 //! the last release, and a test of this crate fails when the current descriptors remove,
 //! renumber, rename or retype anything in it (`compat`).

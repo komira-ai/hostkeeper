@@ -15,7 +15,7 @@ use std::process::ExitCode;
 use crate::FILE_DESCRIPTOR_SET;
 
 /// The one usage line, which a refused command line prints.
-pub const USAGE: &str = "usage: dump_descriptors --out FILE";
+const USAGE: &str = "usage: dump_descriptors --out FILE";
 
 /// Why the dump wrote nothing.
 #[derive(Debug, thiserror::Error)]

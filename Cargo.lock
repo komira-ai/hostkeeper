@@ -2259,6 +2259,7 @@ dependencies = [
 name = "hostkeeper-proto"
 version = "0.1.0"
 dependencies = [
+ "hostkeeper-testkit",
  "prost",
  "prost-reflect",
  "prost-types",

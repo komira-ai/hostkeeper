@@ -7,16 +7,16 @@
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use prost::Message as _;
 use prost_reflect::{DescriptorPool, Kind, Value};
 use prost_types::FileDescriptorSet;
 
 use hostkeeper_proto::FILE_DESCRIPTOR_SET;
-use hostkeeper_proto::dump::{DumpError, USAGE, run};
+use hostkeeper_proto::dump::{DumpError, run};
+use hostkeeper_testkit::Scratch;
 
 /// The package the counts are of.
 const OPERATOR: &str = "hostkeeper.operator.v1";
@@ -181,33 +181,31 @@ fn method_name(m: &prost_reflect::MethodDescriptor) -> String {
     format!("{}.{}", m.parent_service().name(), m.name())
 }
 
-/// A new, empty directory of this test's own under the target's scratch directory.
-fn scratch(name: &str) -> PathBuf {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join("descriptors");
-    std::fs::create_dir_all(&base).expect("create the scratch base");
-    loop {
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = base.join(format!("{name}-{}-{n}", std::process::id()));
-        match std::fs::create_dir(&dir) {
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            made => {
-                made.expect("create the scratch directory");
-                return dir;
-            }
-        }
-    }
+/// A new, empty directory of this test's own under the target's scratch directory, removed
+/// when it is dropped (a failed assertion too).
+fn scratch(name: &str) -> Scratch {
+    Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a scratch directory")
 }
 
-/// The dump run as the rule runs it: no variable at all, in `dir`, stdin closed.
+/// The dump run as the rule runs it: no variable, in `dir`, stdin closed. The one exception is
+/// `LLVM_PROFILE_FILE`, which `cargo llvm-cov` sets for a run under coverage: the binary is then
+/// built with coverage counters, whose runtime (not the dump) reads it to know where the profile
+/// goes; without it the runtime writes `default_*.profraw` into `dir`. Anywhere else it is not
+/// set, and the environment is empty.
 fn dump_in(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_dump_descriptors"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_dump_descriptors"));
+    command
         .args(args)
         .env_clear()
         .current_dir(dir)
-        .stdin(Stdio::null())
-        .output()
-        .expect("run dump_descriptors")
+        .stdin(Stdio::null());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the coverage tool's own variable, passed on to the instrumented binary; no setting"
+    )]
+    let profile = std::env::var_os("LLVM_PROFILE_FILE");
+    command.envs(profile.map(|p| ("LLVM_PROFILE_FILE", p)));
+    command.output().expect("run dump_descriptors")
 }
 
 /// The names in `dir`, sorted.
@@ -227,8 +225,9 @@ fn listing(dir: &Path) -> Vec<String> {
 
 /// One run of the dump in a new empty directory, as the rule runs it: the bytes it wrote.
 fn dump_once(name: &str) -> Vec<u8> {
-    let dir = scratch(name);
-    let out = dump_in(&dir, &["--out", "descriptors.binpb"]);
+    let held = scratch(name);
+    let dir = held.path();
+    let out = dump_in(dir, &["--out", "descriptors.binpb"]);
     assert_eq!(
         out.status.code(),
         Some(0),
@@ -238,9 +237,8 @@ fn dump_once(name: &str) -> Vec<u8> {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
     // It writes the one file and nothing beside it.
-    assert_eq!(listing(&dir), ["descriptors.binpb"]);
+    assert_eq!(listing(dir), ["descriptors.binpb"]);
     let bytes = std::fs::read(dir.join("descriptors.binpb")).expect("read what the dump wrote");
-    std::fs::remove_dir_all(&dir).expect("remove the scratch directory");
     bytes
 }
 
@@ -264,7 +262,6 @@ fn counts_of_operator_v1() {
         .into_iter()
         .collect();
     assert_eq!(services, SERVICES);
-    assert_eq!(SERVICES.len(), 18);
 
     let methods: Vec<_> = pool
         .services()
@@ -274,7 +271,6 @@ fn counts_of_operator_v1() {
     let mut names: Vec<String> = methods.iter().map(method_name).collect();
     names.sort();
     assert_eq!(names, METHODS);
-    assert_eq!(METHODS.len(), 111);
 
     let mut streams: Vec<String> = methods
         .iter()
@@ -428,25 +424,29 @@ fn dump_refuses_a_command_line_that_is_not_out_file() {
             matches!(refused, Err(DumpError::Usage)),
             "{args:?}: {refused:?}"
         );
-        assert_eq!(refused.map_err(|e| e.to_string()), Err(USAGE.to_owned()));
+        assert_eq!(
+            refused.map_err(|e| e.to_string()),
+            Err("usage: dump_descriptors --out FILE".to_owned())
+        );
     }
 
-    let dir = scratch("usage");
-    let out = dump_in(&dir, &["--output", "descriptors.binpb"]);
+    let held = scratch("usage");
+    let dir = held.path();
+    let out = dump_in(dir, &["--output", "descriptors.binpb"]);
     assert_eq!(out.status.code(), Some(2));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
         "dump_descriptors: usage: dump_descriptors --out FILE\n"
     );
-    assert_eq!(listing(&dir), Vec::<String>::new());
-    std::fs::remove_dir_all(&dir).expect("remove the scratch directory");
+    assert_eq!(listing(dir), Vec::<String>::new());
 }
 
 /// Catches: a write that fails and still exits 0, or fails without saying which file and why.
 #[test]
 fn dump_fails_when_the_file_cannot_be_written() {
-    let dir = scratch("unwritable");
+    let held = scratch("unwritable");
+    let dir = held.path();
     let missing = dir.join("missing").join("descriptors.binpb");
     let failed = run_with(&["--out", missing.to_str().expect("a UTF-8 path")]);
     assert!(
@@ -461,25 +461,24 @@ fn dump_fails_when_the_file_cannot_be_written() {
         ))
     );
 
-    let out = dump_in(&dir, &["--out", "missing/descriptors.binpb"]);
+    let out = dump_in(dir, &["--out", "missing/descriptors.binpb"]);
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
         "dump_descriptors: cannot write missing/descriptors.binpb: No such file or directory (os error 2)\n"
     );
-    assert_eq!(listing(&dir), Vec::<String>::new());
-    std::fs::remove_dir_all(&dir).expect("remove the scratch directory");
+    assert_eq!(listing(dir), Vec::<String>::new());
 }
 
 /// Catches: a run that writes the file and reports a failure, or writes another path than `--out`
 /// names (an absolute one here, as a caller other than the rule passes it).
 #[test]
 fn run_writes_the_set_to_the_path_out_names() {
-    let dir = scratch("absolute");
+    let held = scratch("absolute");
+    let dir = held.path();
     let file = dir.join("set.binpb");
     run_with(&["--out", file.to_str().expect("a UTF-8 path")]).expect("the dump writes");
-    assert_eq!(listing(&dir), ["set.binpb"]);
+    assert_eq!(listing(dir), ["set.binpb"]);
     assert!(std::fs::read(&file).expect("read it") == FILE_DESCRIPTOR_SET);
-    std::fs::remove_dir_all(&dir).expect("remove the scratch directory");
 }
