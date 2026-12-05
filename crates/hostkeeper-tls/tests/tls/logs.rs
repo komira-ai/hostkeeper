@@ -49,6 +49,12 @@ fn a_reload_that_changes_something_logs_its_outcome_and_its_listener() {
         .with_writer(move || writer.clone())
         .finish();
     tracing::subscriber::with_default(subscriber, || {
+        // The other tests of this binary run on other threads and reach the same `info!` and
+        // `warn!` of `reload`. A callsite one of them registers while `with_default` adds this
+        // subscriber can keep the interest it was given without it ("never"), and the events
+        // below would then reach no subscriber. Asking every callsite again, with this
+        // subscriber in place, closes that window.
+        tracing::callsite::rebuild_interest_cache();
         put(&files.files.cert, &new.cert);
         assert_eq!(source.reload(), Outcome::Rejected);
         files.install(&new);
