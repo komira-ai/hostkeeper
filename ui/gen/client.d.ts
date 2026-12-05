@@ -12,6 +12,8 @@ export type Call = (method: string, request: object) => Promise<object>;
 export interface Client {
   readonly alerts: {
     list(request: hostkeeper_operator_v1.ListAlertsRequest): Promise<hostkeeper_operator_v1.ListAlertsResponse>;
+    acknowledge(request: hostkeeper_operator_v1.AcknowledgeAlertRequest): Promise<hostkeeper_operator_v1.AcknowledgeAlertResponse>;
+    rebaseline(request: hostkeeper_operator_v1.RebaselineHostRequest): Promise<hostkeeper_operator_v1.RebaselineHostResponse>;
   };
   readonly apiTokens: {
     list(request: hostkeeper_operator_v1.ListApiTokensRequest): Promise<hostkeeper_operator_v1.ListApiTokensResponse>;

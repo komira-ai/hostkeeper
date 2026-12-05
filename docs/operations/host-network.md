@@ -57,7 +57,7 @@ unless it failed more than five times within ten seconds, and networkd 257 and l
 as their `dynamic`, so the same file works on later releases.
 
 Nothing of hostkeeper restarts networkd, watches the link or runs on a timer for it. The
-packages' scripts do not reload networkd either. The coordinator's `silent_host` alert still
+packages' scripts do not reload networkd either. The coordinator's `silent_host` alert, a critical one, still
 marks a node that goes silent.
 
 **Where it applies.** Only to a host whose netplan file defines an interface `eno1`, the name

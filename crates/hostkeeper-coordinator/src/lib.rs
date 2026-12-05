@@ -101,7 +101,13 @@
 //!   answered by `Alerts.List` and logged with an `alert=` field;
 //! - [`hardware_log`]: each host's hardware event log, kept in the database's table
 //!   `hardware_events` or in a file beside the state file (`hardware_files`), written once per
-//!   record and never changed, and answered by `Hardware.Log`;
+//!   record and never changed, and answered by `Hardware.Log`; `log_records`, the records the
+//!   coordinator writes to it itself (an alert's raising and clearing, a short capacity, an
+//!   operator's note);
+//! - `baseline` and `baseline_files`: each host's capacity baseline, seeded from its inventory
+//!   record's installed memory, judged at every heartbeat that reports the host's capacity, kept in
+//!   the database's table `host_baselines` or in a file beside the state file; `alerts_notes`,
+//!   `Alerts.Acknowledge` and `Alerts.Rebaseline`, each with an operator's notes;
 //! - [`stamp`]: the commit and the version `--version` prints;
 //! - [`http`] and [`listen`]: the two HTTP surfaces (the heartbeat surface and the private
 //!   surface of CI and the operator) and the TLS listeners under them; `health`, the plain
@@ -136,6 +142,7 @@ pub mod accounts;
 pub mod acks;
 pub(crate) mod agent_service;
 pub mod alerts;
+pub(crate) mod alerts_notes;
 pub mod assign;
 pub mod assignment;
 pub mod audit_actions;
@@ -143,6 +150,8 @@ pub(crate) mod audit_file;
 pub(crate) mod auto_force;
 pub mod backup;
 pub mod bake;
+pub(crate) mod baseline;
+pub(crate) mod baseline_files;
 mod bmc_report;
 pub mod ca_check;
 pub mod canary;
@@ -194,6 +203,7 @@ pub mod layout;
 pub mod listen;
 mod live;
 pub mod lock;
+pub(crate) mod log_records;
 pub mod login;
 pub(crate) mod login_routes;
 pub(crate) mod macos_resolve;
@@ -320,6 +330,8 @@ mod audit_rotation_tests;
 #[cfg(test)]
 pub(crate) mod backup_accounts_tests;
 #[cfg(test)]
+mod backup_baseline_tests;
+#[cfg(test)]
 mod backup_hardware_tests;
 #[cfg(test)]
 pub(crate) mod backup_layout_tests;
@@ -337,6 +349,8 @@ mod backup_tests;
 mod bake_canary_tests;
 #[cfg(test)]
 mod bake_review_tests;
+#[cfg(test)]
+pub(crate) mod baseline_store_tests;
 #[cfg(test)]
 #[cfg(test)]
 mod by_groups_only_tests;

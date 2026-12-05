@@ -20,7 +20,9 @@ use super::Admitted;
 use super::beat_map;
 use super::refusal::token_status;
 use crate::enrollment::Enrollment;
+use crate::host_health;
 use crate::http::{BeatCaller, BeatRefused, PeerAddr, beat};
+use crate::identity::Identity;
 use crate::orders::Order;
 use crate::service::Coordinator;
 use crate::trusted_root::TrustedRootSaid;
@@ -59,6 +61,26 @@ impl AgentService {
     /// The service over `coordinator`.
     pub(crate) fn new(coordinator: Arc<Coordinator>) -> Self {
         Self { coordinator }
+    }
+
+    /// The ids of the records of the health `request` carries that were written, heard on a
+    /// blocking thread, since the write is store I/O: none unless its daemon announced
+    /// `host-health-v1` and this coordinator advertises it ([`Coordinator::hear_health`]).
+    async fn health_written(
+        &self,
+        identity: &Identity,
+        request: &proto::HeartbeatRequest,
+    ) -> Vec<String> {
+        let announced = request
+            .features
+            .iter()
+            .any(|name| name == host_health::FEATURE);
+        let coordinator = Arc::clone(&self.coordinator);
+        let who = identity.clone();
+        let health = request.health.clone();
+        tokio::task::spawn_blocking(move || coordinator.hear_health(&who, announced, health))
+            .await
+            .unwrap_or_default()
     }
 
     /// The coordinator's enrollment, or the status of a coordinator that has none:
@@ -127,13 +149,17 @@ impl Api for AgentService {
             retiring,
         };
         let (answer, order) = beat(&self.coordinator, caller, &bytes, root).map_err(beat_status)?;
-        // The BMC is kept with what the host runs, which the heartbeat has just recorded.
+        // The BMC is kept with what the host runs, which the heartbeat has just recorded, and the
+        // health of the host is written, kept and judged after it.
+        let mut health_written = Vec::new();
         if !retiring {
             self.coordinator.hear_bmc(&identity, request.get_ref());
+            health_written = self.health_written(&identity, request.get_ref()).await;
         }
         // The sets are made once the heartbeat is taken (a retiring host's is refused, so it is
         // sent none): the host's announced features are the ones this heartbeat said.
         let mut response = response_of(answer, order);
+        response.health_written = health_written;
         // The features it offers go to every agent that announces features, named or not
         // ([`crate::features::OFFERED`]; `ssh-v1` only while it holds an SSH user CA).
         response.features = self

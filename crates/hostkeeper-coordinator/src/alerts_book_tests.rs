@@ -9,13 +9,10 @@ const UNIX: u64 = 1_800_000_000;
 
 fn subject(kind: Kind, service: &str, host: &str, version: &str) -> Subject {
     Subject {
-        kind,
         service: service.to_owned(),
         host: host.to_owned(),
         version: version.to_owned(),
-        request: String::new(),
-        other_host: String::new(),
-        group: String::new(),
+        ..Subject::of(kind)
     }
 }
 

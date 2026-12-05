@@ -13,10 +13,13 @@
 //
 // The reasons come from two places, so that what one says is never lost to the other:
 // - every alert of Alerts.List of a kind that says the host is not healthy (a halt, a duplicate
-//   identity, a failed canary, a silent host, a trusted root, a failed prerequisite) that names
+//   identity, a failed canary, a silent host, a trusted root, a failed prerequisite, a hardware
+//   fault, a capacity regressed, a failing storage, an unexpected reboot, a missing BMC) that names
 //   the host (`hostId`), and
 // - the host's own services as Hosts.Get or Hosts.List answers them: a halt the host holds or
 //   reported, a failed last update, a service that reports itself unhealthy.
+// An alert that is acknowledged is still derived, so it stays a reason; two findings of one kind
+// (two DIMMs, two disks) are two reasons, told apart by the alert's `finding`.
 // A halt alert and the failed halt report of the same host and service are one reason. A failed
 // update whose reason is `tainted` (the halt a js-agent's update hook reports for a tainted agent)
 // carries the taint's facts as hostkeeper holds them: what the agent said and its log lines.
@@ -66,10 +69,15 @@ function haltReport(view) {
 // The kinds of alert that say a host is not healthy. The others that name a host are an
 // operator's state or wait for an operator (a hold on a bad version, an exclusion with abandon, an
 // enrollment or a renewal waiting for approval): the alerts strip shows them, and they are no
-// reason here. A kind this page does not know is no reason either.
+// reason here. A kind this page does not know is no reason either. The five kinds the coordinator
+// derives from a host's hardware event log and capacity reports (a hardware fault, a capacity
+// regressed, a failing storage, an unexpected reboot, a missing BMC) are reasons; the kinds of a
+// service that is unhealthy or of a host that is not monitored are not yet.
 const HEALTH_ALERTS = [
   "ALERT_KIND_HALT", "ALERT_KIND_DUPLICATE", "ALERT_KIND_FAILED_CANARY", "ALERT_KIND_SILENT_HOST",
-  "ALERT_KIND_TRUSTED_ROOT", "ALERT_KIND_PREREQUISITE_FAILED",
+  "ALERT_KIND_TRUSTED_ROOT", "ALERT_KIND_PREREQUISITE_FAILED", "ALERT_KIND_HARDWARE_FAULT",
+  "ALERT_KIND_CAPACITY_REGRESSED", "ALERT_KIND_STORAGE_FAILING", "ALERT_KIND_UNEXPECTED_REBOOT",
+  "ALERT_KIND_BMC_MISSING",
 ];
 
 // A halt of `service` that stands for the host. `alert` is the halt alert that names the host, or
@@ -134,14 +142,16 @@ function unhealthyReason(view) {
   };
 }
 
-// An alert that names the host and is no halt: its words are the coordinator's.
+// An alert that names the host and is no halt: its words are the coordinator's. Its key holds the
+// alert's finding when it has one, so two findings of one kind are two reasons.
 function alertReason(alert) {
   const service = given(alert.service);
+  const finding = given(alert.finding);
   const kind = kindWords(alert.kind);
   const prerequisite = alert.kind === "ALERT_KIND_PREREQUISITE_FAILED";
   return {
     kind: prerequisite ? "prerequisite" : "alert",
-    key: `alert:${kind}:${service || ""}`,
+    key: `alert:${kind}:${service || ""}${finding === null ? "" : `:${finding}`}`,
     group: prerequisite ? "host prerequisite failed" : (service === null ? kind : `${kind}: ${service}`),
     title: prerequisite ? "A host prerequisite failed" : (service === null ? kind : `${kind} (${service})`),
     said: given(alert.message),

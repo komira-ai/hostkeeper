@@ -397,7 +397,11 @@ const RPCS: [(&str, &[&str]); 7] = [
     ),
     (
         "hostkeeper.operator.v1.Alerts",
-        &["List(ListAlertsRequest) ListAlertsResponse"],
+        &[
+            "List(ListAlertsRequest) ListAlertsResponse",
+            "Acknowledge(AcknowledgeAlertRequest) AcknowledgeAlertResponse",
+            "Rebaseline(RebaselineHostRequest) RebaselineHostResponse",
+        ],
     ),
     (
         "hostkeeper.operator.v1.HostGroups",
@@ -759,7 +763,16 @@ fn wire_names_are_pinned() {
         (
             "hostkeeper.operator.v1.AlertsRefusal",
             "ALERTS_REFUSAL_",
-            &["unauthorized", "forbidden", "store_failed"],
+            &[
+                "unauthorized",
+                "forbidden",
+                "store_failed",
+                "notes_required",
+                "invalid_request",
+                "unknown_alert",
+                "unknown_host",
+                "audit_unavailable",
+            ],
         ),
         (
             "hostkeeper.operator.v1.AlertSeverity",

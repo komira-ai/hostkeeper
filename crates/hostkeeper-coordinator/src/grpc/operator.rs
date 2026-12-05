@@ -1,16 +1,17 @@
-//! The seven services of `hostkeeper.operator.v1` over [`Coordinator`]: `Hosts`, `Releases`,
-//! `Services`, `Enrollment`, `Audit`, `Alerts`, `Rollouts`.
+//! Six services of `hostkeeper.operator.v1` over [`Coordinator`]: `Hosts`, `Releases`,
+//! `Services`, `Enrollment`, `Audit`, `Rollouts`.
 //!
 //! An adapter has no rule of its own. A method that has a handler in the coordinator
 //! ([`crate::operator`], [`crate::hosts`], [`crate::force`], [`crate::assign`],
-//! [`crate::alerts`], [`crate::rollouts`], [`crate::wait`],
+//! [`crate::rollouts`], [`crate::wait`],
 //! [`crate::retry`]) calls it with
 //! the caller the router admitted. A method the frozen JSON routes have (`Hosts.Include`,
 //! `Hosts.SetLabels`, `Releases.ClearHalt`, `Releases.SetDesired`, `Releases.Converge`,
 //! `Releases.Status`) builds the request that route reads and calls what that route calls. Every
 //! method has a handler. The caller was settled before the request was read ([`super::admit`])
 //! and arrives in the request's extensions; a request without one is an anonymous caller, and is
-//! refused as such. `HostGroups` is in [`super::operator_host_groups`].
+//! refused as such. `HostGroups` is in [`super::operator_host_groups`] and `Alerts` in
+//! [`super::operator_alerts`].
 //!
 //! Every call that takes a `host_group` reads it in its handler: with no host group held a
 //! request that names one is refused (`not_in_host_group` of `Releases` and `Rollouts`,
@@ -22,7 +23,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
-use hostkeeper_proto::hostkeeper::operator::v1::alerts_server::Alerts as AlertsApi;
 use hostkeeper_proto::hostkeeper::operator::v1::audit_server::Audit as AuditApi;
 use hostkeeper_proto::hostkeeper::operator::v1::enrollment_server::Enrollment as EnrollmentApi;
 use hostkeeper_proto::hostkeeper::operator::v1::hosts_server::Hosts as HostsApi;
@@ -897,32 +897,6 @@ impl AuditApi for AuditService {
             .audit_list(&caller, request.into_inner())
             .map(Response::new)
             .map_err(refusal::audit)
-    }
-}
-
-/// The service of `Alerts`.
-pub(crate) struct AlertsService {
-    coordinator: Arc<Coordinator>,
-}
-
-impl AlertsService {
-    /// The service over `coordinator`.
-    pub(crate) fn new(coordinator: Arc<Coordinator>) -> Self {
-        Self { coordinator }
-    }
-}
-
-#[tonic::async_trait]
-impl AlertsApi for AlertsService {
-    async fn list(
-        &self,
-        request: Request<proto::ListAlertsRequest>,
-    ) -> Result<Response<proto::ListAlertsResponse>, Status> {
-        let caller = caller_of(&request);
-        self.coordinator
-            .list_alerts(&caller, request.into_inner())
-            .map(Response::new)
-            .map_err(refusal::alerts)
     }
 }
 

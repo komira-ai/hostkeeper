@@ -71,7 +71,8 @@ async fn failed_canary(name: &str) -> World {
 
 /// Proves: a canary's failed release, made by real heartbeats and the reconcile they run, is
 /// listed by `Alerts.List` as `failed_canary` naming the canary host, the service and the
-/// version, critical, first observed at the coordinator's time; the gRPC answer and the
+/// version, critical, first observed at the coordinator's time and last seen when its host last
+/// heartbeated (the same second here); the gRPC answer and the
 /// gateway's JSON carry the same alert; and that JSON is the reply the UI's Fleet page is tested
 /// on.
 ///
@@ -100,7 +101,7 @@ async fn a_failed_canary_is_the_same_alert_over_grpc_and_the_gateway() {
         detail: String::new(),
         tries: 0,
         since_unix: 0,
-        last_seen_unix: 0,
+        last_seen_unix: 1_800_000_000,
         acknowledged: false,
         likely_cause: String::new(),
         events: Vec::new(),

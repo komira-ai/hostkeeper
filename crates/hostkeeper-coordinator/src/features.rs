@@ -34,6 +34,9 @@ use crate::{halt, verdict_file};
 /// holds one. `maintenance-v1`: the `maintenance` report of a heartbeat is read, kept with the host
 /// and shown in `Hosts.List` and `Hosts.Get` ([`crate::maintenance`]), and the host is sent the
 /// `maintain` that starts its turn of a maintenance run over gRPC ([`crate::decide_maintenance`]).
+/// `host-health-v1`: the `health` of a gRPC heartbeat is read: its hardware records are written to
+/// the host's log, its capacity and boot are judged against the host's baseline, and the answer
+/// names the records written in `health_written` ([`crate::host_health`]).
 pub const FEATURES: &[&str] = &[
     "deferred-v1",
     halt::FEATURE,
@@ -50,20 +53,23 @@ pub const FEATURES: &[&str] = &[
     crate::ssh_heartbeat::FEATURE,
     crate::prerequisites::FEATURE,
     crate::maintenance::FEATURE,
+    crate::host_health::FEATURE,
 ];
 
 /// The features of [`FEATURES`] advertised in the answer to a gRPC heartbeat of every agent that
-/// announces features, whether or not it named them: `force-rollback-v1`, `maintenance-v1` and
-/// `ssh-v1` (only while the coordinator holds an SSH user CA, [`offered`]). A daemon names each
-/// only once a reply has advertised it, so that the names it sends a coordinator older than
-/// `ssh-v1` stay within the 16 that coordinator reads; echoed back only when named, it would never
-/// be agreed. What each gates on the coordinator's side (the `force_rollback` order, the `ssh`
-/// report kept and the access sent, the `maintenance` report kept and the `maintain` order) still
-/// waits for a heartbeat that announces it. An older agent drops a name it does not know.
+/// announces features, whether or not it named them: `force-rollback-v1`, `maintenance-v1`,
+/// `ssh-v1` (only while the coordinator holds an SSH user CA, [`offered`]) and `host-health-v1`. A
+/// daemon names each only once a reply has advertised it, so that the names it sends a coordinator
+/// older than `ssh-v1` stay within the 16 that coordinator reads; echoed back only when named, it
+/// would never be agreed. What each gates on the coordinator's side (the `force_rollback` order,
+/// the `ssh` report kept and the access sent, the `maintenance` report kept and the `maintain`
+/// order, the `health` kept and judged and the `health_written` answered) still waits for a
+/// heartbeat that announces it. An older agent drops a name it does not know.
 pub(crate) const OFFERED: &[&str] = &[
     crate::force_rollback::FEATURE,
     crate::maintenance::FEATURE,
     crate::ssh_heartbeat::FEATURE,
+    crate::host_health::FEATURE,
 ];
 
 /// Whether a coordinator that holds an SSH user CA exactly when `holds_ssh_ca` offers the feature
@@ -85,6 +91,7 @@ pub const GATED_FIELDS: &[(&str, &str)] = &[
     ("order_try", ORDER_FEATURE),
     ("package_digest", ORDER_FEATURE),
     ("acks", verdict_file::FEATURE),
+    ("health_written", crate::host_health::FEATURE),
 ];
 
 /// Whether the answer field `field` goes to an agent whose announced features this coordinator

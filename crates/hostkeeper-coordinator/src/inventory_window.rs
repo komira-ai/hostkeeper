@@ -234,7 +234,8 @@ impl Coordinator {
                 Ok(audit)
             })?;
         let (record, enrolled) = kept.ok_or(proto::EnrollmentRefusal::StoreFailed)?;
-        let shown = record_proto(&record, enrolled, held, now, self.desired.in_group_mode());
+        let mut shown = record_proto(&record, enrolled, held, now, self.desired.in_group_mode());
+        self.installed_memories().fill(&mut shown);
         self.approve_waiting(&record.host_id);
         Ok(proto::OpenRecordResponse {
             record: Some(shown),

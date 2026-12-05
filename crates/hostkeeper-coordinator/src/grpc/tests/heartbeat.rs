@@ -48,15 +48,17 @@ const ANNOUNCED: [&str; 4] = ["order-v1", "halt-v1", "deferred-v1", "target-v1"]
 /// What the coordinator answers an agent that announced [`ANNOUNCED`].
 const AGREED: [&str; 4] = ["deferred-v1", "halt-v1", "order-v1", "target-v1"];
 
-/// The features of a gRPC reply to the heartbeats of this file: [`AGREED`], and `force-rollback-v1`
-/// and `maintenance-v1`, which the coordinator offers to every agent that announces features.
-const ANSWERED: [&str; 6] = [
+/// The features of a gRPC reply to the heartbeats of this file: [`AGREED`], and `force-rollback-v1`,
+/// `maintenance-v1` and `host-health-v1`, which the coordinator offers to every agent that
+/// announces features.
+const ANSWERED: [&str; 7] = [
     "deferred-v1",
     "halt-v1",
     "force-rollback-v1",
     "order-v1",
     "target-v1",
     "maintenance-v1",
+    "host-health-v1",
 ];
 
 /// The agent of the heartbeats of this file.
@@ -578,9 +580,9 @@ enum Expect {
 }
 
 impl Heard {
-    /// The same decision with no update and without `force-rollback-v1` and `maintenance-v1`: what
-    /// the JSON route, which carries no order and offers no feature a heartbeat did not name, says
-    /// of it.
+    /// The same decision with no update and without `force-rollback-v1`, `maintenance-v1` and
+    /// `host-health-v1`: what the JSON route, which carries no order and offers no feature a
+    /// heartbeat did not name, says of it.
     pub(super) fn without_update(&self) -> Heard {
         match self {
             Heard::Told {
@@ -591,6 +593,7 @@ impl Heard {
                     .iter()
                     .filter(|name| {
                         name.as_str() != crate::maintenance::FEATURE
+                            && name.as_str() != crate::host_health::FEATURE
                             && name.as_str() != crate::force_rollback::FEATURE
                     })
                     .cloned()

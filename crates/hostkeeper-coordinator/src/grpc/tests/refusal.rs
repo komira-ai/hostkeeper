@@ -4,9 +4,9 @@
 use std::fmt::Debug;
 
 use hostkeeper_proto::hostkeeper::operator::v1::{
-    AlertsRefusal, ApiTokensRefusal, AuditRefusal, ConsoleRefusal, EnrollmentRefusal,
-    HardwareRefusal, HostGroupsRefusal, HostsRefusal, MaintenanceRefusal, ReleasesRefusal,
-    RepositoriesRefusal, RolloutsRefusal, ServicesRefusal, SshRefusal, UsersRefusal, XcodeRefusal,
+    ApiTokensRefusal, AuditRefusal, ConsoleRefusal, EnrollmentRefusal, HardwareRefusal,
+    HostGroupsRefusal, HostsRefusal, MaintenanceRefusal, ReleasesRefusal, RepositoriesRefusal,
+    RolloutsRefusal, ServicesRefusal, SshRefusal, UsersRefusal, XcodeRefusal,
 };
 use tonic::{Code, Status};
 
@@ -15,7 +15,7 @@ use crate::grpc::refusal;
 /// Asserts that `table` names every value of the enum `E` once, in the order of its numbers,
 /// and that `status` turns each into a status of the code and the message the table names with
 /// no details.
-fn assert_table<E>(table: &[(E, Code, &str)], status: impl Fn(E) -> Status)
+pub(super) fn assert_table<E>(table: &[(E, Code, &str)], status: impl Fn(E) -> Status)
 where
     E: Copy + Debug + PartialEq + TryFrom<i32>,
 {
@@ -36,7 +36,7 @@ where
 }
 
 /// Proves that each value of `HostsRefusal`, `ReleasesRefusal`, `ServicesRefusal`,
-/// `EnrollmentRefusal`, `AuditRefusal`, `AlertsRefusal`, `RolloutsRefusal`, `RepositoriesRefusal`, `HostGroupsRefusal`, `UsersRefusal` and `ApiTokensRefusal` becomes the status
+/// `EnrollmentRefusal`, `AuditRefusal`, `RolloutsRefusal`, `RepositoriesRefusal`, `HostGroupsRefusal`, `UsersRefusal` and `ApiTokensRefusal` becomes the status
 /// its proto comment names: the code of the comment and the
 /// value's name, without its prefix and in lower case, as the whole message; and that
 /// `UNSPECIFIED`, which no caller is refused with, is `INTERNAL`. A value the enum gains that
@@ -426,16 +426,6 @@ fn every_refusal_value_has_the_code_and_token_its_proto_comment_names() {
             (AuditRefusal::StoreFailed, Internal, "store_failed"),
         ],
         refusal::audit,
-    );
-
-    assert_table(
-        &[
-            (AlertsRefusal::Unspecified, Internal, "unspecified"),
-            (AlertsRefusal::Unauthorized, Unauthenticated, "unauthorized"),
-            (AlertsRefusal::Forbidden, PermissionDenied, "forbidden"),
-            (AlertsRefusal::StoreFailed, Internal, "store_failed"),
-        ],
-        refusal::alerts,
     );
 
     assert_table(

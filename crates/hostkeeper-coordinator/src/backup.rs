@@ -6,7 +6,8 @@
 //! - beside `--state-file`: the state file itself, the releases set with targets
 //!   (`.releases`), the registry of package repositories (`.repositories`), the spent ids of CI's
 //!   tokens (`.jti`), the verdicts (`.verdicts`), the users and API tokens (`.accounts`), the
-//!   lab's layout (`.layout`) and the hardware event log (`.hardware-events`);
+//!   lab's layout (`.layout`), the hardware event log (`.hardware-events`) and the hosts' capacity
+//!   baselines (`.baselines`);
 //! - beside the ops file (`--ops-file`, by default the state file's name with `.ops` added): the
 //!   ops file itself, the audit file (`.audit`) and each of its sealed segments (`.audit.<n>`,
 //!   named `ops-audit.<n>` in a snapshot, with the number it has), the halts file (`.halts`), a
@@ -55,6 +56,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::accounts::accounts_path;
 use crate::audit_file;
+use crate::baseline_files::baselines_path;
 use crate::hardware_files::hardware_events_path;
 use crate::jti_file::jti_path;
 use crate::layout::layout_path;
@@ -120,9 +122,10 @@ pub struct StatePaths {
     /// (`<state-file>.releases`), the registry of package repositories
     /// (`<state-file>.repositories`), the spent ids of CI's tokens (`<state-file>.jti`), the
     /// verdicts (`<state-file>.verdicts`), the users and API tokens (`<state-file>.accounts`), the
-    /// lab layout (`<state-file>.layout`) and the hardware event log
-    /// (`<state-file>.hardware-events`) are beside it, and the lock taken is
-    /// `<state-file>.lock`, the one `serve` holds.
+    /// lab layout (`<state-file>.layout`), the hardware event log
+    /// (`<state-file>.hardware-events`) and the hosts' capacity baselines
+    /// (`<state-file>.baselines`) are beside it, and the lock taken is `<state-file>.lock`, the
+    /// one `serve` holds.
     #[arg(long)]
     pub state_file: PathBuf,
     /// The ops file, as `serve --ops-file` names it. Default: the state file's name with `.ops`
@@ -157,6 +160,7 @@ impl StatePaths {
             ("state-accounts", accounts_path(state)),
             ("state-layout", layout_path(state)),
             ("state-hardware-events", hardware_events_path(state)),
+            ("state-baselines", baselines_path(state)),
             ("ops", ops.clone()),
             (AUDIT, audit_file::path_of(&ops)),
             ("ops-halts", halts_path(&ops)),

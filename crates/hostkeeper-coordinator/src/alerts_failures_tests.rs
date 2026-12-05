@@ -158,6 +158,7 @@ fn a_failed_update_of_the_desired_version_is_an_alert_with_what_the_host_said() 
                     detail: "there is no tierstore.toml".to_owned(),
                     tries: 2,
                     since_unix: 0,
+                    ..Said::default()
                 },
             },
             Alert {
@@ -170,6 +171,7 @@ fn a_failed_update_of_the_desired_version_is_an_alert_with_what_the_host_said() 
                     detail: String::new(),
                     tries: 2,
                     since_unix: 0,
+                    ..Said::default()
                 },
             },
         ]
@@ -277,6 +279,7 @@ fn a_hosts_own_halt_is_an_alert_with_its_reason_and_age() {
                     detail: String::new(),
                     tries: 0,
                     since_unix: UNIX + 1_000 - (9 * 3_600 + 120),
+                    ..Said::default()
                 },
             },
             Alert {
@@ -292,6 +295,7 @@ fn a_hosts_own_halt_is_an_alert_with_its_reason_and_age() {
                     detail: String::new(),
                     tries: 0,
                     since_unix: UNIX + 1_000 - 45,
+                    ..Said::default()
                 },
             },
             Alert {
@@ -305,6 +309,7 @@ fn a_hosts_own_halt_is_an_alert_with_its_reason_and_age() {
                     detail: String::new(),
                     tries: 0,
                     since_unix: 0,
+                    ..Said::default()
                 },
             },
         ]

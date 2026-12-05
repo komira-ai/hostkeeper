@@ -529,7 +529,8 @@ async fn a_heartbeat_is_answered_with_the_order_and_the_features_the_decision_na
             "force-rollback-v1",
             "order-v1",
             "target-v1",
-            "maintenance-v1"
+            "maintenance-v1",
+            "host-health-v1"
         ]
     );
     let order = response.order.expect("an update order");

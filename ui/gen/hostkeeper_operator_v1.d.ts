@@ -7,6 +7,8 @@ import type { hostkeeper_release_v1 } from "./hostkeeper_release_v1.js";
 export namespace hostkeeper_operator_v1 {
   export interface AbortRequest { nodeId?: string; service?: string; reason?: string; }
   export interface AbortResponse { queued?: boolean; entry?: hostkeeper_operator_v1.AuditEntry; }
+  export interface AcknowledgeAlertRequest { hostId?: string; finding?: string; notes?: string; }
+  export interface AcknowledgeAlertResponse { entry?: hostkeeper_operator_v1.AuditEntry; }
   export type Actor = "ACTOR_UNSPECIFIED" | "ACTOR_OPERATOR" | "ACTOR_CI" | "ACTOR_COORDINATOR";
   export interface AddLayoutRowRequest { reason?: string; }
   export interface AddLayoutRowResponse { row?: hostkeeper_operator_v1.LayoutRow; entry?: hostkeeper_operator_v1.AuditEntry; }
@@ -684,6 +686,8 @@ export namespace hostkeeper_operator_v1 {
   export interface PutSettingResponse { name?: string; value?: string; }
   export interface PutTrustedPublisherRequest { service?: string; repository?: string; workflow?: string; ref?: string; environment?: string; reason?: string; }
   export interface PutTrustedPublisherResponse { entry?: hostkeeper_operator_v1.AuditEntry; publishers?: hostkeeper_operator_v1.TrustedPublisher[]; }
+  export interface RebaselineHostRequest { hostId?: string; notes?: string; }
+  export interface RebaselineHostResponse { entry?: hostkeeper_operator_v1.AuditEntry; }
   export type RecordState = "RECORD_STATE_UNSPECIFIED" | "RECORD_STATE_OPEN" | "RECORD_STATE_CLOSED" | "RECORD_STATE_USED";
   export interface RegisteredRepository { repository?: hostkeeper_release_v1.Repository; keyringSha256?: string; generation?: string; services?: string[]; builtin?: boolean; platforms?: string[]; }
   export interface RejectRequest { requestId?: string; reason?: string; }
@@ -842,7 +846,7 @@ export namespace hostkeeper_operator_v1 {
   export interface UnmarkBadResponse { entry?: hostkeeper_operator_v1.AuditEntry; }
   export interface UnplaceLayoutRequest { subject?: hostkeeper_operator_v1.LayoutSubject; reason?: string; }
   export interface UnplaceLayoutResponse { entry?: hostkeeper_operator_v1.AuditEntry; }
-  export interface UpdateRecordRequest { hostId?: string; dataMacs?: string[]; bmcMac?: string; notes?: string; }
+  export interface UpdateRecordRequest { hostId?: string; dataMacs?: string[]; bmcMac?: string; notes?: string; installedMemoryBytes?: string; memoryModules?: number; }
   export interface UpdateRecordResponse { record?: hostkeeper_operator_v1.InventoryRecord; entry?: hostkeeper_operator_v1.AuditEntry; }
   export interface UserInfo { name?: string; enabled?: boolean; mustChange?: boolean; createdBy?: string; createdUnix?: string; lastLoginUnix?: string; passwordValidUntilUnix?: string; }
   export interface VerifyRequest { enrollmentId?: string; }

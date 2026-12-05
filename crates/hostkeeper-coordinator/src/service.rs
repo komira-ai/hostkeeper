@@ -169,6 +169,8 @@ pub struct Coordinator {
     pub(crate) xcode: crate::xcode_feed::Xcode,
     /// Each host's hardware event log ([`crate::hardware_log`]).
     pub(crate) hardware: Arc<dyn crate::hardware_log::HardwareLog>,
+    /// Each host's last health and capacity baseline ([`crate::host_health`]).
+    pub(crate) health: crate::host_health::HealthState,
     /// Told when CI's set of a desired state finds the fleet's lock held and waits for it: a
     /// test's progress event, so a race is made to happen rather than waited for.
     #[cfg(test)]
@@ -230,6 +232,7 @@ impl Coordinator {
             repository_naming: Mutex::new(()),
             xcode: crate::xcode_feed::Xcode::default(),
             hardware: Arc::new(crate::hardware_log::MemoryLog::default()),
+            health: crate::host_health::HealthState::default(),
             #[cfg(test)]
             set_waits: Mutex::new(None),
         }

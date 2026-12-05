@@ -72,6 +72,7 @@ async fn the_grpc_response_advertises_forced_v1_with_the_force() {
         "force-rollback-v1",
         "target-v1",
         "maintenance-v1",
+        "host-health-v1",
     ];
     let response: proto::HeartbeatResponse = beat(&farm.coordinator, &who, &daemon_beat(&forced))
         .await

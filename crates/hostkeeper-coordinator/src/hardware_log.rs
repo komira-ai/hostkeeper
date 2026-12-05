@@ -15,8 +15,9 @@
 //! `<time_unix>.<host id>.<event_id>` (a host id holds no `.`), and the next page starts after it.
 //!
 //! The coordinator writes a host's records with [`Coordinator::write_hardware_events`], from the
-//! host's `HostHealth`. No heartbeat calls it yet: no daemon sends health until a coordinator
-//! advertises `host-health-v1` ([`crate::host_health`]).
+//! host's `HostHealth`: the heartbeat of a daemon that announced `host-health-v1` writes them
+//! ([`crate::host_health`]). The records the coordinator makes itself (an alert's raising and
+//! clearing, a short capacity, an operator's note) are written by `crate::log_records`.
 //!
 //! A record's component, severity and state are kept as tokens (`memory`, `warning`, `asserted`):
 //! the names of their values in `hostkeeper.agent.v1` without the prefix, in lower case, and
@@ -503,7 +504,7 @@ impl Coordinator {
 
     /// The serial of the inventory record `host`'s enrollment matches; empty when none does, or
     /// without enrollment.
-    fn machine_serial(&self, host: &HostId) -> Result<String, HardwareLogError> {
+    pub(crate) fn machine_serial(&self, host: &HostId) -> Result<String, HardwareLogError> {
         let enrolled = self
             .enrolled_host(host.as_str())
             .map_err(|why| HardwareLogError::Store(why.to_string()))?;

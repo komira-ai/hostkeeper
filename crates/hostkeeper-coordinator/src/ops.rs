@@ -337,7 +337,8 @@ pub struct AuditEntry {
     /// operator's `Xcode.Remove` of a partial upload); the maintenance runs'
     /// `maintenance_schedule` and `maintenance_cancel` (an operator's `Maintenance` calls) and the
     /// coordinator's `maintenance_start` and `maintenance_step` (a host's turn started, and its
-    /// step as its daemon reports it); the
+    /// step as its daemon reports it); the alerts': `alert_acknowledge` and `alert_rebaseline` (an
+    /// operator's `Alerts.Acknowledge` and `Alerts.Rebaseline`, the notes as the reason); the
     /// console's `console_open`,
     /// `console_close`, `console_denied`,
     /// `power_action`, `boot_device_set` and `console_coordinator_start`, lines that change no

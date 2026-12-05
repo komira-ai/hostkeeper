@@ -42,6 +42,7 @@ fn the_update_messages_round_trip_with_their_numbers_pinned() {
         data_macs: vec!["0c:c4:7a:00:00:02".to_owned()],
         bmc_mac: "0c:c4:7a:00:00:01".to_owned(),
         notes: "rack 4\nslot 2".to_owned(),
+        ..op::UpdateRecordRequest::default()
     };
     let bytes = request.encode_to_vec();
     assert_eq!(bytes[0], 0x0a, "host_id is field 1, a string");

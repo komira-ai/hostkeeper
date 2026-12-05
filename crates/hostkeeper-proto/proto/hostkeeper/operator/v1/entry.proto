@@ -38,7 +38,9 @@ message AuditEntry {
   // `maintenance_schedule`, `maintenance_cancel`, `maintenance_retry_host`,
   // `maintenance_put_back`, and the coordinator's `maintenance_start` and `maintenance_step`; and
   // the coordinator's `clear_halt` of a halt that clears itself, `readiness_restart`,
-  // `readiness_restart_capped` and `readiness_restart_failed`).
+  // `readiness_restart_capped` and `readiness_restart_failed`; and from a coordinator that keeps
+  // hosts' hardware event logs an operator's `Alerts.Acknowledge` and `Alerts.Rebaseline`,
+  // `alert_acknowledge` and `alert_rebaseline`, each with the call's notes as the reason).
   // Open: a later coordinator adds
   // actions.
   string action = 3;

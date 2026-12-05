@@ -471,3 +471,76 @@ async fn alerts_list_falls_back_to_an_observation_when_the_rows_cannot_be_read()
     assert_eq!(pair.rows(), Vec::<Vec<Option<String>>>::new());
     pair.stop();
 }
+
+/// A heard host's last health that reports its filesystem `/` 99% used: a `storage_failing`
+/// alert, an alert of host health, with no record of the host's log behind it.
+fn nearly_full() -> hostkeeper_proto::hostkeeper::agent::v1::HostHealth {
+    use hostkeeper_proto::hostkeeper::agent::v1 as agent;
+    agent::HostHealth {
+        boot_id: "b7c1".to_owned(),
+        filesystems: vec![agent::FilesystemUse {
+            mount: "/".to_owned(),
+            size_bytes: 100,
+            available_bytes: 1,
+        }],
+        ..agent::HostHealth::default()
+    }
+}
+
+/// Proves: an alert of host health (the kinds the rows' key, with no finding, cannot tell apart,
+/// and a coordinator of the release before would delete) is observed over rows with the second of
+/// its observation and logged, but makes no row, while the halts beside it make theirs; a later
+/// observation and a list answer it with the same second and delete no row.
+///
+/// Catches: an alert of host health noted in `alerts`, where two findings of one kind and host
+/// would be one row and the coordinators of the release before would delete it, and a list over
+/// rows that answers such an alert with a row it does not have.
+#[tokio::test]
+async fn an_alert_of_host_health_makes_no_row_and_keeps_its_first_second() {
+    let pair = Pair::start("alerts-rowless", "9.4271.7", AT + 500).await;
+    let host: hostkeeper_wire::HostId = "n1".parse().expect("a host id");
+    pair.first().health.reports.note(&host, nearly_full());
+    let full = |observed: &[Observed]| -> Vec<(String, u64)> {
+        observed
+            .iter()
+            .filter(|one| one.alert.subject.kind == crate::alerts::Kind::StorageFailing)
+            .map(|one| (one.alert.subject.finding.clone(), one.first_unix))
+            .collect()
+    };
+
+    let first = observe(pair.first());
+    assert_eq!(full(&first), [("filesystem_full//".to_owned(), AT)]);
+    assert_eq!(halts(&first).len(), 2);
+    assert_eq!(
+        pair.farm
+            .database
+            .rows("SELECT kind FROM alerts ORDER BY kind"),
+        [vec![Some("halt".to_owned())], vec![Some("halt".to_owned())]],
+        "the halts' rows, and none for the alert of host health"
+    );
+
+    let again = observe(pair.first());
+    assert_eq!(full(&again), full(&first));
+    assert_eq!(pair.farm.database.rows("SELECT kind FROM alerts").len(), 2);
+
+    let listed = std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                pair.first()
+                    .list_alerts(&operator(), proto::ListAlertsRequest {})
+                    .expect("listed")
+                    .alerts
+                    .into_iter()
+                    .filter(|alert| {
+                        alert.kind == crate::alerts::Kind::StorageFailing.proto() as i32
+                    })
+                    .map(|alert| (alert.finding, alert.first_observed_unix))
+                    .collect::<Vec<_>>()
+            })
+            .join()
+            .expect("joined")
+    });
+    assert_eq!(listed, [("filesystem_full//".to_owned(), AT)]);
+    assert_eq!(pair.farm.database.rows("SELECT kind FROM alerts").len(), 2);
+    pair.stop();
+}
