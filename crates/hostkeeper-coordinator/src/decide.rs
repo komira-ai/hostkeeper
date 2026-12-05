@@ -83,7 +83,8 @@
 //! or the whole fleet) is told nothing, after a halt and the membership check and before every
 //! numbered rule above ([`Gate::Held`]): no update, install or uninstall, however far behind it
 //! is. It is no eligible host of the plan, takes no slot of rule 7 and never bakes; an update it was running, or an order it was
-//! given, when the hold was set still counts until it ends. The pairs a standing force orders
+//! given, when the hold was set still holds its slot until it ends (the order no longer makes
+//! the service's rollout live: [`Fleet::order_is_live`]). The pairs a standing force orders
 //! ([`crate::force`]) take no slot either.
 //!
 //! The decision records nothing: the caller notes an order it returns with [`Fleet::order`] or

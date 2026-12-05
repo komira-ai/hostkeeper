@@ -635,6 +635,8 @@ mod status_service_tests;
 #[cfg(test)]
 mod store_orders_tests;
 #[cfg(test)]
+mod stuck_order_tests;
+#[cfg(test)]
 mod stuck_rollouts_tests;
 #[cfg(test)]
 mod testutil;
