@@ -86,6 +86,9 @@ pub const FILE_DESCRIPTOR_SET: &[u8] =
 /// The command table `hk` and the UI client are generated from, itself generated from the descriptors.
 pub mod ctl;
 
+/// `dump_descriptors --out FILE`, the program that writes [`FILE_DESCRIPTOR_SET`] to a file.
+pub mod dump;
+
 /// The bounds of a heartbeat's maintenance report, and the check of them.
 pub mod maintenance;
 
