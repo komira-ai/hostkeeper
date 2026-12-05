@@ -238,8 +238,7 @@ fn dump_once(name: &str) -> Vec<u8> {
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
     // It writes the one file and nothing beside it.
     assert_eq!(listing(dir), ["descriptors.binpb"]);
-    let bytes = std::fs::read(dir.join("descriptors.binpb")).expect("read what the dump wrote");
-    bytes
+    std::fs::read(dir.join("descriptors.binpb")).expect("read what the dump wrote")
 }
 
 /// `run` over string arguments.
