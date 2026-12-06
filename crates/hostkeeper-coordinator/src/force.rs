@@ -223,6 +223,8 @@ pub fn plan(
         let running = &beat.version;
         if !include_held && fleet.is_held(service, &id) {
             plan.held.push(id.to_string());
+        } else if !fleet.announced(&id, FEATURE) {
+            plan.skipped.push((id.to_string(), "daemon_too_old"));
         } else if settled_at(beat, version) {
             plan.skipped.push((id.to_string(), "already_runs_version"));
         } else if let Some(why) = unordered(service, version, &id, fleet) {
@@ -256,8 +258,7 @@ pub(crate) fn settled_at(beat: &Heartbeat, version: &Version) -> bool {
         .last_update
         .as_ref()
         .is_some_and(|last| last.outcome == Outcome::Failed && last.target == *version);
-    let _ = (failed_there, Health::Absent);
-    beat.version == *version
+    beat.version == *version && beat.health != Health::Absent && !failed_there
 }
 
 /// Why the force of `service` to `version` orders the host `id` nothing: the pick finds the host
@@ -351,7 +352,6 @@ impl Forcing<'_> {
                     format!("cleared by the force to {version}"),
                 ));
             }
-            let first = marks.force.take();
             marks.force = Some(ForceRecord {
                 version: version.clone(),
                 generation: marks.force_generation,
@@ -370,9 +370,6 @@ impl Forcing<'_> {
                 include_held: self.include_held,
                 hosts: self.plan.ordered.iter().map(ToString::to_string).collect(),
             });
-            if first.is_some() {
-                marks.force = first;
-            }
         });
         entries
     }
@@ -468,11 +465,8 @@ pub(crate) fn end(
     actor: &(impl AuditBy + ?Sized),
     set_by: &str,
 ) -> Option<AuditEntry> {
-    let ends = |marks: &mut crate::ops::ServiceOps| {
-        marks
-            .force
-            .take_if(|force| force.version != *version && false)
-    };
+    let ends =
+        |marks: &mut crate::ops::ServiceOps| marks.force.take_if(|force| force.version != *version);
     let force = match group {
         None => state.services.get_mut(service).and_then(ends),
         Some(_) => state.edit_marks_in(group, service, ends),
