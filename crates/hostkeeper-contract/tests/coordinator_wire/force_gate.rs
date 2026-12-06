@@ -7,7 +7,8 @@
 //! delivered at once:
 //!
 //! - it is sent only in the reply to a heartbeat that announces `forced-v1`, and is held, not
-//!   dropped, while a heartbeat does not;
+//!   dropped, while a heartbeat does not: such a host is ordered the update to the forced version
+//!   by the update plan instead, with its hook, as a host of a release without the force is;
 //! - a host whose daemon did not announce `forced-v1` when the force was called is skipped
 //!   (`daemon_too_old`) and is never sent that force;
 //! - a new desired version set in the group, or a second force, replaces a force no host has taken
@@ -126,12 +127,12 @@ impl Rig {
 }
 
 /// A force the host was ordered stands while its daemon's heartbeats do not announce `forced-v1`:
-/// no reply carries it, nor any other order of the package, on every such heartbeat. It is sent in
-/// the reply to the first heartbeat that announces `forced-v1` again, and at each heartbeat after
-/// until the host takes it. (The force a farm Mac took hours after it was called was such a
-/// pending force.)
+/// no reply carries it; each such heartbeat is answered with the update to the forced version, the
+/// hooked order the update plan sends. The force is sent in the reply to the first heartbeat that
+/// announces `forced-v1` again, and at each heartbeat after until the host takes it. (The force a
+/// farm Mac took hours after it was called was such a pending force.)
 #[tokio::test]
-async fn a_pending_force_waits_for_forced_v1_and_is_sent_once_announced() {
+async fn a_pending_force_is_held_without_forced_v1_and_sent_once_announced() {
     let rig = Rig::start("force-held-for-feature").await;
     let h1 = rig.host("h1").await;
     assert_eq!(rig.behind(&h1, true).await, None, "no desired version yet");
@@ -146,8 +147,8 @@ async fn a_pending_force_waits_for_forced_v1_and_is_sent_once_announced() {
     for beat in 1..=BEATS {
         assert_eq!(
             rig.behind(&h1, false).await,
-            None,
-            "heartbeat {beat} of h1 without forced-v1: neither the force nor an update is sent"
+            order("update", "2.0"),
+            "heartbeat {beat} of h1 without forced-v1: the hooked update to 2.0, not the force"
         );
     }
     for beat in 1..=BEATS {
@@ -192,9 +193,10 @@ async fn a_host_without_forced_v1_when_forced_is_skipped_and_never_forced() {
     }
 }
 
-/// A force that no heartbeat could take yet ends when a new desired version is set in the group:
-/// the host, once its heartbeats announce `forced-v1` again, is ordered the new version by the
-/// update plan and never the force.
+/// A force that no heartbeat could take yet (the host, without `forced-v1`, is ordered the hooked
+/// update to the forced version instead) ends when a new desired version is set in the group: the
+/// host, once its heartbeats announce `forced-v1` again, is ordered the new version by the update
+/// plan and never the force.
 #[tokio::test]
 async fn a_force_superseded_by_a_new_desired_version_is_never_sent() {
     let rig = Rig::start("force-superseded-by-set").await;
@@ -209,8 +211,8 @@ async fn a_force_superseded_by_a_new_desired_version_is_never_sent() {
     for beat in 1..=BEATS {
         assert_eq!(
             rig.behind(&h1, false).await,
-            None,
-            "heartbeat {beat} of h1 without forced-v1: the force is held"
+            order("update", "2.0"),
+            "heartbeat {beat} of h1 without forced-v1: the force is held, the hooked update sent"
         );
     }
 

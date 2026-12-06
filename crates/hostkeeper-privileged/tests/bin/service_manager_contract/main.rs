@@ -21,6 +21,8 @@
 //! hostkeeper-service-manager-contract --case <case>
 //! ```
 //!
+//! A command line that names no case below exits 2 with the usage, which lists the cases.
+//!
 //! The cases (each says what it checks in [`cases`] and [`os_updates`]):
 //!
 //! - `hookless-force`: a force of the a/b service, with `@b` serving and its drain held, while
@@ -33,8 +35,9 @@
 //!   `.deb` that set them (`packaging/linux/os-updates/`).
 //!
 //! It finds the two programs it runs, `hostkeeper-selfupdate-daemon` and
-//! `hostkeeper-slot-service`, beside its own executable. It refuses, before it changes anything, a
-//! host where it is not root or systemd is not the service manager, and a host that is not fresh
+//! `hostkeeper-slot-service`, beside its own executable. It refuses (exit 3, the reason on
+//! standard error), before it changes anything, a host where it is not root, systemd is not the
+//! service manager or `systemd-detect-virt --vm` finds no VM, and a host that is not fresh
 //! (the slot service's state directory or the case's directory is there already): it writes to
 //! the host's dpkg database, its unit directories and `/etc/apt`, which only a throwaway VM may
 //! have written. Every wait is a bounded number of looks at an explicit condition: a heartbeat
@@ -57,9 +60,14 @@ mod rig;
 const PROGRAM: &str = "hostkeeper-service-manager-contract";
 /// The exit status of a command line this program refuses.
 const EXIT_USAGE: u8 = 2;
+/// The exit status of a host this program refuses to run a case on ([`rig::refusal`]).
+const EXIT_REFUSED: u8 = 3;
 
-/// The cases, by the name `--case` takes.
-const CASES: &[(&str, fn(&Programs))] = &[
+/// A case: the name `--case` takes, and what runs it.
+type Case = (&'static str, fn(&Programs));
+
+/// The cases, by name.
+const CASES: &[Case] = &[
     ("force-over-half-done", cases::force_over_half_done),
     ("hookless-force", cases::hookless_force),
     ("os-updates", os_updates::run),
@@ -106,7 +114,10 @@ fn main() -> ExitCode {
         eprintln!("usage: {PROGRAM} --case <{}>", names.join("|"));
         return ExitCode::from(EXIT_USAGE);
     };
-    rig::check_host(name);
+    if let Some(why) = rig::refusal(name) {
+        eprintln!("{PROGRAM}: {name}: refused: {why}");
+        return ExitCode::from(EXIT_REFUSED);
+    }
     let exe = std::env::current_exe().unwrap_or_else(|e| panic!("{PROGRAM}: its own path: {e}"));
     run(&Programs::beside(&exe));
     println!("{PROGRAM}: {name}: held");

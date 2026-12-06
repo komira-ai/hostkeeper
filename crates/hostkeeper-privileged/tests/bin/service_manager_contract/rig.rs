@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use hostkeeper_daemon::target;
 use hostkeeper_hook::Verdict;
+use hostkeeper_privileged::HostError;
 use hostkeeper_proto::hostkeeper::release::v1::{StepBounds, Target};
 use hostkeeper_steps::record::State;
 use hostkeeper_steps::{Layout, Loaded, Record, RecordStore};
@@ -85,15 +86,20 @@ const SAMPLE_EVERY: Duration = Duration::from_millis(20);
 /// The unit states in which an instance's process may run: anything but `inactive` and `failed`.
 const UP: &[&str] = &["active", "activating", "deactivating", "reloading"];
 
-/// Refuses, before anything is changed, a host that is not a fresh VM whose service manager is
-/// systemd, the case run as root (the module of the program says why).
-pub fn check_host(case: &str) {
+/// Why the host may not run `case`, checked before anything is changed: the case runs as root, in
+/// a fresh VM whose service manager is systemd (the module of the program says why). `None` when
+/// it may.
+pub fn refusal(case: &str) -> Option<String> {
+    // The library's check of the privileged tests decides root and systemd; only the wording of
+    // a refusal for not being root is this program's, which no workflow runs.
     let root = rustix::process::geteuid().is_root();
-    if let Err(e) = hostkeeper_privileged::check_host(
-        root,
-        Path::new(hostkeeper_privileged::SYSTEMD_RUNTIME_DIR),
-    ) {
-        panic!("{e}");
+    let systemd = Path::new(hostkeeper_privileged::SYSTEMD_RUNTIME_DIR);
+    match hostkeeper_privileged::check_host(root, systemd) {
+        Ok(()) => {}
+        Err(HostError::NotRoot) => {
+            return Some("it runs only as root (effective uid 0), in a throwaway VM".to_owned());
+        }
+        Err(e) => return Some(e.to_string()),
     }
     // A VM, never a workstation's root shell: `systemd-detect-virt --vm` exits 0 only in a
     // virtual machine.
@@ -101,17 +107,18 @@ pub fn check_host(case: &str) {
         .args(["--vm", "--quiet"])
         .status()
         .is_ok_and(|status| status.success());
-    assert!(
-        vm,
-        "the contract runs only in a throwaway VM (systemd-detect-virt --vm)"
-    );
-    for used in [PathBuf::from(SLOT_STATE), Path::new(BASE).join(case)] {
-        assert!(
-            !used.exists(),
-            "{} is there already: the contract runs once, in a throwaway VM",
-            used.display()
-        );
+    if !vm {
+        return Some("it runs only in a throwaway VM (systemd-detect-virt --vm)".to_owned());
     }
+    [PathBuf::from(SLOT_STATE), Path::new(BASE).join(case)]
+        .into_iter()
+        .find(|used| used.exists())
+        .map(|used| {
+            format!(
+                "{} is there already: the contract runs once, in a throwaway VM",
+                used.display()
+            )
+        })
 }
 
 /// Looks with `done` until it holds, at most [`LOOKS`] times; fails the case naming `what`.
