@@ -445,6 +445,9 @@ pub(crate) fn next(
     {
         return Some(Order::ClearRecord { service, order_id });
     }
+    if !fleet.announced(id, crate::force::FEATURE) {
+        return None;
+    }
     if let Some((service, force)) = fleet.autos.take(id) {
         let order_try = fleet.next_try(&service, id);
         return Some(force.into_order(service, order_try));
