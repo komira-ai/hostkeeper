@@ -65,6 +65,11 @@ hostkeeper-install = { path = "../hostkeeper-install" }
 # hello's update hook and server (`examples/hello`), for the program `hello-e2e` below.
 hello = { path = "../../examples/hello" }
 
+# The effective uid the program `hostkeeper-service-manager-contract` (below) and the privileged
+# tests check before they act; and the network namespace a thread of the network-install tests
+# moves into, to make the router's DHCP socket there.
+rustix = { workspace = true, features = ["fs", "process", "thread"] }
+
 # The workload fixture (`hostkeeper_privileged::fixture` says what it does). Built by cargo with
 # the crate's tests, nothing prebuilt or checked in; a program of the tests, not shipped. Its
 # decisions and the start of its child are in the library, measured; the program only forwards
@@ -137,6 +142,23 @@ path = "tests/bin/named_daemon.rs"
 name = "hostkeeper-failing-daemon"
 path = "tests/bin/failing_daemon.rs"
 
+# The a/b service of the service-manager contract (`tests/bin/service_manager_contract/`): a
+# program that is both the workload of the template unit `hkslot@.service` and its own update
+# hook, shaped as tierstore is (the program says what it does). The contract puts it into the
+# `.deb`s it builds at run time. A program of the tests, outside the measured set like every file
+# under `tests/`.
+[[bin]]
+name = "hostkeeper-slot-service"
+path = "tests/bin/slot_service.rs"
+
+# The service-manager contract of the daemon: the program a throwaway Linux VM runs as root, one
+# case per VM, with `hostkeeper-selfupdate-daemon` and `hostkeeper-slot-service` beside it
+# (the program says what each case checks; `BUCK` says where it runs). A program of the tests,
+# outside the measured set like every file under `tests/`.
+[[bin]]
+name = "hostkeeper-service-manager-contract"
+path = "tests/bin/service_manager_contract/main.rs"
+
 # The boot server of the network-install tests' program `hostkeeper-privileged-pxe`, which
 # forwards to its command line as the `pxe` binary of `hostkeeper-pxe` does. It builds on Linux only, as
 # `hostkeeper-pxe` does (its sockets and its privilege drop are Linux's).
@@ -184,9 +206,6 @@ rcgen.workspace = true
 rustls.workspace = true
 serde_json.workspace = true
 x509-parser.workspace = true
-# The effective uid the privileged tests check before they act; and the network namespace a
-# thread of the network-install tests moves into, to make the router's DHCP socket there.
-rustix = { workspace = true, features = ["fs", "process", "thread"] }
 # The network-install rig (`tests/netinstall/`): the router's DHCP reads a client's packet with
 # the packet crate of `hostkeeper-pxe`, and binds its socket to the LAN's interface
 # (SO_BINDTODEVICE, which neither std nor rustix sets).

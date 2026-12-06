@@ -370,6 +370,41 @@ impl Api {
             .unwrap_or_else(|status| panic!("Releases.ClearHalt of {service}: {status}"));
     }
 
+    /// `Releases.Force` of `service` to `version` on the hosts `node_ids`, in whichever host group
+    /// each is in, as the coordinator answers it.
+    pub async fn try_force(
+        &self,
+        service: &str,
+        version: &str,
+        node_ids: &[&str],
+    ) -> Result<proto::ForceResponse, Status> {
+        let request = proto::ForceRequest {
+            service: service.to_owned(),
+            version: version.to_owned(),
+            reason: REASON.to_owned(),
+            targets: Some(proto::force_request::Targets::Hosts(proto::HostList {
+                node_ids: node_ids.iter().map(|id| (*id).to_owned()).collect(),
+            })),
+            ..proto::ForceRequest::default()
+        };
+        self.releases()
+            .force(request)
+            .await
+            .map(tonic::Response::into_inner)
+    }
+
+    /// [`Api::try_force`], failing the test when the coordinator refuses the force.
+    pub async fn force(
+        &self,
+        service: &str,
+        version: &str,
+        node_ids: &[&str],
+    ) -> proto::ForceResponse {
+        self.try_force(service, version, node_ids)
+            .await
+            .unwrap_or_else(|status| panic!("Releases.Force of {service} {version}: {status}"))
+    }
+
     /// `Hosts.Exclude` of `node_id` from `service`.
     pub async fn exclude(&self, service: &str, node_id: &str) {
         self.hosts()
