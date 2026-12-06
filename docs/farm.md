@@ -7,6 +7,8 @@ Rust rules, every action on a remote-execution build farm or taken from its cach
 additive and advisory: `.github/workflows/farm.yml` runs it on every push to `main` and every pull
 request from a branch of this repository, and no check of it is required.
 
+One build on the farm is not advisory: the black-box suites a release waits for (below).
+
 ## Status
 
 `.buckconfig` pins buildrules at a693e5c (its main at the merge of komira-ai/buildrules#167). That
@@ -44,6 +46,34 @@ farm-connect, runs in this order:
    that command line, or the job hands it over as a patch and stops (below).
 4. `buck2 build //:ci` through the buck2-farm action.
 5. `buck2 kill`, however the job went, so no daemon outlives it.
+
+## The black-box suites a release waits for
+
+`//:blackbox` (the root `BUCK`) is the contract tests of `hostkeeper-contract`: the coordinator's
+wire (`tests/coordinator_wire`) and the daemon's heartbeat (`tests/daemon_heartbeat`), each the
+real component through its external interface beside stand-ins for the others. Building it runs
+them as build actions, as `//:ci` runs every test target. `.github/workflows/blackbox.yml` builds
+it on the farm after every push to `main`, with no pull-request trigger, no `paths` filter, no
+`if:` and no `continue-on-error` (the workflow lint, `crates/xtask/tests/workflows/blackbox.rs`,
+holds that), and its run is one of those a release waits for: `release plan` and
+`release locate` (`REQUIRED_WORKFLOWS` of `crates/xtask/src/release/contract.rs`) release no
+commit without a successful push run of `ci.yml`, `artifacts.yml` and `blackbox.yml`, and the
+completion of a run of `blackbox.yml` starts `release.yml` as theirs does.
+
+There is no way past it. A red run holds its commit until a run of the same commit succeeds (a
+re-run of the job), or for good; a newer commit whose own run passes is released over it. A run
+that has not completed holds every newer commit with it. A farm outage is a red run like any
+other, answered by running the job again once the farm answers: a release cannot go out while the
+farm cannot test it.
+
+What waits to join `//:blackbox`, each on a runner capability that does not exist yet:
+
+- The daemon's service-manager contract (`crates/hostkeeper-privileged/tests/bin/service_manager_contract`):
+  four cases, each as root in a throwaway Linux VM whose PID 1 is systemd. They wait for the
+  farm's Linux VM job (`crates/hostkeeper-privileged/BUCK` names the steps).
+- A Mac leg. A farm Mac action has no loopback network (both suites bind loopback listeners) and
+  is not root (launchd's system domain, which the daemon drives, needs root); the Mac's device
+  tests stay in `release.yml`'s beta stage until the farm's macOS VM job can run them.
 
 ## Every build through komira's buck2-farm action
 
@@ -102,8 +132,8 @@ table. Each of those, as every step of `farm.yml` and `mac-farm.yml`, ends at it
 
 ## Time limits
 
-Every step of `farm.yml` and `mac-farm.yml` has its own `timeout-minutes`, under its job's; the
-workflow lint holds that (`crates/xtask/tests/workflows/step_bounds.rs`). So a step that hangs ends
+Every step of `farm.yml`, `blackbox.yml` and `mac-farm.yml` has its own `timeout-minutes`, under
+its job's; the workflow lint holds that (`crates/xtask/tests/workflows/step_bounds.rs`). So a step that hangs ends
 at its own bound, not at the job's. Each bound is sized from the longest successful run of that
 step, measured from GitHub's record of each step's start and end in the runs below, with room for
 what the step may legitimately add (a download's retries, a run again):
@@ -132,6 +162,8 @@ what the step may legitimately add (a download's retries, a run again):
 | `buck2 kill` | (one command) | 5 |
 | the upload of a stale table's patch | not run in those runs | 10 |
 | the job | 110.8 min | 180 (was 120) |
+| `blackbox.yml`: each step it shares with `farm.yml`, and `buck2 build //:blackbox` (a part of `//:ci`, measured with it) | as above | as above (the build 150) |
+| `blackbox.yml`: the job | not run before (inferred: under `farm.yml`'s) | 180 |
 | `mac-farm.yml`: checkout, `rustup`, `cargo xtask --help`, the tailnet join, the upload | 0.35 min | 10 |
 | `mac-farm.yml`: `release set-version` (builds xtask first) | 1.27 min | 15 |
 | `mac-farm.yml`: the build on a farm Mac | 6.23 min | 50 (unchanged) |

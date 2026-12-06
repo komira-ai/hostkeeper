@@ -396,7 +396,9 @@ fn lent_ports_answer_for_the_verb_that_reads_them() {
     assert_eq!(
         run(locate, || Lent(fakes.ports())),
         Ok(vec![
-            format!("{COMMIT} is on main; ci.yml run 1000 and artifacts.yml run 1001 succeeded"),
+            format!(
+                "{COMMIT} is on main; ci.yml run 1000, artifacts.yml run 1001 and blackbox.yml run 1002 succeeded"
+            ),
             "run-id=1001".to_owned(),
         ])
     );

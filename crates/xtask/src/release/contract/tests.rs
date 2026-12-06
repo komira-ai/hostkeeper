@@ -823,12 +823,17 @@ fn a_repository_is_two_parts_of_letters_digits_dash_underscore_and_dot() {
 }
 
 #[test]
-fn a_release_waits_for_ci_and_artifacts_only() {
-    // Catches: a slow suite added to the runs a release waits for, such as privileged.yml (the
-    // device tests as root) or net-install.yml (an emulated install that takes hours), which run
-    // beside the release and hold none, or one of the two dropped, so that a red unit test or
-    // build no longer holds a release.
-    assert_eq!(REQUIRED_WORKFLOWS, ["ci.yml", "artifacts.yml"]);
+fn a_release_waits_for_ci_artifacts_and_the_black_box_suites_only() {
+    // Catches: the black-box suites on the farm (blackbox.yml) dropped from the runs a release
+    // waits for, so a red contract test no longer holds a release; one of the unit tests or the
+    // build dropped; or a suite added that runs beside the release and holds none, such as
+    // privileged.yml (the device tests as root) or net-install.yml (an emulated install that
+    // takes hours). The artifacts run is second: `release locate` answers with its id.
+    assert_eq!(
+        REQUIRED_WORKFLOWS,
+        ["ci.yml", "artifacts.yml", "blackbox.yml"]
+    );
+    assert_eq!(BLACKBOX_WORKFLOW, "blackbox.yml");
 }
 
 #[test]

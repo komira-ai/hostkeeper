@@ -59,10 +59,10 @@ fn step_number(text: &str, job: &str, name: &str) -> usize {
 
 #[test]
 fn the_committed_farm_workflows_give_every_step_a_bound_under_the_jobs() {
-    // Catches: a step of farm.yml or mac-farm.yml without a bound of its own, or a bound that is
-    // not under its job's, so that a step hung on a dead connection to the farm waits until the
-    // job's limit; and a rule that holds no file of the repository.
-    assert_eq!(FILES, ["farm.yml", "mac-farm.yml"]);
+    // Catches: a step of blackbox.yml, farm.yml or mac-farm.yml without a bound of its own, or a
+    // bound that is not under its job's, so that a step hung on a dead connection to the farm
+    // waits until the job's limit; and a rule that holds no file of the repository.
+    assert_eq!(FILES, ["blackbox.yml", "farm.yml", "mac-farm.yml"]);
     for file in FILES {
         let text = committed(file);
         assert_eq!(bounds(&text), Vec::<String>::new(), "{file}");
@@ -166,9 +166,24 @@ fn a_job_without_a_bound_of_its_own_is_refused() {
 }
 
 #[test]
-fn the_lint_holds_farm_yml_and_mac_farm_yml_to_the_rule() {
-    // Catches: the rule not called for the two workflows that reach the farm, so a bound removed
-    // from the farm build, or raised to the job's, passes the lint.
+fn the_lint_holds_the_workflows_that_reach_the_farm_to_the_rule() {
+    // Catches: the rule not called for a workflow that reaches the farm, so a bound removed from
+    // a farm build, or raised to the job's, passes the lint.
+    let blackbox = committed("blackbox.yml");
+    let suites = step_number(
+        &blackbox,
+        "blackbox",
+        "buck2 build //:blackbox on the farm, local 0",
+    );
+    assert_eq!(
+        lint(
+            "blackbox.yml",
+            &with_in(&blackbox, "        timeout-minutes: 150\n", "")
+        ),
+        [format!(
+            "job blackbox: step {suites} (`buck2 build //:blackbox on the farm, local 0`) has no `timeout-minutes`, a whole number of minutes from 1"
+        )]
+    );
     let farm = committed("farm.yml");
     let build = step_number(&farm, "build", "buck2 build //:ci on the farm, local 0");
     assert_eq!(

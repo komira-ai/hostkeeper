@@ -6,8 +6,11 @@
 # signature header of the rpm packages with the repository's archive subkey; see below.)
 #
 # Every push to main that changes code becomes a release by itself, with no tag step and no
-# manual gate, once each of `ci` (the unit tests) and `artifacts` (the build) has a successful
-# push run on main for that exact commit. That is the whole gate: the slower suites never hold a
+# manual gate, once each of `ci` (the unit tests), `artifacts` (the build) and `blackbox` (the
+# black-box suites on the build farm: the contract tests of the coordinator's wire and the daemon's
+# heartbeat, `buck2 build //:blackbox`) has a successful push run on main for that exact commit.
+# That is the whole gate, and nothing releases past it: a commit whose run of one of them failed is
+# released once a run of it for that commit succeeds, or never. The other suites never hold a
 # deploy. The privileged tests (`privileged.yml`) run beside the release, and the Mac's beta
 # stage, the install checks of the package channels and the promotion to stable run after the
 # deploy, in this run; a red run of either workflow opens a `RELEASE-RED: hostkeeper ...` issue
@@ -15,8 +18,8 @@
 # and the package channels side by side, then the coordinator's image and deploy and the desired
 # version. The triggers:
 #
-# - `workflow_run`: the completion of a push run of `ci` or `artifacts` on main. The two run
-#   side by side for every push, so this starts once for each.
+# - `workflow_run`: the completion of a push run of `ci`, `artifacts` or `blackbox` on main. The
+#   run side by side for every push, so this starts once for each.
 # - `schedule`, daily, and `workflow_dispatch`, from main, by hand.
 #
 # Every trigger plans the same way: the plan walks the first-parent history of main from the
@@ -160,7 +163,7 @@ name: release
 
 on:
   workflow_run:
-    workflows: [ci, artifacts]
+    workflows: [ci, artifacts, blackbox]
     types: [completed]
     branches: [main]
   schedule:

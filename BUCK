@@ -40,3 +40,19 @@ _READ_BY_CRATES = [
     )
     for path in _READ_BY_CRATES
 ]
+
+# The black-box suites a release waits for (blackbox.yml builds this on the farm after every push
+# to main; `release plan` releases no commit without a successful run of it). Building it runs, as
+# build actions, every test target of `hostkeeper-contract`: the coordinator's wire
+# (tests/coordinator_wire) and the daemon's heartbeat (tests/daemon_heartbeat), each the real
+# component through its external interface beside stand-ins for the others.
+#
+# Not here yet, each waiting on a runner capability that does not exist: the daemon's
+# service-manager contract (crates/hostkeeper-privileged/BUCK says what its four cases wait on: a
+# Linux VM job), and any Mac leg (a farm Mac action has no loopback network and is not root, and
+# launchd's system domain needs root). Each joins this target once it can run on the farm.
+alias(
+    name = "blackbox",
+    actual = "//crates/hostkeeper-contract:test",
+    visibility = ["PUBLIC"],
+)

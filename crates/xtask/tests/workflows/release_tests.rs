@@ -428,29 +428,31 @@ fn a_workflow_that_publishes_outside_the_release_group_is_refused() {
 }
 
 #[test]
-fn release_workflow_run_names_exactly_the_two_required_workflows() {
-    // Catches: a release that no longer starts on the completion of the unit tests or the
-    // build, one that starts on (and so reads as waiting for) a slow suite such as the
-    // privileged tests, or one that starts for a run on another branch.
+fn release_workflow_run_names_exactly_the_three_required_workflows() {
+    // Catches: a release that no longer starts on the completion of the unit tests, the build or
+    // the black-box suites on the farm (a commit held by a run of the suites would then wait for
+    // the next day's schedule), one that starts on (and so reads as waiting for) a suite that
+    // holds no release such as the privileged tests, or one that starts for a run on another
+    // branch.
     let text = with_in(
         &release_yml(),
+        "workflows: [ci, artifacts, blackbox]",
         "workflows: [ci, artifacts]",
-        "workflows: [ci]",
     );
     assert_refused(
         "release.yml",
         &text,
-        "release.yml: workflow_run.workflows is [\"ci\"], not [\"artifacts\", \"ci\"]",
+        "release.yml: workflow_run.workflows is [\"artifacts\", \"ci\"], not [\"artifacts\", \"blackbox\", \"ci\"]",
     );
     let text = with_in(
         &release_yml(),
-        "workflows: [ci, artifacts]",
-        "workflows: [ci, privileged, artifacts]",
+        "workflows: [ci, artifacts, blackbox]",
+        "workflows: [ci, privileged, artifacts, blackbox]",
     );
     assert_refused(
         "release.yml",
         &text,
-        "release.yml: workflow_run.workflows is [\"artifacts\", \"ci\", \"privileged\"], not [\"artifacts\", \"ci\"]",
+        "release.yml: workflow_run.workflows is [\"artifacts\", \"blackbox\", \"ci\", \"privileged\"], not [\"artifacts\", \"blackbox\", \"ci\"]",
     );
     let text = with_in(
         &release_yml(),

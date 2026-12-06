@@ -47,6 +47,11 @@ pub(crate) const ARTIFACTS_WORKFLOW: &str = "artifacts.yml";
 /// The workflow file that lints and tests.
 pub(crate) const CI_WORKFLOW: &str = "ci.yml";
 
+/// The workflow file that builds the black-box suites on the build farm (`buck2 build
+/// //:blackbox`: the contract tests of the coordinator's wire and the daemon's heartbeat), on
+/// every push to main.
+pub(crate) const BLACKBOX_WORKFLOW: &str = "blackbox.yml";
+
 /// The workflow file that runs the privileged tests (real systemd, root). No release waits for
 /// it: a red run of it on [`MAIN`] opens a `RELEASE-RED` issue (`release red`).
 pub(crate) const PRIVILEGED_WORKFLOW: &str = "privileged.yml";
