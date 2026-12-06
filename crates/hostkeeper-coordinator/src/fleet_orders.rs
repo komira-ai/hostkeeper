@@ -15,15 +15,6 @@
 //! host the fleet has never heard (an order given before anything of the host was noted, as only a
 //! test does) is judged by the order's age alone.
 //!
-//! An order makes its service's rollout live, against every other service's rollout, only while
-//! it holds its slot and two more things are so ([`Fleet::order_is_live`]): the operator does not
-//! hold the service on the host, and the order is less than [`SILENT_UPDATE_AFTER`] old, however
-//! the host beats. A host that beats now and then (each beat after [`DOWN_AFTER`] of silence: a
-//! daemon stuck on a hung mount) is never silent for the bound, so it keeps its order outstanding
-//! for good, and the order would hold every other service's rollout on every host behind one host
-//! that needs a reboot. The slot and the host's other services stay held by it: on the host
-//! itself one update at a time still holds.
-//!
 //! A restarted coordinator knows no host until it beats, and forgets its orders (design 8.2). A
 //! host that was updating when last heard, as its enrollment kept it, holds its slot from the
 //! start, as a silent updating host does ([`Fleet::hold_restored`]): one silent through the quiet
@@ -116,28 +107,6 @@ impl Fleet {
         self.orders
             .get(&(id.clone(), service.to_owned()))
             .is_some_and(|order| self.order_holds(id, order, now))
-    }
-
-    /// Whether the order of `service` outstanding for the host `id` at `now`
-    /// ([`Self::is_ordered`]) also makes its service's rollout live, and so takes one of the
-    /// farm's `--live-rollouts` from every other service ([`crate::live`]): the operator does not
-    /// hold `service` on the host ([`Self::is_held`]: a hold set after the order was given), and
-    /// the order was given less than [`SILENT_UPDATE_AFTER`] before `now`. An order the host never
-    /// reported in that long (a host that beats now and then, each beat after [`DOWN_AFTER`] of
-    /// silence, keeps it outstanding for good) was not taken up, or went with a host that has
-    /// stopped answering for it: it still holds the host's slot ([`Self::holds_slot`]) and keeps
-    /// the host busy for its other services ([`Self::is_busy_besides`]), so the host runs one
-    /// update at a time, but the other services' rollouts on the other hosts go on.
-    #[must_use]
-    pub(crate) fn order_is_live(&self, service: &str, id: &HostId, now: Duration) -> bool {
-        !self.is_held(service, id)
-            && self
-                .orders
-                .get(&(id.clone(), service.to_owned()))
-                .is_some_and(|order| {
-                    self.order_holds(id, order, now)
-                        && now.saturating_sub(order.at) < SILENT_UPDATE_AFTER
-                })
     }
 
     /// Whether the host `id` is busy with a service other than `service`: one of its other
