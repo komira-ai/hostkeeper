@@ -1,4 +1,4 @@
-//! `os-updates` (I47): an OS upgrade never restarts a managed service.
+//! `os-updates`: an OS upgrade never restarts a managed service.
 //!
 //! The VM's own apt, needrestart and unattended-upgrades, as Ubuntu ships them, with the two files
 //! hostkeeper's `.deb` installs to hand OS updates to hostkeeper's maintenance
@@ -24,15 +24,13 @@ use std::process::Command;
 
 use crate::Programs;
 use crate::apt::{self, File, ORIGIN, Repo, SUITE};
-use crate::rig::{SYSTEMCTL, dir, dpkg_version, file, property, run_ok};
+use crate::rig::{BASE, SYSTEMCTL, dir, dpkg_version, file, property, run_ok};
 
 /// The package of the library, and the library as the package installs it.
 const LIB_PACKAGE: &str = "hkosfix-lib";
 const LIB: &str = "/usr/lib/hkosfix/libhkosfix.so.1";
 /// The fixture service.
 const UNIT: &str = "hkosfix.service";
-/// The case's directory.
-const BASE: &str = "/var/lib/hostkeeper-contract/os-updates";
 /// hostkeeper's two files and the paths its package installs them at.
 const APT_FILE: (&str, &str) = (
     include_str!("../../../../../packaging/linux/os-updates/99hostkeeper-maintenance"),
@@ -44,7 +42,7 @@ const NEEDRESTART_FILE: (&str, &str) = (
 );
 const NFPM: &str = include_str!("../../../../../packaging/linux/nfpm.yaml");
 /// The tools the case needs in the VM's image: it fails naming the one that is missing.
-const TOOLS: [&str; 6] = [
+const TOOLS: &[&str] = &[
     "/usr/bin/apt-get",
     "/usr/bin/dpkg-deb",
     "/usr/bin/gpg",
@@ -129,7 +127,7 @@ pub fn run(_: &Programs) {
              needrestart, unattended-upgrades and gpg"
         );
     }
-    let base = Path::new(BASE);
+    let base = &Path::new(BASE).join("os-updates");
     dir(base, 0o755);
     place(APT_FILE);
     place(NEEDRESTART_FILE);

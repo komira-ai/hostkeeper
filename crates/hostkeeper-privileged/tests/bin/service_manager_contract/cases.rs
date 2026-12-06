@@ -39,16 +39,16 @@ fn starts_since(mark: usize) -> Vec<String> {
         .collect()
 }
 
-/// `hookless-force` (I41): a force of the a/b service to 2.0.0, with `@b` serving and its drain
+/// `hookless-force`: a force of the a/b service to 2.0.0, with `@b` serving and its drain
 /// held while the daemon beats on. The force is the update without the hook's steps: it stops the
 /// service's `run` units, installs the package, runs the boot step and starts the service.
 ///
 /// Holds when: the force's verdict is a success; at no sample, from the order to past the verdict,
 /// were both instances up (an instance started while the other still drains is the race with the
 /// service manager); the force started one instance, `@b`, the one that served, and it is the one
-/// up at the end; the package is 2.0.0; and the step record is not left half done. The daemon of
-/// this commit starts every `run` unit after the boot step, so the case fails on it
-/// (komira-ai/hostkeeper#655).
+/// up at the end; the package is 2.0.0; and the step record is not left half done. While
+/// komira-ai/hostkeeper#655 is open (a force starts every `run` unit after the boot step), the
+/// case fails.
 pub fn hookless_force(programs: &Programs) {
     let mut rig = Rig::start(programs, "hookless-force");
     rig.serving_b();
@@ -88,7 +88,7 @@ pub fn hookless_force(programs: &Programs) {
     rig.record_clean("after the force");
 }
 
-/// `force-over-half-done` (I43): an update to 2.0.0 left in `prepare` (the hook held there, the
+/// `force-over-half-done`: an update to 2.0.0 left in `prepare` (the hook held there, the
 /// daemon stopped), then, from the daemon's next start, a force to 2.0.0 over it, then a normal
 /// update to 3.0.0.
 ///
@@ -148,7 +148,7 @@ pub fn force_over_half_done(programs: &Programs) {
     );
 }
 
-/// `restart-keeps-instance` (I53): `systemctl restart` of the daemon with `@b` serving and `@a`
+/// `restart-keeps-instance`: `systemctl restart` of the daemon with `@b` serving and `@a`
 /// idle, the service's entry declaring the boot step `restore`.
 ///
 /// Holds when: the restart started a new daemon (its main pid changed) that has beaten

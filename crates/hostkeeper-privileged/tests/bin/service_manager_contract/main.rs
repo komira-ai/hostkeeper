@@ -59,7 +59,7 @@ const PROGRAM: &str = "hostkeeper-service-manager-contract";
 const EXIT_USAGE: u8 = 2;
 
 /// The cases, by the name `--case` takes.
-const CASES: [(&str, fn(&Programs)); 4] = [
+const CASES: &[(&str, fn(&Programs))] = &[
     ("force-over-half-done", cases::force_over_half_done),
     ("hookless-force", cases::hookless_force),
     ("os-updates", os_updates::run),

@@ -27,7 +27,7 @@ use crate::apt::{self, File, Repo, Service};
 /// Where `systemctl` is.
 pub const SYSTEMCTL: &str = "/usr/bin/systemctl";
 /// The directory every case makes its own directory in.
-const BASE: &str = "/var/lib/hostkeeper-contract";
+pub const BASE: &str = "/var/lib/hostkeeper-contract";
 /// The slot service's state directory (`hostkeeper-slot-service`'s `STATE`).
 pub const SLOT_STATE: &str = "/var/lib/hkslot";
 /// The a/b service: its package and its name in orders and heartbeats.
@@ -52,7 +52,7 @@ const DAEMON_VERSION: &str = "1.0.0";
 const REAL_UNIT: &str = include_str!("../../../../../packaging/linux/units/hostkeeper.service");
 /// The features the coordinator advertises in every reply, as a coordinator of this release
 /// does: `forced-v1` among them, without which the daemon refuses a force.
-const ADVERTISED: [&str; 10] = [
+const ADVERTISED: &[&str] = &[
     "abort-v1",
     "clear-record-v1",
     "deferred-v1",
@@ -83,7 +83,7 @@ const POLL: Duration = Duration::from_millis(100);
 /// The pause between two samples of the instances' states: the pace of the sampler.
 const SAMPLE_EVERY: Duration = Duration::from_millis(20);
 /// The unit states in which an instance's process may run: anything but `inactive` and `failed`.
-const UP: [&str; 4] = ["active", "activating", "deactivating", "reloading"];
+const UP: &[&str] = &["active", "activating", "deactivating", "reloading"];
 
 /// Refuses, before anything is changed, a host that is not a fresh VM whose service manager is
 /// systemd, the case run as root (the module of the program says why).
@@ -95,6 +95,16 @@ pub fn check_host(case: &str) {
     ) {
         panic!("{e}");
     }
+    // A VM, never a workstation's root shell: `systemd-detect-virt --vm` exits 0 only in a
+    // virtual machine.
+    let vm = Command::new("systemd-detect-virt")
+        .args(["--vm", "--quiet"])
+        .status()
+        .is_ok_and(|status| status.success());
+    assert!(
+        vm,
+        "the contract runs only in a throwaway VM (systemd-detect-virt --vm)"
+    );
     for used in [PathBuf::from(SLOT_STATE), Path::new(BASE).join(case)] {
         assert!(
             !used.exists(),
@@ -181,7 +191,12 @@ pub fn dpkg_version(package: &str) -> Option<String> {
 /// The unit of the daemon under test: hostkeeper's own, its `ExecStart=` the file-link daemon of
 /// the binary directory `bin` with the case's directories, and its description the contract's.
 /// Fails when hostkeeper's own `ExecStart=` has a flag this rig does not place.
-fn daemon_unit(bin: &Path, fixture_flags: &[String], dirs: &[(&str, &Path)]) -> String {
+fn daemon_unit(
+    bin: &Path,
+    fixture_flags: &[String],
+    dirs: &[(&str, &Path)],
+    facts: &Path,
+) -> String {
     let mut out = String::new();
     for line in REAL_UNIT.lines() {
         if line.starts_with("Description=") {
@@ -220,6 +235,8 @@ fn daemon_unit(bin: &Path, fixture_flags: &[String], dirs: &[(&str, &Path)]) -> 
             exec.push((*flag).to_owned());
             exec.push(plain(ours));
         }
+        exec.push("--facts-file".to_owned());
+        exec.push(plain(facts));
         exec.extend(["--heartbeat-secs", "1"].map(str::to_owned));
         out.push_str(&format!("ExecStart={}\n", exec.join(" ")));
     }
@@ -413,14 +430,17 @@ impl Rig {
             DAEMON_UNIT.to_owned(),
         ];
         let facts = self.base.join("facts.json");
-        let dirs: [(&str, &Path); 4] = [
+        let dirs: &[(&str, &Path)] = &[
             ("--config", &config),
             ("--state-dir", &state),
             ("--packages-dir", &packages),
-            ("--facts-file", &facts),
         ];
         let unit = self.base.join(DAEMON_UNIT);
-        file(&unit, daemon_unit(&bin, &flags, &dirs).as_bytes(), 0o644);
+        file(
+            &unit,
+            daemon_unit(&bin, &flags, dirs, &facts).as_bytes(),
+            0o644,
+        );
         run_ok(SYSTEMCTL, &["link", &plain(&unit)]);
         run_ok(SYSTEMCTL, &["daemon-reload"]);
     }
