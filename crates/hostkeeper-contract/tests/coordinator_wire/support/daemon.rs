@@ -243,6 +243,13 @@ impl Daemon {
         self
     }
 
+    /// The same daemon announcing every feature it announced but `name`: a daemon of a release
+    /// that does not know the feature.
+    pub fn without_feature(mut self, name: &str) -> Self {
+        self.features.retain(|f| f != name);
+        self
+    }
+
     /// The same daemon listing exactly `installers`.
     pub fn installers(mut self, installers: &[&str]) -> Self {
         self.installers = installers.iter().map(|i| (*i).to_owned()).collect();

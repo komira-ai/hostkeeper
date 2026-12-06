@@ -7,6 +7,7 @@
 //! moves time by setting it and asserts on what the coordinator ordered and why, never on how
 //! long anything took.
 
+mod force_gate;
 mod halt_scope;
 mod install_order;
 mod maintenance;
