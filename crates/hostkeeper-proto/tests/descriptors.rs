@@ -343,7 +343,7 @@ fn dump_keeps_secret_option() {
     assert!(!marked("csr_der"));
 }
 
-/// Catches: a set without the files its files import (the well-known types, options.proto, the
+/// Catches: a set without the files its files import (the well-known types, both options.proto, the
 /// agent's protos the operator's import), or without the comments the reference is written from.
 #[test]
 fn dump_keeps_imports_and_comments() {
@@ -373,6 +373,7 @@ fn dump_keeps_imports_and_comments() {
         }
     }
     for import in [
+        "buildrules/mcp/options.proto",
         "google/protobuf/descriptor.proto",
         "hostkeeper/options.proto",
         "hostkeeper/agent/v1/agent.proto",

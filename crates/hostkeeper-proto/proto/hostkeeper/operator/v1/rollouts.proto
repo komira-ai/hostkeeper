@@ -22,6 +22,8 @@ syntax = "proto3";
 
 package hostkeeper.operator.v1;
 
+// `(buildrules.mcp.access)`, the class of each method as an MCP tool.
+import "buildrules/mcp/options.proto";
 import "hostkeeper/operator/v1/entry.proto";
 
 // The update plans of the services: an operator moves a plan on, pauses it and resumes it. Each
@@ -29,12 +31,21 @@ import "hostkeeper/operator/v1/entry.proto";
 service Rollouts {
   // Enter the next stage of a plan that waits for an operator (`advance = "manual"`): its done
   // stage, or none yet for a manual first stage.
-  rpc Advance(AdvanceRequest) returns (AdvanceResponse);
+  rpc Advance(AdvanceRequest) returns (AdvanceResponse) {
+    // Write: moves a plan to its next stage.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Pause a plan: no host that has not started is ordered; the updates already ordered or
   // running finish and bake. The pause stands across a new desired version, until `Resume`.
-  rpc Pause(PauseRequest) returns (PauseResponse);
+  rpc Pause(PauseRequest) returns (PauseResponse) {
+    // Write: pauses a plan.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Resume a paused plan from where it stands.
-  rpc Resume(ResumeRequest) returns (ResumeResponse);
+  rpc Resume(ResumeRequest) returns (ResumeResponse) {
+    // Write: resumes a paused plan.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
 }
 
 // Why `Rollouts` refused a request. The token is the value's name without the prefix, in lower

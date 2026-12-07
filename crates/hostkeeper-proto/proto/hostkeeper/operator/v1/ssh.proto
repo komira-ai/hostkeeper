@@ -31,6 +31,9 @@ syntax = "proto3";
 
 package hostkeeper.operator.v1;
 
+// `(buildrules.mcp.access)`, the class of each method as an MCP tool.
+import "buildrules/mcp/options.proto";
+
 // Access to the hosts' sshd through the coordinator. Each call is audited under the caller's
 // name; `SignUserCert` as `ssh_cert_signed`, `Revoke` as `ssh_revoke`, `PinHostKeys` as `ssh_hostkey_pinned`, and `Tunnel` as
 // `ssh_tunnel_open` and `ssh_tunnel_close`.
@@ -38,22 +41,37 @@ service Ssh {
   // Signs an OpenSSH user certificate for the caller's public key, good for one host and for
   // `--ssh-cert-ttl-s` seconds. Its principal is `hk-host-<host id>`, never a value of the
   // request. No certificate is made when the audit entry cannot be written.
-  rpc SignUserCert(SignUserCertRequest) returns (SignUserCertResponse);
+  rpc SignUserCert(SignUserCertRequest) returns (SignUserCertResponse) {
+    // Hidden: signs an SSH login certificate, a credential to the hosts; doubtful as a tool.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
   // The fingerprints of the sshd host keys pinned for a host: the set an operator pinned from
   // what the host reported in its heartbeat, with `PinHostKeys`. Changes nothing.
-  rpc HostKeys(HostKeysRequest) returns (HostKeysResponse);
+  rpc HostKeys(HostKeysRequest) returns (HostKeysResponse) {
+    // Read: the host keys pinned for a host; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // Pins, as a set, exactly the host keys the host's last heartbeat reported, for a host, and
   // answers as `HostKeys` does after. Refused with `not_reported` when `fingerprints` are not, as
   // a set, what that heartbeat reported. Audited as `ssh_hostkey_pinned`. The operators file must
   // permit the caller the host, as for `SignUserCert`.
-  rpc PinHostKeys(PinHostKeysRequest) returns (HostKeysResponse);
+  rpc PinHostKeys(PinHostKeysRequest) returns (HostKeysResponse) {
+    // Write: pins a host's sshd host keys.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Revokes the certificates of an operator, or one certificate by serial. The serials reach the
   // hosts in `SshAccess.revoked_serials`, and the operator's open tunnels close.
-  rpc Revoke(RevokeRequest) returns (RevokeResponse);
+  rpc Revoke(RevokeRequest) returns (RevokeResponse) {
+    // Write: revokes certificates and closes their tunnels.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // A byte stream to port 22 of a live host. The first frame the client sends is `open`; the
   // coordinator answers `opened` once the connection is made, and `data` frames then carry the
   // ssh bytes both ways until either side sends `close`. gRPC only.
-  rpc Tunnel(stream TunnelFrame) returns (stream TunnelFrame);
+  rpc Tunnel(stream TunnelFrame) returns (stream TunnelFrame) {
+    // Hidden: a stream both ways, carrying an SSH connection.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
 }
 
 // Why `Ssh` refused a request. The token is the value's name without the prefix, in lower case.
