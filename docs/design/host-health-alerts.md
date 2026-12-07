@@ -2,8 +2,8 @@
 
 Status: design, built in part (the wire of HH1, the daemon's state file of HH3, its Linux capacity report of HH4, its rasdaemon
 source of HH9, its SMART and hwmon sources of HH11, the Linux kernel sources of HH10, its reader of the BMC's event log of HH8,
-the Mac's sources of HH12 and HH13, and the coordinator's baseline, alerts, notes and heartbeat of HH5, marked **Built** where they
-are). It extends the alerts of
+the Mac's sources of HH12 and HH13, and the coordinator's baseline, alerts, notes and heartbeat of HH5, and the alert `host_refuses_jobs` of section 5.4,
+marked **Built** where they are). It extends the alerts of
 [hostkeeper-design.md](hostkeeper-design.md) section 6.7 (Built: `Alerts.List`, `hk alerts list`,
 `crates/hostkeeper-coordinator/src/alerts.rs` and its `alerts_*.rs` modules, the book `alerts_book.rs`), the daemon's observation of
 its services ([service-observation.md](../service-observation.md); Built: `crates/hostkeeper-observe`), the maintenance runs' drain
@@ -496,6 +496,7 @@ journal of `alert_raised` and `alert_cleared` records in `alerts_journal.rs`. Th
 | `service_crash_loop` | 30 | restarts or `runs` past `--alert-restarts` (default 5) in 10 minutes | critical | no |
 | `host_not_monitored` | 31 | an expected source (4.1) `unsupported` or `unreadable` | warning | no |
 | `bmc_missing` | 32 | a `bmc_missing` record not deasserted: a Linux host whose BMC is absent or does not answer (decision 6) | warning | no |
+| `host_refuses_jobs` | 34 | the job server's metrics, not the log: a host refusing the jobs that wait for it, with nothing booked on it, for `--alert-refuses-jobs-secs` (default 900; section 5.4) | warning | no |
 
 The two service kinds are not hardware: they come from the services' health (Built: the health of each `ServiceBeat`, with the New
 reason, body and restarts of 4.1), not from hardware records. But for every alert that names a host, of any kind (these two, and the
@@ -564,6 +565,40 @@ The effect (the job agent's crash loop, the lost host) was visible; the cause wa
 
 A link is of time and place, and says "likely": a wrong link is worse than none, so a nearly-full disk and every warning are never a
 cause.
+
+### 5.4 A host that refuses every job: `host_refuses_jobs` (Built)
+
+The Mac Studios once refused every job for up to 39 hours, each with `provider-down` (a mount provider of their jobs was gone),
+and nobody was told: the host was live, its services healthy, and only the job server knew. The alert `host_refuses_jobs`
+(`AlertKind` 34, warning) is raised for a host the coordinator has heard from when the job server refuses it the jobs that wait
+for it, with nothing booked on it, for `--alert-refuses-jobs-secs` (default 900, 15 minutes). It names the job server's reason:
+`provider-down` with the name of each provider down, else the refusal reason counted most often in that time. It ends at the
+host's next placement. It is the one alert not derived from the log or the coordinator's own state, and it is added to the same
+derivation (`alerts.rs`), not a second path.
+
+- **What is read** (Built: `crates/hostkeeper-coordinator/src/job_server.rs`). With `--job-server-metrics-url`
+  (`http://<the job server's --metrics-listen>/metrics`; empty, the default, reads nothing), each coordinator reads the job
+  server's `GET /metrics` every 60 seconds, one connection per read, at most 16 MiB, within 30 seconds. The metrics are plain HTTP on
+  a private address with no token; the job server's `ListHosts` would need an operator token, so it is not read. A read that fails
+  changes nothing and is logged at warning.
+- **What it means** (Built: `placements.rs`). `js_placement_refusals_total{host,reason}` counts a refusal of a job the host could
+  otherwise run, so a host with no job waiting for it counts none; a host is booked when `js_host_cpu_booked_millicores` or
+  `js_host_memory_booked_bytes` of it is above 0, which is a placement. A run of refusals begins at the first read in which the host's
+  refusals grew while nothing was booked on it, and stands once they grew again a whole window later. It ends when the host is booked
+  or no longer listed, and, before it stands, after a window with no refusal. The first read counts nothing; a counter lower than at
+  the last read (the job server restarted) counts whole. The providers down are those of `js_host_providers_down{host,provider}` when
+  the job server serves it, which today it does not: the alert then says that a provider of the host's jobs is down, unnamed.
+- **Where it is kept.** In each coordinator's memory, read by each for itself, so each derives the same alert. It is not noted in
+  the `alerts` rows (`Kind::noted_in_rows`), like the hardware kinds: a coordinator that has just started, and not yet read a
+  window of refusals, would delete its row. It is first observed by the book's memory and logged once by the log's conditional
+  insert. After a restart a coordinator needs a window of refusals before it raises
+  the alert again.
+
+The text, one line:
+
+```text
+mac-1 has taken no job for 15 minutes while jobs wait that it could run: the job server refuses it because the mount provider tierstore is down on the host (provider-down, 6720 refusals in that time). It ends at the host's next placement
+```
 
 ## 6. Bad hardware cordons the host, through the drain path (decisions 2 and 9)
 

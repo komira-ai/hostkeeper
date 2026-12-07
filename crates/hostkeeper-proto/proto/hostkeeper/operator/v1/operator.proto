@@ -1647,8 +1647,9 @@ message Alert {
   // for hosts in no host group.
   string host_group = 10;
   // For `ALERT_KIND_FAILED_UPDATE`: the reason of the host's failed report (`unspecified` when it
-  // names none); for `ALERT_KIND_HOST_HALT`: the reason of the halt the host holds. Empty for
-  // every other kind.
+  // names none); for `ALERT_KIND_HOST_HALT`: the reason of the halt the host holds; for
+  // `ALERT_KIND_HOST_REFUSES_JOBS`: the job server's reason of the most refusals. Empty for every
+  // other kind.
   string reason = 11;
   // For `ALERT_KIND_FAILED_UPDATE`: what the host said of the failure (its report's `detail`);
   // empty when it said nothing, and for every other kind.
@@ -1658,7 +1659,8 @@ message Alert {
   // every other kind.
   uint64 tries = 13;
   // For `ALERT_KIND_HOST_HALT`: when the host wrote the halt it holds, unix seconds, by the age it
-  // reports; 0 when it reports none, and for every other kind. `first_observed_unix` is when this
+  // reports; 0 when it reports none. For `ALERT_KIND_HOST_REFUSES_JOBS`: when the coordinator first
+  // read the host's refusals grown with nothing booked on it. 0 for every other kind. `first_observed_unix` is when this
   // coordinator first saw the alert.
   uint64 since_unix = 14;
   // When the condition was last seen, unix seconds: for an alert of a host that went silent, the
@@ -1864,6 +1866,13 @@ enum AlertKind {
   // if that heartbeat still says it updates, the host holds its slot and its rollout place again.
   // Critical. Log token `silent_while_updating`.
   ALERT_KIND_SILENT_WHILE_UPDATING = 33;
+  // The host has taken no job for `--alert-refuses-jobs-secs` (15 minutes by default) while jobs
+  // that it could otherwise run wait: read after read of the job server's metrics, the job server
+  // refused it jobs with nothing booked on it. `reason` is the job server's reason of the most
+  // refusals (`provider-down`: a mount provider the jobs name is down on the host), and the
+  // message names the provider when the job server lists it. One alert for each host. It clears
+  // at the host's next placement (something booked on it). Warning. Log token `host_refuses_jobs`.
+  ALERT_KIND_HOST_REFUSES_JOBS = 34;
 }
 
 // How soon an `Alert` needs a person.

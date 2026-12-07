@@ -36,6 +36,13 @@ tokens-file = "/etc/hostkeeper-coordinator/tokens.toml"
 # coordinator reads no third party.
 # xcode-feed-url = "https://xcodereleases.com/data.json"
 
+# The job server's metrics (its --metrics-listen, path /metrics; plain HTTP on a private address, no
+# token), which the coordinator reads every 60 seconds to alert when a host it has heard from refuses
+# the jobs that wait for it, with nothing booked on it, for alert-refuses-jobs-secs (default 900, 15
+# minutes; at least 1). Without it (the default) nothing is read and that alert is never raised.
+# job-server-metrics-url = "http://192.0.2.5:9100/metrics"
+# alert-refuses-jobs-secs = 900
+
 # The coordinator's private Xcode store: the directory where the Xcode archives an operator pushes are
 # kept, exactly as Apple ships them, for the coordinator's own Macs to read. The directory must exist
 # (owned by hostkeeper-coordinator, closed to other users) and the coordinator does not start without it; with

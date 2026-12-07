@@ -76,7 +76,10 @@
 //!   `bmc_missing`: each heard host's hardware event log and last health ([`log_alerts`]), one alert
 //!   for each finding (the records' `code` and `subject`), named by its records in `events`, with
 //!   its own severity for the first and the third and acknowledgeable by an operator; `silent_host`
-//!   is critical.
+//!   is critical;
+//! - `host_refuses_jobs`: a heard host whose refusals of the jobs that wait for it grew, read after
+//!   read of the job server's metrics, over `--alert-refuses-jobs-secs` with nothing booked on it
+//!   ([`crate::placements`]), naming the refusal of the most counts; until its next placement.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
@@ -245,6 +248,8 @@ pub struct EnrollmentFacts {
     pub(crate) wanted: BTreeMap<String, hostkeeper_wire::version::Version>,
     /// The hardware event logs and the last health of the heard hosts ([`log_alerts`]).
     pub(crate) health: log_alerts::HealthFacts,
+    /// The hosts that stand refusing the jobs that wait for them ([`crate::placements`]).
+    pub(crate) refusing: Vec<(HostId, crate::placements::Refusing)>,
 }
 
 /// When an observation is made: by the coordinator's clock (since its start, the clock the
@@ -329,6 +334,8 @@ pub(crate) fn derive_in(
     alerts.extend(maintenance_alerts::not_back(ops));
     alerts.extend(crate::silent::silent_updates(fleet, &packages, at.now));
     alerts.extend(log_alerts::derive(ops, &enrollment.health, at));
+    let refusing = &enrollment.refusing;
+    alerts.extend(crate::placements::refusing_hosts(fleet, refusing, at.now));
     alerts.sort_by(|a, b| a.subject.cmp(&b.subject));
     alerts.dedup_by(|a, b| a.subject == b.subject);
     alerts
@@ -789,6 +796,7 @@ impl Coordinator {
             xcode_waiting: self.xcode.release_waiting(),
             xcode_taken: self.xcode_taken(),
             due: self.due_facts(),
+            refusing: self.refusing_hosts(),
             wanted: self
                 .desired
                 .all()

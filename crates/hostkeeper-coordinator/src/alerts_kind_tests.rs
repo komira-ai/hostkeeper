@@ -5,7 +5,7 @@ use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use super::Kind;
 
 /// Every kind, in the order `Alerts.List` answers them.
-const ALL: [Kind; 26] = [
+const ALL: [Kind; 27] = [
     Kind::Halt,
     Kind::WaitingForOperator,
     Kind::Duplicate,
@@ -32,6 +32,7 @@ const ALL: [Kind; 26] = [
     Kind::UnexpectedReboot,
     Kind::BmcMissing,
     Kind::SilentWhileUpdating,
+    Kind::HostRefusesJobs,
 ];
 
 /// Where `kind` is in [`ALL`]. The match has no wildcard, so a kind added to [`Kind`] does not
@@ -64,15 +65,17 @@ const fn listed(kind: Kind) -> usize {
         Kind::UnexpectedReboot => 23,
         Kind::BmcMissing => 24,
         Kind::SilentWhileUpdating => 25,
+        Kind::HostRefusesJobs => 26,
     }
 }
 
-/// Proves: the five kinds of host health are not noted in the rows of `alerts` and the 21 kinds
-/// before them are.
+/// Proves: the five kinds of host health and `host_refuses_jobs` are not noted in the rows of
+/// `alerts` and the 21 kinds before them are.
 ///
-/// Catches: a host-health kind noted in the rows, whose key holds no finding, and a kind from
-/// before host health left out of the rows, which the coordinators of one database no longer log
-/// once.
+/// Catches: a host-health kind noted in the rows, whose key holds no finding, `host_refuses_jobs`
+/// noted there, whose row a coordinator that has not yet read the job server would delete, and a
+/// kind from before host health left out of the rows, which the coordinators of one database no
+/// longer log once.
 #[test]
 fn only_the_kinds_before_host_health_are_noted_in_the_rows() {
     let health = [
@@ -81,6 +84,7 @@ fn only_the_kinds_before_host_health_are_noted_in_the_rows() {
         Kind::StorageFailing,
         Kind::UnexpectedReboot,
         Kind::BmcMissing,
+        Kind::HostRefusesJobs,
     ];
     for kind in ALL {
         assert_eq!(kind.noted_in_rows(), !health.contains(&kind), "{kind:?}");
@@ -227,14 +231,20 @@ fn every_kind_keeps_its_token_severity_and_wire_value() {
                 33,
                 "ALERT_KIND_SILENT_WHILE_UPDATING"
             ),
+            (
+                "host_refuses_jobs",
+                Warning,
+                34,
+                "ALERT_KIND_HOST_REFUSES_JOBS"
+            ),
         ]
     );
 }
 
 /// Catches a kind missing from the list or listed twice, the list out of the order `Alerts.List`
 /// answers in (the order of [`Kind`]), and two kinds sharing a log token or a wire value: each
-/// kind is at its own place in the list, the list is strictly ascending, and the 26 tokens and
-/// the 26 wire values are distinct, none of them `ALERT_KIND_UNSPECIFIED`.
+/// kind is at its own place in the list, the list is strictly ascending, and its tokens and its
+/// wire values are distinct, one of each per kind, none of them `ALERT_KIND_UNSPECIFIED`.
 #[test]
 fn the_list_holds_every_kind_once_in_answer_order_with_distinct_tokens_and_values() {
     for (place, kind) in ALL.into_iter().enumerate() {

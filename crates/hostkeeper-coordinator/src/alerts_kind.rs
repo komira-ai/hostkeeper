@@ -65,6 +65,9 @@ pub enum Kind {
     /// A host whose last word of a service is an update running has been silent long enough that
     /// the word holds no update slot and no rollout place ([`crate::silent`]).
     SilentWhileUpdating,
+    /// A host has taken no job over a window while the job server refused it the jobs that wait
+    /// for it ([`crate::placements`]).
+    HostRefusesJobs,
 }
 
 impl Kind {
@@ -100,6 +103,7 @@ impl Kind {
             Self::UnexpectedReboot => "unexpected_reboot",
             Self::BmcMissing => "bmc_missing",
             Self::SilentWhileUpdating => "silent_while_updating",
+            Self::HostRefusesJobs => "host_refuses_jobs",
         }
     }
 
@@ -134,16 +138,19 @@ impl Kind {
             | Self::CapacityRegressed
             | Self::StorageFailing
             | Self::UnexpectedReboot
-            | Self::BmcMissing => proto::AlertSeverity::Warning,
+            | Self::BmcMissing
+            | Self::HostRefusesJobs => proto::AlertSeverity::Warning,
         }
     }
 
     /// Whether the alerts of the kind are noted in the rows of `alerts` over a database
     /// ([`crate::alerts::Book::over`]): the 21 kinds before host health are, keyed by six parts
-    /// that name no finding. The five kinds of host health are not, for two reasons: a coordinator
-    /// of the release before deletes the rows of the kinds it did not derive, and two findings of
-    /// one kind and host would share a key. Their alerts are first observed by the book's memory,
-    /// and logged by the coordinator that first observes them.
+    /// that name no finding. The five kinds of host health and `host_refuses_jobs` are not: a
+    /// coordinator of the release before deletes the rows of the kinds it did not derive, two
+    /// findings of one kind and host would share a key, and `host_refuses_jobs` is derived from
+    /// what each coordinator read of the job server, which one just started has not yet read. Their
+    /// alerts are first observed by the book's memory, and logged by the coordinator that first
+    /// observes them.
     #[must_use]
     pub const fn noted_in_rows(self) -> bool {
         !matches!(
@@ -153,6 +160,7 @@ impl Kind {
                 | Self::StorageFailing
                 | Self::UnexpectedReboot
                 | Self::BmcMissing
+                | Self::HostRefusesJobs
         )
     }
 
@@ -186,6 +194,7 @@ impl Kind {
             Self::UnexpectedReboot => proto::AlertKind::UnexpectedReboot,
             Self::BmcMissing => proto::AlertKind::BmcMissing,
             Self::SilentWhileUpdating => proto::AlertKind::SilentWhileUpdating,
+            Self::HostRefusesJobs => proto::AlertKind::HostRefusesJobs,
         }
     }
 }
