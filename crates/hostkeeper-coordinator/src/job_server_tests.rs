@@ -151,21 +151,21 @@ fn the_address_is_http_and_names_no_user_query_or_fragment() {
         Ok(want("2001:db8::5", 9100, "[2001:db8::5]:9100", "/metrics"))
     );
     assert_eq!(
-        parsed("http://js-server/metrics"),
-        Ok(want("js-server", 80, "js-server", "/metrics"))
+        parsed("http://jobs.example.com/metrics"),
+        Ok(want("jobs.example.com", 80, "jobs.example.com", "/metrics"))
     );
     for text in [
-        "https://js-server/metrics",
-        "js-server/metrics",
+        "https://jobs.example.com/metrics",
+        "jobs.example.com/metrics",
         "/metrics",
         "a b",
     ] {
         assert_eq!(parsed(text), Err(UrlError::NotHttp), "{text}");
     }
     for text in [
-        "http://ops:secret@js-server/metrics",
-        "http://js-server/metrics?host=mac-1",
-        "http://js-server/metrics#top",
+        "http://ops:secret@jobs.example.com/metrics",
+        "http://jobs.example.com/metrics?host=mac-1",
+        "http://jobs.example.com/metrics#top",
     ] {
         assert_eq!(parsed(text), Err(UrlError::Extra), "{text}");
     }

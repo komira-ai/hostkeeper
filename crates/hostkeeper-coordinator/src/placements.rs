@@ -197,9 +197,7 @@ pub(crate) struct Refusing {
 impl Refusing {
     /// Whether its refusals grew over a whole `window`: then it stands until its next placement.
     fn stands(&self, window: Duration) -> bool {
-        // Tests first: no run stands yet.
-        let _ = (self, window);
-        false
+        self.last_refused.saturating_sub(self.since) >= window
     }
 }
 
