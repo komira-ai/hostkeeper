@@ -89,6 +89,7 @@ pub fn wire_kind(kind: Kind) -> wire::MaintenanceKind {
         Kind::Linux => wire::MaintenanceKind::Linux,
         Kind::Reboot => wire::MaintenanceKind::Reboot,
         Kind::Probe => wire::MaintenanceKind::Probe,
+        Kind::Repair => wire::MaintenanceKind::Repair,
     }
 }
 

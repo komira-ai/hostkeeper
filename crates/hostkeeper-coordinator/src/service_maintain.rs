@@ -349,3 +349,7 @@ mod turns_tests;
 #[cfg(test)]
 #[path = "maintenance_packages_tests.rs"]
 mod packages_tests;
+
+#[cfg(test)]
+#[path = "maintenance_repair_tests.rs"]
+mod repair_tests;

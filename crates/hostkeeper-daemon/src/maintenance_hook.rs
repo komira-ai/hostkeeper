@@ -22,7 +22,9 @@
 //! they gave beside the run record, which the daemon's report carries; when the order names one
 //! Xcode archive, its `prepare` fetches the archive from the store into a check directory and its
 //! `cutover` runs Apple's checks on it in place of the list, installing nothing; every other step of
-//! every kind is `unsupported_kind` until its own change. The steps run each kind of the run in [`Kind::ALL`]'s order, macOS before Xcode,
+//! every kind is `unsupported_kind` until its own change. `repair` (the coordinator's repair
+//! cordon) has no work here: its turn launches no step of this hook, and a step asked of it is
+//! `unsupported_kind`. The steps run each kind of the run in [`Kind::ALL`]'s order, macOS before Xcode,
 //! whatever order the parameters give:
 //!
 //! - `prepare` runs each kind's `prepare`, and ends at the first that does not succeed. It writes

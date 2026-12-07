@@ -219,3 +219,35 @@ fn a_turn_that_moved_on_raises_neither_alert() {
         .collect();
     assert_eq!(derived(vec![run_of("run-5", hosts)]), Vec::new());
 }
+
+/// Proves: a host held halted by a repair run raises `maintenance_halted` in words of the cordon:
+/// cordoned for repair by the run, in its group, with what its daemon said, held until an
+/// operator repairs it and puts it back with notes; a put back queued says so.
+///
+/// Catches: an alert that tells the operator to retry or cancel a repair run (both refused).
+#[test]
+fn a_host_held_for_repair_is_told_cordoned_until_put_back_with_notes() {
+    let mut run = run_of("run-7", vec![halted("h1", "alpha", "held_for_repair")]);
+    run.kinds = vec![RunKind::Repair];
+    run.host_group = String::new();
+    let tail = "; it stays drained and cordoned, and is ordered nothing, until an operator \
+                repairs it and puts it back with Maintenance.PutBack, with notes on what was done";
+    assert_eq!(
+        derived(vec![run.clone()]),
+        vec![Alert {
+            subject: subject(Kind::MaintenanceHalted, "h1", "alpha"),
+            message: format!(
+                "h1 is cordoned for repair by maintenance run run-7, in host group alpha: its \
+                 daemon said \"held_for_repair\"{tail}"
+            ),
+            said: Said::default(),
+        }]
+    );
+
+    run.hosts[0].queued = Some(Act::PutBack);
+    let message = derived(vec![run]).remove(0).message;
+    assert!(
+        message.ends_with(&format!("{tail}; a put back is sent to its daemon")),
+        "{message}"
+    );
+}

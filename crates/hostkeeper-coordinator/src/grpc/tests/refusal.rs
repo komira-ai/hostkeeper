@@ -957,6 +957,16 @@ fn every_maintenance_refusal_has_the_code_and_token_its_proto_comment_names() {
                 Unavailable,
                 "audit_unavailable",
             ),
+            (
+                MaintenanceRefusal::NotesRequired,
+                InvalidArgument,
+                "notes_required",
+            ),
+            (
+                MaintenanceRefusal::RepairRun,
+                FailedPrecondition,
+                "repair_run",
+            ),
         ],
         refusal::maintenance,
     );

@@ -113,7 +113,10 @@ pub const XCODE_REMOVE: &str = "xcode_remove";
 pub const XCODE_PARTIAL_REMOVE: &str = "xcode_partial_remove";
 
 /// An operator's `Maintenance.Schedule` stored a run: the reason is the operator's followed by
-/// `run <id>`, and the entry's `host_group` the group the run names, if it names one.
+/// `run <id>`, and the entry's `host_group` the group the run names, if it names one. Also the
+/// coordinator's, by `coordinator`, when it stores a repair run of a host or an alert joins one
+/// ([`crate::alerts::repair`]): the run's reason followed by `run <id>`, the host as `node_id`,
+/// and its group as `host_group`, if it is in one.
 pub const MAINTENANCE_SCHEDULE: &str = "maintenance_schedule";
 /// An operator's `Maintenance.Cancel` cancelled a run: the reason is the operator's followed by
 /// `run <id>`.

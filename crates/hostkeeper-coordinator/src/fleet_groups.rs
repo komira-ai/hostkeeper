@@ -58,9 +58,14 @@ pub struct Marks {
     pub(crate) group_mode: bool,
     /// The hosts in their turn of a maintenance run (`docs/design/maintenance-updates.md`, section
     /// 5.1; [`crate::maintenance_runs::Step::in_turn`]): from the order that starts the turn until
-    /// it is done, deferred or put back. A package plan leaves them out and `min_up` counts them
-    /// down ([`crate::stages`]), and no package order goes to them ([`crate::decide`]).
+    /// it is done, deferred or put back; and the hosts cordoned for repair (`cordoned_for_repair`)
+    /// from the moment their repair run is stored. A package plan leaves them out and `min_up`
+    /// counts them down ([`crate::stages`]), and no package order goes to them ([`crate::decide`]).
     pub(crate) in_maintenance: BTreeSet<HostId>,
+    /// The hosts a repair run cordons (`docs/design/host-health-alerts.md` section 6;
+    /// [`crate::maintenance_runs::Run::cordons_for_repair`]): its turn waits or has not ended. Each
+    /// is in `in_maintenance` too, and is told `cordoned_for_repair` for every package.
+    pub(crate) cordoned_for_repair: BTreeSet<HostId>,
     /// Whom the standing halt of each halted service holds ([`HaltScope`]), by the host group it
     /// stands in (`None`: the service's own) and the service. A service `halted` or
     /// `group_halted` names with no scope here holds every host.
@@ -101,6 +106,13 @@ impl Fleet {
     #[must_use]
     pub(crate) fn in_maintenance(&self, id: &HostId) -> bool {
         self.marks.in_maintenance.contains(id)
+    }
+
+    /// Whether a repair run cordons the host `id`, as of the last refresh of the marks
+    /// ([`Marks::cordoned_for_repair`]).
+    #[must_use]
+    pub(crate) fn cordoned_for_repair(&self, id: &HostId) -> bool {
+        self.marks.cordoned_for_repair.contains(id)
     }
 
     /// Whether the coordinator is in group mode (it holds a host group, or places by groups only),

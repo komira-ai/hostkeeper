@@ -20,7 +20,9 @@
 //!
 //! 1. the coordinator has been up for its quiet start (`--quiet-secs`, by default
 //!    [`crate::fleet::QUIET_START`]);
-//! 2. the host is not already updating, no other service updates on it or has an order
+//! 2. the host is not already updating, it is not cordoned for repair (a repair run of its own,
+//!    waiting or in its turn, holds it until an operator puts it back: [`Gate::CordonedForRepair`],
+//!    docs/design/host-health-alerts.md section 6), no other service updates on it or has an order
 //!    outstanding for it, and it is not in its turn of a maintenance run (a host does one thing at
 //!    a time; [`crate::decide_maintenance`]);
 //! 3. the host is behind: it does not run the desired version (a rollback is a desired
@@ -173,6 +175,10 @@ pub enum Gate {
     BelowMinVersion,
     /// The host is updating this service.
     Updating,
+    /// The host is cordoned for repair: a repair run of its own (the coordinator's, on a
+    /// bad-hardware alert) waits for its turn or holds it drained, until an operator puts it back
+    /// ([`crate::maintenance_runs::Run::cordons_for_repair`]). Before [`Gate::BusyElsewhere`].
+    CordonedForRepair,
     /// The host is updating another service or has an order outstanding for one, or is in its turn
     /// of a maintenance run.
     BusyElsewhere,
@@ -533,6 +539,10 @@ pub(crate) fn consider(
             Decision::Gate(Gate::Updating),
         ),
         (
+            fleet.cordoned_for_repair(id),
+            Decision::Gate(Gate::CordonedForRepair),
+        ),
+        (
             fleet.is_busy_besides(service, id, now) || fleet.in_maintenance(id),
             Decision::Gate(Gate::BusyElsewhere),
         ),
@@ -605,6 +615,10 @@ fn uninstall(
         (fleet.is_held(service, id), Decision::Gate(Gate::Held)),
         (fleet.is_quiet(now), Decision::Gate(Gate::Quiet)),
         (host.beat.updating.is_some(), Decision::Gate(Gate::Updating)),
+        (
+            fleet.cordoned_for_repair(id),
+            Decision::Gate(Gate::CordonedForRepair),
+        ),
         (
             fleet.is_busy_besides(service, id, now) || fleet.in_maintenance(id),
             Decision::Gate(Gate::BusyElsewhere),

@@ -509,6 +509,114 @@ return { reports: seen.reports, questions: seen.questions, after: view(last()) }
     );
 }
 
+/// A plain running run `r-1` with the halted host `h-1`, and the coordinator's repair run `r-9`
+/// (the one kind `repair`) with the halted host `h-9`.
+fn repair_runs() -> Vec<(Value, Vec<Value>)> {
+    vec![
+        (
+            run("r-1", "RUNNING"),
+            vec![with(
+                turn("h-1", "HALTED"),
+                json!({"reason": "apply exited 1"}),
+            )],
+        ),
+        (
+            with(
+                run("r-9", "RUNNING"),
+                json!({"kinds": ["MAINTENANCE_KIND_REPAIR"]}),
+            ),
+            vec![with(
+                turn("h-9", "HALTED"),
+                json!({"reason": "held for repair"}),
+            )],
+        ),
+    ]
+}
+
+#[test]
+fn a_repair_runs_halted_host_has_put_back_alone_and_the_run_no_cancel() {
+    // Asserts: the halted host of the repair run has Put back and no Retry, and the repair run
+    // has its Reason field and no Cancel, while the plain halted run beside it keeps Retry, Put
+    // back and Cancel. Catches: a repair run offered Retry or Cancel, which the coordinator
+    // refuses (`repair_run`).
+    let mut ui = Ui::start();
+    ui.reply(&m("Hosts/List"), fleet(&[]));
+    script_runs(&ui, &repair_runs());
+    let out = drive(&mut ui, "[]", "return view(tree);");
+    assert_eq!(
+        out["out"],
+        json!([
+            {
+                "lines": ["Run r-1; running; group g; window now to no end; batch the group's"],
+                "rows": [["h-1", "g", "halted: apply exited 1", "-", "Retry Put back"]],
+                "buttons": ["retry-host", "put-back-host", "cancel-run"],
+                "reasons": 1,
+            },
+            {
+                "lines": ["Run r-9; running; group g; window now to no end; batch the group's"],
+                "rows": [["h-9", "g", "halted: held for repair", "-", "Put back"]],
+                "buttons": ["put-back-host"],
+                "reasons": 1,
+            },
+        ])
+    );
+}
+
+#[test]
+fn put_back_of_a_repair_host_asks_once_in_repair_words_and_sends_run_host_and_reason() {
+    // Asserts: Put back of the repair run's host with that run's reason typed asks once with the
+    // repair sentence (the reason is written to the host's hardware log as the notes of what was
+    // done); when the operator says no it says "Not put back." and calls nothing; when the
+    // operator says yes it sends exactly the run id, the host id and the trimmed reason to
+    // Maintenance.PutBack, says the host was put back, and reads the runs again.
+    let mut ui = Ui::start();
+    ui.reply(&m("Hosts/List"), fleet(&[]));
+    script_runs(&ui, &repair_runs());
+    ui.reply(
+        &m("Maintenance/PutBack"),
+        json!({"host": turn("h-9", "PUTTING_BACK")}),
+    );
+    let mut again = repair_runs();
+    again[1].1[0] = turn("h-9", "PUTTING_BACK");
+    script_runs(&ui, &again);
+    let out = drive(
+        &mut ui,
+        "[false, true]",
+        r#"
+type(tree, "run-reason", " DIMM B2 replaced ", 1);
+await click(tree, "put-back-host", 1);
+await click(tree, "put-back-host", 1);
+return { reports: seen.reports, questions: seen.questions, after: view(last())[1] };"#,
+    );
+    let question = "Put h-9 back? It was cordoned for repair: its drained services' resume runs and it is ordered again. The reason is written to its hardware log as the notes of what was done.";
+    assert_eq!(
+        out["out"],
+        json!({
+            "reports": ["Not put back.", "Put h-9 back in run r-9."],
+            "questions": [question, question],
+            "after": {
+                "lines": ["Run r-9; running; group g; window now to no end; batch the group's"],
+                "rows": [["h-9", "g", "putting back", "-", ""]],
+                "buttons": [],
+                "reasons": 0,
+            },
+        })
+    );
+    assert_eq!(
+        bodies(&ui),
+        [
+            vec![(m("Hosts/List"), json!({}))],
+            read_of(&["r-1", "r-9"]),
+            vec![(
+                m("Maintenance/PutBack"),
+                json!({"runId": "r-9", "hostId": "h-9", "reason": "DIMM B2 replaced"}),
+            )],
+            read_of(&["r-1", "r-9"]),
+        ]
+        .concat()
+    );
+}
+
 #[test]
 fn cancel_is_on_the_runs_not_ended_and_sends_the_run_and_the_reason_after_one_question() {
     // Asserts: Cancel is on the scheduled, running and halted runs and not on the done, cancelled

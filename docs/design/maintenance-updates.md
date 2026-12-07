@@ -594,6 +594,7 @@ group starts.
 | done | no | no | goes on | |
 | deferred (stage failed, or the drain deadline passed) | no | no | goes on | offered again after the others, while the window is open |
 | halted | yes | yes | halted: no new host | Retry, Put back, or Cancel (the host stays halted and cordoned until Put back) |
+| held for repair (the coordinator's repair run of a host with bad hardware, drained: [host-health-alerts.md](host-health-alerts.md) section 6) | yes, and ordered no package (`cordoned_for_repair`) | no | its own run of one host | Put back with notes, written to the host's hardware log (Retry and Cancel are refused `repair_run`) |
 | not applied (`apple-business` path: no target build within `return_secs` of the call) | yes | yes | halted | Retry, Put back, or Cancel |
 | not back (silent past `return_secs`) | yes (hold file) | yes | halted | its return resumes it; the alert clears when it reports |
 | not reached (window ended, or Cancel) | no | no | ended | a new Schedule |

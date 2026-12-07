@@ -66,6 +66,10 @@
 //!   drained services are put back and the turn ends deferred. `halted`: why the turn halted (a
 //!   step from drain on failed): nothing more runs, not even a `resume`, and the step stays the
 //!   one that failed, until an operator's Retry or Put back lifts it.
+//! - A turn whose `kinds` hold `repair` (the coordinator's repair cordon,
+//!   docs/design/host-health-alerts.md section 6) has no stage, no apply and no check: it drains,
+//!   and then stands halted [`HELD_FOR_REPAIR`], which is read from the record and never written
+//!   to `halted`, until an operator's Put back.
 //! - `put_back`: the reason of the halt an operator's Put back ended: the drained services were
 //!   put back and the turn ended with each kind as far as it got. A binary that does not know the
 //!   key reads the record as the same turn without its note.
@@ -85,7 +89,7 @@ pub use machine::{
     Action, Ending, Event, Launch, Outcome, TransitionError, next_action, transition,
 };
 pub use record::{
-    InvalidRecord, Kind, KindProgress, MAINTENANCE_CORRUPT_FILE, MAINTENANCE_DIR,
+    HELD_FOR_REPAIR, InvalidRecord, Kind, KindProgress, MAINTENANCE_CORRUPT_FILE, MAINTENANCE_DIR,
     MAINTENANCE_RECORD_FILE, MAINTENANCE_SCHEMA, MaintenanceLoaded, MaintenanceRecord,
     MaintenanceRecordError, MaintenanceStore, RunStep,
 };
