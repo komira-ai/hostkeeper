@@ -41,6 +41,8 @@ syntax = "proto3";
 
 package hostkeeper.operator.v1;
 
+// `(buildrules.mcp.access)`, the class of each method as an MCP tool.
+import "buildrules/mcp/options.proto";
 import "hostkeeper/operator/v1/entry.proto";
 
 // The Xcode store. `Remove` is audited as `xcode_remove` (as `xcode_partial_remove` for a partial
@@ -52,14 +54,20 @@ service Xcode {
   // how many releases the store keeps, the most bytes one upload may be, and the uploads in
   // progress (`uploads`: the partial uploads the store keeps, oldest first). Changes nothing and
   // is not audited. A coordinator started without `--xcode-dir` answers `configured` false.
-  rpc List(ListXcodeRequest) returns (ListXcodeResponse);
+  rpc List(ListXcodeRequest) returns (ListXcodeResponse) {
+    // Read: the archives and uploads of the store; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // Removes one archive from the store, by its SHA-256, and writes the audit entry `xcode_remove`
   // first: when the entry cannot be written nothing is removed. The version the archive held is
   // free for an upload of another build afterwards. A SHA-256 the store holds no archive of but
   // holds as a partial upload (one `List` gives in `uploads`) removes that upload instead, with the
   // audit entry `xcode_partial_remove` written first the same way, and is refused `partial_locked`
   // while the upload's lock is fresh; a SHA-256 the store holds neither way is `unknown_archive`.
-  rpc Remove(RemoveXcodeRequest) returns (RemoveXcodeResponse);
+  rpc Remove(RemoveXcodeRequest) returns (RemoveXcodeResponse) {
+    // Write: removes an archive or an upload from the store.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
 }
 
 // Why `Xcode` refused a request. The token is the value's name without the prefix, in lower

@@ -310,7 +310,8 @@ fn an_unbounded_step_is_not_armed() {
             exit,
             StepExit {
                 code: Some(0),
-                last_line: Some("{\"long\":true}".to_owned())
+                last_line: Some("{\"long\":true}".to_owned()),
+                stderr_tail: Vec::new(),
             },
             "{}",
             rig.name()
@@ -332,7 +333,8 @@ fn a_step_that_ends_within_its_bound_keeps_its_exit_and_report() {
             exit,
             StepExit {
                 code: Some(75),
-                last_line: Some(line.to_owned())
+                last_line: Some(line.to_owned()),
+                stderr_tail: Vec::new(),
             },
             "{}",
             rig.name()
@@ -482,7 +484,8 @@ fn an_additive_step_keeps_its_exit_within_its_bound_and_is_stopped_past_it() {
             run(),
             StepExit {
                 code: Some(0),
-                last_line: Some(line.to_owned())
+                last_line: Some(line.to_owned()),
+                stderr_tail: Vec::new(),
             },
             "{}",
             rig.name()

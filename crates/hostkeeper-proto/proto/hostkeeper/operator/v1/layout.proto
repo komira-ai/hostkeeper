@@ -29,6 +29,8 @@ syntax = "proto3";
 
 package hostkeeper.operator.v1;
 
+// `(buildrules.mcp.access)`, the class of each method as an MCP tool.
+import "buildrules/mcp/options.proto";
 import "hostkeeper/operator/v1/entry.proto";
 
 // The lab's layout. Every write is audited under the caller's name: `layout_name_put`,
@@ -38,37 +40,73 @@ service Layout {
   // The whole layout: the cluster's name, every row by number, every rack by row and number,
   // every placement by rack and lowest U. Changes nothing. The layout is empty on a coordinator
   // that holds none.
-  rpc Get(GetLayoutRequest) returns (GetLayoutResponse);
+  rpc Get(GetLayoutRequest) returns (GetLayoutResponse) {
+    // Read: the whole layout; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // Names the cluster.
-  rpc PutName(PutLayoutNameRequest) returns (PutLayoutNameResponse);
+  rpc PutName(PutLayoutNameRequest) returns (PutLayoutNameResponse) {
+    // Write: names the cluster.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Adds the next row: its number is one more than the highest row number held (0 for the first).
-  rpc AddRow(AddLayoutRowRequest) returns (AddLayoutRowResponse);
+  rpc AddRow(AddLayoutRowRequest) returns (AddLayoutRowResponse) {
+    // Write: adds a row.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Removes a row that holds no rack: refused `in_use` otherwise. A rack is removed only when it
   // holds no placement, so a row's servers are named by `Get` (the page names them).
-  rpc RemoveRow(RemoveLayoutRowRequest) returns (RemoveLayoutRowResponse);
+  rpc RemoveRow(RemoveLayoutRowRequest) returns (RemoveLayoutRowResponse) {
+    // Write: removes an empty row.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Adds a rack to a row (empty `id`): its number is one more than the highest rack number of
   // that row, 0 for the first. With an `id`, resizes that rack and, when `row` names another row, moves it there
   // (it takes that row's next number). A rack made shorter than a placement it holds is refused.
-  rpc PutRack(PutLayoutRackRequest) returns (PutLayoutRackResponse);
+  rpc PutRack(PutLayoutRackRequest) returns (PutLayoutRackResponse) {
+    // Write: adds, resizes or moves a rack.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Removes a rack that holds no placement.
-  rpc RemoveRack(RemoveLayoutRackRequest) returns (RemoveLayoutRackResponse);
+  rpc RemoveRack(RemoveLayoutRackRequest) returns (RemoveLayoutRackResponse) {
+    // Write: removes an empty rack.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Puts a server in a rack, or moves it there from where it was: a subject is in at most one
   // place.
-  rpc Place(PlaceLayoutRequest) returns (PlaceLayoutResponse);
+  rpc Place(PlaceLayoutRequest) returns (PlaceLayoutResponse) {
+    // Write: places or moves a server in a rack.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Takes a server out of its rack: it is unplaced again.
-  rpc Unplace(UnplaceLayoutRequest) returns (UnplaceLayoutResponse);
+  rpc Unplace(UnplaceLayoutRequest) returns (UnplaceLayoutResponse) {
+    // Write: takes a server out of its rack.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Adds a network device (a switch) to the lab (empty `id`: its id is `net.<n>`, one more than
   // the highest held), or replaces every field of the device `id`. A device is placed like an
   // inventory entry: `Place` with the subject kind INVENTORY and the device's id.
-  rpc PutDevice(PutLayoutDeviceRequest) returns (PutLayoutDeviceResponse);
+  rpc PutDevice(PutLayoutDeviceRequest) returns (PutLayoutDeviceResponse) {
+    // Write: adds or replaces a network device.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Removes a network device and its placement, if it has one.
-  rpc RemoveDevice(RemoveLayoutDeviceRequest) returns (RemoveLayoutDeviceResponse);
+  rpc RemoveDevice(RemoveLayoutDeviceRequest) returns (RemoveLayoutDeviceResponse) {
+    // Write: removes a network device and its placement.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Adds a sled to a rack (empty `id`: its id is `sled-<n>`, one more than the highest held), or
   // replaces the rack, lowest U, height and label of the sled `id` (a move or a resize): what
   // stands on a sled moves with it.
-  rpc PutSled(PutLayoutSledRequest) returns (PutLayoutSledResponse);
+  rpc PutSled(PutLayoutSledRequest) returns (PutLayoutSledResponse) {
+    // Write: adds or replaces a sled.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Removes a sled that holds nothing: refused `in_use`, naming what stands on it, otherwise.
-  rpc RemoveSled(RemoveLayoutSledRequest) returns (RemoveLayoutSledResponse);
+  rpc RemoveSled(RemoveLayoutSledRequest) returns (RemoveLayoutSledResponse) {
+    // Write: removes an empty sled.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
 }
 
 // Why `Layout` refused a request. The token is the value's name without the prefix, in lower

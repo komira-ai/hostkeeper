@@ -5,14 +5,16 @@
 The coordinator's private listener serves the operator API twice: as gRPC, and as plain HTTP with
 JSON bodies, the gateway. `hk` (which has no other transport) and the operator web app
 ([docs/ui-serving.md](ui-serving.md)) call the gateway. Both ways reach the same handlers with
-the same checks; the gateway adds no rule of its own. Every command and request message is in
-[docs/cli.md](cli.md).
+the same checks; the gateway adds no rule of its own. How `hk` is organised is in
+[docs/operator-cli.md](operator-cli.md); every request and response message is in the protos
+(`crates/hostkeeper-proto/proto/hostkeeper/operator/v1`), from whose descriptor set the docs
+site's build is to publish the API reference at [`/reference/api/`](/reference/api/).
 
 ## Route
 
 One route per unary method of the `hostkeeper.operator.v1` services (`Hosts`, `Releases`,
 `Services`, `Enrollment`, `Audit`, `Alerts`, `Rollouts`, `Repositories`, `HostGroups`, `Users`,
-`ApiTokens`, `Layout`, `Ssh`, `Console`, `Xcode`, `Maintenance`):
+`ApiTokens`, `Layout`, `Ssh`, `Console`, `Xcode`, `Maintenance`, `Hardware`):
 
 ```
 POST /<package>.<Service>/<Method>
@@ -95,7 +97,7 @@ that does not arrive whole are all refused as `INVALID_ARGUMENT` with the reason
 A field the message does not have is what a coordinator older than its client refuses: the
 client sends a field a later release added. So `hk`, on an `invalid_request`, asks the
 coordinator's version (below) and says `coordinator_older` when the coordinator is older than
-its own release ([docs/cli.md](cli.md)).
+its own release ([docs/operator-cli.md](operator-cli.md)).
 
 ## The coordinator's version
 
@@ -117,7 +119,11 @@ converged on the version, the service is halted, another version is desired, or 
 (1 to 1800) have passed, so a client's own timeout must be longer than `waitSecs`. A
 coordinator holds at most 16 such calls at once; the next is refused `FAILED_PRECONDITION` with
 the reason `too_many_waits`, and a `waitSecs` of 0 or above 1800 is `INVALID_ARGUMENT`
-`invalid_wait`.
+`invalid_wait`. A held call sends no byte until it is answered, so a client on a path that drops
+a silent connection holds short calls and asks again (`hk releases wait` holds 60 seconds at
+most). An answer that is not `CONVERGED` carries `notYet` (waits.proto): each host the wait reads
+that is not settled on the version, its state and since when the coordinator knows, and why each
+update plan waits.
 
 ## Errors
 

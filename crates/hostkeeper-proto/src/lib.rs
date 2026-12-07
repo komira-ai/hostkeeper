@@ -14,8 +14,9 @@
 //!   the log of every change; `Alerts`, the conditions that need a person; `Rollouts`, the
 //!   update plans; `Mdm`, the devices the MDM policy gate knows; `Console`, a host's serial
 //!   console, power and boot device through its BMC, or a Mac's screen (console.proto);
-//!   `Maintenance`, the maintenance runs an operator schedules (maintenance.proto); and `Xcode`,
-//!   the archives of the coordinator's Xcode store (xcode.proto).
+//!   `Maintenance`, the maintenance runs an operator schedules (maintenance.proto); `Xcode`,
+//!   the archives of the coordinator's Xcode store (xcode.proto); and `Hardware`, each host's
+//!   hardware event log (hardware.proto).
 //! - `hostkeeper.release.v1`: no service; the messages of a release, a list of artifacts per
 //!   platform, one per installer, each with its manifest, which the operator API's
 //!   `SetDesired` and `GetRelease` carry, and an agent's order the one entry picked for its host
@@ -29,6 +30,10 @@
 //!
 //! The agent package's files are `agent.proto`, `maintenance.proto` (the maintenance report and
 //! the `maintain` order) and `host_health.proto` (the host's hardware health); one package.
+//!
+//! The program `dump_descriptors` ([`dump`]) writes [`FILE_DESCRIPTOR_SET`] to a file, byte for
+//! byte; the Buck2 target `:proto_descriptors` of this package runs it, and the set it writes is a
+//! build output, never a file of the tree.
 //!
 //! The protos change additively only. `proto/compat/baseline.binpb` is the descriptor set of
 //! the last release, and a test of this crate fails when the current descriptors remove,
@@ -49,8 +54,8 @@ pub mod hostkeeper {
     }
     pub mod operator {
         /// What an operator and CI ask of the coordinator: `Hosts`, `Releases`, `Services`,
-        /// `Enrollment`, `Audit`, `Alerts`, `Rollouts`, `Mdm`, `Console`, `Maintenance` and
-        /// `Xcode`.
+        /// `Enrollment`, `Audit`, `Alerts`, `Rollouts`, `Mdm`, `Console`, `Maintenance`, `Xcode`
+        /// and `Hardware`.
         pub mod v1 {
             tonic::include_proto!("hostkeeper.operator.v1");
         }
@@ -78,12 +83,17 @@ pub const MAX_PROBE_ARGS: usize = 8;
 pub const MAX_PROBE_TEXT: usize = 4096;
 
 /// The `FileDescriptorSet` every file under `proto/hostkeeper` compiles to, with the files they
-/// import and their comments, encoded. Custom options (`(hostkeeper.secret)`) are kept in it.
+/// import and their comments, encoded. Custom options (`(hostkeeper.secret)`, and
+/// `(buildrules.mcp.access)` from `proto/buildrules/mcp/options.proto`, a copy of buildrules'
+/// file) are kept in it.
 pub const FILE_DESCRIPTOR_SET: &[u8] =
     include_bytes!(concat!(env!("OUT_DIR"), "/hostkeeper.binpb"));
 
 /// The command table `hk` and the UI client are generated from, itself generated from the descriptors.
 pub mod ctl;
+
+/// `dump_descriptors --out FILE`, the program that writes [`FILE_DESCRIPTOR_SET`] to a file.
+pub mod dump;
 
 /// The bounds of a heartbeat's maintenance report, and the check of them.
 pub mod maintenance;

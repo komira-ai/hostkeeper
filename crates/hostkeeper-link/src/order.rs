@@ -214,6 +214,10 @@ pub struct OrderResult {
     pub forced: bool,
     /// What the hook or the daemon said of the outcome.
     pub detail: Option<String>,
+    /// The end of the standard error of the hook's step that decided the outcome, line by line
+    /// (the step record's `stderr_tail`): at most 20 lines of at most 200 bytes, from its last
+    /// 2 KiB. Empty when it wrote none, and for a verdict that succeeded.
+    pub log_tail: Vec<String>,
 }
 
 impl OrderResult {
@@ -230,6 +234,7 @@ impl OrderResult {
             reason: Some(Reason::busy()),
             forced: order.is_forced(),
             detail: None,
+            log_tail: Vec::new(),
         }
     }
 
@@ -250,8 +255,9 @@ impl OrderResult {
     }
 
     /// The verdict as JSON, with the wire's names; what the heartbeat's size is measured on.
+    /// `log_tail` is written only when it holds a line.
     pub fn to_json(&self) -> Value {
-        json!({
+        let mut json = json!({
             "order_id": self.order.id.as_str(),
             "order_try": self.order.order_try,
             "target": self.target.as_str(),
@@ -262,7 +268,11 @@ impl OrderResult {
             "reason": self.reason.as_ref().map(Reason::as_str),
             "forced": self.forced,
             "detail": self.detail,
-        })
+        });
+        if let (Some(object), false) = (json.as_object_mut(), self.log_tail.is_empty()) {
+            object.insert("log_tail".to_owned(), json!(self.log_tail));
+        }
+        json
     }
 }
 

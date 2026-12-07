@@ -1,6 +1,6 @@
-//! `docs/cli.md` against what the command table makes now. The doc must equal the generated
-//! text; when it does not, the test writes the current text to `cli.md` in the target
-//! directory's `tmp` and says where, so it can be copied over.
+//! The Markdown reference of `hk`, as `hostkeeper_hk::markdown` writes it from the command table.
+//! It is a build output: the test writes it to `cli.md` in the target directory's `tmp`, and
+//! compares it to no checked-in file.
 
 use std::path::Path;
 
@@ -18,22 +18,18 @@ mod fixture {
     include!(concat!(env!("OUT_DIR"), "/fixture_commands.rs"));
 }
 
-/// Proves `docs/cli.md` is not left behind when a proto, a flag rule, a global flag or an exit code
-/// changes.
+/// Proves: the reference names every command `hk` serves and none of the host API, says the exit
+/// codes and the default of `--timeout-secs`, and follows the protos: the fixture's table, with a
+/// method and a secret field of its own, makes another text that has them. Its text is written to
+/// the target directory, never to `docs/`.
 #[test]
-fn docs_cli_md_is_current() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/cli.md");
-    let written = std::fs::read_to_string(path).unwrap_or_default();
+fn the_cli_reference_follows_the_command_table() {
     let current = markdown(COMMANDS);
-    if written != current {
-        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli.md");
-        std::fs::write(&out, &current).expect("write the current doc");
-        panic!(
-            "docs/cli.md is not what the protos make; the current text is in {}",
-            out.display()
-        );
-    }
-    // The doc names every command hk has, and none of the host API.
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli.md");
+    std::fs::write(&out, &current).expect("write the reference");
+    assert!(current.starts_with(
+        "# hk\n\n<!-- Generated from the protos by `hostkeeper_hk::markdown`; never checked in. -->\n"
+    ));
     for command in COMMANDS.iter().filter(|c| hostkeeper_hk::is_served(c)) {
         assert!(current.contains(&format!(
             "#### `hk {} {}`",
@@ -45,7 +41,7 @@ fn docs_cli_md_is_current() {
         "| 3 | the coordinator refused the caller: UNAUTHENTICATED or PERMISSION_DENIED | PERMISSION_DENIED, UNAUTHENTICATED |"
     ));
     assert!(current.contains("| `--timeout-secs` | SECONDS | 30 |"));
-    // A proto change is a doc change.
+    // A proto change is a reference change.
     let fixture = markdown(fixture::COMMANDS);
     assert_ne!(fixture, current);
     assert!(fixture.contains("#### `hk widgets brand-new-method`"));

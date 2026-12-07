@@ -862,8 +862,9 @@ CI&rsquo;s set gets, and on <code>Converge</code>, which changes nothing; the fr
 <p><strong><code>hk</code> is generated from the protos.</strong> The build of <code>hostkeeper-proto</code> writes one
 command per method of every non-local service. <code>hk</code> is one Rust program that reads that
 table when it is built and calls the gateway over HTTPS, and it carries the ssh commands through the coordinator too
-(<a href="https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-hk">crates/hostkeeper-hk</a>, <a href="https://github.com/komira-ai/hostkeeper/blob/main/docs/cli.md">docs/cli.md</a>). The test
-<code>docs_cli_md_is_current</code> regenerates <a href="https://github.com/komira-ai/hostkeeper/blob/main/docs/cli.md">docs/cli.md</a> and fails when it differs, and a
+(<a href="https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-hk">crates/hostkeeper-hk</a>, <a href="https://github.com/komira-ai/hostkeeper/blob/main/docs/operator-cli.md">docs/operator-cli.md</a>). Its reference of every command is built from the
+protos and never checked in. The test <code>cli_help_still_lists_every_service_method</code> fails when <code>hk --help</code> leaves out a
+service or a method of the descriptor set, and a
 golden test makes a removed flag or a changed exit code fail. A release job runs
 <code>hk releases set-desired</code> and then <code>hk releases wait-converged</code>, one held call of
 <code>Releases.WaitConverged</code>
@@ -1119,13 +1120,13 @@ exits non-zero, or still defers when the window ends, sends the runner to <code>
 running the hook&rsquo;s <code>rollback</code>, the daemon points <code>current</code> back at the previous version and relinks
 that release&rsquo;s units and files. On a first install it removes the links instead. Then it runs the
 new release&rsquo;s <code>rollback</code> step, and the host reports <code>Failed</code> at the gate phase (after the commit, if a step had said
-<code>reversible: false</code>) with the rollback&rsquo;s reason, or else <code>verify</code>&rsquo;s. Restarting the old service is the hook&rsquo;s job. A deferred <code>rollback</code> is retried
-<span data-cell="c-rollback-attempts" data-source="crates/hostkeeper-steps/src/runner.rs" data-item="ROLLBACK_ATTEMPTS">3</span>
-times, after <code>retry_after_secs</code> or
+<code>reversible: false</code>) with the rollback&rsquo;s reason, or else <code>verify</code>&rsquo;s. Restarting the old service is the hook&rsquo;s job. A deferred <code>rollback</code> is run again until it completes or its window has passed: the
+manifest&rsquo;s <code>hook.rollback_defer_secs</code>, or else <code>timeout_secs.rollback</code>, from its first
+deferral; it waits <code>retry_after_secs</code> or
 <span data-cell="c-retry" data-source="crates/hostkeeper-steps/src/runner.rs" data-item="DEFAULT_RETRY_SECS">60 s</span>
 by default, and never more than
 <span data-cell="c-max-retry" data-source="crates/hostkeeper-steps/src/runner.rs" data-item="MAX_RETRY_SECS">3600 s</span>.
-A <code>rollback</code> that fails, or still defers after those retries, is a halt (the service takes no
+A <code>rollback</code> that fails, or still defers when its window ends, is a halt (the service takes no
 further order until the halt is cleared), unless its report says <code>reversible: false</code>, which makes it
 <code>Failed</code> after the commit; a first install whose <code>rollback</code> declines with <code>no_previous_release</code>
 ends <code>Failed</code>. A failed <code>cleanup</code> that says <code>reversible: true</code> before any commit sends the update to

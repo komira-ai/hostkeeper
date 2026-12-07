@@ -175,8 +175,8 @@ pub enum Stage {
     RunUpdates,
     /// The post-success watchers restart.
     RestartWatchers,
-    /// The run units of apt services that no enablement link starts are started
-    /// ([`Daemon::start_run_units`]).
+    /// The run units of apt services that no enablement link starts, of each service whose hook
+    /// names no `boot` step, are started ([`Daemon::start_run_units`]).
     StartRunUnits,
     /// The `boot` step of each service runs.
     BootSteps,
@@ -379,6 +379,7 @@ fn bounds(hook: &Hook) -> Bounds {
             .promotion_ceiling_secs
             .map_or(u64::MAX, NonZeroU64::get),
         cleanup_retries: hook.cleanup_retries,
+        rollback_defer_secs: hook.rollback_defer_secs().get(),
     }
 }
 

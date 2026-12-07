@@ -17,7 +17,10 @@
 //! - `ssh`: the ssh commands, which hand their flags and the path of the token file to the ssh
 //!   module, and the methods of the service `ssh`, which stay gateway calls;
 //! - `golden`: the help texts of the fixture's table against their files;
+//! - `help_tree`: the services and methods the help lists against the descriptor set;
 //! - `methods`: the requests of the methods of the real protos that the operator's tools use;
+//! - `hardware`: `hk hardware log`'s request, its enum flags' usage errors, and its answer
+//!   through the real gateway of a coordinator whose log holds no record;
 //! - `maintenance`: the `Maintenance` calls' requests, their enum flags' usage errors, and the
 //!   answer of every one through the real gateway of an empty coordinator;
 //! - `xcode`: the commands of the service `xcode`: their paths, bodies, answers and a refusal;
@@ -40,6 +43,9 @@
 //! - `xcode_verify_checks`: its verdict, check by check;
 //! - `tailnet_wait`: `hk tailnet-wait`, its probe of a loopback server, its recorded waits and its
 //!   rejoin through a stand-in `tailscale`;
+//! - `releases_wait`: `hk releases wait` against a stand-in coordinator on a simulated clock: a
+//!   fleet that converges late, a host stuck updating at the bound, a connection cut in mid-wait,
+//!   no answer, a refusal, the flags, and the real gateway's answer;
 //! - `farm_rig`: what the next five share, a fake coordinator that answers the maintenance run, the
 //!   host's probe and the removal of the check on a farm Mac from a script, whose answers are the
 //!   real messages written as the gateway writes them, and a wait that records what it is asked;
@@ -60,11 +66,14 @@ mod farm_rig;
 mod flags;
 mod gateway;
 mod golden;
+mod hardware;
+mod help_tree;
 mod maintenance;
 mod methods;
 mod oidc;
 mod older;
 mod process;
+mod releases_wait;
 mod rig;
 mod secrets;
 mod settings;

@@ -41,8 +41,9 @@ file is readable by its owner alone, the `coordinator_older` answer, the files u
 
 `crates/hostkeeper-hk/build.rs` reads the command table `hostkeeper_proto::ctl::COMMANDS`, which the build of
 `hostkeeper-proto` generates from the protobuf services, and `hk` is built from it: a new method of a service is
-a new command with no hand edit, as before. [docs/cli.md](../cli.md) is generated from the same table by
-`hostkeeper_hk::markdown`, and the test `docs_cli_md_is_current` fails when the checked-in file differs. A method
+a new command with no hand edit, as before. The Markdown reference is generated from the same
+table by `hostkeeper_hk::markdown` and is never checked in; the hand-written page of `hk` is
+[docs/operator-cli.md](../operator-cli.md). A method
 the gateway does not serve (a stream such as `Ssh/Tunnel`) is not a command of the table; the ssh verbs are the
 hand-written part, and `hk --help` lists them.
 
@@ -155,4 +156,4 @@ Behaviour tests of `crates/hostkeeper-hk` run the program in process: the reques
 the answer and exit code of each gateway status, the refusal tokens, the token-file mode refusal, the OIDC
 token request, the version probe, the ssh verbs against a fake coordinator and fake programs,
 the settings file (what wins, what is refused, the modes it makes under two umasks, run as the built program)
-and `docs_cli_md_is_current`. They use loopback sockets on port 0 and scratch directories, and assert no timing.
+and `cli_help_still_lists_every_service_method`. They use loopback sockets on port 0 and scratch directories, and assert no timing.

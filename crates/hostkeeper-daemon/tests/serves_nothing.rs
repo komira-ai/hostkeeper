@@ -91,6 +91,7 @@ fn rerooted(rig: &Rig) -> Settings {
         trusted_uid: support::my_uid(),
         package_lock_wait_secs: hostkeeper_daemon::cli::DEFAULT_PACKAGE_LOCK_WAIT_SECS,
         keep_versions: hostkeeper_daemon::prune::DEFAULT_KEEP_VERSIONS,
+        launchd_unload_secs: hostkeeper_daemon::cli::DEFAULT_LAUNCHD_UNLOAD_SECS,
     }
 }
 

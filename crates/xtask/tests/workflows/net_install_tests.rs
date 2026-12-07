@@ -306,7 +306,7 @@ fn a_network_install_job_back_in_privileged_yml_is_refused() {
     let doc = yaml::load(&net).expect("net-install.yml parses");
     let name = entry(&doc, "name").and_then(Node::as_str);
     assert_eq!(name, Some("net-install"));
-    assert_eq!(REQUIRED_WORKFLOWS, ["artifacts", "ci"]);
+    assert_eq!(REQUIRED_WORKFLOWS, ["artifacts", "blackbox", "ci"]);
 }
 
 #[test]

@@ -99,7 +99,8 @@ pub(crate) const EXIT_CODES: [(&str, u8); 17] = [
     ("UNAUTHENTICATED", 3),
 ];
 
-/// Each exit code with what it means, for `--help` and `docs/cli.md`.
+/// Each exit code with what it means, for `--help`, the Markdown reference and
+/// `docs/operator-cli.md`.
 pub(crate) const MEANINGS: [(u8, &str); 4] = [
     (0, "the call succeeded"),
     (

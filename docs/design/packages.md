@@ -407,6 +407,7 @@ message Hook {
   repeated string command = 1;        // a program in the staged tree and its leading arguments; empty: built-in steps
   optional string boot = 2; optional string drain = 7; optional string resume = 8; StepBounds timeout_secs = 3; uint64 verify_deadline_secs = 4;
   optional uint64 promotion_ceiling_secs = 5; optional uint32 cleanup_retries = 6;
+  optional uint64 rollback_defer_secs = 9;  // not 0; absent: timeout_secs.rollback
 }
 message StepBounds { uint64 prepare = 1; uint64 cutover = 2; uint64 verify = 3; uint64 rollback = 4;
                      uint64 cleanup = 5; optional uint64 uninstall = 6; }

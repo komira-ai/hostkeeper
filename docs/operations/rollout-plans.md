@@ -1,7 +1,7 @@
 # Rollout plans: stages, advance, pause and resume
 
 How a service rolls a new version out, and what an operator can do to it. The design is
-[rollout-update-plans.md](../design/rollout-update-plans.md). `hk` is [cli.md](../cli.md).
+[rollout-update-plans.md](../design/rollout-update-plans.md). `hk` is [operator-cli.md](../operator-cli.md).
 The plan of a package is the policy of each host group that lists it ([hostgroups.md](hostgroups.md)),
 and each group rolls it over its own hosts: the section Host groups below says how.
 Every `hk rollouts` call takes the operator token only: a CI token is refused with
@@ -398,6 +398,12 @@ is not live is told `rollout_elsewhere` while N others are, and its plan in `Rel
 them (`waiting_on`) and, for each, why it is live and on which host (`waiting_on_why`: `updating`,
 `promotion_pending`, `ordered`, `baking` with the host, or `plan_under_way`); the web UI shows it as
 `rollout_elsewhere on hello (baking on db-5)`. A service that is live is never held by the others.
+An order the host has not reported holds its service's place only while the service is not held
+on that host and for less than an hour (3600 s) after it was given: a stuck host that beats now
+and then never goes silent long enough to free it otherwise. When `waiting_on_why` names an
+`ordered` host that needs a reboot, `hk services hold` of that service on that host frees the
+other services' rollouts at once. The order still keeps that host's own update slot and keeps the
+host from any other update until it ends, it is reported, or the host is abandoned.
 The default keeps one service's rollout at a time in each group.
 
 **A host silent mid-update.** A host whose last heartbeat said it was updating a service (or

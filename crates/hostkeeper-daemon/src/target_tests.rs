@@ -569,6 +569,26 @@ fn the_hooks_boot_deadline_ceiling_and_retries_carry_over() {
     );
 }
 
+/// Proves the rollback window carries over: absent, it is none and the window is the bound of
+/// `rollback`; declared, it is that window; 0 is none.
+#[test]
+fn the_hooks_rollback_window_carries_over() {
+    let dir = Path::new("/nonexistent");
+    let plain = of(dir, &entry()).expect("accepted").hook;
+    assert_eq!(plain.rollback_defer, None);
+    assert_eq!(plain.rollback_defer_secs(), plain.timeout_secs.rollback);
+    let window = |secs: u64| {
+        with_manifest(|manifest| {
+            manifest.hook.as_mut().expect("a hook").rollback_defer_secs = Some(secs);
+        })
+    };
+    let hook = of(dir, &window(960)).expect("accepted").hook;
+    assert_eq!(hook.rollback_defer.map(|n| n.get()), Some(960));
+    assert_eq!(hook.rollback_defer_secs().get(), 960);
+    let zero = of(dir, &window(0)).expect("accepted").hook;
+    assert_eq!(zero.rollback_defer, None);
+}
+
 /// Proves a `target.json` that cannot be opened for a reason other than being absent (here its
 /// directory is a file) is an I/O error, not "no entry".
 #[test]

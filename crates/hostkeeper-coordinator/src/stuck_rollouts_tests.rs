@@ -89,6 +89,7 @@ pub(crate) fn failure(
         order_id: None,
         order_try: Some(1),
         detail: Some(detail.to_owned()),
+        log_tail: Vec::new(),
     }
 }
 

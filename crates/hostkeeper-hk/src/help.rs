@@ -8,7 +8,7 @@ use hostkeeper_proto::ctl::{Command, Input};
 use crate::table::{GLOBALS, MEANINGS, field_flags, line, shape};
 use crate::{PROGRAM, hand};
 
-/// How `hk` turns a request field into input, said once in `--help` and `docs/cli.md`.
+/// How `hk` turns a request field into input, said once in `--help` and the Markdown reference.
 pub(crate) const RULES: &str = "\
 Every command is one method: `hk <service> <method>`, both in kebab case as the protos name \
 them (`Releases.SetDesired` is `releases set-desired`), called as one POST of JSON to the \

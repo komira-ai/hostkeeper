@@ -33,6 +33,7 @@ fn order(dir: &Path) -> UpdateOrder {
             verify_deadline_secs: 1,
             promotion_ceiling_secs: 1,
             cleanup_retries: 0,
+            rollback_defer_secs: 1,
         },
         declared_params: Params::default(),
         min_updater_protocol: None,
@@ -76,6 +77,7 @@ fn an_ended_switch_is_returned_at_once_without_a_retry() {
     let exit = StepExit {
         code: Some(1),
         last_line: Some(r#"{"reason":"dpkg_error"}"#.to_owned()),
+        stderr_tail: Vec::new(),
     };
     let ended = exit.clone();
     let (got, calls, slept, lines) = run(move |_| Err(SwitchError::Ended(ended.clone())));

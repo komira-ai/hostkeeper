@@ -106,7 +106,8 @@ fn a_run_makes_exactly_these_launchctl_calls() {
         exit.expect("the step ran"),
         StepExit {
             code: Some(3),
-            last_line: None
+            last_line: None,
+            stderr_tail: Vec::new(),
         }
     );
     let expected: Vec<Vec<String>> = vec![
@@ -279,7 +280,8 @@ fn an_output_file_that_cannot_be_read_keeps_nothing() {
         exit,
         StepExit {
             code: Some(75),
-            last_line: None
+            last_line: None,
+            stderr_tail: Vec::new(),
         }
     );
     assert!(
@@ -553,7 +555,8 @@ fn a_launchd_job_that_ends_in_exit_75_reports_deferred_through_the_launcher() {
         exit,
         StepExit {
             code: Some(75),
-            last_line: Some(mode.last_line().to_owned())
+            last_line: Some(mode.last_line().to_owned()),
+            stderr_tail: Vec::new(),
         }
     );
     assert_eq!(
@@ -675,7 +678,8 @@ fn an_additive_step_runs_as_one_job_with_the_hook_arguments_before_the_step() {
         exit,
         StepExit {
             code: Some(4),
-            last_line: Some("{\"detail\":\"gone\"}".to_owned())
+            last_line: Some("{\"detail\":\"gone\"}".to_owned()),
+            stderr_tail: Vec::new(),
         }
     );
     let arguments = sim.plists()[0]
@@ -847,7 +851,8 @@ fn a_boot_step_is_stopped_and_run_under_its_own_label() {
         exit,
         StepExit {
             code: Some(0),
-            last_line: Some("{\"warm\":true}".to_owned())
+            last_line: Some("{\"warm\":true}".to_owned()),
+            stderr_tail: Vec::new(),
         }
     );
     let args = sim.plists()[0]["ProgramArguments"].clone();

@@ -4,9 +4,9 @@
 //! the code they describe.
 //!
 //! - Every command line in a fenced block that begins `hk` is read as hk reads it
-//!   ([`hk::parse`]): its global flags are those of `docs/cli.md`'s table, and its service,
-//!   method and flags those of the command table hk is generated from, the one `docs/cli.md`
-//!   is written from. A renamed RPC or flag, a flag hk does not have (`hostkeeper ctl`'s
+//!   ([`hk::parse`]): its global flags are those of the table of the Markdown reference
+//!   `hostkeeper_hk::markdown` writes, and its service, method and flags those of the command
+//!   table hk is generated from, the one that reference is written from. A renamed RPC or flag, a flag hk does not have (`hostkeeper ctl`'s
 //!   `--output`), a value a bool, enum or integer flag does not take, or a call without the
 //!   endpoint, CA file and token it needs, fails here. A line continued with a trailing `\` is
 //!   one line; words are split as a shell splits them, by white space, with `'...'` and `"..."`
@@ -183,7 +183,7 @@ fn words(line: &str) -> Result<Vec<String>, String> {
     Ok(words)
 }
 
-/// hk's global flags, from `docs/cli.md` as the generator writes it.
+/// hk's global flags, from the Markdown reference as `hostkeeper_hk::markdown` writes it.
 fn globals() -> Vec<Global> {
     hk::globals_of(&hostkeeper_hk::markdown(COMMANDS)).expect("the global flags")
 }
@@ -620,6 +620,24 @@ fn the_doc_check_refuses_each_defect() {
         (
             "`hk hosts get --transport=gateway`".to_owned(),
             "docs/x.md: `hk hosts get --transport=gateway`: hosts get has no flag --transport",
+        ),
+        (
+            "`hk releases wait --max-polls 180`".to_owned(),
+            "docs/x.md: `hk releases wait --max-polls 180`: releases wait has no flag --max-polls",
+        ),
+        (
+            fenced_call("releases wait --service s --version 1 --wait-secs 1801"),
+            "docs/x.md: hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file \
+             <token-file> releases wait \
+             --service s --version 1 --wait-secs 1801\n--wait-secs takes a whole number from 1 \
+             to 1800",
+        ),
+        (
+            fenced_call("releases wait --service s --wait-secs 60"),
+            "docs/x.md: hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file \
+             <token-file> releases wait \
+             --service s --wait-secs 60\nhk releases wait needs --service, --version and \
+             --wait-secs",
         ),
     ];
     for (doc, problem) in cases {

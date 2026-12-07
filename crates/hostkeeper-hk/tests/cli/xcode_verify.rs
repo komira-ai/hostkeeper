@@ -400,7 +400,7 @@ fn the_scratch_directory_is_removed_after_every_run() {
 }
 
 /// Proves: `hk xcode --help` lists `add` and `verify` after `list` and `remove`, with its one-paragraph doc,
-/// and `docs/cli.md`'s text lists it after them with its flag; a service that is not `xcode` has no `verify`; and an unknown method is still
+/// and the Markdown reference (`hostkeeper_hk::markdown`) lists it after them with its flag; a service that is not `xcode` has no `verify`; and an unknown method is still
 /// refused.
 #[test]
 fn verify_is_listed_beside_list_and_remove() {

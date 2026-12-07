@@ -2,7 +2,7 @@
 # Held: read what each Mac of a host group reports for a macOS update, and say what stops one.
 #
 # Run by the owner only, from an operator box whose `hk` has its settings file
-# (`hk settings init`, docs/cli.md), with `jq` and `awk` on PATH. Nothing else runs it.
+# (`hk settings init`, docs/operator-cli.md), with `jq` and `awk` on PATH. Nothing else runs it.
 #
 # It changes nothing, and has no --apply: it reads the group (`hk host-groups get`), each Mac
 # (`hk hosts get`) and the coordinator's Schedule preview of a macOS turn on that Mac alone (a

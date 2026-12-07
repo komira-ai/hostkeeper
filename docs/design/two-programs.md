@@ -20,7 +20,7 @@ once the host is back.
 
 This document supersedes, where they disagree: the verb list of `hostkeeper` in [hostkeeper-design.md](hostkeeper-design.md)
 section 4.1 and its admin socket; the self-update fallback unit and the protocol probe of its section 6.6;
-`hostkeeper ctl` and `hostkeeper ci` in [docs/ctl.md](../ctl.md) and [docs/deploy/ci-client.md](../deploy/ci-client.md);
+`hostkeeper ctl` and `hostkeeper ci` in `docs/ctl.md` (since removed) and [docs/deploy/ci-client.md](../deploy/ci-client.md);
 the "separate binary, run in the foreground" answer of [network-install.md](network-install.md) section 3 and the
 shipping of `hostkeeper-pxe` in the deb and the rpm in its sections 3 and 9; and the `hostkeeper-mdm` kit of
 hostkeeper-mdm.md (hostkeeper-mdm.md, removed) section 3 (its row "`hostkeeper-mdm` kit", and the daemon's postinstall verb in
@@ -311,6 +311,12 @@ enum WaitOutcome {
 - **A cut wait.** A wait cut by a restart of the coordinator or by the network ends the call with a transport error,
   which the workflow reports as `no_answer` (section 5). Today's loop rides out such a gap by reading again with a new
   token; the held call does not, and the job is run again. This is the one thing the wait loses against today's.
+  **Superseded** (**Built**): the half-hour call was cut in practice, at 5 to 20 minutes into it, on the path from a
+  hosted runner over the tailnet, with nothing in the answer to say which host was still updating. `set-desired.yml`
+  now runs `hk releases wait` (`crates/hostkeeper-hk/src/releases_wait`), which holds calls of at most 60 seconds, each
+  with a token of its own, asks again after a call that was cut, inside the same bound, and prints what the wait waits
+  on; an answer that is not `CONVERGED` carries `NotYet` (`waits.proto`): each host not settled on the version, its
+  state and since when, and why each plan waits (`crates/hostkeeper-coordinator/src/grpc/not_yet.rs`).
 - **The UI** does not call it. The CLI exposes it as `hkctl releases wait-converged`.
 
 ### 3.2 `Hosts.ClearRecord`, and the order that carries it

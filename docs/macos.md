@@ -346,6 +346,18 @@ start it (the plist's `RunAtLoad` and `KeepAlive` decide that), so the hook find
 loaded and starts the one it wants with `launchctl kickstart`. A job is stopped by its label: an
 uninstall boots out each `run` label, then removes every placed link.
 
+A stop of the unit control (`stop_unit`, and the boot-out of a reload) returns only once launchd
+no longer holds the job. `launchctl bootout` can exit 0 while launchd still drains the job: it has
+sent `SIGTERM` and removes the job only when its cleanup runs, which a device showed 60 seconds
+later. A start in that time (a force's start of the new version, a built-in step's restart) finds
+the job still loaded, so it bootstraps nothing, and launchd then removes the job, leaving the
+service down. So after a bootout the unit control prints the job (`launchctl print
+system/<label>`) right away and then every second until it is not loaded, for at most
+`--launchd-unload-secs` seconds (default 300); a job still loaded then fails the stop with an
+error naming the bootout of its label and its last printed state. The stop never kickstarts or
+kills the job itself. The start that follows finds the job not loaded and bootstraps it from its
+plist.
+
 ### The Mac never sleeps
 
 A build Mac that goes to sleep stops heartbeating (the coordinator logs that the host has not

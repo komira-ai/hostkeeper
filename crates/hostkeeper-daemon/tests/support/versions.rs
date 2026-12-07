@@ -134,6 +134,10 @@ pub fn entry_of(service: &str, version: &str, manifest: &str) -> (Target, bool) 
                 .and_then(|hook| hook.get("cleanup_retries"))
                 .and_then(toml::Value::as_integer)
                 .map(|n| u32::try_from(n).expect("retries")),
+            rollback_defer_secs: hook
+                .and_then(|hook| hook.get("rollback_defer_secs"))
+                .and_then(toml::Value::as_integer)
+                .map(|n| u64::try_from(n).expect("a bound")),
         }),
         run,
         health_url: table

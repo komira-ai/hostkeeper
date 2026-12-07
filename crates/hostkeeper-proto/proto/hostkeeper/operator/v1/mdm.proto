@@ -54,12 +54,18 @@ syntax = "proto3";
 
 package hostkeeper.operator.v1;
 
+// `(buildrules.mcp.access)`, the class of each method as an MCP tool.
+import "buildrules/mcp/options.proto";
+
 // No longer served: every method answers UNIMPLEMENTED, the coordinator's MDM having been removed
 // (2026-11-14). The devices of the MDM policy gate, as it was.
 service Mdm {
   // The devices the gate has a record of, by enrollment id, from the records alone: no device
   // is asked. A coordinator that runs no gate answers none, with `gate` false. Changes nothing.
-  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse) {
+    // Read: the devices the gate has records of; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
 
   // Seals `material` as the next version of the secret of `kind` and keeps it; the version it
   // replaces is kept for the `secret_grace_days` setting, so that a wrong upload is undone by
@@ -70,19 +76,31 @@ service Mdm {
   // material; a refusal after the caller is known is audited with its token. Answers what
   // `ListSecrets` shows of the version made. Refused `secrets_unavailable` when the coordinator
   // holds no master key.
-  rpc PutSecret(PutSecretRequest) returns (PutSecretResponse);
+  rpc PutSecret(PutSecretRequest) returns (PutSecretResponse) {
+    // Hidden: the request holds secret material, and the call is session-only.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
 
   // Sets the setting `name` to `value`, replacing what it was. Session-only, as `PutSecret` is.
   // Audited as `mdm_setting_set` with the name and the value.
-  rpc PutSetting(PutSettingRequest) returns (PutSettingResponse);
+  rpc PutSetting(PutSettingRequest) returns (PutSettingResponse) {
+    // Hidden: session-only; a call with a token, as a tool makes, is refused.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
 
   // Every version of every secret the coordinator holds, by kind and version: what is shown of
   // each, never its value. Changes nothing.
-  rpc ListSecrets(ListSecretsRequest) returns (ListSecretsResponse);
+  rpc ListSecrets(ListSecretsRequest) returns (ListSecretsResponse) {
+    // Read: what is shown of each secret, never a value; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
 
   // Every setting this release knows, with its value and whether that is its default. Changes
   // nothing.
-  rpc ListSettings(ListSettingsRequest) returns (ListSettingsResponse);
+  rpc ListSettings(ListSettingsRequest) returns (ListSettingsResponse) {
+    // Read: every setting and its value; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
 
   // Makes a push certificate request: an RSA 2048 key, a CSR over it with the `email` in its
   // subject, and a second key and self-signed certificate that mdmcert.download encrypts its
@@ -94,7 +112,10 @@ service Mdm {
   // `mdm_push_csr`. Refused `invalid_request` (the email is not one address),
   // `secrets_unavailable`, `mdmcert_unavailable` (the service could not be reached or did not
   // take it; the request stays pending), `audit_unavailable`, `store_failed`.
-  rpc CreatePushRequest(CreatePushRequestRequest) returns (CreatePushRequestResponse);
+  rpc CreatePushRequest(CreatePushRequestRequest) returns (CreatePushRequestResponse) {
+    // Hidden: session-only; makes a key pair and may post to a third party.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
 
   // Decrypts the reply of mdmcert.download (the attachment of its email, as the mail has it, hex
   // text, or its raw bytes) with the pending request's encryption key and checks that it is the
@@ -102,7 +123,10 @@ service Mdm {
   // portal, which returns the certificate for `PutPushCertificate`. Stores nothing. Session-only;
   // audited as `mdm_push_reply_put`. Refused `no_pending_request`, `reply_undecryptable` (not a
   // message encrypted to the pending request's key), `reply_not_for_request`, `audit_unavailable`.
-  rpc PutPushReply(PutPushReplyRequest) returns (PutPushReplyResponse);
+  rpc PutPushReply(PutPushReplyRequest) returns (PutPushReplyResponse) {
+    // Hidden: session-only; takes the encrypted reply that holds the push certificate.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
 
   // Stores a push certificate. Without `key_pem` the certificate must match the pending request's
   // key (what Apple returned for the request); with it, the pair is stored as it is (the
@@ -113,14 +137,20 @@ service Mdm {
   // Refused `certificate_invalid`, `key_invalid`, `key_mismatch`, `certificate_expired`,
   // `topic_changed`, `no_pending_request`, `secrets_unavailable`, `audit_unavailable`,
   // `store_failed`.
-  rpc PutPushCertificate(PutPushCertificateRequest) returns (PutPushCertificateResponse);
+  rpc PutPushCertificate(PutPushCertificateRequest) returns (PutPushCertificateResponse) {
+    // Hidden: the request holds the push certificate's private key, and the call is session-only.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
 
   // Whether the MDM setup is complete (`configured`), and when it is not, which conditions are
   // missing; the name, its enrollment URL, and what is shown of the push certificate and key, the
   // ABM token and the TLS certificate and key in use, with the expiry and topic read from their
   // material. Computed from the records at each call and never stored, so it cannot go stale.
   // Never returns a value of a secret. Changes nothing.
-  rpc Status(MdmStatusRequest) returns (MdmStatusResponse);
+  rpc Status(MdmStatusRequest) returns (MdmStatusResponse) {
+    // Read: the MDM setup, computed from the records; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
 
   // Sets the MDM name, the host name the Macs enroll at (`https://<name>/enroll`). Session-only,
   // as `PutSecret` is. Audited as `mdm_name_set` with the name. The first name is always taken
@@ -129,7 +159,10 @@ service Mdm {
   // `--mdm-host` stores that host as the name at start (audited as `mdm_name_set` by `server config`), and
   // at a later start its `--mdm-host` replaces a different stored name while no Mac has enrolled; once one
   // has, a different `--mdm-host` is refused at start.
-  rpc PutName(PutNameRequest) returns (PutNameResponse);
+  rpc PutName(PutNameRequest) returns (PutNameResponse) {
+    // Hidden: session-only, and its comment holds an address, which a tool's description may not.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
 
   // Reads the setup back and proves its parts work, as a button of the setup page: the status as
   // `Status` computes it; whether the Macs' listener runs and which names the certificate it serves
@@ -143,7 +176,10 @@ service Mdm {
   // with the enrollment id, before the push is sent. A failed check is in the answer, not a
   // refusal. Refused `unauthorized`, `forbidden`, `invalid_request` (the enrollment id is not
   // one), `audit_unavailable`, `store_failed`.
-  rpc Verify(VerifyRequest) returns (VerifyResponse);
+  rpc Verify(VerifyRequest) returns (VerifyResponse) {
+    // Hidden: session-only; sends a push to a device and asks Apple.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
 
   // Takes the ABM server token (docs/design/coordinator-mdm.md, 4.5): either the JSON of its four
   // OAuth parts and expiry, which is what a takeover of NanoDEP's token uploads, or the `.p7m` file
@@ -156,21 +192,30 @@ service Mdm {
   // forms or neither, `abm_key_missing` for a `.p7m` with no `abm_key` held, `abm_token_unreadable`
   // for a `.p7m` that does not open with it, `abm_credential_refused` and `abm_clock_refused`
   // for the two faults Apple names on the session, `abm_unreachable` when no answer came.
-  rpc PutAbmToken(PutAbmTokenRequest) returns (PutAbmTokenResponse);
+  rpc PutAbmToken(PutAbmTokenRequest) returns (PutAbmTokenResponse) {
+    // Hidden: the request holds the ABM server token, a secret, and the call is session-only.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
 
   // The certificate of the ABM server entry's key, in PEM, for the operator to add to the entry
   // in ABM (the public-key download of the fallback path, when NanoDEP's key cannot be taken
   // over). The key pair is made when none is held (RSA 2048, stored as `abm_key` and `abm_cert`),
   // which is why the call is session-only; once made, the same certificate is answered. Audited as
   // `mdm_abm_cert_get`. The private key is never returned.
-  rpc GetAbmPublicKey(GetAbmPublicKeyRequest) returns (GetAbmPublicKeyResponse);
+  rpc GetAbmPublicKey(GetAbmPublicKeyRequest) returns (GetAbmPublicKeyResponse) {
+    // Hidden: session-only, and it makes a key pair when none is held.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
 
   // The enrollment requests that wait for an operator (docs/design/coordinator-mdm.md, 4.2): each
   // is a Mac whose Setup Assistant posted a device blob to `/enroll` that the coordinator could not
   // verify against Apple's roots, so it was given no challenge. The list is in memory (a restart
   // empties it and the Mac's next post fills it again). Each entry says whether the ABM table lists
   // the serial now. Changes nothing.
-  rpc ListEnrollmentRequests(ListEnrollmentRequestsRequest) returns (ListEnrollmentRequestsResponse);
+  rpc ListEnrollmentRequests(ListEnrollmentRequestsRequest) returns (ListEnrollmentRequestsResponse) {
+    // Read: the Macs waiting to enroll; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
 
   // Confirms the waiting request of `serial`: the next post of that serial from the UDID that
   // waited is given a challenge, once, for `challenge_ttl_s` seconds. The ABM table is read again
@@ -178,7 +223,10 @@ service Mdm {
   // confirmation says that the operator saw this Mac enroll; it cannot be made for a serial that
   // is not waiting (`no_pending_enrollment`). Session-only; audited as `mdm_enroll_confirmed`.
   // Refused also `enrollment_unavailable` when this coordinator has no MDM listener, `store_failed`.
-  rpc ConfirmEnrollment(ConfirmEnrollmentRequest) returns (ConfirmEnrollmentResponse);
+  rpc ConfirmEnrollment(ConfirmEnrollmentRequest) returns (ConfirmEnrollmentResponse) {
+    // Hidden: session-only; confirms a Mac's enrollment.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
 }
 
 // Why `Mdm` refused a request. The token is the value's name without the prefix, in lower case.

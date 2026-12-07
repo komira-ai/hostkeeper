@@ -703,8 +703,11 @@ message UpdateResult {
   // was cut. A verify window that ended with the hook deferring says so here:
   // `verify deferred N times over S seconds; last reason: R; last detail: D`.
   optional string detail = 10;
-  // The last lines of the step's output, at most 20, each at most 200 bytes. When a heartbeat
-  // would exceed 16 KiB, these and the other optional facts are the first dropped.
+  // The end of the standard error of the hook's step that decided the outcome (the failing
+  // `verify` of an update that then rolled back, not the `rollback`): of its last 2 KiB, the last
+  // lines that are not blank, at most 20, each at most 200 bytes, ending in `…` when it was cut.
+  // Empty for an outcome that succeeded and for a step that wrote nothing there. When a heartbeat
+  // would exceed 16 KiB, the optional facts are dropped first, these last of them.
   repeated string log_tail = 11;
 }
 

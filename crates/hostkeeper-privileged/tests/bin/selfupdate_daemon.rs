@@ -1,6 +1,7 @@
 //! `hostkeeper-selfupdate-daemon`: the hostkeeper binary of the privileged self-update tests
-//! (`tests/self_update.rs` on Linux, `tests/device_mac_selfupdate.rs` on a Mac) and of the Mac's
-//! hello test (`tests/device_mac_e2e.rs`), a program of the tests, not shipped.
+//! (`tests/self_update.rs` on Linux, `tests/device_mac_selfupdate.rs` on a Mac), of the Mac's
+//! hello test (`tests/device_mac_e2e.rs`) and of the service-manager contract
+//! (`tests/bin/service_manager_contract/`), a program of the tests, not shipped.
 //!
 //! It parses the `hostkeeper` binary's command line (`hostkeeper_daemon::cli::Cli`) and runs its
 //! `daemon` verb, the only one it takes; any other is a usage error.
@@ -86,7 +87,7 @@ use std::sync::Arc;
 use clap::Parser;
 use hostkeeper_config::manifest::HostkeeperVersion;
 use hostkeeper_config::names::{ServiceName, Version};
-use hostkeeper_daemon::adapters::Adapters;
+use hostkeeper_daemon::adapters::{Adapters, host_clock, unload_wait};
 use hostkeeper_daemon::cli::{self, Cli, Command, DaemonFlags, HostFiles, SystemdVars};
 use hostkeeper_daemon::handover::{self, ProcessExec};
 use hostkeeper_daemon::links::{DaemonLog, Links};
@@ -341,7 +342,8 @@ fn run_daemon(
     runtime.block_on(async {
         let platform = Platform::host();
         let config = start::load_config(&settings)?;
-        let mut adapters = Adapters::for_platform(&platform)?;
+        let mut adapters =
+            Adapters::for_platform(&platform, unload_wait(&settings, Arc::new(host_clock())))?;
         if let Some(unit) = own_unit {
             adapters.own_unit = unit.to_owned();
         }
@@ -478,10 +480,11 @@ impl CertSource for NoCertificate {
 /// The coordinator as two files of a directory: `beats.jsonl`, to which each heartbeat is
 /// appended, and `order.json`, the order of every reply while it is there:
 /// `{"id": "...", "try": 1, "service": "...", "version": "...", "digest": "<64 hex>", "entry":
-/// {...}}`, an `update`, or the same with `"verb": "install"`, an `install`; the `entry` is the
-/// entry of the order, as an order set by targets carries it, in the JSON of `target.json`
-/// (`hostkeeper_daemon::target::to_json`). A test replaces `order.json` by a rename, so it is read
-/// whole or not at all.
+/// {...}}`, an `update`, or the same with `"verb": "install"`, an `install`, or `"verb":
+/// "force"`, a `force` (which the daemon refuses unless `answer.json` lists `forced-v1`); the
+/// `entry` is the entry of the order, as an order set by targets carries it, in the JSON of
+/// `target.json` (`hostkeeper_daemon::target::to_json`). A test replaces `order.json` by a
+/// rename, so it is read whole or not at all.
 struct FileLink {
     dir: PathBuf,
 }
@@ -557,8 +560,8 @@ fn read_answer(text: &str) -> Option<(Vec<Feature>, Vec<Acknowledged>)> {
     Some((features, acks))
 }
 
-/// The order of an `order.json`: an `update`, or an `install` when its `verb` says so. Any other
-/// `verb` is no order.
+/// The order of an `order.json`: an `update`, or an `install` or a `force` when its `verb` says
+/// so. Any other `verb` is no order.
 fn read_order(text: &str) -> Option<Order> {
     let json: Value = serde_json::from_str(text).ok()?;
     let word = |key: &str| json.get(key).and_then(Value::as_str);
@@ -574,6 +577,7 @@ fn read_order(text: &str) -> Option<Order> {
     let verb = match word("verb") {
         None | Some("update") => Verb::Update(target),
         Some("install") => Verb::Install(target),
+        Some("force") => Verb::Force(target),
         Some(_) => return None,
     };
     Some(Order {

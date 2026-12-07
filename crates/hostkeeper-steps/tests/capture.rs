@@ -4,7 +4,9 @@
 use std::io::Write;
 
 use hostkeeper_hook::Report;
-use hostkeeper_steps::{LAST_LINE_MAX, RING_BYTES, Ring};
+use hostkeeper_steps::{
+    LAST_LINE_MAX, RING_BYTES, Ring, STDERR_TAIL_BYTES, STDERR_TAIL_LINE, STDERR_TAIL_LINES,
+};
 
 fn ring_of(bytes: &[u8]) -> Ring {
     let mut ring = Ring::new();
@@ -159,4 +161,84 @@ fn a_ring_is_a_writer_and_keeps_at_most_its_capacity() {
     assert_eq!(ring.write(b"abc").unwrap(), 3);
     ring.flush().unwrap();
     assert_eq!((ring.bytes(), ring.cut()), (b"abc".to_vec(), false));
+}
+
+/// Catches a change of the documented bounds of the standard error an update reports.
+#[test]
+fn the_reported_standard_error_is_20_lines_of_200_bytes_from_the_last_2_kib() {
+    assert_eq!(STDERR_TAIL_BYTES, 2048);
+    assert_eq!(STDERR_TAIL_LINES, 20);
+    assert_eq!(STDERR_TAIL_LINE, 200);
+}
+
+/// Catches blank lines, line ends or white space reported as text: nothing written, or only
+/// white space, is no line; a carriage return before a line feed, trailing blanks and blank
+/// lines are dropped; a line with no line feed at the end is kept.
+#[test]
+fn blank_lines_and_line_ends_are_dropped_from_the_standard_error() {
+    assert_eq!(Ring::new().tail_lines(), Vec::<String>::new());
+    assert_eq!(ring_of(b" \n\r\n\t\n").tail_lines(), Vec::<String>::new());
+    assert_eq!(
+        ring_of(b"first\r\n\r\n   \nsecond  \nthird").tail_lines(),
+        ["first", "second", "third"]
+    );
+}
+
+/// Catches the first lines kept instead of the last: of 25 short lines, the last 20.
+#[test]
+fn the_last_20_lines_of_the_standard_error_are_kept() {
+    let text: String = (0..25).map(|n| format!("line {n}\n")).collect();
+    let want: Vec<String> = (5..25).map(|n| format!("line {n}")).collect();
+    assert_eq!(ring_of(text.as_bytes()).tail_lines(), want);
+}
+
+/// Catches the end of a line cut by the 2 KiB bound reported as if it were a whole line: of
+/// 15 lines of 200 bytes, the last 2048 bytes begin 48 bytes before the end of the fifth, which
+/// is left out; the ten whole lines after it are kept.
+#[test]
+fn a_line_cut_by_the_byte_bound_is_left_out() {
+    let line = |n: usize| format!("{n:02}{}", "x".repeat(197));
+    let text: String = (0..15).map(|n| line(n) + "\n").collect();
+    assert_eq!(text.len(), 3000);
+    let want: Vec<String> = (5..15).map(line).collect();
+    assert_eq!(ring_of(text.as_bytes()).tail_lines(), want);
+}
+
+/// Catches a cut line dropped when it is all that is left, so that a hook that wrote one long
+/// line reports nothing: a ring that dropped bytes and holds a single line, with or without
+/// its line feed, reports it.
+#[test]
+fn a_cut_line_that_is_the_only_one_is_kept() {
+    let mut ring = Ring::with_capacity(10);
+    ring.push(b"abcdefghijklmnop");
+    assert!(ring.cut());
+    assert_eq!(ring.tail_lines(), ["ghijklmnop"]);
+    let mut ring = Ring::with_capacity(10);
+    ring.push(b"0123456789abc\n");
+    assert_eq!(ring.tail_lines(), ["456789abc"]);
+}
+
+/// Catches a long line reported whole, cut inside a character, or cut without a mark: a line of
+/// 201 bytes is cut to 197 and the mark; one of 300 bytes of two-byte characters is cut at the
+/// character boundary before byte 197; a line of exactly 200 bytes is kept whole; bytes that
+/// are not UTF-8 are replaced, not dropped.
+#[test]
+fn a_long_line_is_cut_at_a_character_with_a_mark() {
+    let exact = "e".repeat(200);
+    let long = "e".repeat(201);
+    let wide = "é".repeat(150);
+    let text = format!("{exact}\n{long}\n{wide}\nbad \u{fffd}");
+    let mut bytes = text.into_bytes();
+    // The replacement character above becomes a byte that is not UTF-8.
+    let at = bytes.len() - 3;
+    bytes.splice(at.., [0xff]);
+    assert_eq!(
+        ring_of(&bytes).tail_lines(),
+        [
+            exact,
+            format!("{}…", "e".repeat(197)),
+            format!("{}…", "é".repeat(98)),
+            "bad \u{fffd}".to_owned(),
+        ]
+    );
 }

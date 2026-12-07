@@ -1,5 +1,6 @@
-//! `docs/cli.md`, the reference of `hk`, written from a command table; its test fails when the
-//! checked-in file differs from what the table makes.
+//! The Markdown reference of `hk`, written from a command table. It is never checked in: the test
+//! of tests/docs.rs writes it to `cli.md` in the target directory's `tmp`. The hand-written page
+//! of `hk` is `docs/operator-cli.md`, whose tables `doc_tests` holds to the code.
 
 use std::fmt::Write as _;
 
@@ -43,19 +44,18 @@ fn hand_methods(out: &mut String, service: &str) {
     }
 }
 
-/// `docs/cli.md` for `commands`: the rules, the global flags, the exit codes and every command
-/// [`is_served`] keeps, with its flags, and after the methods of a service its hand-written ones.
+/// The Markdown reference of `hk` for `commands`: the rules, the global flags, the exit codes and
+/// every command [`is_served`] keeps, with its flags, and after the methods of a service its
+/// hand-written ones.
 pub fn markdown(commands: &[Command]) -> String {
     let mut out = String::from(
         "# hk\n\n\
-         <!-- Generated from the protos: `cargo test -p hostkeeper-hk` fails when this file \
-         differs, and writes the current text to `cli.md` in the target directory's `tmp`. Do not \
-         edit by hand. -->\n\n\
+         <!-- Generated from the protos by `hostkeeper_hk::markdown`; never checked in. -->\n\n\
          `hk` is the operator's command line of hostkeeper's coordinator: one program, generated \
          from the protobuf services of `hostkeeper-proto`, that calls one method of the \
-         coordinator's JSON gateway ([gateway.md](gateway.md)) per command, and has the SSH \
+         coordinator's JSON gateway (`docs/gateway.md`) per command, and has the SSH \
          tunnel built in. It is released as `hk-<version>-<platform>.tar.gz`, attested like every \
-         other asset ([deploy/verify-a-release.md](deploy/verify-a-release.md)); `hk --version` \
+         other asset (`docs/deploy/verify-a-release.md`); `hk --version` \
          prints `hk <version>+<first 12 hex digits of the commit>`. The archive holds the one \
          file `hk`, and the program says `hk:` before its diagnostics whatever file name it is \
          run as. Every command, flag and help text below is \
@@ -136,3 +136,7 @@ pub fn markdown(commands: &[Command]) -> String {
     // No line ends in a space, which an editor would strip.
     out.lines().map(|l| format!("{}\n", l.trim_end())).collect()
 }
+
+#[cfg(test)]
+#[path = "doc_tests.rs"]
+mod tests;

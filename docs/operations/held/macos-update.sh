@@ -4,7 +4,7 @@
 # with one run of the kind `probe` (drain, read sw_vers and FileVault as root, put back).
 #
 # Run by the owner only, from an operator box whose `hk` has its settings file
-# (`hk settings init`, docs/cli.md), with `jq` and `awk` on PATH. Nothing else runs it.
+# (`hk settings init`, docs/operator-cli.md), with `jq` and `awk` on PATH. Nothing else runs it.
 #
 # Without --apply (the default) it changes nothing: it reads the Mac (`hk hosts get`), its group
 # (`hk host-groups get`), the open runs and the coordinator's Schedule preview (a

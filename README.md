@@ -24,7 +24,7 @@ It is made of two programs:
   coordinator refuses to start; the plain files it kept before stay selectable as the way back
   until they are removed ([docs/operations/coordinator-state.md](docs/operations/coordinator-state.md),
   [design](docs/design/coordinator-storage.md)). Operators use it through the operator API,
-  `hk`, the generated command line ([docs/cli.md](docs/cli.md)), and the web UI (`ui/`). A new
+  `hk`, the generated command line ([docs/operator-cli.md](docs/operator-cli.md)), and the web UI (`ui/`). A new
   host asks the coordinator to enroll it, and an operator approves the request. Macs enroll through
   the same approval, after a small bootstrap package that Apple Business device management installs
   puts the daemon and its config on them ([macOS](docs/macos.md)); the coordinator no longer runs an
@@ -67,12 +67,13 @@ update coordinator, `hostkeeper-coordinator serve`. The parts are being moved he
 | [`hostkeeper-pxe-seed`](crates/hostkeeper-pxe-seed) | what a network-installed machine boots into: the fixed `grub.cfg`, the install or local-disk menu of a MAC, and its autoinstall seed, each a pure function of the inventory record, the daemon config and the flags ([design](docs/design/network-install.md), item N6) |
 | [`hostkeeper-wire`](crates/hostkeeper-wire) | what the coordinator and a host exchange: the heartbeat and its reply, versions, host ids, role names and platforms, the certificate identity, the secret-file rule |
 | [`hostkeeper-proto`](crates/hostkeeper-proto) | the protobuf services of the coordinator (`hostkeeper.agent.v1`, `hostkeeper.operator.v1`) and the frozen file of the daemon's former admin socket (`hostkeeper.local.v1`, no code generated from it), the messages of a release (`hostkeeper.release.v1`), the command table `hk` and the UI's generated client are made from, and the compatibility test |
-| [`hostkeeper-hk`](crates/hostkeeper-hk) | `hk`, the operator's command line, one Rust binary generated at build time from the command table: every method of the operator API (`hk <service> <method>`), the SSH commands through the coordinator (`hk ssh`, `ssh-proxy`, `ssh-revoke`, `ssh-status`: the byte-stream proxy over `Ssh/Tunnel`, the one-host certificate and the pinned host keys), and `hk xcode add`, which uploads an Xcode archive Apple signed from the operator's Mac to the coordinator's store, [docs/cli.md](docs/cli.md) ([design](docs/design/hk.md)) |
+| [`hostkeeper-hk`](crates/hostkeeper-hk) | `hk`, the operator's command line, one Rust binary generated at build time from the command table: every method of the operator API (`hk <service> <method>`), the SSH commands through the coordinator (`hk ssh`, `ssh-proxy`, `ssh-revoke`, `ssh-status`: the byte-stream proxy over `Ssh/Tunnel`, the one-host certificate and the pinned host keys), and `hk xcode add`, which uploads an Xcode archive Apple signed from the operator's Mac to the coordinator's store, [docs/operator-cli.md](docs/operator-cli.md) ([design](docs/design/hk.md)) |
 | [`hostkeeper-coordinator`](crates/hostkeeper-coordinator) | the update coordinator: the host groups (the packages, rollout policy and hosts of each), the desired version of each package per group, the repository of each package (`Services.SetRepository`), the heartbeat endpoint, the operator endpoint, the convergence of a fleet, and its state in Postgres (the migrations, the advisory lock and `export`) or in the file store kept as the way back |
 | [`hostkeeper-enrollment`](crates/hostkeeper-enrollment) | the coordinator's certificate authority (profile, certificates, key file, CA bundle) and its durable enrollment store |
 | [`hostkeeper-oidc`](crates/hostkeeper-oidc) | the verifier of OIDC tokens (CI tokens) against an allow-list, with its issuer keys fetched over HTTPS |
 | [`hostkeeper-release`](crates/hostkeeper-release) | the pure checks of a release, shared by the coordinator and the daemon: each platform's list of artifacts, one per installer, with digests, sizes, attestation and locations, and each entry's manifest, by the rules every manifest keeps and those of its installer, against the daemon's version and installers and against the staged tree ([design](docs/design/packages.md), item A1); nothing calls it yet |
 | [`hostkeeper-tls`](crates/hostkeeper-tls) | TLS server configuration reloaded from certificate files, with its reload metrics |
+| [`hostkeeper-contract`](crates/hostkeeper-contract) | the black-box contract tests of the coordinator's wire (its real serve loop on loopback TCP with mTLS, against stand-in hosts, an operator and CI) and of the daemon's heartbeat (its real link, against a stand-in coordinator); not shipped |
 | [`hostkeeper-ui-tests`](crates/hostkeeper-ui-tests) | the generator of the web app's API client ([`ui/gen/`](ui/gen), from the protos), and the tests of the operator web app in [`ui/`](ui), run in a JavaScript engine against a fake gateway, with each call of [`ui/calls.json`](ui/calls.json) sent to the real coordinator with an operator's token; not shipped |
 | [`hostkeeper-measure`](crates/hostkeeper-measure) | the measurements of the [technical report](docs/report/hostkeeper.html): the measurement plans ([`plans/`](crates/hostkeeper-measure/plans)), a runner that carries a plan out against a coordinator with `hk` alone and records each event (with a dry run), and the pure analysis that turns a run's records into a section of the [results page](docs/report/results/README.md) and a result file; an operator's tool, not shipped |
 | [`hello`](examples/hello) | the example service: an HTTP server on loopback and its update hook, packaged for each release, which proves an install, an update and a rollback on the farm ([docs/hello.md](docs/hello.md)) |
@@ -96,8 +97,10 @@ The design is [docs/design/hostkeeper-design.md](docs/design/hostkeeper-design.m
 [docs/design/host-updates.md](docs/design/host-updates.md) remains the long-form reference for
 the hook contract and the step record.
 
-Every command of `hk`, with its flags and exit codes, is in [docs/cli.md](docs/cli.md), which a
-test of `hostkeeper-hk` regenerates from the protos and compares, so it cannot drift from them.
+How the commands of `hk` are organised, its global flags and its exit codes are in
+[docs/operator-cli.md](docs/operator-cli.md). The reference of every command and flag is built
+from the protos and never checked in: `hk --help` prints it, at each level; the docs site's
+build is to publish it at `/reference/cli/`.
 `hkctl` and `hkssh` are gone; use `hk`, with the same flags.
 Enrolling a node, from its inventory record to its first heartbeat, with every refusal on the way,
 is [docs/operations/enrollment.md](docs/operations/enrollment.md). Putting the operators' SSH public keys
@@ -107,7 +110,9 @@ from the coordinator, as root, with no command typed on it, is
 [docs/operations/host-prerequisites.md](docs/operations/host-prerequisites.md). Installing a new Linux machine
 from the farm LAN with `pxe`, and the router and board checks before the first one, is
 [docs/operations/network-install.md](docs/operations/network-install.md); its settings files
-are parsed with that program's own parser. Setting up the console (the network path to the BMCs,
+are parsed with that program's own parser. How a farm node keeps its LAN address when networkd fails the link,
+and what an operator does for it, is
+[docs/operations/host-network.md](docs/operations/host-network.md). Setting up the console (the network path to the BMCs,
 how the coordinator finds each BMC's address, the console files, `ipmitool` beside the coordinator, the BMC and
 BIOS settings) and moving an installed server to the serial console baseline is
 [docs/operations/console.md](docs/operations/console.md); its file examples are read by the
@@ -177,6 +182,7 @@ only, never from the environment:
 | `--ready-file <file>` | none | once the boot work is over, write the file with the daemon's pid: the readiness notice the OpenRC init script removes before a start and waits for after; not with `--notify-systemd` |
 | `--package-lock-wait-secs` | `300` | seconds a step of the repository installer (`apt`) waits at most for the host's package manager's lock, from 1 to 3600: apt's own wait (`DPkg::Lock::Timeout`) for an install, a try every 2 seconds for `dpkg --purge` and `apt-mark`, whose wait is logged (`alert=lock_wait`) at its start and every 30 seconds (apt's own wait is not); a lock still held then defers the order (`package_manager_busy`), which halts nothing. The same bound is the maintenance look's: each run of `apt-get update`, a dnf listing or `apk update` that finds the lock held is tried again every 2 seconds for at most this long, and a lock still held then fails the look (`look_failed`, naming the lock) |
 | `--keep-versions` | `4` | how many versions of each service the host keeps besides `current`, `previous`, the one its pin names and the ones an unfinished update or force still uses, from 0 to 32: the newest, by the time each was staged. The pin is the file `pins/<service>` beside the state directory (`/var/lib/updater/pins/<service>`): one version, with one newline or none, which root writes with `hostkeeper pin`; a pin that cannot be read, holds anything else or is not root's regular file closed to group and others deletes nothing and is the alert `prune_failed`. The prune after a confirmed switch deletes the rest, and nothing while an update of the service is on trial |
+| `--launchd-unload-secs` | `300` | on a Mac, seconds a stop of a service's launchd job waits at most, after `launchctl bootout` exits, for launchd to unload the job, from 1 to 3600: the job is printed every second until it is not loaded, so the start that follows (a force, a hook's restart, a reload) bootstraps it again instead of finding it still draining; a job still loaded then fails the stop with its last printed state. A Linux host does not read it |
 | `--maintenance-linux-scope` | `security` | which Linux updates the host reports due in its heartbeat (`maintenance-v1`): `security`, security updates and newer kernels; `all`, every update. A package of hostkeeper's own is never reported; the flag applies to a Linux host alone |
 | `--heartbeat-secs` | `15` | seconds between two heartbeats, at least 1; the end of a running order is reported within a second, without waiting for the period |
 | `--trusted-root-max-age-days` | `90` | days after which the Sigstore trusted root that package attestations are checked against is reported `trusted_root_stale` and stale in every gRPC heartbeat (`hk hosts get`, the `trusted_root` alert), at least 1; a signal only, package checks go on (see [docs/deploy/verify-a-release.md](docs/deploy/verify-a-release.md#the-trusted-root-on-a-host)) |

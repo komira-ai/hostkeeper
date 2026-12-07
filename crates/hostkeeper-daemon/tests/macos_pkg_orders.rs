@@ -14,13 +14,14 @@ use std::fs;
 use std::sync::Arc;
 
 use hostkeeper_config::names::ServiceName;
+use hostkeeper_daemon::cli::DEFAULT_LAUNCHD_UNLOAD_SECS;
 use hostkeeper_daemon::link_adapters::DaemonObserver;
 use hostkeeper_daemon::target::{self, TARGET_FILE};
-use hostkeeper_daemon::testing::Log;
+use hostkeeper_daemon::testing::{FakeClock, Log};
 use hostkeeper_daemon::{Daemon, Ports, Reply};
 use hostkeeper_hook::{Class, Phase, Step, Verdict};
 use hostkeeper_install::Tool;
-use hostkeeper_launchd::{Ending, FakeLaunchd, LaunchdUnitControl};
+use hostkeeper_launchd::{Ending, FakeLaunchd, LaunchdUnitControl, UnloadWait};
 use hostkeeper_link::{Drift, ServiceObserver};
 use hostkeeper_release::Installer;
 use support::{OWN, alerting, config, lines, uninstall};
@@ -596,7 +597,12 @@ fn a_force_of_a_pkg_the_store_refuses_keeps_the_refusals_class() {
 fn daemon_over(mac: &MacRig, launchd: &FakeLaunchd) -> (Daemon, Log) {
     let unit_dir = mac.rig.scratch.path().join("launch-daemons");
     fs::create_dir_all(&unit_dir).expect("the plist directory");
-    let units = LaunchdUnitControl::new(launchd.clone(), &unit_dir).expect("the unit control");
+    let unload = UnloadWait {
+        clock: FakeClock::new(),
+        bound_secs: DEFAULT_LAUNCHD_UNLOAD_SECS,
+    };
+    let units =
+        LaunchdUnitControl::new(launchd.clone(), &unit_dir, unload).expect("the unit control");
     let ports = Ports {
         units: Arc::new(units),
         ..mac.ports()

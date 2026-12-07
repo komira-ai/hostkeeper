@@ -13,7 +13,7 @@ use serde_json::Value;
 use thiserror::Error;
 
 /// What `hk` answered: its exit code (0 ok, 1 no answer or another code, 2 refused or a usage
-/// error, 3 the caller refused; docs/cli.md) and its two outputs.
+/// error, 3 the caller refused; docs/operator-cli.md) and its two outputs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answer {
     pub code: i32,

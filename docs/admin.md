@@ -2,7 +2,7 @@
 
 The daemon serves nothing on the host: it binds no socket, and `hostkeeper admin` is gone (it is a
 usage error, exit status 2). What the three calls of `hostkeeper admin` did, the coordinator does,
-through [`hk`](cli.md):
+through [`hk`](operator-cli.md):
 
 | to | run | needs |
 |---|---|---|
@@ -10,7 +10,7 @@ through [`hk`](cli.md):
 | stop a service's running step | `hk hosts abort` | any daemon that announces `abort-v1` |
 | set aside a step record that does not read | `hk hosts clear-record` | a daemon that announces `clear-record-v1` |
 
-Every `hk` call takes the endpoint, the CA file and the token of [cli.md](cli.md). A host the coordinator cannot reach is the last section.
+Every `hk` call takes the endpoint, the CA file and the token of [operator-cli.md](operator-cli.md#global-flags). A host the coordinator cannot reach is the last section.
 
 No call installs, updates or switches a version, and none lifts a halt: a halt is lifted only by the
 coordinator's `clear_halt` order.

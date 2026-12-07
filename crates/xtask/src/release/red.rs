@@ -1,5 +1,6 @@
 //! `release red`: the alert of a red run of a suite that holds no release. A release waits only
-//! for the unit tests and the build ([`REQUIRED_WORKFLOWS`](super::contract::REQUIRED_WORKFLOWS));
+//! for the unit tests, the build and the black-box suites on the build farm
+//! ([`REQUIRED_WORKFLOWS`](super::contract::REQUIRED_WORKFLOWS));
 //! the privileged tests run beside it and the Mac's beta stage, the install checks and the
 //! promotion to stable run after its deploy. When a run of one of them on `main` fails, this verb,
 //! run by `release-red.yml` on the completion of each run of `release.yml` and `privileged.yml`,

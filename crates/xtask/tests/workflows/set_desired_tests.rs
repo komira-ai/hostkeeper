@@ -141,12 +141,12 @@ jobs:
             --ca-file \"$RUNNER_TEMP/hk-coordinator-ca.pem\" \\
             --github-oidc-audience \"$AUDIENCE\" \\
             --response-file \"$RUNNER_TEMP/hk-wait.json\" \\
-            releases wait-converged \\
+            releases wait \\
             --service \"$SERVICE\" \\
             --version \"$VERSION\" \\
             --wait-secs \"${MAX_POLLS}0\" \\
             ${HOST_GROUP:+\"--host-group=$HOST_GROUP\"} \\
-            2> \"$RUNNER_TEMP/hk-wait.err\"
+            2> >(tee \"$RUNNER_TEMP/hk-wait.err\" >&2)
       - id: outputs
         if: ${{ always() }}
         env:
@@ -158,7 +158,7 @@ jobs:
           SET_BODY: ${{ steps.set-desired.outcome == 'success' && format('{0}/hk-set.json', runner.temp) || '/dev/null' }}
           SET_ERR: ${{ steps.set-desired.outcome == 'failure' && format('{0}/hk-set.err', runner.temp) || '/dev/null' }}
           WAIT_BODY: ${{ steps.wait.outcome == 'success' && format('{0}/hk-wait.json', runner.temp) || '/dev/null' }}
-          WAIT_ERR: ${{ steps.wait.outcome == 'failure' && format('{0}/hk-wait.err', runner.temp) || '/dev/null' }}
+          WAIT_ERR: ${{ (steps.wait.outcome == 'success' || steps.wait.outcome == 'failure') && format('{0}/hk-wait.err', runner.temp) || '/dev/null' }}
           OUTPUTS_PROGRAM: '\"reason=converged\"'
         run: |
           jq --null-input --raw-output \\
@@ -292,7 +292,7 @@ fn the_oidc_request_comes_after_every_verification_step() {
     let reordered = moved(
         &text,
         "      # The first step that requests an OIDC token for the coordinator",
-        "      # One held call",
+        "      # One hk command, whose held calls",
         "      # Verification 1 of 3",
     );
     assert_client(&reordered, &early_want);
@@ -373,8 +373,12 @@ fn id_token_write_is_granted_to_the_job_only() {
     let doc = yaml::load(&real()).expect("parses");
     let top = entry(&doc, "permissions").expect("top-level permissions");
     assert!(top.is_empty_map(), "top-level permissions is not {{}}");
-    // No other job: release.yml's deploy waits for no release channel and joins no tailnet.
-    assert_eq!(ID_TOKEN_ALLOWED, [(FILE, JOB)]);
+    // No job of release.yml: its deploy waits for no release channel and joins no tailnet. The
+    // one other job is the black-box suites' build, for the farm's tailnet join.
+    assert_eq!(
+        ID_TOKEN_ALLOWED,
+        [(super::blackbox::FILE, super::blackbox::JOB), (FILE, JOB)]
+    );
     let exactly =
         "job set-desired: `permissions` is not exactly `contents: read` and `id-token: write`";
     assert_client(

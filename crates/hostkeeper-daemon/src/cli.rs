@@ -22,7 +22,7 @@
 //! `2` for a usage error (as clap reports it), [`EXIT_CONFIG`] when the daemon config did not
 //! load, [`EXIT_LOCKED`] when another daemon holds the state directory. A verb or a flag this
 //! binary does not have is a usage error, `2`, as clap reports it: `ctl` (the coordinator's
-//! command line is `hk` now, docs/cli.md), `ci` (CI runs `hk releases set-desired` and
+//! command line is `hk` now, docs/operator-cli.md), `ci` (CI runs `hk releases set-desired` and
 //! `hk releases wait-converged`, docs/deploy/ci-client.md), `admin` and `--admin-socket` (the
 //! daemon serves no admin socket; a host's status, abort and clear-record go through the
 //! coordinator, docs/admin.md), and the verbs of the update before the hand-over
@@ -113,6 +113,10 @@ pub const DEFAULT_PACKAGE_LOCK_WAIT_SECS: u64 = 300;
 /// The largest `--package-lock-wait-secs`: an hour, the longest wait a step may ask for
 /// (`hostkeeper_steps::runner::MAX_RETRY_SECS`).
 pub const MAX_PACKAGE_LOCK_WAIT_SECS: u64 = 3600;
+/// The default of `--launchd-unload-secs`: five minutes.
+pub const DEFAULT_LAUNCHD_UNLOAD_SECS: u64 = 300;
+/// The largest `--launchd-unload-secs`: an hour.
+pub const MAX_LAUNCHD_UNLOAD_SECS: u64 = 3600;
 /// The variable systemd sets for a `Type=notify` unit: the address of its notify socket.
 pub const NOTIFY_SOCKET: &str = "NOTIFY_SOCKET";
 /// The variable systemd sets for a unit with `WatchdogSec=`: the watchdog's timeout in
@@ -210,6 +214,14 @@ pub struct DaemonFlags {
         value_parser = clap::value_parser!(u64).range(0..=MAX_KEEP_VERSIONS),
     )]
     pub keep_versions: u64,
+    /// The seconds (1 to 3600) a Mac's stop of a launchd job waits at most for launchd to unload
+    /// it after `launchctl bootout`, so the next start bootstraps it; still loaded then fails it.
+    #[arg(
+        long,
+        default_value_t = DEFAULT_LAUNCHD_UNLOAD_SECS,
+        value_parser = clap::value_parser!(u64).range(1..=MAX_LAUNCHD_UNLOAD_SECS),
+    )]
+    pub launchd_unload_secs: u64,
     /// Which Linux updates the host reports due (`maintenance-v1`): `security`, the default,
     /// security updates and newer kernels; `all`, every update. It applies to a Linux host alone.
     #[arg(long, value_enum, default_value_t = LinuxScope::Security)]
@@ -232,6 +244,7 @@ impl DaemonFlags {
             trusted_uid: 0,
             package_lock_wait_secs: self.package_lock_wait_secs,
             keep_versions: self.keep_versions,
+            launchd_unload_secs: self.launchd_unload_secs,
         }
     }
 }
@@ -674,7 +687,8 @@ pub fn start_with(
     crate::auto_install::at_host_start(platform.kind);
     crate::update_account_make::at_host_start(platform.kind);
     crate::layout::ensure_state_dirs(settings)?;
-    Adapters::for_platform(platform)
+    let unload = crate::adapters::unload_wait(settings, Arc::new(host_clock()));
+    Adapters::for_platform(platform, unload)
         .and_then(|adapters| host_ports(&config, settings, files, own_version, adapters))
         .and_then(|ports| start::startup_notifying(settings, ports, own_version, notifier))
 }

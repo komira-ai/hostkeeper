@@ -21,6 +21,7 @@ const WIRE: &str = "hostkeeper-wire";
 const OIDC: &str = "hostkeeper-oidc";
 const TLS: &str = "hostkeeper-tls";
 const CONSOLE: &str = "hostkeeper-console";
+const CONTRACT: &str = "hostkeeper-contract";
 const COORDINATOR: &str = "hostkeeper-coordinator";
 const ENROLLMENT: &str = "hostkeeper-enrollment";
 const OBSERVE: &str = "hostkeeper-observe";
@@ -90,7 +91,9 @@ pub type Layer = (
 /// of the bootstrap's settings to give the update account its Secure Token. The coordinator serves the console through
 /// `hostkeeper-console`, and its tests script that crate's BMC tool port with the double of its
 /// feature `testing`.
-pub const LAYERS: [Layer; 30] = [
+/// The contract crate's tests use the coordinator, the daemon and the crates of their wire, each
+/// test binary running one of the two against stand-ins for the rest.
+pub const LAYERS: [Layer; 31] = [
     (BINARY, &[DAEMON], &[LAUNCHD]),
     (
         BOOTSTRAP,
@@ -99,6 +102,23 @@ pub const LAYERS: [Layer; 30] = [
     ),
     (CONFIG, &[], &[]),
     (CONSOLE, &[ENROLLMENT, WIRE], &[]),
+    (
+        CONTRACT,
+        &[],
+        &[
+            CONFIG,
+            COORDINATOR,
+            DAEMON,
+            ENROLLMENT,
+            LAUNCHD,
+            LINK,
+            OBSERVE,
+            OIDC,
+            PLACED,
+            PROTO,
+            TLS,
+        ],
+    ),
     (
         COORDINATOR,
         &[CONFIG, CONSOLE, ENROLLMENT, OIDC, PROTO, RELEASE, TLS, WIRE],

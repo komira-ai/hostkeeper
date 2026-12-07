@@ -13,10 +13,11 @@ use std::time::Duration;
 use hostkeeper_daemon::adapters::{
     Adapters, OPENRC_SERVICE, RC_SERVICE_DEADLINE, RunnerLauncher, host_managed, host_rc_service,
 };
-use hostkeeper_daemon::cli::{HostFiles, PKI_DIR};
+use hostkeeper_daemon::cli::{DEFAULT_LAUNCHD_UNLOAD_SECS, HostFiles, PKI_DIR};
 use hostkeeper_daemon::observer::SHOW_DEADLINE;
+use hostkeeper_daemon::testing::FakeClock;
 use hostkeeper_enroll::ManagedFile;
-use hostkeeper_launchd::{Platform, PlatformKind};
+use hostkeeper_launchd::{Platform, PlatformKind, UnloadWait};
 use hostkeeper_observe::fake::FakeCommandRunner;
 use hostkeeper_observe::{ActiveState, CommandOutput, RunError, UnitState};
 use hostkeeper_openrc::OpenrcLauncher;
@@ -189,7 +190,14 @@ fn the_openrc_observer_reads_the_status_and_the_supervised_child() {
 fn the_host_openrc_set_is_chosen_for_the_platform_and_waits_minutes() {
     assert_eq!(host_rc_service().deadline(), RC_SERVICE_DEADLINE);
     assert!(RC_SERVICE_DEADLINE > Duration::from_secs(2 * 90));
-    let adapters = Adapters::for_platform(&Platform::openrc()).expect("the OpenRC set");
+    let adapters = Adapters::for_platform(
+        &Platform::openrc(),
+        UnloadWait {
+            clock: FakeClock::new(),
+            bound_secs: DEFAULT_LAUNCHD_UNLOAD_SECS,
+        },
+    )
+    .expect("the OpenRC set");
     assert_eq!(adapters.kind, PlatformKind::Openrc);
     assert_eq!(adapters.own_unit, "hostkeeper");
 }

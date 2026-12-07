@@ -527,6 +527,7 @@ fn update_order(
                 .promotion_ceiling_secs
                 .map_or(u64::MAX, NonZeroU64::get),
             cleanup_retries: hook.cleanup_retries,
+            rollback_defer_secs: hook.rollback_defer_secs().get(),
         },
         declared_params,
         min_updater_protocol: None,
