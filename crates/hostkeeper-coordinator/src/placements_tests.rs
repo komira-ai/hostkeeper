@@ -10,7 +10,7 @@ use hostkeeper_wire::HostId;
 use super::{Placements, Reading, Refusing, parse, refusing_hosts};
 use crate::alerts::{Alert, Kind, Said, Subject};
 use crate::fleet::{Fleet, QUIET_START};
-use crate::testutil::{beat, id, role, secs};
+use crate::testutil::{LEGACY, beat, id, native, role, secs};
 
 /// The window of the tests: the default, 15 minutes.
 const WINDOW: Duration = Duration::from_secs(900);
@@ -298,11 +298,11 @@ fn refusing(refusals: &[(&str, u64)], down: &[&str]) -> Refusing {
     }
 }
 
-/// A fleet that heard `mac-1`.
+/// A fleet that heard `mac-1`: its daemon's beat, and the node it beat as.
 fn heard() -> Fleet {
     let mut fleet = Fleet::new(Duration::ZERO, QUIET_START);
-    fleet.record_in("store", id("mac-1"), role("daemon"), beat("1.0"), secs(900));
-    fleet
+    fleet.record_in(LEGACY, id("mac-1"), role("daemon"), beat("1.0"), secs(900));
+    native(&fleet, &BTreeMap::new())
 }
 
 /// The alerts of `mac-1` refusing as `refusing` says, at `at` seconds.
@@ -374,15 +374,28 @@ fn the_alert_names_the_reason_of_the_most_refusals() {
 }
 
 /// Proves: a host the coordinator has not heard raises nothing, whatever the job server says of
-/// it.
+/// it, while a heard host refusing as long raises its alert; and a host the fleet knows only by a
+/// service's beat, with no node, is not heard.
 /// Catches: alerts on the job server's other hosts (a cloud pool's), which hostkeeper does not
-/// manage.
+/// manage, and a filter that drops every host.
 #[test]
 fn a_host_the_coordinator_has_not_heard_raises_nothing() {
     let other: HostId = id("ec2-1");
     let alerts = refusing_hosts(
         &heard(),
-        &[(other, refusing(&[("cpu", 9)], &[]))],
+        &[
+            (other, refusing(&[("cpu", 9)], &[])),
+            (id("mac-1"), refusing(&[("cpu", 9)], &[])),
+        ],
+        secs(960),
+    );
+    let hosts: Vec<&str> = alerts.iter().map(|a| a.subject.host.as_str()).collect();
+    assert_eq!(hosts, ["mac-1"]);
+    let mut beat_only = Fleet::new(Duration::ZERO, QUIET_START);
+    beat_only.record_in(LEGACY, id("mac-1"), role("daemon"), beat("1.0"), secs(900));
+    let alerts = refusing_hosts(
+        &beat_only,
+        &[(id("mac-1"), refusing(&[("cpu", 9)], &[]))],
         secs(960),
     );
     assert_eq!(alerts, Vec::<Alert>::new());

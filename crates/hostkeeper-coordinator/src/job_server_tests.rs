@@ -2,6 +2,7 @@
 //! `host_refuses_jobs` over a coordinator, against a stand-in job server that answers in process:
 //! no socket is opened, and every time is a second of the rig's fake clock.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -13,7 +14,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use super::{MAX_METRICS_BYTES, MetricsUrl, READ_EVERY, ReadError, UrlError, read, read_every};
 use crate::marks_support::operator;
-use crate::testutil::{LEGACY, Rig, beat, id, ops_of, role, secs};
+use crate::testutil::{LEGACY, Rig, beat, id, native, ops_of, role, secs};
 
 /// The window of the tests: the default, 15 minutes.
 const WINDOW: Duration = Duration::from_secs(900);
@@ -281,6 +282,7 @@ fn rig_reading(test: &str, stand_in: &StandIn) -> Rig {
         .with_job_server_dial(stand_in.dial());
     let mut fleet = rig.coordinator.lock_fleet();
     fleet.record_in(LEGACY, id("mac-1"), role("daemon"), beat("1.0"), secs(1000));
+    *fleet = native(&fleet, &BTreeMap::new());
     drop(fleet);
     rig
 }
