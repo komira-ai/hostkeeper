@@ -29,6 +29,8 @@ syntax = "proto3";
 
 package hostkeeper.operator.v1;
 
+// `(buildrules.mcp.access)`, the class of each method as an MCP tool.
+import "buildrules/mcp/options.proto";
 // `HardwareEvent` and its enums, which a record of the log carries.
 import "hostkeeper/agent/v1/host_health.proto";
 
@@ -37,7 +39,10 @@ service Hardware {
   // The records of the hardware event log that match every filter set, newest first (by the time
   // the source gives, then by host id and `event_id`, both descending), as many as `limit` allows,
   // after the record `page_token` names. Changes nothing and is not audited.
-  rpc Log(HardwareLogRequest) returns (HardwareLogResponse);
+  rpc Log(HardwareLogRequest) returns (HardwareLogResponse) {
+    // Read: a page of hardware events; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
 }
 
 // Why `Hardware` refused a request. The token is the value's name without the prefix, in lower

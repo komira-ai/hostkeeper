@@ -20,8 +20,9 @@
 //!
 //! It also refuses, in a job that calls xtask, a checkout of another repository or into a
 //! `path`: a later call would not run the checkout this rule reads. The one checkout it lets
-//! stand there is farm.yml's of komira's assert_remote sources into `buck-out/komira`
-//! ([`super::farm::is_tool_checkout`]), which leaves the workspace's own checkout as it was.
+//! stand there is farm.yml's and blackbox.yml's of komira's assert_remote sources into
+//! `buck-out/komira` ([`super::farm::is_tool_checkout`]), which leaves the workspace's own
+//! checkout as it was.
 //!
 //! What the floor's command line records, and so what is checked, is each verb's flags (a short
 //! form as an alias of its long one), whether each takes a value or is always required, and its

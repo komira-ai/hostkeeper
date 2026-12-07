@@ -1,0 +1,4 @@
+load("//:buildrules.bzl", "cargo_package")
+
+# The package's Buck2 targets, from its Cargo.toml (docs/farm.md).
+cargo_package(path = ".")

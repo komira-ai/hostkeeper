@@ -33,17 +33,18 @@ fn a_commit_not_on_main_is_refused_whatever_its_runs_say() {
 }
 
 #[test]
-fn a_commit_with_two_successful_runs_is_located_by_its_artifacts_run() {
+fn a_commit_with_its_three_successful_runs_is_located_by_its_artifacts_run() {
     // Catches: the printed run id being that of another workflow than the artifacts run.
     let commit = nth_commit(1);
     let fakes = fakes_on_main(&commit);
     let ci = fakes.runs.push("ci.yml", &commit, "success");
     let artifacts = fakes.runs.push("artifacts.yml", &commit, "success");
+    let blackbox = fakes.runs.push("blackbox.yml", &commit, "success");
     assert_eq!(
         locate_of(&fakes, &commit, None),
         Ok(vec![
             format!(
-                "{commit} is on main; ci.yml run {ci} and artifacts.yml run {artifacts} succeeded"
+                "{commit} is on main; ci.yml run {ci}, artifacts.yml run {artifacts} and blackbox.yml run {blackbox} succeeded"
             ),
             format!("run-id={artifacts}"),
         ])
@@ -58,6 +59,7 @@ fn a_red_pending_or_missing_privileged_run_does_not_refuse_a_commit() {
         let fakes = fakes_on_main(&commit);
         fakes.runs.push("ci.yml", &commit, "success");
         let artifacts = fakes.runs.push("artifacts.yml", &commit, "success");
+        fakes.runs.push("blackbox.yml", &commit, "success");
         match privileged {
             Some(conclusion) => fakes.runs.push("privileged.yml", &commit, conclusion),
             None => fakes
@@ -76,6 +78,7 @@ fn the_run_id_is_appended_to_the_output_file() {
     let fakes = fakes_on_main(&commit);
     fakes.runs.push("ci.yml", &commit, "success");
     let artifacts = fakes.runs.push("artifacts.yml", &commit, "success");
+    fakes.runs.push("blackbox.yml", &commit, "success");
     let dir = scratch("locate-output");
     let file = dir.join("out");
     std::fs::write(&file, "kept=1\n").expect("write the output");
@@ -96,7 +99,11 @@ fn every_workflow_without_a_run_is_a_line_of_the_refusal() {
     };
     assert_eq!(
         locate_of(&fakes, &commit, None),
-        Err(Error::Refused(vec![line("ci.yml"), line("artifacts.yml")]))
+        Err(Error::Refused(vec![
+            line("ci.yml"),
+            line("artifacts.yml"),
+            line("blackbox.yml")
+        ]))
     );
 }
 
@@ -116,12 +123,16 @@ fn a_pending_a_failed_and_a_cancelled_run_are_each_refused_in_words() {
             format!(
                 "no successful push run of artifacts.yml on main for {commit}: run {artifacts} failed"
             ),
+            format!(
+                "no successful push run of blackbox.yml on main for {commit}: there is no such run"
+            ),
         ]))
     );
     let other = nth_commit(2);
     let fakes = fakes_on_main(&other);
     fakes.runs.push("ci.yml", &other, "success");
     let cancelled = fakes.runs.push("artifacts.yml", &other, "cancelled");
+    fakes.runs.push("blackbox.yml", &other, "success");
     assert_eq!(
         locate_of(&fakes, &other, None),
         Err(Error::Refused(vec![format!(
@@ -143,12 +154,42 @@ fn a_pull_request_run_does_not_locate_a_commit() {
         Some("success"),
     );
     fakes.runs.push("artifacts.yml", &commit, "success");
+    fakes.runs.push("blackbox.yml", &commit, "success");
     assert_eq!(
         locate_of(&fakes, &commit, None),
         Err(Error::Refused(vec![format!(
             "no successful push run of ci.yml on main for {commit}: there is no such run"
         )]))
     );
+}
+
+#[test]
+fn a_commit_whose_black_box_suites_did_not_pass_is_refused() {
+    // Catches: the verify job of a release going on for a commit whose black-box suites on the
+    // farm failed or are still running, because its unit tests and build passed.
+    let commit = nth_commit(1);
+    for (conclusion, words) in [
+        (Some("failure"), "failed"),
+        (Some("cancelled"), "ended cancelled"),
+        (None, "has not completed"),
+    ] {
+        let fakes = fakes_on_main(&commit);
+        fakes.runs.push("ci.yml", &commit, "success");
+        fakes.runs.push("artifacts.yml", &commit, "success");
+        let run = match conclusion {
+            Some(c) => fakes.runs.push("blackbox.yml", &commit, c),
+            None => fakes
+                .runs
+                .add("blackbox.yml", &commit, "push", "main", None),
+        };
+        assert_eq!(
+            locate_of(&fakes, &commit, None),
+            Err(Error::Refused(vec![format!(
+                "no successful push run of blackbox.yml on main for {commit}: run {run} {words}"
+            )])),
+            "{words}"
+        );
+    }
 }
 
 #[test]

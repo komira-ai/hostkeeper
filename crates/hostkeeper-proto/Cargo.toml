@@ -22,6 +22,8 @@ protox.workspace = true
 tonic-prost-build.workspace = true
 
 [dev-dependencies]
+# `Scratch`: the dump's tests run it in an empty directory of their own (tests/descriptors.rs).
+hostkeeper-testkit = { path = "../hostkeeper-testkit" }
 # `serde`: the JSON of a repository entry, as the gateway and the releases file read it
 # (tests/additions_repository.rs).
 prost-reflect = { workspace = true, features = ["serde"] }

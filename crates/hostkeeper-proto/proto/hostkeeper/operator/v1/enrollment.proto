@@ -23,6 +23,8 @@ syntax = "proto3";
 
 package hostkeeper.operator.v1;
 
+// `(buildrules.mcp.access)`, the class of each method as an MCP tool.
+import "buildrules/mcp/options.proto";
 import "hostkeeper/agent/v1/agent.proto";
 import "hostkeeper/operator/v1/operator.proto";
 
@@ -30,16 +32,25 @@ import "hostkeeper/operator/v1/operator.proto";
 service Enrollment {
   // The pending requests, oldest first, a page at a time; with `unenrolled`, the requests that
   // expired instead.
-  rpc List(ListPendingRequest) returns (ListPendingResponse);
+  rpc List(ListPendingRequest) returns (ListPendingResponse) {
+    // Hidden: a read whose comment does not say "Changes nothing": doubtful until it does.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
   // Approve a pending request: the host gets its certificate at its next `Poll`, with the host
   // id and host group the approval names. The group is optional: a host approved with none is
   // enrolled in no group: it is ordered no package until `HostGroups.Move` puts it in one. The
   // reason is optional too.
-  rpc Approve(ApproveRequest) returns (ApproveResponse);
+  rpc Approve(ApproveRequest) returns (ApproveResponse) {
+    // Write: approves a request and enrolls the host.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Reject a pending request: it leaves the queue, and its key is refused from then on (its
   // `Poll` answers `DENIED`, and posting it again changes nothing). A request already rejected
   // is answered as rejected and audited once.
-  rpc Reject(RejectRequest) returns (RejectResponse);
+  rpc Reject(RejectRequest) returns (RejectResponse) {
+    // Write: rejects a request and refuses its key.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Record a server the operator built, before it first boots: its host id, optional role, data
   // MACs, BMC MAC, serial, notes and optional platform. A record for the host id, or a MAC or
   // serial another record holds, is refused; remove the record first.
@@ -55,12 +66,21 @@ service Enrollment {
   // which approves nothing again. Exactly: by one of its data MACs among the claimed addresses
   // and, when the record holds a BMC MAC, that BMC MAC claimed; a Mac by its serial. Every
   // other request waits for `Approve` as before. A record with no role has no window.
-  rpc AddRecord(AddRecordRequest) returns (AddRecordResponse);
+  rpc AddRecord(AddRecordRequest) returns (AddRecordResponse) {
+    // Write: adds an inventory record a host may enroll against.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // The records, by host id, a page at a time; all of them, or only those a host is enrolled
   // against, or only the others.
-  rpc ListRecords(ListRecordsRequest) returns (ListRecordsResponse);
+  rpc ListRecords(ListRecordsRequest) returns (ListRecordsResponse) {
+    // Hidden: a read whose comment does not say "Changes nothing": doubtful until it does.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
   // Remove the record of a host id. An enrolled host keeps its certificate.
-  rpc RemoveRecord(RemoveRecordRequest) returns (RemoveRecordResponse);
+  rpc RemoveRecord(RemoveRecordRequest) returns (RemoveRecordResponse) {
+    // Write: removes an inventory record.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Change the data MACs, the BMC MAC and the notes of the record of a host id, and the installed
   // memory when the request gives it, and nothing else of it: its role, host group, serial,
   // platform, window, use and `added_by` stay as they are, which removing the record and adding
@@ -70,12 +90,18 @@ service Enrollment {
   // left as it is when the request gives neither. A MAC that another record holds is refused
   // `record_conflict`. A pending request that matches the record is approved then, as at
   // `AddRecord`.
-  rpc UpdateRecord(UpdateRecordRequest) returns (UpdateRecordResponse);
+  rpc UpdateRecord(UpdateRecordRequest) returns (UpdateRecordResponse) {
+    // Write: changes a record's MAC addresses and notes.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Open the window of a record again, one whose window ended or that a release before windows
   // added, or move the end of one still open: as `AddRecord` opens it, from now. A record an
   // approval used is refused `record_used`: remove it and add it again. A pending request that
   // matches the record is approved then, as at `AddRecord`.
-  rpc OpenRecord(OpenRecordRequest) returns (OpenRecordResponse);
+  rpc OpenRecord(OpenRecordRequest) returns (OpenRecordResponse) {
+    // Write: opens or moves a record's approval window.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
 }
 
 // Why `Enrollment` refused a request. The token is the value's name without the prefix, in lower

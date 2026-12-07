@@ -47,10 +47,11 @@ fn green(fakes: &Fakes, commit: &Commit) {
     }
 }
 
-/// A successful push run of artifacts for `commit`, and a ci run that has not completed; the id
-/// of the ci run.
+/// A successful push run of artifacts and of the black-box suites for `commit`, and a ci run that
+/// has not completed; the id of the ci run.
 fn ci_pending(fakes: &Fakes, commit: &Commit) -> u64 {
     fakes.runs.push("artifacts.yml", commit, "success");
+    fakes.runs.push("blackbox.yml", commit, "success");
     fakes.runs.add("ci.yml", commit, "push", "main", None)
 }
 
@@ -345,6 +346,7 @@ fn a_run_from_a_pull_request_or_another_sha_never_counts() {
         .add("ci.yml", &c, "pull_request", "feature", Some("success"));
     fakes.runs.push("ci.yml", &r, "success");
     fakes.runs.push("artifacts.yml", &c, "success");
+    fakes.runs.push("blackbox.yml", &c, "success");
     assert_eq!(
         plan_of(&fakes, &request(&c)),
         Ok(lines(
@@ -393,6 +395,105 @@ fn a_failed_and_a_cancelled_run_are_declined_with_their_conclusion() {
                 "0.1.2",
                 &format!("artifacts.yml run {cancelled} ended cancelled")
             )],
+            &[]
+        ))
+    );
+}
+
+#[test]
+fn a_commit_whose_black_box_suites_failed_is_not_released_until_a_run_of_them_succeeds() {
+    // Catches: a commit released because its unit tests and build passed while its black-box
+    // suites on the farm (blackbox.yml) failed or were cancelled; the reason losing the run or
+    // its conclusion; or the commit held for good once a run of the suites for it succeeds.
+    let mut h = FakeHistory::default();
+    let r = root(&mut h);
+    let c = code(&mut h, &r, "fn b() {}");
+    let fakes = after_root(h, &r);
+    fakes.runs.push("ci.yml", &c, "success");
+    fakes.runs.push("artifacts.yml", &c, "success");
+    for conclusion in ["failure", "cancelled", "timed_out"] {
+        let red = fakes.runs.push("blackbox.yml", &c, conclusion);
+        assert_eq!(
+            plan_of(&fakes, &request(&c)),
+            Ok(lines(
+                &[decline_line(
+                    &c,
+                    "0.1.2",
+                    &format!("blackbox.yml run {red} ended {conclusion}")
+                )],
+                &[]
+            )),
+            "{conclusion}"
+        );
+    }
+    fakes.runs.push("blackbox.yml", &c, "success");
+    assert_eq!(
+        plan_of(&fakes, &request(&c)),
+        Ok(lines(&[release_line("0.1.2", &c)], &[("0.1.2", &c)]))
+    );
+}
+
+#[test]
+fn a_commit_without_a_run_of_the_black_box_suites_is_not_released() {
+    // Catches: a commit released with no run of blackbox.yml at all (a run never started, or only
+    // a pull request's), as though a missing run were a pass.
+    let mut h = FakeHistory::default();
+    let r = root(&mut h);
+    let c = code(&mut h, &r, "fn b() {}");
+    let fakes = after_root(h, &r);
+    fakes.runs.push("ci.yml", &c, "success");
+    fakes.runs.push("artifacts.yml", &c, "success");
+    fakes.runs.add(
+        "blackbox.yml",
+        &c,
+        "pull_request",
+        "feature",
+        Some("success"),
+    );
+    assert_eq!(
+        plan_of(&fakes, &request(&c)),
+        Ok(lines(
+            &[decline_line(
+                &c,
+                "0.1.2",
+                "waiting for blackbox.yml: no push run on main for this commit"
+            )],
+            &[]
+        ))
+    );
+}
+
+#[test]
+fn a_black_box_run_that_has_not_completed_holds_the_newer_commits() {
+    // Catches: a newer commit released past an older one whose black-box suites are still
+    // running on the farm, so the older one could never be released; or the suites' run not
+    // waited for at all.
+    let mut h = FakeHistory::default();
+    let r = root(&mut h);
+    let a = code(&mut h, &r, "fn a2() {}");
+    let b = code(&mut h, &a, "fn b() {}");
+    let fakes = after_root(h, &r);
+    fakes.runs.push("ci.yml", &a, "success");
+    fakes.runs.push("artifacts.yml", &a, "success");
+    let running = fakes.runs.add("blackbox.yml", &a, "push", "main", None);
+    green(&fakes, &b);
+    assert_eq!(
+        plan_of(&fakes, &request(&b)),
+        Ok(lines(
+            &[
+                decline_line(
+                    &a,
+                    "0.1.2",
+                    &format!("waiting for blackbox.yml: run {running} has not completed")
+                ),
+                decline_line(
+                    &b,
+                    "0.1.3",
+                    &format!(
+                        "waiting for {a} (0.1.2), an older commit whose runs have not completed"
+                    )
+                ),
+            ],
             &[]
         ))
     );

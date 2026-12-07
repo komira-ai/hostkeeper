@@ -42,9 +42,9 @@ pub(crate) fn locate(
     if !problems.is_empty() {
         return Err(Error::Refused(problems));
     }
-    let [ci, artifacts] = ids;
+    let [ci, artifacts, blackbox] = ids;
     let mut lines = vec![format!(
-        "{commit} is on {MAIN}; ci.yml run {ci} and artifacts.yml run {artifacts} succeeded"
+        "{commit} is on {MAIN}; ci.yml run {ci}, artifacts.yml run {artifacts} and blackbox.yml run {blackbox} succeeded"
     )];
     lines.extend(answer(output, vec![format!("run-id={artifacts}")])?);
     Ok(lines)

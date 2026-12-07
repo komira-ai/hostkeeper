@@ -1,4 +1,6 @@
+load("@buildrules//rules/docs:defs.bzl", "proto_descriptors")
 load("//:buildrules.bzl", "cargo_package")
+load(":program.bzl", "program")
 
 # What this package reads beyond src/, tests/ and build.rs, which a Buck2 action sees only when
 # declared. The build script compiles proto/ and includes the command generator (`#[path]`).
@@ -24,3 +26,19 @@ cargo_package(
         "src/ctl_gen.rs",
     ]
 ]
+
+# `dump_descriptors` (src/bin/dump_descriptors.rs, the package's one binary) as a program.
+program(
+    name = "dump_descriptors",
+    bin = ":bin",
+)
+
+# descriptors.binpb: FILE_DESCRIPTOR_SET, every file under proto/hostkeeper with its imports,
+# comments and custom options, written by `dump_descriptors --out descriptors.binpb` with an
+# empty environment in an empty directory (buildrules' rules/docs). An output of the build in
+# buck-out, never a file of the tree.
+proto_descriptors(
+    name = "proto_descriptors",
+    dump = ":dump_descriptors",
+    visibility = ["PUBLIC"],
+)

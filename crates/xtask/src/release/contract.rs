@@ -47,6 +47,11 @@ pub(crate) const ARTIFACTS_WORKFLOW: &str = "artifacts.yml";
 /// The workflow file that lints and tests.
 pub(crate) const CI_WORKFLOW: &str = "ci.yml";
 
+/// The workflow file that builds the black-box suites on the build farm (`buck2 build
+/// //:blackbox`: the contract tests of the coordinator's wire and the daemon's heartbeat), on
+/// every push to main.
+pub(crate) const BLACKBOX_WORKFLOW: &str = "blackbox.yml";
+
 /// The workflow file that runs the privileged tests (real systemd, root). No release waits for
 /// it: a red run of it on [`MAIN`] opens a `RELEASE-RED` issue (`release red`).
 pub(crate) const PRIVILEGED_WORKFLOW: &str = "privileged.yml";
@@ -55,10 +60,13 @@ pub(crate) const PRIVILEGED_WORKFLOW: &str = "privileged.yml";
 /// release whose deploy did not succeed.
 pub(crate) const RELEASE_WORKFLOW: &str = "release.yml";
 
-/// The two workflows a commit needs a successful push run of on [`MAIN`] to be released: the
-/// unit tests and the build. The slower suites (the privileged tests, the Mac's beta stage, the
-/// package channels' install checks) run beside or after the deploy and hold no release.
-pub(crate) const REQUIRED_WORKFLOWS: [&str; 2] = [CI_WORKFLOW, ARTIFACTS_WORKFLOW];
+/// The workflows a commit needs a successful push run of on [`MAIN`] to be released: the unit
+/// tests, the build, and the black-box suites on the build farm. There is no way past them: a
+/// commit whose run of one of them failed is released only once a run of it for that commit
+/// succeeds. The other suites (the privileged tests, the Mac's beta stage, the package channels'
+/// install checks) run beside or after the deploy and hold no release.
+pub(crate) const REQUIRED_WORKFLOWS: [&str; 3] =
+    [CI_WORKFLOW, ARTIFACTS_WORKFLOW, BLACKBOX_WORKFLOW];
 
 /// The jobs of `release.yml` that deploy a release: the files checked and published, the
 /// coordinator's image pushed and deployed, the package channels the hosts install from, and the

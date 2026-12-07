@@ -257,7 +257,8 @@ Everything a pull request runs proves hostkeeper against fakes of the host.
 real thing: it runs the tests of `crates/hostkeeper-privileged` as root against the systemd of a
 GitHub-hosted `ubuntu-24.04` runner. It runs after a merge to `main` and by hand
 (`workflow_dispatch`), never on a pull request. No release waits for it: a release waits for the
-unit tests (`ci.yml`) and the build (`artifacts.yml`) alone. A red run on `main` is a defect: it
+unit tests (`ci.yml`), the build (`artifacts.yml`) and the black-box suites on the build farm
+(`blackbox.yml`) alone. A red run on `main` is a defect: it
 opens the issue `RELEASE-RED: hostkeeper privileged: ...` (`release-red.yml`), and you fix it
 forward in a new pull request; the next green run closes the issue.
 

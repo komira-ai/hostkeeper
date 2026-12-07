@@ -83,6 +83,8 @@ syntax = "proto3";
 
 package hostkeeper.operator.v1;
 
+// `(buildrules.mcp.access)`, the class of each method as an MCP tool.
+import "buildrules/mcp/options.proto";
 import "hostkeeper/agent/v1/agent.proto";
 // `MaintenanceReport`, which `Host` carries.
 import "hostkeeper/agent/v1/maintenance.proto";
@@ -111,22 +113,40 @@ service Hosts {
   // enrollment, every host it enrolled that is not denied, by node id, a page at a time. A host
   // enrolled and not heard since the coordinator started is listed as not live, with what its
   // enrollment kept of what it runs (`Host.running`). Changes nothing.
-  rpc List(ListHostsRequest) returns (ListHostsResponse);
+  rpc List(ListHostsRequest) returns (ListHostsResponse) {
+    // Read: lists hosts; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // One host heard from since the coordinator started; `unknown_host` for any other, an enrolled
   // host not heard since included. Changes nothing.
-  rpc Get(GetHostRequest) returns (GetHostResponse);
+  rpc Get(GetHostRequest) returns (GetHostResponse) {
+    // Read: one host; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // Take a host out of a service: its heartbeats do not count for the service and it is not
   // ordered. A second exclusion of the same host and service replaces the first.
-  rpc Exclude(ExcludeRequest) returns (ExcludeResponse);
+  rpc Exclude(ExcludeRequest) returns (ExcludeResponse) {
+    // Write: takes a host out of a service.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Put an excluded host back. Including a host that is not excluded changes nothing and is not
   // an error.
-  rpc Include(IncludeRequest) returns (IncludeResponse);
+  rpc Include(IncludeRequest) returns (IncludeResponse) {
+    // Write: puts an excluded host back.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Replace a host's labels, which service selectors match and which the host's facts file
   // carries (its daemon is sent them at its next heartbeat). An empty set removes them.
-  rpc SetLabels(SetLabelsRequest) returns (SetLabelsResponse);
+  rpc SetLabels(SetLabelsRequest) returns (SetLabelsResponse) {
+    // Write: replaces a host's labels.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Queue an `abort` order of a service for the host's next heartbeat; it takes no slot. An
   // abort of a host that runs nothing of the service is accepted and changes nothing.
-  rpc Abort(AbortRequest) returns (AbortResponse);
+  rpc Abort(AbortRequest) returns (AbortResponse) {
+    // Write: queues an abort order for a host.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Retire an enrolled host: a deny row is written, so its heartbeats and its `Renew` are
   // refused `denied` at once, and every entry of the host's own in the services' assignments is
   // dropped: an assignment or exclusion of the host, its minimum version, and an uninstall it was
@@ -134,16 +154,25 @@ service Hosts {
   // slot until the host reports the update's record final; a host with none frees it now. The
   // host is sent no `uninstall`. Retiring a host already retired is answered as retired and
   // audited once.
-  rpc Retire(RetireRequest) returns (RetireResponse);
+  rpc Retire(RetireRequest) returns (RetireResponse) {
+    // Write: retires an enrolled host.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Order the host to set aside its step record of the service when the record does not read
   // (the `clear_record` verb of `hostkeeper.agent.v1`), at the host's next heartbeat; it takes no
   // slot and is sent once. Only for a host whose daemon announced `clear-record-v1` in its last
   // heartbeat; to any other it is refused `daemon_too_old` and nothing is ordered. The daemon's
   // verdict comes back in a heartbeat like any order's. Audited `record_cleared`.
-  rpc ClearRecord(ClearRecordRequest) returns (ClearRecordResponse);
+  rpc ClearRecord(ClearRecordRequest) returns (ClearRecordResponse) {
+    // Write: orders a host to set aside its step record.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Set aside the host's failed report of the service, so it is ordered the desired version again
   // at its next heartbeat, at the next try (see `RetryRequest`). Audited `retry`.
-  rpc Retry(RetryRequest) returns (RetryResponse);
+  rpc Retry(RetryRequest) returns (RetryResponse) {
+    // Write: sets aside a failed report, so the host is ordered again.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
 }
 
 // The desired version of each service, how far the hosts are, and the operator's overrides.
@@ -153,106 +182,178 @@ service Releases {
   // CI's OIDC token (the services its allow-list entry names) or the operator token (any service
   // the coordinator manages, audited as `set_desired` under the token's name; a set with
   // `targets` is audited by CI too). Its request is at most 256 KiB; every other method's 4 KiB.
-  rpc SetDesired(SetDesiredRequest) returns (SetDesiredResponse);
+  rpc SetDesired(SetDesiredRequest) returns (SetDesiredResponse) {
+    // Write: sets a service's desired version; the rollout follows its plan.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // How far a service's hosts are from its desired version. Changes nothing. Takes CI's OIDC
   // token or the operator token.
-  rpc Converge(ConvergeRequest) returns (ConvergeResponse);
+  rpc Converge(ConvergeRequest) returns (ConvergeResponse) {
+    // Read: how far a service's hosts are from its desired version; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // Switch a service to a version on the targeted hosts at once, with no step of an update (see
   // `ForceRequest`).
-  rpc Force(ForceRequest) returns (ForceResponse);
+  rpc Force(ForceRequest) returns (ForceResponse) {
+    // Hidden: switches hosts to a version at once, past the rollout and its hooks.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
   // Lift a bad mark from a version, so that it may be ordered and CI may set it again.
-  rpc UnmarkBad(UnmarkBadRequest) returns (UnmarkBadResponse);
+  rpc UnmarkBad(UnmarkBadRequest) returns (UnmarkBadResponse) {
+    // Write: lifts a bad mark from a version.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Lift a service's standing halt, and the halts hosts hold of it of their own.
-  rpc ClearHalt(ClearHaltRequest) returns (ClearHaltResponse);
+  rpc ClearHalt(ClearHaltRequest) returns (ClearHaltResponse) {
+    // Write: lifts a service's halt.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Everything the coordinator holds about each service. Changes nothing.
-  rpc Status(StatusRequest) returns (StatusResponse);
+  rpc Status(StatusRequest) returns (StatusResponse) {
+    // Read: what the coordinator holds about each service; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // Mark a version bad by hand: it is never ordered again until it is unmarked. A held pair is
   // not reached.
-  rpc MarkBad(MarkBadRequest) returns (MarkBadResponse);
+  rpc MarkBad(MarkBadRequest) returns (MarkBadResponse) {
+    // Write: marks a version bad.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Halt a service by hand: no host of it is ordered, whatever version is desired, until the halt
   // is cleared.
-  rpc Halt(HaltRequest) returns (HaltResponse);
+  rpc Halt(HaltRequest) returns (HaltResponse) {
+    // Write: halts a service's rollout.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Hold the call until a service's hosts have converged on a version, or the wait ends another
   // way (see `WaitOutcome`), for at most `wait_secs`. The coordinator answers at once when the
   // wait is over already, and otherwise after the change that ends it. Changes nothing. Takes
   // CI's OIDC token or the operator token, checked once, when the call is admitted.
-  rpc WaitConverged(WaitConvergedRequest) returns (WaitConvergedResponse);
+  rpc WaitConverged(WaitConvergedRequest) returns (WaitConvergedResponse) {
+    // Hidden: a call held open, up to 1,800 seconds, though it changes nothing.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
   // The release a version of a service was set with: its targets, as set, and the digest of the
   // release index that came with them. Changes nothing. Takes CI's OIDC token or the operator
   // token, and answers either for any service.
-  rpc GetRelease(GetReleaseRequest) returns (GetReleaseResponse);
+  rpc GetRelease(GetReleaseRequest) returns (GetReleaseResponse) {
+    // Read: the release a version was set with; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
 }
 
 // The services the coordinator manages, which hosts run them, and the operator's holds.
 service Services {
   // Every service, with its desired version, the roles and hosts it is assigned to, the
   // operator's assignments, its minimum versions, the hosts ordered to uninstall it and its holds.
-  rpc List(ListServicesRequest) returns (ListServicesResponse);
+  rpc List(ListServicesRequest) returns (ListServicesResponse) {
+    // Hidden: a read whose comment does not say "Changes nothing": doubtful until it does.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
   // Assign a service to a host or a role: a host that does not run it is ordered to install it
   // at its next heartbeat, unless a hold stands. Assigning a service already assigned changes
   // nothing. Deprecated: a coordinator that holds host groups refuses it `placed_by_host_group`,
   // since `HostGroups.Put` and `HostGroups.Move` place every package.
-  rpc Assign(AssignRequest) returns (AssignResponse);
+  rpc Assign(AssignRequest) returns (AssignResponse) {
+    // Write: assigns a service to a host or a role.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Take a service off a host or a role. With `uninstall`, each host that no longer has any
   // assignment of it is ordered to uninstall it; without, the coordinator stops managing it
   // there and the host keeps running it. Deprecated: refused `placed_by_host_group` as `Assign`
   // is.
-  rpc Unassign(UnassignRequest) returns (UnassignResponse);
+  rpc Unassign(UnassignRequest) returns (UnassignResponse) {
+    // Write: takes a service off a host or a role.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Set the version below which the rollout gate orders the service to no host of a role, or to
   // one host: no update, install or automatic rollback. A role names a host group: the minimum of
   // the package in that group. A host's own minimum stands before its group's.
-  rpc SetMinVersion(SetMinVersionRequest) returns (SetMinVersionResponse);
+  rpc SetMinVersion(SetMinVersionRequest) returns (SetMinVersionResponse) {
+    // Write: sets the version below which the rollout gate orders a service.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Set the repository of the registry the service's package comes from; empty goes back to the
   // default, `komira`. The coordinator sends each host the repositories of its packages, and a
   // release names channels of the package's repository. The registry must hold the repository.
-  rpc SetRepository(SetRepositoryRequest) returns (SetRepositoryResponse);
+  rpc SetRepository(SetRepositoryRequest) returns (SetRepositoryResponse) {
+    // Write: sets the repository a service's package comes from.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Register a package with the registry of packages before any host group lists it, with the
   // repository it comes from (empty: the default, `komira`), so the console's Packages page lists
   // it and a host group can be given it. A package a host group lists is registered already:
   // `Put` of it sets its repository as `SetRepository` does. Registering one already registered
   // sets its repository again. Writes the audit entry `service_put`.
-  rpc Put(PutServiceRequest) returns (PutServiceResponse);
+  rpc Put(PutServiceRequest) returns (PutServiceResponse) {
+    // Write: registers a package.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Take a registered package out of the registry of packages. Refused `in_use` while a host group
   // lists it (the groups it is listed by are the ones `List` names), and `unknown_service` when it
   // is not registered. Writes the audit entry `service_remove`.
-  rpc Remove(RemoveServiceRequest) returns (RemoveServiceResponse);
+  rpc Remove(RemoveServiceRequest) returns (RemoveServiceResponse) {
+    // Write: removes a registered package.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // The trusted publishers of a package: the GitHub Actions runs (repository, workflow file, ref
   // and, if named, environment) whose OIDC token may set its desired version. A CI call sets a
   // package only when its token matches one of the package's entries. A coordinator's first start
   // with entries imports those of its `--oidc-config` allow-list for each package that has none
   // held; the state's own entries win from then on. `unknown_service` for a package the
   // coordinator does not know.
-  rpc ListTrustedPublishers(ListTrustedPublishersRequest) returns (ListTrustedPublishersResponse);
+  rpc ListTrustedPublishers(ListTrustedPublishersRequest) returns (ListTrustedPublishersResponse) {
+    // Hidden: a read whose comment does not say "Changes nothing": doubtful until it does.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
   // Add an entry to a package's list (one already held stays as it is). Takes effect at once.
   // Writes the audit entry `trusted_publisher_put`.
-  rpc PutTrustedPublisher(PutTrustedPublisherRequest) returns (PutTrustedPublisherResponse);
+  rpc PutTrustedPublisher(PutTrustedPublisherRequest) returns (PutTrustedPublisherResponse) {
+    // Write: adds a CI run whose token may set a package's version.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Take an entry out of a package's list, `publisher_unknown` when the package holds none like it.
   // Takes effect at once; leaving the list empty leaves the package with no CI caller, and a
   // restart does not bring the allow-list's entries back. Writes the audit entry
   // `trusted_publisher_remove`.
-  rpc RemoveTrustedPublisher(RemoveTrustedPublisherRequest) returns (RemoveTrustedPublisherResponse);
+  rpc RemoveTrustedPublisher(RemoveTrustedPublisherRequest) returns (RemoveTrustedPublisherResponse) {
+    // Write: removes a trusted publisher.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Hold a service on a host, a role or the whole fleet where it is: the coordinator orders the
   // held pairs nothing (no update, install, rollback, uninstall or force) until the hold is
   // released. A hold carries no version, takes no slot, survives a coordinator restart, covers
   // hosts that later join a held role, and the host never learns of it. An update already
   // running finishes. Holding a pair already held under the same scope replaces the reason.
-  rpc Hold(HoldRequest) returns (HoldResponse);
+  rpc Hold(HoldRequest) returns (HoldResponse) {
+    // Write: holds a service where it is.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Release a hold: the pairs it held are ordered to the then-desired version at their next
   // heartbeat.
-  rpc Unhold(UnholdRequest) returns (UnholdResponse);
+  rpc Unhold(UnholdRequest) returns (UnholdResponse) {
+    // Write: lifts a hold, so hosts are ordered again.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
 }
 
 // The coordinator's audit log.
 service Audit {
   // The entries after `since_seq` that match every filter set, newest last. Changes nothing.
-  rpc List(ListAuditRequest) returns (ListAuditResponse);
+  rpc List(ListAuditRequest) returns (ListAuditResponse) {
+    // Read: audit entries; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
 }
 
 // The conditions that need a person.
 service Alerts {
   // Every condition that needs a person now, by kind, then service, host and version. Changes
   // nothing.
-  rpc List(ListAlertsRequest) returns (ListAlertsResponse);
+  rpc List(ListAlertsRequest) returns (ListAlertsResponse) {
+    // Read: the conditions that need a person; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // Say what was done about an alert of a host: the host's open alerts with that `finding` are
   // flagged `acknowledged` (still derived and listed) until the host boots again or the alert's
   // severity is worse. Any operator may; `notes` are required (1 to 120 bytes once trimmed) and a
@@ -261,7 +362,10 @@ service Alerts {
   // hardware event log (source `operator`, `by` the operator, `about` the alert's first record,
   // `message` the notes). Acknowledging again writes another entry, and another record unless it
   // repeats the same notes within the same second.
-  rpc Acknowledge(AcknowledgeAlertRequest) returns (AcknowledgeAlertResponse);
+  rpc Acknowledge(AcknowledgeAlertRequest) returns (AcknowledgeAlertResponse) {
+    // Write: records an operator's notes on a host's alert and flags it acknowledged.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Say that a host's capacity is as it should be now: the host's capacity baseline becomes its
   // last capacity report and is confirmed, and each of its open `capacity_short` records is
   // ended (a record deasserted). Any operator may; `notes` are required (1 to 120 bytes once
@@ -269,7 +373,10 @@ service Alerts {
   // notes as the entry's reason, and a `note` record is written to the host's hardware event log
   // as `Acknowledge` writes one. A host the coordinator holds no capacity report of is refused
   // `unknown_host`.
-  rpc Rebaseline(RebaselineHostRequest) returns (RebaselineHostResponse);
+  rpc Rebaseline(RebaselineHostRequest) returns (RebaselineHostResponse) {
+    // Write: sets a host's capacity baseline to its last report and ends its capacity_short.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
 }
 
 // Why `Hosts` refused a request. The token is the value's name without the prefix, in lower

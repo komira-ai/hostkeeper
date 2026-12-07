@@ -1,5 +1,6 @@
 # release-red: the alert of a red run on main of a suite that holds no release. A release waits
-# for the unit tests (ci.yml) and the build (artifacts.yml) alone; the privileged tests
+# for the unit tests (ci.yml), the build (artifacts.yml) and the black-box suites on the build
+# farm (blackbox.yml) alone; the privileged tests
 # (privileged.yml) run beside it, and the Mac's beta stage, the install checks of the package
 # channels and the promotion to stable run in release.yml after the deploy. When a run of
 # release.yml or privileged.yml on main completes, this workflow reads it back and keeps one
