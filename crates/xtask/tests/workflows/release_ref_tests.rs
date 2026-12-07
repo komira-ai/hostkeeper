@@ -308,7 +308,7 @@ const TOOL_CHECKOUT: &str =
     "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: komira-ai/komira
-          ref: 98f50deab0ea00ccc2a8837d33354d7973b27f81
+          ref: 901015765e514feea45246b4c955a917180eff59
           path: buck-out/komira
           sparse-checkout: /tools/build/ci/assert_remote/*.zig
           sparse-checkout-cone-mode: false

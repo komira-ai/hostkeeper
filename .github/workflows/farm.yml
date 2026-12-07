@@ -149,7 +149,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: komira-ai/komira
-          ref: 98f50deab0ea00ccc2a8837d33354d7973b27f81
+          ref: 901015765e514feea45246b4c955a917180eff59
           path: buck-out/komira
           sparse-checkout: /tools/build/ci/assert_remote/*.zig
           sparse-checkout-cone-mode: false
@@ -170,7 +170,7 @@ jobs:
           key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
       - name: Connect to the farm
         timeout-minutes: 30
-        uses: komira-ai/komira/.github/actions/farm-connect@98f50deab0ea00ccc2a8837d33354d7973b27f81
+        uses: komira-ai/komira/.github/actions/farm-connect@901015765e514feea45246b4c955a917180eff59
         with:
           ts-client-id: ${{ vars.TS_CLIENT_ID }}
           ts-audience: ${{ vars.TS_AUDIENCE }}
@@ -185,7 +185,7 @@ jobs:
         run: cargo xtask farm-workers --buck2 "$RUNNER_TEMP/bin/buck2"
       - name: Build the buildrules command line on the farm, local 0
         timeout-minutes: 30
-        uses: komira-ai/komira/.github/actions/buck2-farm@98f50deab0ea00ccc2a8837d33354d7973b27f81
+        uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
@@ -199,7 +199,7 @@ jobs:
         run: cargo xtask farm-table --buck2 "$RUNNER_TEMP/bin/buck2" --buildrules "$RUNNER_TEMP/buildrules-cli" --patch "$RUNNER_TEMP/buildrules-sync/buildrules-sync.patch" --summary "$GITHUB_STEP_SUMMARY" --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
       - name: buck2 build //:ci on the farm, local 0
         timeout-minutes: 150
-        uses: komira-ai/komira/.github/actions/buck2-farm@98f50deab0ea00ccc2a8837d33354d7973b27f81
+        uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote

@@ -106,10 +106,10 @@ fn the_same_job_in_another_pull_request_workflow_is_refused() {
         "job build: `id-token: write` is not allowed in ci.yml".to_owned(),
         "job build: privileged on pull_request (`id-token: write`)".to_owned(),
         format!(
-            "line {connect}: `uses: {FARM_CONNECT}@98f50deab0ea00ccc2a8837d33354d7973b27f81` has no version comment (`# v1.2.3`) on its line"
+            "line {connect}: `uses: {FARM_CONNECT}@901015765e514feea45246b4c955a917180eff59` has no version comment (`# v1.2.3`) on its line"
         ),
         format!(
-            "line {farm}: `uses: {BUCK2_FARM}@98f50deab0ea00ccc2a8837d33354d7973b27f81` has no version comment (`# v1.2.3`) on its line"
+            "line {farm}: `uses: {BUCK2_FARM}@901015765e514feea45246b4c955a917180eff59` has no version comment (`# v1.2.3`) on its line"
         ),
     ] {
         assert!(found.contains(&want), "{want} is not in {found:#?}");
@@ -166,7 +166,7 @@ fn only_farm_connect_goes_without_a_version_comment_and_only_pinned() {
     let unpinned = format!("{FARM_CONNECT}@main");
     assert_eq!(
         problems_with(
-            &format!("{FARM_CONNECT}@98f50deab0ea00ccc2a8837d33354d7973b27f81"),
+            &format!("{FARM_CONNECT}@901015765e514feea45246b4c955a917180eff59"),
             &unpinned
         ),
         [
@@ -204,7 +204,7 @@ fn exactly_one_step_uses_farm_connect() {
     // rule above would then not see.
     assert_eq!(
         problems_with(
-            &format!("{FARM_CONNECT}@98f50deab0ea00ccc2a8837d33354d7973b27f81"),
+            &format!("{FARM_CONNECT}@901015765e514feea45246b4c955a917180eff59"),
             "example/join@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa # v1.0.0"
         ),
         [
@@ -214,10 +214,10 @@ fn exactly_one_step_uses_farm_connect() {
     );
     // A name that only starts with farm-connect's is another action: it needs a version comment,
     // and the step is no farm-connect step.
-    let lookalike = format!("{FARM_CONNECT}-fork@98f50deab0ea00ccc2a8837d33354d7973b27f81");
+    let lookalike = format!("{FARM_CONNECT}-fork@901015765e514feea45246b4c955a917180eff59");
     assert_eq!(
         problems_with(
-            &format!("{FARM_CONNECT}@98f50deab0ea00ccc2a8837d33354d7973b27f81"),
+            &format!("{FARM_CONNECT}@901015765e514feea45246b4c955a917180eff59"),
             &lookalike
         ),
         [
@@ -234,7 +234,7 @@ fn exactly_one_step_uses_farm_connect() {
 /// The step of the committed file that builds `//:ci`.
 const CI_STEP: &str = "      - name: buck2 build //:ci on the farm, local 0
         timeout-minutes: 150
-        uses: komira-ai/komira/.github/actions/buck2-farm@98f50deab0ea00ccc2a8837d33354d7973b27f81
+        uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
@@ -423,14 +423,14 @@ fn the_tool_is_built_from_komiras_sources_at_the_actions_commit() {
     let pins = [PINS_PROBLEM];
     assert_eq!(
         problems_with(
-            "          ref: 98f50deab0ea00ccc2a8837d33354d7973b27f81\n",
+            "          ref: 901015765e514feea45246b4c955a917180eff59\n",
             &format!("          ref: {other}\n")
         ),
         pins
     );
     assert_eq!(
         problems_with(
-            &format!("{FARM_CONNECT}@98f50deab0ea00ccc2a8837d33354d7973b27f81"),
+            &format!("{FARM_CONNECT}@901015765e514feea45246b4c955a917180eff59"),
             &format!("{FARM_CONNECT}@{other}")
         ),
         pins

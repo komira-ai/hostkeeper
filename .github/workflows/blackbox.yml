@@ -122,7 +122,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: komira-ai/komira
-          ref: 98f50deab0ea00ccc2a8837d33354d7973b27f81
+          ref: 901015765e514feea45246b4c955a917180eff59
           path: buck-out/komira
           sparse-checkout: /tools/build/ci/assert_remote/*.zig
           sparse-checkout-cone-mode: false
@@ -134,7 +134,7 @@ jobs:
         run: '"$RUNNER_TEMP/zig-checked/zig-x86_64-linux-$ZIG_VERSION/zig" build-exe -OReleaseSafe -target x86_64-linux-musl -fstrip --cache-dir "$RUNNER_TEMP/zig-local-cache" --global-cache-dir "$RUNNER_TEMP/zig-global-cache" -femit-bin="$RUNNER_TEMP/bin/assert_remote" buck-out/komira/tools/build/ci/assert_remote/assert_remote.zig'
       - name: Connect to the farm
         timeout-minutes: 30
-        uses: komira-ai/komira/.github/actions/farm-connect@98f50deab0ea00ccc2a8837d33354d7973b27f81
+        uses: komira-ai/komira/.github/actions/farm-connect@901015765e514feea45246b4c955a917180eff59
         with:
           ts-client-id: ${{ vars.TS_CLIENT_ID }}
           ts-audience: ${{ vars.TS_AUDIENCE }}
@@ -149,7 +149,7 @@ jobs:
         run: cargo xtask farm-workers --buck2 "$RUNNER_TEMP/bin/buck2"
       - name: buck2 build //:blackbox on the farm, local 0
         timeout-minutes: 150
-        uses: komira-ai/komira/.github/actions/buck2-farm@98f50deab0ea00ccc2a8837d33354d7973b27f81
+        uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
