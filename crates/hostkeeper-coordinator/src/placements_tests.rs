@@ -68,6 +68,7 @@ fn the_three_families_are_read_by_host_and_nothing_else() {
         js_placement_refusals_total{ host = \"mac-1\" , reason=\"cpu\" } 3 1800000000000\n\
         js_placement_refusals_total{host=\"a\\\"b\\\\c\\nd\",reason=\"cpu\"} 1\n\
         js_placement_refusals_total{reason=\"cpu\"} 9\n\
+        js_placement_refusals_total 5\n\
         js_placement_refusals_total{host=\"mac-9\"} 9\n\
         js_host_cpu_booked_millicores{host=\"mac-1\"} 0\n\
         js_host_memory_booked_bytes{host=\"mac-1\"} 0\n\
@@ -78,7 +79,8 @@ fn the_three_families_are_read_by_host_and_nothing_else() {
         js_host_providers_down{host=\"mac-1\",provider=\"lfs\"} 0\n\
         js_host_providers_down{host=\"mac-2\"} 1\n\
         js_job_placements_total{host=\"node-3\"} 12\n\
-        js_jobs{state=\"queued\"} 40\n";
+        js_jobs{state=\"queued\"} 40\n\
+        js_placement_refusals_total 5\n";
     let reading = parse(text);
     let refusals: BTreeMap<(String, String), u64> = [
         (("a\"b\\c\nd", "cpu"), 1),
@@ -116,6 +118,7 @@ fn a_malformed_line_is_passed_over_and_an_odd_count_is_0() {
         js_placement_refusals_total{host=h4,reason=\"cpu\"} 1\n\
         js_placement_refusals_total{host=\"h5,reason=\"cpu\" 1\n\
         js_placement_refusals_total{host=\"h6\\\n\
+        js_placement_refusals_total{host=\"h7\n\
         js_placement_refusals_total\n\
         js_placement_refusals_total{host=\"n1\",reason=\"cpu\"} -4\n\
         js_placement_refusals_total{host=\"n2\",reason=\"cpu\"} NaN\n\

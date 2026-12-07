@@ -316,12 +316,17 @@ pub(crate) fn refusing_hosts(
 
 /// The alert of `id`, refusing as `refusing` says, at `now`.
 fn alert(id: &HostId, refusing: &Refusing, now: Duration) -> Alert {
-    // The reason of the most refusals; of two with as many, the first by name.
-    let most = refusing
+    // The reason of the most refusals; of two with as many, the first by name (the map's order).
+    let (reason, count) = refusing
         .refusals
         .iter()
-        .max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0)));
-    let (reason, count) = most.map_or(("", 0), |(reason, count)| (reason.as_str(), *count));
+        .fold(("", 0), |most, (reason, &count)| {
+            if count > most.1 {
+                (reason.as_str(), count)
+            } else {
+                most
+            }
+        });
     let (why, tag) = match (reason, refusing.down.is_empty()) {
         (PROVIDER_DOWN, true) => (
             "because a mount provider its jobs name is down on the host".to_owned(),

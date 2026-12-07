@@ -394,20 +394,28 @@ async fn a_failed_read_keeps_the_runs_as_they_were() {
 }
 
 /// Proves: the coordinator's loop reads the job server at once and again every [`READ_EVERY`] on
-/// the paused clock, a failed read included; without an address it never dials.
+/// the paused clock, after a read that succeeded and after one that failed; without an address
+/// it never dials.
 /// Catches: a loop that reads once and stops, stops at a failure, or reads a job server no one
 /// named.
 #[tokio::test(start_paused = true)]
 async fn the_loop_reads_at_once_and_every_minute_and_never_without_an_address() {
-    let stand_in = StandIn::new(Answer::Bytes(answer("500 Internal Server Error", b"")));
+    let stand_in = StandIn::serving(&mac_1(0, 0));
     let rig = rig_reading("refuses-jobs-loop", &stand_in);
     let task = tokio::spawn(read_every(Arc::new(rig.coordinator), READ_EVERY));
     until(&stand_in, 1).await;
+    *stand_in
+        .answer
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) =
+        Answer::Bytes(answer("500 Internal Server Error", b""));
     tokio::time::advance(READ_EVERY - Duration::from_secs(1)).await;
     settle().await;
     assert_eq!(stand_in.heads().len(), 1);
     tokio::time::advance(Duration::from_secs(1)).await;
     until(&stand_in, 2).await;
+    tokio::time::advance(READ_EVERY).await;
+    until(&stand_in, 3).await;
     task.abort();
 
     let silent = StandIn::serving(&mac_1(0, 0));
