@@ -220,20 +220,19 @@ impl Coordinator {
         };
         let now = self.ops.unix_now();
         for (service, said) in heard {
-            if said.counts_unhealthy() && !held.contains_key(service) {
-                if let Err(why) = store.begin(host.as_str(), service, now) {
-                    tracing::warn!(host_id = %host, %service, %why, "that a service became unhealthy could not be written");
-                }
+            if said.counts_unhealthy()
+                && !held.contains_key(service)
+                && let Err(why) = store.begin(host.as_str(), service, now)
+            {
+                tracing::warn!(host_id = %host, %service, %why, "that a service became unhealthy could not be written");
             }
         }
         for service in held.keys() {
             let unhealthy = heard
                 .get(service)
                 .is_some_and(ServiceSaid::counts_unhealthy);
-            if !unhealthy {
-                if let Err(why) = store.end(host.as_str(), service) {
-                    tracing::warn!(host_id = %host, %service, %why, "that a service is no longer unhealthy could not be written");
-                }
+            if !unhealthy && let Err(why) = store.end(host.as_str(), service) {
+                tracing::warn!(host_id = %host, %service, %why, "that a service is no longer unhealthy could not be written");
             }
         }
     }

@@ -171,8 +171,7 @@ pub struct Coordinator {
     pub(crate) hardware: Arc<dyn crate::hardware_log::HardwareLog>,
     /// Each host's last health and capacity baseline ([`crate::host_health`]).
     pub(crate) health: crate::host_health::HealthState,
-    /// Each host's last word of its services, and when each became unhealthy
-    /// ([`crate::service_health`]).
+    /// Each host's last word of its services, and their unhealthy seconds ([`crate::service_health`]).
     pub(crate) service_health: crate::service_health::ServiceHealth,
     /// Told when CI's set of a desired state finds the fleet's lock held and waits for it: a
     /// test's progress event, so a race is made to happen rather than waited for.

@@ -19,8 +19,7 @@
 //!   rows, in one transaction; its caller holds its store's lock while it waits for it, so the
 //!   commits of one store land in the order the coordinator makes them.
 //! - **Reads** that are not decisions (`Audit.List`, the enrollment lists, the alerts' scans) run
-//!   on a second, read-only session, so a long list never holds a commit. They see committed rows
-//!   only.
+//!   on a second, read-only session, so a long list never holds a commit; they see committed rows.
 //! - **A lost session**: every call is answered at once that it is lost ([`Health::Lost`]), and
 //!   each heartbeat asks for a revival ([`Backend::revive`]), which the writer's thread makes. A
 //!   commit of unknown outcome is settled at the revival by its row of `tx_ledger`, and what it

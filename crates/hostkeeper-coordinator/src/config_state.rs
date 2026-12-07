@@ -533,13 +533,7 @@ pub(super) fn unhealthy_of(
 /// `--alert-cert-window-secs`, `--alert-unhealthy-secs`, `--alert-restarts` and
 /// `--alert-cause-window-secs`.
 pub(crate) fn alert_thresholds(flags: &Serve) -> Thresholds {
-    Thresholds {
-        silent_after: Duration::from_secs(flags.alert_silent_host_secs),
-        cert_window_secs: flags.alert_cert_window_secs,
-        unhealthy_secs: flags.alert_unhealthy_secs,
-        restarts: flags.alert_restarts,
-        cause_window_secs: flags.alert_cause_window_secs,
-    }
+    flags.alerts.thresholds()
 }
 
 /// The lock of `path`, taken by `lock`.

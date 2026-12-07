@@ -114,8 +114,9 @@ fn a_fresh_database_gets_every_migration_in_order() {
 fn a_migration_that_fails_is_rolled_back_whole_and_stops_the_start() {
     let db = TestDatabase::new();
     let shipped = migrate::checked(&migrate::SHIPPED).expect("the shipped set");
+    let next = newest() + 1;
     let failing = Migration {
-        version: 35,
+        version: next,
         name: "half",
         older: OlderReleases::Refuse,
         sql: "CREATE TABLE half (x int); SELECT 1/0;",
@@ -128,14 +129,16 @@ fn a_migration_that_fails_is_rolled_back_whole_and_stops_the_start() {
     assert!(matches!(
         error,
         ApplyError::Failed {
-            version: 35,
+            version,
             name: "half",
             ..
-        }
+        } if version == next
     ));
     assert_eq!(
         error.to_string(),
-        "migration 35 (half) failed and was rolled back: ERROR: division by zero (SQLSTATE 22012)"
+        format!(
+            "migration {next} (half) failed and was rolled back: ERROR: division by zero (SQLSTATE 22012)"
+        )
     );
     assert_eq!(
         db.rows("SELECT to_regclass('hostkeeper.half')::text"),
@@ -145,7 +148,7 @@ fn a_migration_that_fails_is_rolled_back_whole_and_stops_the_start() {
 
     // A migration that works is run, once, and its number answered.
     let good = Migration {
-        version: 35,
+        version: next,
         name: "later",
         older: OlderReleases::MayRun,
         sql: "CREATE TABLE later (x int)",
@@ -156,10 +159,14 @@ fn a_migration_that_fails_is_rolled_back_whole_and_stops_the_start() {
         let ran = migrate::apply(session, &set).expect("the set applies");
         (ran, migrate::apply(session, &set).expect("and again"))
     });
-    assert_eq!((ran, again), (vec![35], Vec::<i32>::new()));
+    assert_eq!((ran, again), (vec![next], Vec::<i32>::new()));
     assert_eq!(
         versions(&db),
-        [shipped_rows(), vec![row("35", "later", "may-run")]].concat()
+        [
+            shipped_rows(),
+            vec![row(&next.to_string(), "later", "may-run")]
+        ]
+        .concat()
     );
 }
 
@@ -202,18 +209,21 @@ fn a_migration_marked_refuse_stops_an_older_release_and_may_run_does_not() {
     let db = TestDatabase::new();
     let (store, _) = db.open("first").expect("the store opens");
     store.stop();
-    db.run(
-        "INSERT INTO schema_version (version, name, older_releases) VALUES (35, 'later', 'refuse')",
-    )
+    let next = newest() + 1;
+    db.run(&format!(
+        "INSERT INTO schema_version (version, name, older_releases) VALUES ({next}, 'later', 'refuse')"
+    ))
     .expect("a later migration is recorded");
     let error = db.open("older").err().expect("an older release is refused");
     assert!(matches!(error, DatabaseError::Schema(_)));
     assert_eq!(
         error.to_string(),
-        "the database's schema is newer than this coordinator (migration 35, later)"
+        format!("the database's schema is newer than this coordinator (migration {next}, later)")
     );
-    db.run("UPDATE schema_version SET older_releases = 'may-run' WHERE version = 35")
-        .expect("the rule is changed");
+    db.run(&format!(
+        "UPDATE schema_version SET older_releases = 'may-run' WHERE version = {next}"
+    ))
+    .expect("the rule is changed");
     let (store, _) = db.open("older").expect("an older release may run");
     store.stop();
 }

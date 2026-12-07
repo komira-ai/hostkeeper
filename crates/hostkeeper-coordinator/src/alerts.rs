@@ -726,7 +726,6 @@ fn alert_proto(observed: Observed) -> proto::Alert {
         events: alert.said.events,
         finding: subject.finding,
         likely_cause: alert.said.likely_cause,
-        ..proto::Alert::default()
     }
 }
 
@@ -966,7 +965,7 @@ mod cause;
 mod thresholds;
 
 pub use thresholds::{
-    DEFAULT_CAUSE_WINDOW_SECS, DEFAULT_CERT_WINDOW_SECS, DEFAULT_RESTARTS,
+    AlertFlags, DEFAULT_CAUSE_WINDOW_SECS, DEFAULT_CERT_WINDOW_SECS, DEFAULT_RESTARTS,
     DEFAULT_SILENT_HOST_SECS, DEFAULT_UNHEALTHY_SECS, Thresholds,
 };
 
