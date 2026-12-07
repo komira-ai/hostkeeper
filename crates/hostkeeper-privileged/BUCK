@@ -32,7 +32,8 @@ cargo_package(
 #   )
 #
 # and likewise `service_manager_contract_force_over_half_done`,
-# `service_manager_contract_os_updates` and `service_manager_contract_restart_keeps_instance`.
+# `service_manager_contract_os_updates` and `service_manager_contract_restart_keeps_instance`,
+# each then built by the root `//:blackbox`, which a release waits for (blackbox.yml).
 # What they wait on, in the order of that page's section 5: the guest image target (step 1), the
 # Linux VM driver in jobscheduler's agent (step 2), and the client side: jobscheduler's
 # `JobSpec.runtime = vm`, kbf's `kbf-lease=vm` and buildrules' `vm_image` (step 3).

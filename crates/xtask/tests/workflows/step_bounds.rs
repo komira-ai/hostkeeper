@@ -10,8 +10,13 @@
 use super::lint::{entries, entry};
 use super::yaml::{Node, Value};
 
-/// The workflows the rule holds: the farm lane and the macOS build on a farm Mac.
-pub const FILES: [&str; 2] = [super::farm::FILE, super::mac_farm::FILE];
+/// The workflows the rule holds: the black-box suites' build on the farm, the farm lane and the
+/// macOS build on a farm Mac.
+pub const FILES: [&str; 3] = [
+    super::blackbox::FILE,
+    super::farm::FILE,
+    super::mac_farm::FILE,
+];
 
 /// A `timeout-minutes` value read as a whole number of minutes from 1, `None` when it is not one
 /// (an expression, a fraction, 0, text).

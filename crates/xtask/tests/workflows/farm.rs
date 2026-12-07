@@ -4,11 +4,12 @@
 //! It is the one workflow that runs for a pull request with a job that holds a write scope: its
 //! job [`JOB`] holds `id-token: write`, so that komira's farm-connect action ([`FARM_CONNECT`])
 //! can join the farm's private network with the job's OIDC token (workload identity federation:
-//! no stored secret). [`super::lint`] allows that scope to this job alone, under its exact `if:`
-//! ([`JOB_IF`]: a push to main, or a pull request from a branch of this repository that is not
-//! Dependabot's; a fork's pull request gets no token and is skipped), and lets this file, and no
-//! other, pin farm-connect and komira's buck2-farm action ([`BUCK2_FARM`]) by commit with no
-//! version comment (komira tags no release of them). Every other rule of [`super::lint`] holds for
+//! no stored secret). [`super::lint`] allows that scope to this job, of the pull-request
+//! workflows, alone, under its exact `if:` ([`JOB_IF`]: a push to main, or a pull request from a
+//! branch of this repository that is not Dependabot's; a fork's pull request gets no token and is
+//! skipped), and lets the files of [`FILES`] alone (this one and the black-box suites' build,
+//! [`super::blackbox`], which runs for no pull request) pin farm-connect and komira's buck2-farm
+//! action ([`BUCK2_FARM`]) by commit with no version comment (komira tags no release of them). Every other rule of [`super::lint`] holds for
 //! the file as for any pull-request workflow: no secret and no token named, no other write scope,
 //! no root, no macOS, a Linux x86_64 runner; and [`super::step_bounds`] gives every step a
 //! `timeout-minutes` under the job's.
@@ -51,6 +52,10 @@ use super::yaml::{Node, Value};
 
 /// The workflow.
 pub const FILE: &str = "farm.yml";
+/// The workflows that reach the farm through farm-connect and buck2-farm: this one and the
+/// black-box suites' ([`super::blackbox`]). Each may pin the two actions by commit alone and check
+/// out the tool's sources beside its `cargo xtask`.
+pub const FILES: [&str; 2] = [FILE, super::blackbox::FILE];
 /// Its one job, the one that may hold `id-token: write` on a pull request.
 pub const JOB: &str = "build";
 /// The runner of [`JOB`].
@@ -164,18 +169,19 @@ pub fn id_token_job(file: &str, name: &str) -> bool {
 }
 
 /// The commit `value`, a `uses:` value, pins the action `action` to, when it names that action.
-fn pin<'a>(value: &'a str, action: &str) -> Option<&'a str> {
+pub fn pin<'a>(value: &'a str, action: &str) -> Option<&'a str> {
     value.strip_prefix(action)?.strip_prefix('@')
 }
 
 /// Whether the `uses:` value `value` in `file` is farm-connect or buck2-farm pinned where it may
-/// be.
+/// be: in one of [`FILES`].
 pub fn unversioned_pin_allowed(file: &str, value: &str) -> bool {
-    file == FILE && (pin(value, FARM_CONNECT).is_some() || pin(value, BUCK2_FARM).is_some())
+    FILES.contains(&file)
+        && (pin(value, FARM_CONNECT).is_some() || pin(value, BUCK2_FARM).is_some())
 }
 
 /// The scalars of the mapping `node`, by key; `None` when a key or value is not a scalar.
-fn scalar_map(node: &Node) -> Option<BTreeMap<&str, &str>> {
+pub fn scalar_map(node: &Node) -> Option<BTreeMap<&str, &str>> {
     match &node.value {
         Value::Map(entries) => entries
             .iter()
@@ -203,7 +209,7 @@ fn pull_request_and_push_to_main(on: Option<&Node>) -> bool {
 }
 
 /// Whether `branches` is the list `[main]`.
-fn only_main(branches: &Node) -> bool {
+pub fn only_main(branches: &Node) -> bool {
     match &branches.value {
         Value::Seq(items) => matches!(&items[..], [only] if only.as_str() == Some("main")),
         _ => false,
@@ -211,7 +217,7 @@ fn only_main(branches: &Node) -> bool {
 }
 
 /// The steps of `job`.
-fn steps(job: &Node) -> &[Node] {
+pub fn steps(job: &Node) -> &[Node] {
     match entry(job, "steps").map(|s| &s.value) {
         Some(Value::Seq(items)) => items,
         _ => &[],
@@ -285,37 +291,37 @@ pub fn names_buck2(run: &str) -> bool {
 }
 
 /// The `uses:` of `step`.
-fn uses_of(step: &Node) -> Option<&str> {
+pub fn uses_of(step: &Node) -> Option<&str> {
     entry(step, "uses").and_then(Node::as_str)
 }
 
 /// The `run:` of `step`.
-fn run_of(step: &Node) -> Option<&str> {
+pub fn run_of(step: &Node) -> Option<&str> {
     entry(step, "run").and_then(Node::as_str)
 }
 
 /// The scalar `with:` of `step`, by key.
-fn with_of(step: &Node) -> Option<BTreeMap<&str, &str>> {
+pub fn with_of(step: &Node) -> Option<BTreeMap<&str, &str>> {
     entry(step, "with").and_then(scalar_map)
 }
 
 /// `map` with its values borrowed, to compare with a [`with_of`].
-fn borrowed<'a>(map: &'a BTreeMap<&'static str, String>) -> BTreeMap<&'a str, &'a str> {
+pub fn borrowed<'a>(map: &'a BTreeMap<&'static str, String>) -> BTreeMap<&'a str, &'a str> {
     map.iter().map(|(k, v)| (*k, v.as_str())).collect()
 }
 
 /// The positions of the steps of `steps` that `keep` keeps.
-fn positions(steps: &[Node], keep: impl Fn(&Node) -> bool) -> Vec<usize> {
+pub fn positions(steps: &[Node], keep: impl Fn(&Node) -> bool) -> Vec<usize> {
     (0..steps.len()).filter(|&i| keep(&steps[i])).collect()
 }
 
 /// Whether `step` checks out komira's sources.
-fn checks_out_komira(step: &Node) -> bool {
+pub fn checks_out_komira(step: &Node) -> bool {
     uses_of(step).is_some_and(|u| u.starts_with(CHECKOUT))
         && with_of(step).is_some_and(|w| w.get("repository") == Some(&KOMIRA))
 }
 
-/// Whether `step` of the workflow `file` is the checkout of the tool's sources in [`FILE`]: its
+/// Whether `step` of the workflow `file` is the checkout of the tool's sources in one of [`FILES`]: its
 /// `with:` exactly [`tool_checkout`] at its own `ref:`. It writes into `buck-out/komira` alone,
 /// so the job's `cargo xtask` still runs the xtask of the workspace's own checkout
 /// ([`super::release_ref`] lets it stand in a job that calls xtask).
@@ -325,7 +331,9 @@ pub fn is_tool_checkout(file: &str, step: &Node) -> bool {
         .as_ref()
         .and_then(|w| w.get("ref").copied())
         .unwrap_or_default();
-    file == FILE && checks_out_komira(step) && with == Some(borrowed(&tool_checkout(commit)))
+    FILES.contains(&file)
+        && checks_out_komira(step)
+        && with == Some(borrowed(&tool_checkout(commit)))
 }
 
 /// What is wrong with the job [`JOB`].

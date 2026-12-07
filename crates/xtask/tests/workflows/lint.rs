@@ -11,9 +11,10 @@
 //!   the spaces before and after `#` are free), or names a local path (a
 //!   local action or reusable workflow is code this lint does not read), but the one call of
 //!   [`mac_farm::CALL`] from artifacts.yml ([`mac_farm::local_call_allowed`]), a workflow of
-//!   this directory that this lint reads ([`mac_farm::file_problems`]). In [`farm::FILE`]
-//!   alone, [`farm::FARM_CONNECT`] and [`farm::BUCK2_FARM`] are pinned by commit with no version
-//!   comment: komira tags no release of them;
+//!   this directory that this lint reads ([`mac_farm::file_problems`]). In [`farm::FILES`]
+//!   alone (the farm lane and the black-box suites' build), [`farm::FARM_CONNECT`] and
+//!   [`farm::BUCK2_FARM`] are pinned by commit with no version comment: komira tags no release
+//!   of them;
 //! - a job has no `runs-on` (but a job of [`callers::CALLERS`], or of [`callers::TEMPLATE`], that
 //!   calls the CI client, the job of [`cp_deploy::calls_updater`] that calls
 //!   docker-swarm-updater's deploy workflow, and the job of [`mac_farm::calls_farm`] that calls
@@ -50,6 +51,10 @@
 //!   `image`) is not an image pinned by digest, `<name>[:<tag>]@sha256:<64 lowercase hex>`, or
 //!   a service has no image;
 //! - it is [`pr_device::FILE`] and breaks a rule of its own ([`pr_device::problems`]);
+//! - it is [`blackbox::FILE`] and breaks a rule of its own ([`blackbox::problems`]: its name, its
+//!   one trigger, its one job with no `if:`, its rights, no `continue-on-error` or
+//!   `concurrency`, farm-connect's inputs, and the one build of `//:blackbox` through buck2-farm
+//!   with no `if:`);
 //! - it is [`farm::FILE`] and breaks a rule of its own ([`farm::problems`]: its triggers, its one
 //!   job, its rights, farm-connect's inputs, every buck2 build on the farm through komira's
 //!   buck2-farm action, and the checks between the builds);
@@ -104,6 +109,7 @@
 //! document, an alias to an unfinished node, a document that does not parse.
 
 use super::advisories;
+use super::blackbox;
 use super::callers;
 use super::cp_deploy;
 use super::debs;
@@ -223,11 +229,18 @@ pub const WRITE_ALLOWED: &[Allowed] = &[
     },
 ];
 
-/// The jobs that may hold `id-token: write`, by workflow file and job. The scope writes nothing
-/// to the repository: it lets the job's steps ask GitHub for an OIDC token. The one job is the CI
-/// client's, whose order of steps [`set_desired`] holds; hostkeeper's own deploy waits for no
-/// release channel and so joins no tailnet before its call ([`desired`]).
-pub const ID_TOKEN_ALLOWED: &[(&str, &str)] = &[(set_desired::FILE, set_desired::JOB)];
+/// The jobs that may hold `id-token: write`, by workflow file and job, with no `if:`. The scope
+/// writes nothing to the repository: it lets the job's steps ask GitHub for an OIDC token. The
+/// jobs:
+/// - the black-box suites' build on the farm ([`blackbox::JOB`] of [`blackbox::FILE`], for
+///   farm-connect's tailnet join alone): it runs on a push to main alone, and has no `if:`, since
+///   a skipped run would leave its commit unreleased; [`blackbox`] holds its shape;
+/// - the CI client's, whose order of steps [`set_desired`] holds; hostkeeper's own deploy waits
+///   for no release channel and so joins no tailnet before its call ([`desired`]).
+pub const ID_TOKEN_ALLOWED: &[(&str, &str)] = &[
+    (blackbox::FILE, blackbox::JOB),
+    (set_desired::FILE, set_desired::JOB),
+];
 
 /// The workflow of the privileged tests, after a merge to main and by hand: with
 /// [`net_install::FILE`], one of the two workflows that may run a job as root (`sudo`, a
@@ -490,6 +503,9 @@ pub fn lint(file: &str, text: &str) -> Vec<String> {
     }
     if file == pr_device::FILE {
         problems.extend(pr_device::problems(&doc));
+    }
+    if file == blackbox::FILE {
+        problems.extend(blackbox::problems(&doc));
     }
     if file == farm::FILE {
         problems.extend(farm::problems(&doc));

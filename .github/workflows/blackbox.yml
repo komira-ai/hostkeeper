@@ -1,0 +1,161 @@
+# The black-box suites a release waits for: `buck2 build //:blackbox` on the build farm, for every
+# push to main. `//:blackbox` (the root BUCK) is the contract tests of hostkeeper-contract: the
+# coordinator's wire (tests/coordinator_wire) and the daemon's heartbeat (tests/daemon_heartbeat),
+# each the real component through its external interface beside stand-ins for the others, run as
+# build actions on the farm. A test target's `.passed` marker exists only if every test of it
+# passed, so the build fails when one test fails.
+#
+# release.yml releases a commit only once this workflow, ci and artifacts each have a successful
+# push run on main for it (`release plan` and `release locate`, REQUIRED_WORKFLOWS of
+# crates/xtask/src/release/contract.rs), and the completion of a run of this workflow starts
+# release.yml as theirs does. A red run holds that commit, and a run that has not completed holds
+# every newer commit with it. There is no flag, variable or input that releases past it: a commit
+# whose run failed is released only by a successful run of the same commit (a re-run of the job;
+# a farm outage is answered the same way, once the farm answers), or by a newer commit whose own
+# run passes.
+#
+# It runs on a push to main alone: no pull request (ci.yml stays the pull-request gate, farm.yml
+# builds the same tests there, advisory), no `paths` filter (a commit without a run of this
+# workflow is never released), and no `workflow_dispatch` (the planner reads push runs alone). No
+# run cancels another: each commit needs its own.
+#
+# The farm is reached as farm.yml reaches it: komira's farm-connect action, pinned by commit,
+# joins the farm's private network with this job's OIDC token (the one use of its
+# `id-token: write`) and writes the farm's buckconfig from the organisation's variables; the build
+# is a step of komira's buck2-farm action at the same commit (its watchdog ends and runs again a
+# run hung on a dead connection to the farm, and it fails a run whose summary does not say
+# `local: 0`), with the tool assert_remote built here from komira's sources at that commit. The
+# workflow lint holds this file's shape (crates/xtask/tests/workflows/blackbox.rs) and gives every
+# step a `timeout-minutes` under the job's (step_bounds.rs), with the bounds of farm.yml's same
+# steps (docs/farm.md, "Time limits").
+name: blackbox
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  blackbox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      # For farm-connect's tailnet join alone: the OIDC token the farm's network trusts.
+      id-token: write
+    env:
+      BUCK2_VERSION: 2026-09-15
+      BUCK2_SHA256: 1268fce33fb61273091dd5dd8c60b65de1521a3caa36b88983813e882b7ffd89
+      # komira's pin of Zig for its build tools, as farm.yml's.
+      ZIG_VERSION: 0.15.2
+      ZIG_SHA256: 02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+        timeout-minutes: 10
+      - name: Restore the pinned buck2.zst from the cache
+        id: buck2-cache
+        timeout-minutes: 10
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/buck2.zst
+          key: pinned-buck2-${{ env.BUCK2_VERSION }}-${{ env.BUCK2_SHA256 }}
+      - name: Download buck2 on a cache miss (HTTPS only, redirects included)
+        id: buck2-download
+        if: ${{ steps.buck2-cache.outputs.cache-hit != 'true' }}
+        timeout-minutes: 15
+        run: curl --proto =https --proto-redir =https --tlsv1.2 --fail --retry 60 --retry-delay 10 --retry-max-time 600 --retry-all-errors --silent --show-error --location --output "$RUNNER_TEMP/buck2.zst" "https://github.com/facebook/buck2/releases/download/$BUCK2_VERSION/buck2-x86_64-unknown-linux-gnu.zst"
+      - name: Say why the job stops when buck2.zst is neither cached nor downloadable
+        if: ${{ !cancelled() && steps.buck2-download.outcome == 'failure' }}
+        timeout-minutes: 5
+        run: echo "::error::buck2.zst is not in the actions cache and its download from GitHub failed, so this job cannot go on until GitHub serves it again"
+      - name: Install buck2 (pinned checksum)
+        id: buck2-check
+        timeout-minutes: 15
+        run: cargo xtask install-tool --download "$RUNNER_TEMP/buck2.zst" --sha256 "$BUCK2_SHA256" --out "$RUNNER_TEMP/bin/buck2" --extract zst
+      - name: Save the checked buck2.zst to the cache
+        if: ${{ !cancelled() && steps.buck2-check.outcome == 'success' && steps.buck2-cache.outputs.cache-hit != 'true' }}
+        timeout-minutes: 10
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/buck2.zst
+          key: ${{ steps.buck2-cache.outputs.cache-primary-key }}
+      - name: Restore the pinned zig.tar.xz from the cache
+        id: zig-cache
+        timeout-minutes: 10
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/zig.tar.xz
+          key: pinned-zig-${{ env.ZIG_VERSION }}-${{ env.ZIG_SHA256 }}
+      - name: Download Zig on a cache miss (HTTPS only, redirects included)
+        id: zig-download
+        if: ${{ steps.zig-cache.outputs.cache-hit != 'true' }}
+        timeout-minutes: 15
+        run: curl --proto =https --proto-redir =https --tlsv1.2 --fail --retry 60 --retry-delay 10 --retry-max-time 600 --retry-all-errors --silent --show-error --location --output "$RUNNER_TEMP/zig.tar.xz" "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
+      - name: Say why the job stops when zig.tar.xz is neither cached nor downloadable
+        if: ${{ !cancelled() && steps.zig-download.outcome == 'failure' }}
+        timeout-minutes: 5
+        run: echo "::error::zig.tar.xz is not in the actions cache and its download from ziglang.org failed, so this job cannot go on until ziglang.org serves it again"
+      - name: Check Zig (pinned checksum)
+        id: zig-check
+        timeout-minutes: 10
+        run: cargo xtask install-tool --download "$RUNNER_TEMP/zig.tar.xz" --sha256 "$ZIG_SHA256" --out "$RUNNER_TEMP/zig-checked/zig.tar.xz"
+      - name: Save the checked zig.tar.xz to the cache
+        if: ${{ !cancelled() && steps.zig-check.outcome == 'success' && steps.zig-cache.outputs.cache-hit != 'true' }}
+        timeout-minutes: 10
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/zig.tar.xz
+          key: ${{ steps.zig-cache.outputs.cache-primary-key }}
+      - name: Unpack the checked Zig
+        timeout-minutes: 10
+        run: tar --extract --xz --file "$RUNNER_TEMP/zig-checked/zig.tar.xz" --directory "$RUNNER_TEMP/zig-checked"
+      # assert_remote's sources at the commit of the two komira actions (the workflow lint holds
+      # the three to one commit), the .zig files of its directory alone, into buck-out/, which git
+      # and buck2 both pass over.
+      - name: Check out komira's assert_remote at the actions' commit
+        timeout-minutes: 10
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: komira-ai/komira
+          ref: b2080fe989248adf9b47d4bd14c0ecefa0802f79
+          path: buck-out/komira
+          sparse-checkout: /tools/build/ci/assert_remote/*.zig
+          sparse-checkout-cone-mode: false
+          filter: blob:none
+          persist-credentials: false
+      # As komira's zig_exe builds it: ReleaseSafe, a static musl executable, stripped.
+      - name: Build assert_remote, the buck2-farm action's tool
+        timeout-minutes: 15
+        run: '"$RUNNER_TEMP/zig-checked/zig-x86_64-linux-$ZIG_VERSION/zig" build-exe -OReleaseSafe -target x86_64-linux-musl -fstrip --cache-dir "$RUNNER_TEMP/zig-local-cache" --global-cache-dir "$RUNNER_TEMP/zig-global-cache" -femit-bin="$RUNNER_TEMP/bin/assert_remote" buck-out/komira/tools/build/ci/assert_remote/assert_remote.zig'
+      - name: Connect to the farm
+        timeout-minutes: 30
+        uses: komira-ai/komira/.github/actions/farm-connect@b2080fe989248adf9b47d4bd14c0ecefa0802f79
+        with:
+          ts-client-id: ${{ vars.TS_CLIENT_ID }}
+          ts-audience: ${{ vars.TS_AUDIENCE }}
+          farm-address: ${{ vars.FARM_ADDRESS }}
+          farm-instance: ${{ vars.FARM_INSTANCE }}
+          farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
+          tls: ${{ vars.FARM_TLS || 'false' }}
+      # `buck2 audit config` of the worker property set that .buckconfig hands to buildrules
+      # (crates/xtask/src/farm.rs): it reads buck2's configuration and builds nothing.
+      - name: buck2 has the farm's workers
+        timeout-minutes: 10
+        run: cargo xtask farm-workers --buck2 "$RUNNER_TEMP/bin/buck2"
+      - name: buck2 build //:blackbox on the farm, local 0
+        timeout-minutes: 150
+        uses: komira-ai/komira/.github/actions/buck2-farm@b2080fe989248adf9b47d4bd14c0ecefa0802f79
+        with:
+          buck2: ${{ runner.temp }}/bin/buck2
+          assert-remote: ${{ runner.temp }}/bin/assert_remote
+          args: build //:blackbox
+      # The daemon outlives the steps that started it: stop it however the job went.
+      - name: Stop buck2's daemon
+        if: ${{ always() && steps.buck2-check.outcome == 'success' }}
+        timeout-minutes: 5
+        run: '"$RUNNER_TEMP/bin/buck2" kill'

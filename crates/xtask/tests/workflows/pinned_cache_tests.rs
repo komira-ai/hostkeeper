@@ -584,6 +584,8 @@ fn every_pinned_download_of_the_repository_is_held_to_the_rule() {
         "artifacts.yml build gh.tar.gz",
         "artifacts.yml build-macos cyclonedx.tar.xz",
         "artifacts.yml build-macos gh.zip",
+        "blackbox.yml blackbox buck2.zst",
+        "blackbox.yml blackbox zig.tar.xz",
         "ci.yml lint cargo-deny.tar.gz",
         "ci.yml lint actionlint.tar.gz",
         "ci.yml test-shard cargo-llvm-cov.tar.gz",

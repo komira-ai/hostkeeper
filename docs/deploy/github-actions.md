@@ -24,10 +24,11 @@ one credential is the OIDC token GitHub issues to the job.
 
 ## The path, end to end
 
-1. **Build and sign.** A push to `main` runs `ci`, `privileged` and `artifacts`. `artifacts`
+1. **Build and sign.** A push to `main` runs `ci`, `privileged`, `artifacts` and `blackbox`. `artifacts`
    builds every file of the release and attests it ([Verify a release](verify-a-release.md)).
-2. **Release.** When `ci` (the unit tests) and `artifacts` (the build) have passed for the
-   commit, `release.yml` plans the release (`plan`), checks every file and attestation again
+2. **Release.** When `ci` (the unit tests), `artifacts` (the build) and `blackbox` (the
+   black-box suites on the build farm) have passed for the commit, `release.yml` plans the
+   release (`plan`), checks every file and attestation again
    (`verify`), and publishes the GitHub release `v<X.Y.Z>` (`publish`). Nothing is rebuilt. No
    release waits for `privileged`, which runs beside it: a red run of it opens an issue
    `RELEASE-RED: hostkeeper privileged: ...` (`release-red.yml`) and releases go on.

@@ -13,9 +13,9 @@
 //! holds nothing: it may never change.
 //!
 //! A commit is released when it is not frozen, not already released, not documentation only,
-//! and every required workflow (the unit tests and the build, [`REQUIRED_WORKFLOWS`]) has a
-//! successful push run on `main` for it. The privileged tests hold no release: a red run of them
-//! is reported by `release red`. Versions come from the first-parent history ([`version::version_in`]), never
+//! and every required workflow (the unit tests, the build and the black-box suites on the build
+//! farm, [`REQUIRED_WORKFLOWS`]) has a successful push run on `main` for it. The privileged tests
+//! hold no release: a red run of them is reported by `release red`. Versions come from the first-parent history ([`version::version_in`]), never
 //! from tags, so a documentation-only commit has its number and later numbers count it.
 //!
 //! A release is published before its image is pushed and before it is set as the desired
