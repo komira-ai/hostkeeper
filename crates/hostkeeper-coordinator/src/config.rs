@@ -68,7 +68,10 @@ use hostkeeper_wire::identity::{
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::accounts::AccountStore;
-use crate::alerts::{DEFAULT_CERT_WINDOW_SECS, DEFAULT_SILENT_HOST_SECS};
+use crate::alerts::{
+    DEFAULT_CAUSE_WINDOW_SECS, DEFAULT_CERT_WINDOW_SECS, DEFAULT_RESTARTS,
+    DEFAULT_SILENT_HOST_SECS, DEFAULT_UNHEALTHY_SECS,
+};
 use crate::audit_file::wall_clock;
 use crate::backup::{Backup, Restore, backup, finish, restore};
 use crate::desired::DesiredStore;
@@ -493,6 +496,23 @@ pub struct Serve {
     /// (`cert_near_expiry`), in seconds; 0 alerts only once it has expired.
     #[arg(long, default_value_t = DEFAULT_CERT_WINDOW_SECS)]
     pub alert_cert_window_secs: u64,
+    /// How long a managed service of a host may be unhealthy before it is an alert
+    /// (`service_unhealthy`), in seconds; it is critical once it has been unhealthy for 30
+    /// minutes.
+    #[arg(
+        long,
+        default_value_t = DEFAULT_UNHEALTHY_SECS,
+        value_parser = clap::value_parser!(u64).range(1..)
+    )]
+    pub alert_unhealthy_secs: u64,
+    /// How many restarts of a managed service's units in 10 minutes a host may report before
+    /// more are an alert (`service_crash_loop`).
+    #[arg(long, default_value_t = DEFAULT_RESTARTS)]
+    pub alert_restarts: u32,
+    /// How long before a host's boot a hardware record of the boot before may be and still be
+    /// named the likely cause of an unhealthy or crash-looping service of the boot, in seconds.
+    #[arg(long, default_value_t = DEFAULT_CAUSE_WINDOW_SECS)]
+    pub alert_cause_window_secs: u64,
 }
 
 /// The directory the binary serves under `/ui/` when `--ui-dir` is absent and this path is a

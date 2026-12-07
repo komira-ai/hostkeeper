@@ -64,6 +64,7 @@ use crate::lock::{LockError, StateLock, lock_path};
 use crate::ops_file::{halts_path, staged_path, unfinished_path};
 use crate::releases::releases_path;
 use crate::repositories::repositories_path;
+use crate::service_health_files::unhealthy_path;
 use crate::verdict_file::verdicts_path;
 
 /// The name of the manifest in a snapshot.
@@ -123,8 +124,9 @@ pub struct StatePaths {
     /// (`<state-file>.repositories`), the spent ids of CI's tokens (`<state-file>.jti`), the
     /// verdicts (`<state-file>.verdicts`), the users and API tokens (`<state-file>.accounts`), the
     /// lab layout (`<state-file>.layout`), the hardware event log
-    /// (`<state-file>.hardware-events`) and the hosts' capacity baselines
-    /// (`<state-file>.baselines`) are beside it, and the lock taken is `<state-file>.lock`, the
+    /// (`<state-file>.hardware-events`), the hosts' capacity baselines
+    /// (`<state-file>.baselines`) and when their services became unhealthy
+    /// (`<state-file>.unhealthy`) are beside it, and the lock taken is `<state-file>.lock`, the
     /// one `serve` holds.
     #[arg(long)]
     pub state_file: PathBuf,
@@ -161,6 +163,7 @@ impl StatePaths {
             ("state-layout", layout_path(state)),
             ("state-hardware-events", hardware_events_path(state)),
             ("state-baselines", baselines_path(state)),
+            ("state-unhealthy", unhealthy_path(state)),
             ("ops", ops.clone()),
             (AUDIT, audit_file::path_of(&ops)),
             ("ops-halts", halts_path(&ops)),

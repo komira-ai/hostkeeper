@@ -11,8 +11,8 @@ use hostkeeper_enrollment::enroll::{EnrollmentStore, HostRunning, RunningService
 use prost::Message as _;
 
 use super::coordinator::approved;
-use super::with_session;
 use super::{SPENT_NOW, TestDatabase};
+use super::{newest, with_session};
 use crate::enrollment::tests::support::NOW;
 use crate::store::postgres::{PgRecords, migrate, parts, records};
 
@@ -257,7 +257,7 @@ fn the_release_before_starts_on_a_database_with_0006_and_this_one_on_its() {
     store.stop();
     assert_eq!(
         older.rows("SELECT version FROM schema_version ORDER BY version"),
-        (1..=34)
+        (1..=newest())
             .map(|n| vec![Some(n.to_string())])
             .collect::<Vec<_>>()
     );

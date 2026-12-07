@@ -2,7 +2,7 @@
 //! `docs/design/coordinator-multi-instance.md`, sections 8 and 9) with the release before, both
 //! ways. Nothing here reads a clock.
 
-use super::{TestDatabase, with_session};
+use super::{TestDatabase, newest, versions_after, with_session};
 use crate::store::postgres::admin_rows::PgAdmin;
 use crate::store::postgres::alert_rows::PgAlerts;
 use crate::store::postgres::migrate;
@@ -24,14 +24,15 @@ fn one(text: &str) -> Vec<Vec<Option<String>>> {
 /// The columns of every table of the database but those of `0025`, and but what `0026` adds
 /// (`fleet_tries` and two columns of `desired` and `group_desired`) and `0027` (a column of
 /// `audit`), `0028` (`xcode_releases`), `0029` (`maintenance_runs` and `maintenance_hosts`), `0033`
-/// (`hardware_events`) and `0034` (`host_baselines`; each has its own test), as text, sorted.
+/// (`hardware_events`), `0034` (`host_baselines`) and `0035` (`service_unhealthy`; each has its own
+/// test), as text, sorted.
 fn old_columns(db: &TestDatabase) -> Vec<Vec<Option<String>>> {
     db.rows(&format!(
         "SELECT table_name, column_name, data_type, is_nullable, column_default \
          FROM information_schema.columns WHERE table_schema = current_schema() \
          AND table_name NOT IN ({}) \
          AND table_name NOT IN ('fleet_tries', 'xcode_releases', 'maintenance_runs', \
-         'maintenance_hosts', 'hardware_events', 'host_baselines') \
+         'maintenance_hosts', 'hardware_events', 'host_baselines', 'service_unhealthy') \
          AND column_name NOT IN ('set_seq', 'set_for', 'api_token') \
          ORDER BY 1, 2",
         TABLES.map(|name| format!("'{name}'")).join(", ")
@@ -86,24 +87,12 @@ fn the_release_before_runs_on_a_database_with_0025_and_this_one_on_its() {
     let (store, _) = old.open("this release").expect("this release starts on it");
     assert_eq!(
         old.rows("SELECT max(version) FROM schema_version"),
-        one("34")
+        one(&newest().to_string())
     );
     assert_eq!(
         old.rows("SELECT version FROM schema_version WHERE version > 24 ORDER BY version"),
-        [
-            one("25"),
-            one("26"),
-            one("27"),
-            one("28"),
-            one("29"),
-            one("30"),
-            one("31"),
-            one("32"),
-            one("33"),
-            one("34")
-        ]
-        .concat(),
-        "0025 ran, and 0026 to 0034 after it"
+        versions_after(24),
+        "0025 ran, and every later migration after it"
     );
     for table in TABLES {
         assert_eq!(

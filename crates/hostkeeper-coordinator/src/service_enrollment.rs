@@ -230,6 +230,7 @@ impl Coordinator {
             self.serial_console_reports.forget(&host);
             self.prerequisites.forget(&host);
             self.health.reports.forget(&host);
+            self.service_health.reports.forget(&host);
             tracing::info!(host_id = %host, "a retiring host reported its update final: slot freed");
             if let Some(enrollment) = &self.enrollment {
                 enrollment.retire(&host);

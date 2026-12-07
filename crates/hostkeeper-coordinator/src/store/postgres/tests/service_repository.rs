@@ -6,7 +6,7 @@ use hostkeeper_proto::hostkeeper::operator::v1::ServicesRefusal as Refusal;
 
 use super::TestDatabase;
 use super::coordinator::Farm;
-use super::with_session;
+use super::{newest, with_session};
 use crate::marks_support::{WEB, operator};
 use crate::repositories_support::repository;
 use crate::store::postgres::migrate;
@@ -102,7 +102,11 @@ fn this_release_starts_on_a_database_the_release_before_migrated_and_runs_0009_a
     store.stop();
 
     let after = db.rows(migrated);
-    assert_eq!(after.len(), 34, "{after:?}");
+    assert_eq!(
+        after.len(),
+        usize::try_from(newest()).expect("a count"),
+        "{after:?}"
+    );
     assert_eq!(after[..8], before[..], "0001 to 0008 were not run again");
     assert_eq!(
         after[8][..2],
@@ -167,7 +171,7 @@ fn the_release_before_runs_on_a_database_this_release_migrated() {
     assert_eq!(ran, Vec::<i32>::new());
     assert_eq!(
         db.rows("SELECT version FROM schema_version ORDER BY version"),
-        (1..=34)
+        (1..=newest())
             .map(|n| vec![Some(n.to_string())])
             .collect::<Vec<_>>()
     );

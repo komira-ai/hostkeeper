@@ -3,7 +3,7 @@
 //! refuses, the runs of the operations state are held in them through the real store, and the
 //! release before runs beside them. Nothing here reads a clock.
 
-use super::{TestDatabase, with_session};
+use super::{TestDatabase, versions_after, with_session};
 use crate::maintenance_runs::tests::sample;
 use crate::store::postgres::migrate;
 use crate::store::{Backend, Commit};
@@ -173,15 +173,8 @@ fn the_release_before_runs_on_a_database_with_0029_and_this_one_on_its() {
     store.stop();
     assert_eq!(
         old.rows("SELECT version FROM schema_version WHERE version > 28 ORDER BY version"),
-        [
-            vec![Some("29".to_owned())],
-            vec![Some("30".to_owned())],
-            vec![Some("31".to_owned())],
-            vec![Some("32".to_owned())],
-            vec![Some("33".to_owned())],
-            vec![Some("34".to_owned())]
-        ],
-        "0029 ran, and 0030 to 0034 after it"
+        versions_after(28),
+        "0029 ran, and every later migration after it"
     );
     assert_eq!(count(&old, "maintenance_runs"), "0");
     assert_eq!(count(&old, "maintenance_hosts"), "0");

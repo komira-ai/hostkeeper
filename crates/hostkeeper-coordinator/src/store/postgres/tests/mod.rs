@@ -273,6 +273,21 @@ impl Drop for TestDatabase {
 /// The coordinator's wall clock in the tests: a fixed second.
 pub(crate) const AT: u64 = 1_900_000_000;
 
+/// The newest migration this release ships.
+pub(crate) fn newest() -> i32 {
+    super::migrate::SHIPPED
+        .last()
+        .map_or(0, |shipped| shipped.0)
+}
+
+/// The rows of `schema_version` a database this release migrated holds after the version `after`,
+/// in order: one row of each version's text.
+pub(crate) fn versions_after(after: i32) -> Vec<Vec<Option<String>>> {
+    (after + 1..=newest())
+        .map(|version| vec![Some(version.to_string())])
+        .collect()
+}
+
 /// The id of a transaction of the ledger, for a landing a test makes by hand.
 pub(crate) const ID: &str = "00000000-0000-0000-0000-000000000001";
 
@@ -366,6 +381,7 @@ mod schema;
 pub(crate) mod seed;
 mod serve;
 mod service_repository;
+mod service_unhealthy_rows;
 mod serving;
 mod session;
 mod sessions_and_jobs;

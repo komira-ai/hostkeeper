@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
-use super::{TestDatabase, admin, off_runtime};
+use super::{TestDatabase, admin, newest, off_runtime};
 use crate::store::conformance_tests::lines;
 use crate::store::postgres::migrate::{self, ApplyError, Migration, MigrationError, OlderReleases};
 use crate::store::postgres::session::Session;
@@ -54,6 +54,7 @@ fn shipped_rows() -> Vec<Vec<Option<String>>> {
         row("32", "maintenance_xcode_check", "may-run"),
         row("33", "hardware_events", "may-run"),
         row("34", "host_baselines", "may-run"),
+        row("35", "service_unhealthy", "may-run"),
     ]
 }
 
@@ -459,7 +460,7 @@ fn starters_that_run_together_apply_each_migration_once() {
         .flat_map(|runner| runner.join().expect("the runner ends"))
         .collect();
     ran.sort_unstable();
-    assert_eq!(ran, (1..=34).collect::<Vec<i32>>());
+    assert_eq!(ran, (1..=newest()).collect::<Vec<i32>>());
     assert_eq!(versions(&db), shipped_rows());
 }
 
@@ -488,7 +489,7 @@ fn a_runner_that_cannot_get_the_runners_lock_runs_nothing() {
     let ran = with_session(&db, move |session| {
         migrate::apply(session, &set).expect("the set applies")
     });
-    assert_eq!(ran, (1..=34).collect::<Vec<i32>>());
+    assert_eq!(ran, (1..=newest()).collect::<Vec<i32>>());
 }
 
 /// How many times the tests below end a store and take its lock at once.

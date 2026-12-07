@@ -295,6 +295,7 @@ impl Coordinator {
             self.serial_console_reports.forget(&id);
             self.prerequisites.forget(&id);
             self.health.reports.forget(&id);
+            self.service_health.reports.forget(&id);
             tracing::info!(host_id = %id, "a retired host held no update: slot freed");
             enrollment.retire(&id);
         }

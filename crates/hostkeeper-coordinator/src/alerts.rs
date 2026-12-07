@@ -76,7 +76,14 @@
 //!   `bmc_missing`: each heard host's hardware event log and last health ([`log_alerts`]), one alert
 //!   for each finding (the records' `code` and `subject`), named by its records in `events`, with
 //!   its own severity for the first and the third and acknowledgeable by an operator; `silent_host`
-//!   is critical.
+//!   is critical;
+//! - `service_unhealthy` and `service_crash_loop`: what each host's last gRPC heartbeat said of
+//!   its managed services ([`crate::service_health`]): a service unhealthy since at least
+//!   `--alert-unhealthy-secs` before (critical after 30 minutes; not in a maintenance turn of the
+//!   host; one alert of the group for an outage of half or more of a group's hosts), and a service
+//!   whose units restarted more than `--alert-restarts` times in 10 minutes ([`service_alerts`]).
+//!   Each is joined with its likely cause, an open hardware alert of its host and boot
+//!   ([`cause`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
@@ -99,30 +106,6 @@ use crate::services::Services;
 
 /// How often the running coordinator observes the alerts: one heartbeat interval.
 pub const OBSERVE_EVERY: Duration = Duration::from_secs(15);
-
-/// The default of `--alert-silent-host-secs`: twenty heartbeat intervals.
-pub const DEFAULT_SILENT_HOST_SECS: u64 = 300;
-
-/// The default of `--alert-cert-window-secs`: 14 days.
-pub const DEFAULT_CERT_WINDOW_SECS: u64 = 14 * 24 * 3600;
-
-/// The thresholds of the alerts that are a matter of time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Thresholds {
-    /// A host whose last heartbeat is this old, or older, is silent.
-    pub silent_after: Duration,
-    /// A certificate that expires within this many seconds is near its expiry.
-    pub cert_window_secs: u64,
-}
-
-impl Default for Thresholds {
-    fn default() -> Self {
-        Self {
-            silent_after: Duration::from_secs(DEFAULT_SILENT_HOST_SECS),
-            cert_window_secs: DEFAULT_CERT_WINDOW_SECS,
-        }
-    }
-}
 
 /// What makes an alert the same alert from one observation to the next: its kind and what it
 /// concerns, each empty when it concerns none. The order of the answer.
@@ -200,6 +183,10 @@ pub struct Said {
     /// When the host was last heard, unix seconds, for an alert that names a heard host; else the
     /// time of the observation. 0 for an alert [`derive`] gives directly.
     pub last_seen_unix: u64,
+    /// For a service alert, the open hardware alerts of its host and boot that are its likely
+    /// cause; for such a hardware alert, the service alerts it is the likely cause of; in plain
+    /// words, empty for none ([`cause`]).
+    pub likely_cause: String,
 }
 
 /// A pending enrollment request, as the alerts read it.
@@ -329,8 +316,19 @@ pub(crate) fn derive_in(
     alerts.extend(maintenance_alerts::not_back(ops));
     alerts.extend(crate::silent::silent_updates(fleet, &packages, at.now));
     alerts.extend(log_alerts::derive(ops, &enrollment.health, at));
+    alerts.extend(service_alerts::derive(
+        ops,
+        &enrollment.health,
+        at,
+        thresholds,
+    ));
     alerts.sort_by(|a, b| a.subject.cmp(&b.subject));
     alerts.dedup_by(|a, b| a.subject == b.subject);
+    cause::link(
+        &mut alerts,
+        &enrollment.health,
+        thresholds.cause_window_secs,
+    );
     alerts
 }
 
@@ -727,13 +725,15 @@ fn alert_proto(observed: Observed) -> proto::Alert {
         acknowledged: alert.said.acknowledged,
         events: alert.said.events,
         finding: subject.finding,
+        likely_cause: alert.said.likely_cause,
         ..proto::Alert::default()
     }
 }
 
 impl Coordinator {
     /// The same coordinator deriving its alerts with `thresholds` (`--alert-silent-host-secs`,
-    /// `--alert-cert-window-secs`) instead of the defaults.
+    /// `--alert-cert-window-secs`, `--alert-unhealthy-secs`, `--alert-restarts`,
+    /// `--alert-cause-window-secs`) instead of the defaults.
     #[must_use]
     pub fn with_alert_thresholds(mut self, thresholds: Thresholds) -> Self {
         self.alerts = Book::new(thresholds);
@@ -955,6 +955,20 @@ pub(crate) mod log_alerts;
 
 #[path = "alerts_journal.rs"]
 mod journal;
+
+#[path = "alerts_services.rs"]
+mod service_alerts;
+
+#[path = "alerts_cause.rs"]
+mod cause;
+
+#[path = "alerts_thresholds.rs"]
+mod thresholds;
+
+pub use thresholds::{
+    DEFAULT_CAUSE_WINDOW_SECS, DEFAULT_CERT_WINDOW_SECS, DEFAULT_RESTARTS,
+    DEFAULT_SILENT_HOST_SECS, DEFAULT_UNHEALTHY_SECS, Thresholds,
+};
 
 #[cfg(test)]
 #[path = "alerts_rowless_tests.rs"]
