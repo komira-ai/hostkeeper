@@ -68,10 +68,6 @@ use hostkeeper_wire::identity::{
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::accounts::AccountStore;
-use crate::alerts::{
-    DEFAULT_CAUSE_WINDOW_SECS, DEFAULT_CERT_WINDOW_SECS, DEFAULT_RESTARTS,
-    DEFAULT_SILENT_HOST_SECS, DEFAULT_UNHEALTHY_SECS,
-};
 use crate::audit_file::wall_clock;
 use crate::backup::{Backup, Restore, backup, finish, restore};
 use crate::desired::DesiredStore;

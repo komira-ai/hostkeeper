@@ -16,7 +16,6 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use hostkeeper_enrollment::enroll::records::Records;
 use hostkeeper_enrollment::validity::SystemClock;
