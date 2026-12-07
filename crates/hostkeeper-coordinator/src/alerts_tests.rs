@@ -94,13 +94,10 @@ fn marked(marks: ServiceOps) -> OpsState {
 
 fn subject(kind: Kind, service: &str, host: &str, version: &str) -> Subject {
     Subject {
-        kind,
         service: service.to_owned(),
         host: host.to_owned(),
         version: version.to_owned(),
-        request: String::new(),
-        other_host: String::new(),
-        group: String::new(),
+        ..Subject::of(kind)
     }
 }
 
@@ -697,6 +694,7 @@ fn alerts_come_by_kind_then_service_and_host() {
             Kind::Halt,
             Kind::Duplicate,
             Kind::FailedCanary,
+            Kind::SilentHost,
             Kind::StoreUnreachable,
             Kind::FailedUpdate,
             Kind::HostHalt,

@@ -21,6 +21,8 @@
 //! - `methods`: the requests of the methods of the real protos that the operator's tools use;
 //! - `hardware`: `hk hardware log`'s request, its enum flags' usage errors, and its answer
 //!   through the real gateway of a coordinator whose log holds no record;
+//! - `alert_notes`: the requests of `hk alerts acknowledge` and `hk alerts rebaseline`, and of
+//!   `hk enrollment update-record` with the installed memory;
 //! - `maintenance`: the `Maintenance` calls' requests, their enum flags' usage errors, and the
 //!   answer of every one through the real gateway of an empty coordinator;
 //! - `xcode`: the commands of the service `xcode`: their paths, bodies, answers and a refusal;
@@ -61,6 +63,7 @@
 //!   refuses an archive that failed, `hk xcode verify` exits 1.
 
 mod add_rig;
+mod alert_notes;
 mod answers;
 mod farm_rig;
 mod flags;

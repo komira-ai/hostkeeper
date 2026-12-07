@@ -45,7 +45,9 @@ const SERVICES: &[&str] = &[
 
 /// Every method of `hostkeeper.operator.v1` as `Service.Method`, sorted.
 const METHODS: &[&str] = &[
+    "Alerts.Acknowledge",
     "Alerts.List",
+    "Alerts.Rebaseline",
     "ApiTokens.Create",
     "ApiTokens.List",
     "ApiTokens.Revoke",
@@ -162,14 +164,14 @@ const METHODS: &[&str] = &[
 const STREAMS: &[&str] = &["Ssh.Tunnel"];
 
 /// The `.proto` files of the package.
-const FILES: usize = 17;
+const FILES: usize = 18;
 
 /// The messages the package declares, nested ones included; the entries protoc makes for a
 /// `map<..>` field are not counted.
-const MESSAGES: usize = 299;
+const MESSAGES: usize = 303;
 
 /// The fields of those messages, the members of a `oneof` included; a `map<..>` field is one.
-const FIELDS: usize = 1035;
+const FIELDS: usize = 1044;
 
 /// The decoded set.
 fn pool(bytes: &[u8]) -> DescriptorPool {

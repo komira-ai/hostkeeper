@@ -345,7 +345,7 @@ fn services_have_repository(database: &Database) -> bool {
 
 /// Proves: a `serve` with no `--rollout-file` starts on a database at the schema of the release
 /// before (0.1.252: migrations `0001` to `0008`, no `repository` column on `services`): it runs
-/// `0009` to `0033`, so `schema_version` holds 1 to 33 and the column is there, and an operator's
+/// `0009` to `0034`, so `schema_version` holds 1 to 34 and the column is there, and an operator's
 /// change is held by the audit table.
 ///
 /// Catches: a release that cannot start on the database the release before left, or that starts
@@ -362,7 +362,7 @@ fn a_serve_starts_on_a_database_at_the_schema_of_the_release_before() {
 
     drop(start(args.clone()));
     database.lock_is_free();
-    // The schema of 0.1.252: `0009` to `0033` taken back, the column, the tables and their
+    // The schema of 0.1.252: `0009` to `0034` taken back, the column, the tables and their
     // `schema_version` rows.
     run(
         &database,
@@ -379,6 +379,7 @@ fn a_serve_starts_on_a_database_at_the_schema_of_the_release_before() {
          DROP TABLE sessions, login_failures, login_gate, periodic_jobs, alerts; \
          DROP TABLE xcode_releases; \
          DROP TABLE hardware_events; DROP FUNCTION hardware_events_append_only(); \
+         DROP TABLE host_baselines; \
          DROP TABLE maintenance_hosts, maintenance_runs; \
          DROP TABLE fleet_tries; DROP SEQUENCE desired_seq; \
          ALTER TABLE desired DROP COLUMN set_seq, DROP COLUMN set_for; \
@@ -390,7 +391,7 @@ fn a_serve_starts_on_a_database_at_the_schema_of_the_release_before() {
     assert!(!services_have_repository(&database));
 
     let parts = start(args);
-    assert_eq!(schema_versions(&database), (1..=33).collect::<Vec<i32>>());
+    assert_eq!(schema_versions(&database), (1..=34).collect::<Vec<i32>>());
     assert!(services_have_repository(&database));
     let done = parts
         .coordinator
@@ -406,7 +407,7 @@ fn a_serve_starts_on_a_database_at_the_schema_of_the_release_before() {
 }
 
 /// Proves: a `serve` is refused on a database that holds a migration newer than this release's
-/// that says `refuse`, with the exact text of the database's refusal naming migration 34; a newer
+/// that says `refuse`, with the exact text of the database's refusal naming migration 35; a newer
 /// one that says `may-run` is taken.
 ///
 /// Catches: a coordinator that starts on, and writes to, a schema a newer release changed in a
@@ -420,17 +421,17 @@ fn a_serve_refuses_a_database_newer_than_this_release() {
     database.lock_is_free();
 
     let put = "INSERT INTO schema_version (version, name, older_releases) \
-               VALUES (34, 'from_the_future', ";
+               VALUES (35, 'from_the_future', ";
     run(&database, &format!("{put}'refuse')"));
     let why = refusal(args.clone());
     assert!(matches!(&why, StartError::Database(_)), "{why}");
     assert_eq!(
         why.to_string(),
-        "the database's schema is newer than this coordinator (migration 34, from_the_future)"
+        "the database's schema is newer than this coordinator (migration 35, from_the_future)"
     );
     database.lock_is_free();
 
-    run(&database, "DELETE FROM schema_version WHERE version = 34");
+    run(&database, "DELETE FROM schema_version WHERE version = 35");
     run(&database, &format!("{put}'may-run')"));
     drop(start(args));
 }

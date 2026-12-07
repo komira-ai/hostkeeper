@@ -48,6 +48,7 @@ fn update(
             data_macs: data.iter().map(|m| (*m).to_owned()).collect(),
             bmc_mac: bmc.to_owned(),
             notes: notes.to_owned(),
+            ..proto::UpdateRecordRequest::default()
         },
     )
 }

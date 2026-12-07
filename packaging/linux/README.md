@@ -241,8 +241,8 @@ interface name, NetworkManager, no netplan) reads nothing of it; the Alpine pack
 hostkeeper adds no supervisor around networkd. What the setting does in each networkd version,
 what it leaves to an operator and the checks are in
 [docs/operations/host-network.md](../../docs/operations/host-network.md). The coordinator's
-`silent_host` alert still marks a host that goes silent (after `--alert-silent-host-secs`, 300
-seconds by default).
+`silent_host` alert, a critical one, still marks a host that goes silent (after
+`--alert-silent-host-secs`, 300 seconds by default).
 
 ## OS updates: hostkeeper's maintenance alone
 

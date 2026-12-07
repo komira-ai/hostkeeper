@@ -7,7 +7,8 @@
       "service": "kbf",
       "version": "2.0",
       "message": "d1, a canary of kbf, failed 2.0: it is marked bad and rolled back",
-      "firstObservedUnix": "1800000000"
+      "firstObservedUnix": "1800000000",
+      "lastSeenUnix": "1800000000"
     }
   ]
 }

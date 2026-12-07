@@ -715,10 +715,11 @@ async fn automatic_rollback_and_mark_bad_skip_a_held_pair_and_alert() {
 
     let log = Log::default();
     let _guard = log.install();
+    // The lines that raise the alert; the journal's line that ends one says `alert="cleared"`.
     let alerts = || {
         log.text()
             .lines()
-            .filter(|l| l.contains("held_on_bad_version"))
+            .filter(|l| l.contains("alert=\"held_on_bad_version\""))
             .map(str::to_owned)
             .collect::<Vec<String>>()
     };
@@ -771,6 +772,12 @@ async fn automatic_rollback_and_mark_bad_skip_a_held_pair_and_alert() {
     );
     rig.coordinator.observe_alerts().expect("observed");
     assert_eq!(alerts().len(), 2, "{}", log.text());
+    let cleared = log
+        .text()
+        .lines()
+        .filter(|l| l.contains("alert=\"cleared\"") && l.contains("kind=held_on_bad_version"))
+        .count();
+    assert_eq!(cleared, 1, "the alert of 2.0 ends: {}", log.text());
 
     // Released, the host is ordered off it.
     assert_eq!(

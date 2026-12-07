@@ -28,7 +28,8 @@
 // written as the value's name without the prefix, in lower case (for example
 // `below_min_version`); the status code is the one each value names. Nothing
 // else is ever in the message: no claim value, no path, no text of an internal error. A refused
-// request changes nothing.
+// request changes nothing, but for `Alerts.Acknowledge` and `Alerts.Rebaseline` refused
+// `store_failed` (see `AlertsRefusal`).
 //
 // Units: times are unix seconds and durations whole seconds (fields end in `_unix` and `_secs`). A
 // service name is 1 to 255 bytes of the POSIX portable filename characters (`A-Za-z0-9._-`), not
@@ -59,7 +60,10 @@
 // Alerts: the conditions that need a person, as `Alert` rows the coordinator derives from what
 // it holds when asked (`Alerts.List`); the same derivation writes the coordinator's error log
 // lines with an `alert=` field, each once when its condition appears. `Alerts` takes the
-// operator token only; no CI token reaches it. Reading changes nothing.
+// operator token only; no CI token reaches it. `Alerts.List` changes nothing. `Alerts.Acknowledge`
+// and `Alerts.Rebaseline` (their messages are in alert_notes.proto) are any operator's, need notes
+// on what was done, and each writes an audit entry and a note record in the host's hardware event
+// log (hardware.proto).
 //
 // Host groups: every enrolled host is in one host group, which lists the packages it runs and
 // holds the rollout policy and the desired versions of its packages (`HostGroups`, in
@@ -94,6 +98,8 @@ import public "hostkeeper/operator/v1/rollouts.proto";
 import public "hostkeeper/operator/v1/maintenance.proto";
 // What a wait that did not end converged still waits on (`NotYet`).
 import public "hostkeeper/operator/v1/waits.proto";
+// The messages of `Alerts.Acknowledge` and `Alerts.Rebaseline`.
+import public "hostkeeper/operator/v1/alert_notes.proto";
 // `HostRepositories`, which `Host` carries.
 import "hostkeeper/operator/v1/repositories.proto";
 // `SetRepositoryRequest` and `SetRepositoryResponse`; then the messages of `Hosts.ClearRecord`
@@ -348,6 +354,29 @@ service Alerts {
     // Read: the conditions that need a person; changes nothing.
     option (buildrules.mcp.access) = ACCESS_READ;
   }
+  // Say what was done about an alert of a host: the host's open alerts with that `finding` are
+  // flagged `acknowledged` (still derived and listed) until the host boots again or the alert's
+  // severity is worse. Any operator may; `notes` are required (1 to 120 bytes once trimmed) and a
+  // CI token is refused. Audited `alert_acknowledge` under the
+  // caller's name, the notes as the entry's reason, and a `note` record is written to the host's
+  // hardware event log (source `operator`, `by` the operator, `about` the alert's first record,
+  // `message` the notes). Acknowledging again writes another entry, and another record unless it
+  // repeats the same notes within the same second.
+  rpc Acknowledge(AcknowledgeAlertRequest) returns (AcknowledgeAlertResponse) {
+    // Write: records an operator's notes on a host's alert and flags it acknowledged.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
+  // Say that a host's capacity is as it should be now: the host's capacity baseline becomes its
+  // last capacity report and is confirmed, and each of its open `capacity_short` records is
+  // ended (a record deasserted). Any operator may; `notes` are required (1 to 120 bytes once
+  // trimmed) and a CI token is refused. Audited `alert_rebaseline` under the caller's name, the
+  // notes as the entry's reason, and a `note` record is written to the host's hardware event log
+  // as `Acknowledge` writes one. A host the coordinator holds no capacity report of is refused
+  // `unknown_host`.
+  rpc Rebaseline(RebaselineHostRequest) returns (RebaselineHostResponse) {
+    // Write: sets a host's capacity baseline to its last report and ends its capacity_short.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
 }
 
 // Why `Hosts` refused a request. The token is the value's name without the prefix, in lower
@@ -544,8 +573,22 @@ enum AlertsRefusal {
   // PERMISSION_DENIED: the bearer is a valid CI token, which `Alerts` does not take.
   ALERTS_REFUSAL_FORBIDDEN = 2;
   // INTERNAL: the enrollment store could not be read, so the alerts it holds (hosts waiting for
-  // an operator, duplicate identities and claims) are not known; asking again is safe.
+  // an operator, duplicate identities and claims) are not known; asking again is safe. For
+  // `Acknowledge` and `Rebaseline`, a store that could not be written or a log that could not be
+  // read or written; the audit entry may have been written, and asking again is safe.
   ALERTS_REFUSAL_STORE_FAILED = 3;
+  // INVALID_ARGUMENT: `Acknowledge` or `Rebaseline` with no notes, or only white space.
+  ALERTS_REFUSAL_NOTES_REQUIRED = 4;
+  // INVALID_ARGUMENT: a host id that is no node id, a finding that is empty, over 96 bytes or has
+  // a control character, or notes over 120 bytes once trimmed or with a control character.
+  ALERTS_REFUSAL_INVALID_REQUEST = 5;
+  // NOT_FOUND: `Acknowledge` of a finding that no open alert of the host has.
+  ALERTS_REFUSAL_UNKNOWN_ALERT = 6;
+  // NOT_FOUND: `Rebaseline` of a host the coordinator holds no capacity baseline of.
+  ALERTS_REFUSAL_UNKNOWN_HOST = 7;
+  // UNAVAILABLE: the audit log could not take the entry; nothing changed, and asking again is
+  // safe.
+  ALERTS_REFUSAL_AUDIT_UNAVAILABLE = 8;
 }
 
 message ListHostsRequest {
@@ -1622,8 +1665,8 @@ message Alert {
   // time its alert stands "as of". 0 from a coordinator that does not fill it.
   uint64 last_seen_unix = 15;
   // Whether an operator acknowledged the alert, with notes (docs/design/host-health-alerts.md
-  // section 5.2): it is still derived, and leaves the console's banner until a new boot or a worse
-  // severity. False from a coordinator that does not fill it.
+  // section 5.2): it is still derived and listed, and stays acknowledged until a new boot or a
+  // worse severity. False from a coordinator that does not fill it.
   bool acknowledged = 16;
   // For `ALERT_KIND_SERVICE_UNHEALTHY`, `ALERT_KIND_SERVICE_CRASH_LOOP` and
   // `ALERT_KIND_FAILED_UPDATE`: the open hardware alert of the same host and boot that is its
@@ -1670,7 +1713,7 @@ enum AlertKind {
   ALERT_KIND_ABANDONED_WHILE_UPDATING = 7;
   // The host has not heartbeated for the coordinator's silent-host threshold or longer; not while
   // it reboots in its turn of a maintenance run, or is not back from it
-  // (`ALERT_KIND_MAINTENANCE_NOT_BACK`). Log token `silent_host`.
+  // (`ALERT_KIND_MAINTENANCE_NOT_BACK`). Critical. Log token `silent_host`.
   ALERT_KIND_SILENT_HOST = 8;
   // The certificate the coordinator serves its hosts expires within the coordinator's window, or
   // has expired: its renewal is failing. Log token `cert_near_expiry`.

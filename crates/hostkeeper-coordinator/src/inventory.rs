@@ -115,6 +115,10 @@ mod update;
 #[path = "inventory_enrolled.rs"]
 mod enrolled;
 
+/// The memory a record says is installed, kept with the host's capacity baseline.
+#[path = "inventory_memory.rs"]
+mod memory;
+
 /// Whether `n` is zero: a window a record does not have is left out of the ops file.
 fn is_zero(n: &u64) -> bool {
     *n == 0
@@ -476,7 +480,7 @@ fn record_proto(
             .into(),
         host_group: group.to_owned(),
         enrolled_host_id: String::new(),
-        // No record holds its installed memory yet (docs/design/host-health-alerts.md 4.3).
+        // Not the record's: the caller says the memory the host's baseline holds ([`memory`]).
         installed_memory_bytes: 0,
         memory_modules: 0,
     }
@@ -785,7 +789,8 @@ impl Coordinator {
             Ok(())
         })?;
         drop(fleet);
-        let shown = record_proto(&record, enrolled, held, now, groups.is_some());
+        let mut shown = record_proto(&record, enrolled, held, now, groups.is_some());
+        self.installed_memories().fill(&mut shown);
         self.approve_waiting(&record.host_id);
         Ok(proto::AddRecordResponse {
             record: Some(shown),
@@ -825,6 +830,7 @@ impl Coordinator {
             .map_err(unreadable(proto::EnrollmentRefusal::StoreFailed))?;
         let now = self.ops.unix_now();
         let by_group = self.desired.in_group_mode();
+        let memories = self.installed_memories();
         let (mut records, more) = self.ops.read(|state| {
             let enrolled = RecordIndex::new(&state.inventory).enrolled_as(&hosts);
             let mut rest = state
@@ -852,6 +858,7 @@ impl Coordinator {
                 .host_held(&record.host_id)
                 .map_err(unreadable(proto::EnrollmentRefusal::StoreFailed))?;
             record.set_host_held(held);
+            memories.fill(record);
         }
         let next_page_token = match records.last() {
             Some(last) if more => last.host_id.clone(),

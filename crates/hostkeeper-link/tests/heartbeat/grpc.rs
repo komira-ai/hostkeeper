@@ -331,13 +331,19 @@ fn the_grpc_link_returns_the_same_reply_as_the_json_link_for_the_same_coordinato
     assert_eq!(from_json, Ok(expected_reply()));
     let from_grpc = from_grpc.expect("a reply over gRPC");
     assert_eq!(from_grpc.order, Some(apt_order()));
-    // And for `force-rollback-v1` and `maintenance-v1`, which the coordinator offers in every gRPC
-    // reply to an agent that announces features, `maintenance-v1` last in its order.
-    assert_eq!(from_grpc.features.last(), Some(&Feature::MaintenanceV1));
+    // And for `force-rollback-v1`, `maintenance-v1` and `host-health-v1`, which the coordinator
+    // offers in every gRPC reply to an agent that announces features, `host-health-v1` last in its
+    // order.
+    assert_eq!(from_grpc.features.last(), Some(&Feature::HostHealthV1));
     assert!(from_grpc.features.contains(&Feature::ForceRollbackV1));
+    assert!(from_grpc.features.contains(&Feature::MaintenanceV1));
     let mut features = from_grpc.features.clone();
-    features
-        .retain(|feature| !matches!(feature, Feature::MaintenanceV1 | Feature::ForceRollbackV1));
+    features.retain(|feature| {
+        !matches!(
+            feature,
+            Feature::MaintenanceV1 | Feature::ForceRollbackV1 | Feature::HostHealthV1
+        )
+    });
     assert_eq!(
         Reply {
             order: None,

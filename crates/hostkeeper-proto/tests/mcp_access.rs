@@ -36,9 +36,9 @@ const WRITE: i32 = 2;
 const HIDDEN: i32 = 3;
 
 /// The methods of the package and how many are of each class, counted by hand from the protos.
-const METHODS: usize = 111;
+const METHODS: usize = 113;
 const READS: usize = 25;
-const WRITES: usize = 61;
+const WRITES: usize = 63;
 
 /// Every hidden method, as `Service.Method`, sorted.
 const HIDDEN_METHODS: &[&str] = &[

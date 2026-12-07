@@ -128,7 +128,8 @@ changing!(
     ApiTokensRefusal,
     LayoutRefusal,
     XcodeRefusal,
-    MaintenanceRefusal
+    MaintenanceRefusal,
+    AlertsRefusal
 );
 
 /// `Audit` only reads: a log that cannot be read is `store_failed`.

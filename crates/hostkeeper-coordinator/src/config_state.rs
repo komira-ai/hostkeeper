@@ -27,6 +27,8 @@ use crate::accounts::accounts_path;
 use crate::alerts::Thresholds;
 use crate::audit_file::{DEFAULT_MAX_BYTES, DEFAULT_RETAINED, Rotation, wall_clock};
 use crate::backup::{migrate_marker, ops_path, restore_marker};
+use crate::baseline::{BaselineStore, MemoryBaselines};
+use crate::baseline_files::{FileBaselines, baselines_path};
 use crate::enrollment::os_random;
 use crate::hardware_files::{FileLog, hardware_events_path};
 use crate::hardware_log::{HardwareLog, MemoryLog};
@@ -42,6 +44,7 @@ use crate::ssh_book::Book;
 use crate::ssh_ledger::Ledger;
 use crate::store::postgres::admin_rows::PgAdmin;
 use crate::store::postgres::alert_rows::PgAlerts;
+use crate::store::postgres::baseline_rows::PgBaselines;
 use crate::store::postgres::hardware_rows::PgHardwareLog;
 use crate::store::postgres::login_rows::PgLoginRows;
 use crate::store::postgres::periodic::PgJobs;
@@ -443,9 +446,10 @@ pub(super) fn with_login(
 }
 
 /// `coordinator` with the stores kept beside the state, in the database's tables or, over files,
-/// in files beside the state file: the hardware event log ([`with_hardware_log`]), and the list
-/// of Xcode releases read at `--xcode-feed-url` (none: not at all); and, with `--xcode-dir`,
-/// keeping Xcode archives in that directory.
+/// in files beside the state file: the hardware event log ([`with_hardware_log`]), the hosts'
+/// capacity baselines ([`baselines_of`]), and the list of Xcode releases read at
+/// `--xcode-feed-url` (none: not at all); and, with `--xcode-dir`, keeping Xcode archives in that
+/// directory.
 ///
 /// # Errors
 /// [`StartError::XcodeDir`]: `--xcode-dir` is not a directory that can be read, or an upload a
@@ -455,7 +459,8 @@ pub(super) fn with_side_stores(
     flags: &Serve,
     database: Option<&Postgres>,
 ) -> Result<Coordinator, StartError> {
-    let coordinator = with_hardware_log(coordinator, flags, database);
+    let coordinator = with_hardware_log(coordinator, flags, database)
+        .with_baselines(baselines_of(database, flags.state_file.as_deref()));
     let known: Arc<dyn KnownReleases> = match database {
         Some(store) => Arc::new(PgReleases::new(store.clone())),
         None => Arc::new(FileReleases::new(xcode_releases_path(
@@ -493,6 +498,19 @@ pub(super) fn hardware_log_of(
     }
 }
 
+/// The hosts' capacity baselines in the database's table `host_baselines`, or, over files, in the
+/// file `<state-file>.baselines`; in memory with neither.
+pub(super) fn baselines_of(
+    database: Option<&Postgres>,
+    state_file: Option<&Path>,
+) -> Arc<dyn BaselineStore> {
+    match (database, state_file) {
+        (Some(store), _) => Arc::new(PgBaselines::new(store.clone())),
+        (None, Some(state)) => Arc::new(FileBaselines::new(baselines_path(state))),
+        (None, None) => Arc::new(MemoryBaselines::default()),
+    }
+}
+
 /// The thresholds of the alerts `flags` name: `--alert-silent-host-secs` and
 /// `--alert-cert-window-secs`.
 pub(crate) fn alert_thresholds(flags: &Serve) -> Thresholds {
@@ -515,6 +533,9 @@ pub(super) fn take_lock(lock: &dyn StateLock, path: &Path) -> Result<LockGuard, 
     })
 }
 
+#[cfg(test)]
+#[path = "config_state_baseline_tests.rs"]
+mod baseline_tests;
 #[cfg(test)]
 #[path = "config_state_hardware_tests.rs"]
 mod hardware_tests;

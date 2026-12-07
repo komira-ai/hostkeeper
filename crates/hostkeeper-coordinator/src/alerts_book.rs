@@ -17,7 +17,8 @@ pub struct Observed {
 }
 
 /// The alerts the last observation found, each with when it was first observed: in memory, and,
-/// over a database, in its rows too ([`Book::over`]), which decide which coordinator logs an alert.
+/// over a database, in its rows too ([`Book::over`]) for the kinds that have rows
+/// ([`super::Kind::noted_in_rows`]), which decide which coordinator logs an alert.
 #[derive(Debug, Default)]
 pub struct Book {
     pub(super) thresholds: Thresholds,
@@ -40,23 +41,27 @@ impl Book {
     /// so that two observations (the tick and an `Alerts.List`) are made one after the other and
     /// an older finding never follows a newer one: an alert the last observation did not find is
     /// first observed now and logged; one it found keeps its time; one it found and this did not
-    /// is forgotten. When `find` fails nothing is noted.
+    /// is forgotten. Over rows, the alerts of the kinds the rows hold ([`super::Kind::noted_in_rows`])
+    /// are noted in them, and the others, or all of them when the rows cannot be written, are
+    /// judged by the book's memory. When `find` fails nothing is noted.
     pub(super) fn observe_with<E>(
         &self,
         find: impl FnOnce() -> Result<(Vec<Alert>, u64), E>,
     ) -> Result<Vec<Observed>, E> {
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         let (alerts, unix) = find()?;
-        if let Some(observed) = rows::observed(self.rows.as_ref(), &alerts, unix) {
-            *seen = observed
-                .iter()
-                .map(|one| (one.alert.subject.clone(), one.first_unix))
-                .collect();
-            return Ok(observed);
-        }
+        let mut noted = rows::observed(self.rows.as_ref(), &alerts, unix).map(Vec::into_iter);
         let observed: Vec<Observed> = alerts
             .into_iter()
             .map(|alert| {
+                let in_rows = alert.subject.kind.noted_in_rows();
+                if let Some(one) = noted
+                    .as_mut()
+                    .filter(|_| in_rows)
+                    .and_then(|one| one.next())
+                {
+                    return one;
+                }
                 let first_unix = seen.get(&alert.subject).copied().unwrap_or_else(|| {
                     log(&alert);
                     unix

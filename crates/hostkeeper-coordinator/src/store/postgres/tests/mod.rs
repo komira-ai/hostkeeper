@@ -325,6 +325,7 @@ mod admin_rows;
 mod alert_rows;
 mod audit_api_token;
 mod audit_only;
+mod baseline_rows;
 mod connect;
 mod coordinator;
 mod copies;

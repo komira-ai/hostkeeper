@@ -81,11 +81,13 @@ service Enrollment {
     // Write: removes an inventory record.
     option (buildrules.mcp.access) = ACCESS_WRITE;
   }
-  // Change the data MACs, the BMC MAC and the notes of the record of a host id, and nothing else
-  // of it: its role, host group, serial, platform, window, use and `added_by` stay as they are,
-  // which removing the record and adding it again would not keep. The three fields are set as
-  // given (empty clears the BMC MAC and the notes), checked as `AddRecord` checks them, and the
-  // record must still hold a data MAC or a serial. A MAC that another record holds is refused
+  // Change the data MACs, the BMC MAC and the notes of the record of a host id, and the installed
+  // memory when the request gives it, and nothing else of it: its role, host group, serial,
+  // platform, window, use and `added_by` stay as they are, which removing the record and adding
+  // it again would not keep. The three fields are set as given (empty clears the BMC MAC and the
+  // notes), checked as `AddRecord` checks them, and the record must still hold a data MAC or a
+  // serial. The installed memory (`installed_memory_bytes` and `memory_modules` of the request) is
+  // left as it is when the request gives neither. A MAC that another record holds is refused
   // `record_conflict`. A pending request that matches the record is approved then, as at
   // `AddRecord`.
   rpc UpdateRecord(UpdateRecordRequest) returns (UpdateRecordResponse) {
@@ -344,11 +346,12 @@ message InventoryRecord {
   // several enrolled hosts match the record, the first by host id.
   string enrolled_host_id = 17;
   // The memory installed in the server, bytes: the sum of its modules' sizes, which the host's
-  // SMBIOS memory devices must equal (docs/design/host-health-alerts.md section 4.3). 0 when the
-  // record names none, and from a coordinator of a release before this field.
+  // SMBIOS memory devices must equal (docs/design/host-health-alerts.md section 4.3). Set with
+  // `UpdateRecord`; 0 when none was set, and from a coordinator of a release before this field.
   uint64 installed_memory_bytes = 18;
-  // How many memory modules are installed: the populated SMBIOS slots the host must report. 0 when
-  // the record names none, and from a coordinator of a release before this field.
+  // How many memory modules are installed: the populated SMBIOS slots the host must report. Set
+  // with `UpdateRecord`; 0 when none was set, and from a coordinator of a release before this
+  // field.
   uint32 memory_modules = 19;
 }
 
@@ -528,6 +531,14 @@ message UpdateRecordRequest {
   string bmc_mac = 3;
   // As `AddRecordRequest.notes`.
   string notes = 4;
+  // The memory installed in the server, bytes: the sum of its modules' sizes, as
+  // `InventoryRecord.installed_memory_bytes` says. Absent: the record's installed memory is left
+  // as it is. Given with `memory_modules`, both or neither (one alone is refused
+  // `invalid_request`); 0 and 0 clears it, and 0 with a module count (or the reverse) is refused.
+  optional uint64 installed_memory_bytes = 5;
+  // How many memory modules are installed, as `InventoryRecord.memory_modules` says. Absent: left
+  // as it is. Given with `installed_memory_bytes`, both or neither.
+  optional uint32 memory_modules = 6;
 }
 
 message UpdateRecordResponse {
