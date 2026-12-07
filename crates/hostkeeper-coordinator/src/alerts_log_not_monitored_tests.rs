@@ -114,13 +114,13 @@ fn a_source_not_monitored_is_listed_acknowledged_and_ended_once_read() {
         "not_monitored/rasdaemon".to_owned(),
         true,
     );
-    assert_eq!(kinds(&coordinator), [open.clone()]);
+    assert_eq!(kinds(&coordinator), std::slice::from_ref(&open));
 
     coordinator
         .health
         .reports
         .note(&host("d1"), health("b1", &[], ""));
-    assert_eq!(kinds(&coordinator), [open.clone()]);
+    assert_eq!(kinds(&coordinator), std::slice::from_ref(&open));
 
     coordinator
         .health
