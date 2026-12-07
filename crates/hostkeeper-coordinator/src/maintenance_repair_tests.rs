@@ -13,7 +13,7 @@ use crate::decide::{Gate, Why};
 use crate::decide_maintenance::tests::{
     ORDER, RUN, at_step, beat, group_with, maintain_id, steps, table, tell,
 };
-use crate::group_decision_support::{Farm, policy};
+use crate::group_decision_support::{Farm, policy, stages};
 use crate::host_groups_support::{SELF, UNIX, World};
 use crate::maintenance_calls_tests::{
     GROUP, LINUX, cancel, edit_runs, host_at, kept, run_of, seed_runs,
@@ -31,6 +31,14 @@ const REPAIR_ORDER: &str = "maintain-run-1900000000-2";
 
 /// What the gate tells a host cordoned for repair of a package it is behind on.
 const CORDONED: Option<Why> = Some(Why::Gate(Gate::CordonedForRepair));
+
+/// The policy of a plan of one stage of every host in which two hosts may update at once.
+fn wide() -> hostkeeper_proto::hostkeeper::operator::v1::RolloutPolicy {
+    policy(|p| {
+        p.stages = stages(&[100]);
+        p.max_updating = Some(2);
+    })
+}
 
 /// The repair run [`REPAIR`] of `host` of [`GROUP`], its turn at `step`, as the coordinator's
 /// cordon stores it.
@@ -122,24 +130,32 @@ fn a_repair_turn_starts_past_the_batch_and_serving_count_with_host_health() {
     assert_eq!(repair_step(&world), Step::Staging);
 }
 
-/// Proves: a repair turn waits while its host runs a package update, and starts once it does
-/// not.
+/// Proves: a repair turn waits while its host runs an update of a package its group lists (one
+/// that began before the cordon: a cordoned host is ordered none), and starts at the heartbeat
+/// that reports the update over.
 ///
 /// Catches: a host drained in the middle of a package update (two things at once on a host).
 #[test]
 fn a_repair_turn_waits_for_a_package_update_running_on_its_host() {
-    let world = World::new("mr-busy");
-    group_with(&world, GROUP, table(1, 0), &["h1"]);
-    seed_runs(&world, vec![repair_of("h1", Step::Waiting)]);
+    let farm = Farm::new("mr-busy");
+    farm.group(GROUP, &["web"], Some(policy(|p| p.stages = stages(&[100]))));
+    farm.host("a1", GROUP);
+    edit_runs(&farm.world, |held| {
+        held.push(repair_of("a1", Step::Waiting))
+    });
+    let beat_listing = |web| {
+        let mut said = healthy(beat(LINUX, None));
+        said.services = Some(vec![runs(SELF, "1.0"), web]);
+        said
+    };
 
     let mut updating = runs("web", "1.0");
     updating.updating = Some(version("2.0"));
-    let mut busy = healthy(beat(LINUX, None));
-    busy.services = Some(vec![runs(SELF, "1.0"), updating]);
-    assert_eq!(maintain_id(tell(&world, "h1", busy).as_ref()), None);
-    assert_eq!(repair_step(&world), Step::Waiting);
+    let busy = tell(&farm.world, "a1", beat_listing(updating));
+    assert_eq!(maintain_id(busy.as_ref()), None);
+    assert_eq!(repair_step(&farm.world), Step::Waiting);
 
-    let order = tell(&world, "h1", healthy(beat(LINUX, None)));
+    let order = tell(&farm.world, "a1", beat_listing(runs("web", "2.0")));
     assert_eq!(maintain_id(order.as_ref()), Some(REPAIR_ORDER));
 }
 
@@ -228,12 +244,12 @@ fn a_host_in_another_runs_turn_finishes_it_before_its_repair() {
     assert_eq!(maintain_id(done.as_ref()), Some(REPAIR_ORDER));
 }
 
-/// A farm with the group [`GROUP`] listing `packages` in a plan that lets both hosts update at
-/// once, its hosts a1 and a2 heard running each at 1.0, and a1 cordoned in a repair run at
-/// `step`.
+/// A farm with the group [`GROUP`] listing `packages` in a plan of one stage of every host that
+/// lets both hosts update at once, its hosts a1 and a2 heard running each at 1.0, and a1 cordoned
+/// in a repair run at `step`.
 fn cordoned_farm(name: &str, packages: &[&str], step: Step) -> Farm {
     let farm = Farm::new(name);
-    farm.group(GROUP, packages, Some(policy(|p| p.max_updating = Some(2))));
+    farm.group(GROUP, packages, Some(wide()));
     let running: Vec<(&str, &str)> = packages.iter().map(|package| (*package, "1.0")).collect();
     for host in ["a1", "a2"] {
         farm.host(host, GROUP);
@@ -263,6 +279,7 @@ fn a_cordoned_host_is_ordered_no_update_until_put_back() {
     assert_eq!(farm.tell("a1", &[("web", "1.0")]), ServiceReply::Nothing);
 
     edit_runs(&farm.world, |held| held[0].hosts[0].step = Step::Done);
+    assert_eq!(farm.why("a1", "web"), None);
     assert_eq!(farm.tell("a1", &[("web", "1.0")]), update("web", "2.0"));
 }
 
@@ -274,12 +291,7 @@ fn a_cordoned_host_is_ordered_no_update_until_put_back() {
 fn a_cordoned_host_is_ordered_no_uninstall() {
     let farm = cordoned_farm("mr-gate-uninstall", &["cfg"], Step::Halted);
     farm.world
-        .put_with(
-            GROUP,
-            &[SELF],
-            Some(policy(|p| p.max_updating = Some(2))),
-            Some(1),
-        )
+        .put_with(GROUP, &[SELF], Some(wide()), Some(1))
         .expect("put");
 
     assert_eq!(farm.why("a1", "cfg"), CORDONED);

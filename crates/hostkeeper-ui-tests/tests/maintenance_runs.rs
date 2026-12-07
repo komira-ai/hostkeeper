@@ -568,7 +568,9 @@ fn put_back_of_a_repair_host_asks_once_in_repair_words_and_sends_run_host_and_re
     // repair sentence (the reason is written to the host's hardware log as the notes of what was
     // done); when the operator says no it says "Not put back." and calls nothing; when the
     // operator says yes it sends exactly the run id, the host id and the trimmed reason to
-    // Maintenance.PutBack, says the host was put back, and reads the runs again.
+    // Maintenance.PutBack, says the host was put back, and reads the runs again, in which the
+    // repair run, its host putting back and none halted, shows no Reason field (no act of it
+    // would use one).
     let mut ui = Ui::start();
     ui.reply(&m("Hosts/List"), fleet(&[]));
     script_runs(&ui, &repair_runs());

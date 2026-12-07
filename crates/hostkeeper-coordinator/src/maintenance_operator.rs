@@ -198,7 +198,7 @@ impl Coordinator {
                 .last(&host)
                 .map(|health| health.boot_id)
                 .unwrap_or_default();
-            let note = put_back_note(&host, &id, by.name(), &reason, now, &boot);
+            let note = put_back_note(&host, id, by.name(), &reason, now, &boot);
             if let Err(why) = self.write_own_records(&host, vec![note]) {
                 tracing::error!(
                     %why,

@@ -563,18 +563,12 @@ drained service's `drain`, as in any turn, and then holds the host halted with t
 `held_for_repair`: nothing is applied and nothing resumes. The alert `maintenance_halted` says the
 host is cordoned for repair. A drain that fails or defers halts it too, under its own reason.
 
-Repair the host, then put it back with notes on what was done:
-
-```
-hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
-    maintenance put-back --run-id run-1796529600-2 --host-id build-03 \
-    --reason "replaced DIMM D1; memtest clean"
-```
-
-Its drained services resume, the turn ends done, and the host is ordered again. A repair run is
-neither retried nor cancelled: both are refused `repair_run`. Putting a host back while its alert
-still stands is allowed (the alert may be wrong; say so in the notes): that alert does not cordon it
-again, and a new fault does.
+Repair the host, then put it back as in [Put back](#put-back), with the repair run's id
+(`hk maintenance list` shows it, by `coordinator`) and notes on what was done as the reason, such
+as "replaced DIMM D1; memtest clean". Its drained services resume, the turn ends done, and the
+host is ordered again. A repair run is neither retried nor cancelled: both are refused
+`repair_run`. Putting a host back while its alert still stands is allowed (the alert may be
+wrong; say so in the notes): that alert does not cordon it again, and a new fault does.
 
 ## The Mac: macOS and Xcode
 

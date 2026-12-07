@@ -215,11 +215,12 @@ function hostRow(env, run, turn) {
 }
 
 // The reason field and Cancel of a run: Cancel only while the run is not ended and is no repair
-// run; an ended run with a halted host keeps the field, for Put back.
+// run. An ended run, and a repair run, show the field only while a host of it is halted, for Put
+// back, the one act they offer.
 function controls(env, run, turns) {
   const { ctx } = env;
   const halted = turns.some((turn) => turn.step === `${STEP}HALTED`);
-  if (isEnded(run) && !halted) {
+  if ((isEnded(run) || isRepair(run)) && !halted) {
     return [];
   }
   const out = [field("Reason", "run-reason", env.state, run["id"], { maxlength: 256 })];
