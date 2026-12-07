@@ -38,11 +38,19 @@
 //!   settings those the daemon's detector reports and its update-account keys the bootstrap's
 //!   ([`maintenance_runbook`]).
 //!
+//! - The operations page of host health, `docs/operations/host-health.md`, calls every `hk alerts`
+//!   verb, `hk hardware log` and `hk maintenance put-back`, and its tables (the alerts, the expected
+//!   sources, the refusals) name what the protos and the shared list of expected sources define; it
+//!   shows the template of a group's config package (`packaging/config-template/`) whole, and the
+//!   template adds the two tools and the journal's directory ([`health_runbook`]).
+//!
 //! The checks are pure functions of the text, each tested on edited texts as well as on the real
 //! files. The files are read from the repository; a missing runbook fails.
 
 #[path = "enrollment_doc/doc_check_tests.rs"]
 mod doc_check_tests;
+#[path = "enrollment_doc/health_runbook.rs"]
+mod health_runbook;
 #[path = "enrollment_doc/hk.rs"]
 mod hk;
 #[path = "jq/run.rs"]

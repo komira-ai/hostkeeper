@@ -2,8 +2,8 @@
 
 Status: design, built in part (the wire of HH1, the daemon's state file of HH3, its Linux capacity report of HH4, its rasdaemon
 source of HH9, its SMART and hwmon sources of HH11, the Linux kernel sources of HH10, its reader of the BMC's event log of HH8,
-the Mac's sources of HH12 and HH13, and the coordinator's baseline, alerts, notes and heartbeat of HH5, marked **Built** where they
-are). It extends the alerts of
+the Mac's sources of HH12 and HH13, the coordinator's baseline, alerts, notes and heartbeat of HH5, and `host_not_monitored`, the
+config package's template and the operations page of HH16, marked **Built** where they are). It extends the alerts of
 [hostkeeper-design.md](hostkeeper-design.md) section 6.7 (Built: `Alerts.List`, `hk alerts list`,
 `crates/hostkeeper-coordinator/src/alerts.rs` and its `alerts_*.rs` modules, the book `alerts_book.rs`), the daemon's observation of
 its services ([service-observation.md](../service-observation.md); Built: `crates/hostkeeper-observe`), the maintenance runs' drain
@@ -274,7 +274,12 @@ this repository ships the template of those lines and the operations page that s
 every package does, by the group's plan, and leave with the group. A group with no `hostkeeper-config-<group>`, or one without the
 lines, gets none of the tools, and its hosts say so on their pages: `host_not_monitored`, which is turned on with HH16, once the
 template exists, so a fleet is not flooded before its config packages carry the tools. hostkeeper reads the tools; it never configures
-what they record. Macs need nothing installed.
+what they record. Macs need nothing installed. Built (HH16): the template,
+`packaging/config-template/hostkeeper-config.nfpm.yaml` (the directory owned `root:systemd-journal`, mode `2755`, as systemd's own
+rule makes it, so a systemd package that ships it too shares it), and the operations page
+[host-health.md](../operations/host-health.md), with the same lines for a Debian `control` file and an RPM spec, what each alert
+means and what to do, and section 10's checks and the [V] marks as a runbook; `cargo test -p xtask --test enrollment_doc` holds the
+page to the template and to the code.
 
 ## 4. The daemon side (New)
 
@@ -344,7 +349,12 @@ services' `health_body` and `restarts`; and the beat sends fewer records, which 
 has room for them (Built, section 4.3). A size test with 16 services and every part at its bound shows the beat fits [V].
 
 **Expected sources.** Every Linux host is expected to have a BMC (decision 6), rasdaemon, smartmontools and a persistent journal
-(3.3); a Mac the sources of 3.2. An expected source reported `unsupported` or `unreadable` raises `host_not_monitored`.
+(3.3); a Mac the sources of 3.2. An expected source reported `unsupported` or `unreadable` raises `host_not_monitored`. Built (HH16):
+the names are `EXPECTED_LINUX_SOURCES` (`sel`, `rasdaemon`, `smart`, `journal`) and `EXPECTED_MAC_SOURCES` (`panic`, `diskutil`,
+`thermal`, `system_profiler`) of `crates/hostkeeper-proto/src/health.rs`, which a test of the daemon holds to its sources' names. One
+alert per source (finding `not_monitored/<source>`), a warning that never cordons, ended at the first health that reports the source
+read; the BMC's event log is not raised while a `bmc_missing` record is open (that alert already says so); a health that lists no
+source (a heartbeat over its bound drops them) keeps the sources of the one before it, so it ends nothing.
 
 ### 4.2 How each is read
 
@@ -484,7 +494,8 @@ from the log. `alerts.rs` is at 998 lines (R12), so HH0 (section 12) first moves
 their own module (Built: `alerts_kind.rs`); the new derivations go in `alerts_log.rs` (Built, HH5: the five kinds `hardware_fault`,
 `capacity_regressed`, `storage_failing`, `unexpected_reboot` and `bmc_missing`, from each heard host's log and last health), and the
 journal of `alert_raised` and `alert_cleared` records in `alerts_journal.rs`. The other two new kinds, the service ones and
-`host_not_monitored`, are HH7 and HH16.
+`host_not_monitored`, are HH7 and HH16 (Built: `host_not_monitored` in `alerts_log.rs`, from the pure rule `host_not_monitored` of
+`alerts_health.rs`).
 
 | Kind (log token) | `AlertKind` | Derived from | Severity | Cordons (6) |
 |---|---|---|---|---|
@@ -738,7 +749,7 @@ Each lands with its own tests, among them one that fails without it. A daemon pu
 | HH13 | Daemon, Mac: `SMARTStatus`, the thermal rule, the `runs` ring | HH12 |
 | HH14 | Coordinator and daemon: the repair cordon (section 6), `PutBack`'s `reason` required for every turn, no rollout to a cordoned host | HH5 |
 | HH15 | Console: banner, badges, the Hardware panel with the log, the notes boxes, the Inventory page's memory fields | HH2, HH14 |
-| HH16 | The template of the lines a group's `hostkeeper-config-<group>` adds (`Depends: smartmontools, rasdaemon`, `/var/log/journal`, 3.3), `host_not_monitored` turned on, an operations page (what each alert means, what to do, how to acknowledge, rebaseline and put back, how to add the tools) and the "check on a host" lists as a runbook; the operators then change their own config packages | HH5 |
+| HH16 | The template of the lines a group's `hostkeeper-config-<group>` adds (`Depends: smartmontools, rasdaemon`, `/var/log/journal`, 3.3), `host_not_monitored` turned on, an operations page (what each alert means, what to do, how to acknowledge, rebaseline and put back, how to add the tools) and the "check on a host" lists as a runbook; the operators then change their own config packages (Built) | HH5 |
 | HH17 | The incident replayed end to end (section 8), last | HH1 to HH16 |
 | future | A notification system (section 11): not planned until the owner decides the end state | |
 

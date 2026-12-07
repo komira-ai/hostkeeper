@@ -1,8 +1,9 @@
 //! The host alerts derived from each host's hardware event log and last health
 //! (`docs/design/host-health-alerts.md`, section 5.1): `hardware_fault`, `capacity_regressed`,
-//! `storage_failing`, `unexpected_reboot` and `bmc_missing`, one function per kind and one alert
-//! per finding, the records' `code` and `subject` (`memory_uncorrectable/DIMM D1`), so that two
-//! DIMMs' faults are two alerts and one DIMM's hundredth record is one.
+//! `storage_failing`, `unexpected_reboot`, `host_not_monitored` and `bmc_missing`, one function per
+//! kind and one alert per finding, the records' `code` and `subject` (`memory_uncorrectable/DIMM
+//! D1`, `not_monitored/rasdaemon`), so that two DIMMs' faults are two alerts and one DIMM's
+//! hundredth record is one.
 //!
 //! What each kind reads, of the host's records (every host the coordinator has heard,
 //! [`HealthFacts`]):
@@ -19,6 +20,10 @@
 //!   holds it, so it names no event);
 //! - `unexpected_reboot`: an `unexpected_reboot` record of the last 24 hours, one alert for each
 //!   boot, unless the host is in its turn of a maintenance run;
+//! - `host_not_monitored`: each source the host is expected to have that its last health reports
+//!   unsupported or unreadable ([`super::health::host_not_monitored`]; no record holds it, so it
+//!   names no event), but the BMC's event log (`sel`) while a `bmc_missing` record is asserted and
+//!   not deasserted: that alert already says the BMC cannot be read;
 //! - `bmc_missing`: a `bmc_missing` record asserted and not deasserted.
 //!
 //! An alert names its records in [`Said::events`], oldest first; the first is the alert's anchor,
@@ -35,7 +40,7 @@ use hostkeeper_proto::hostkeeper::agent::v1 as agent;
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use hostkeeper_wire::HostId;
 
-use super::health::storage_failing;
+use super::health::{HealthAlert, host_not_monitored, storage_failing};
 use super::maintenance_alerts::in_turn;
 use super::{Alert, At, Kind, Said, Subject};
 use crate::fleet::Fleet;
@@ -78,6 +83,12 @@ const DEASSERTED: &str = "deasserted";
 const WARNING: &str = "warning";
 /// The severity token of a record at critical.
 const CRITICAL: &str = "critical";
+
+/// The component of the alerts about the host as a whole.
+const HOST: &str = "host";
+
+/// The finding of `host_not_monitored` of the BMC's event log.
+const SEL_NOT_MONITORED: &str = "not_monitored/sel";
 
 /// What the alerts of host health read beyond the fleet and the ops state, read once per
 /// observation.
@@ -350,26 +361,45 @@ impl<'a> Host<'a> {
 
     /// `storage_failing` of each filesystem the host's last health reports nearly full.
     fn filesystems(&self) -> Vec<Alert> {
-        self.health
-            .and_then(storage_failing)
-            .unwrap_or_default()
+        self.of_health(
+            self.health.and_then(storage_failing),
+            Kind::StorageFailing,
+            "disk",
+        )
+    }
+
+    /// `host_not_monitored` of each expected source the host's last health reports unsupported or
+    /// unreadable, but the BMC's event log while a `bmc_missing` alert stands for it.
+    fn unmonitored(&self) -> Vec<Alert> {
+        let bmc_missing = self
+            .records
+            .iter()
+            .any(|record| record.code == CODE_BMC_MISSING && self.is_open(record));
+        let said = self.health.and_then(host_not_monitored).map(|alerts| {
+            alerts
+                .into_iter()
+                .filter(|alert| !(bmc_missing && alert.finding == SEL_NOT_MONITORED))
+                .collect()
+        });
+        self.of_health(said, Kind::HostNotMonitored, HOST)
+    }
+
+    /// The alerts of `kind` of `said`, what the host's last health derives (none when it said
+    /// nothing of it), each of `component` and of no record.
+    fn of_health(&self, said: Option<Vec<HealthAlert>>, kind: Kind, component: &str) -> Vec<Alert> {
+        said.unwrap_or_default()
             .into_iter()
-            .map(|full| Alert {
+            .map(|alert| Alert {
                 subject: Subject {
                     host: self.id.to_string(),
-                    finding: full.finding.clone(),
-                    ..Subject::of(Kind::StorageFailing)
+                    finding: alert.finding.clone(),
+                    ..Subject::of(kind)
                 },
-                message: format!("{}: {}", self.id, full.message),
+                message: format!("{}: {}", self.id, alert.message),
                 said: Said {
-                    severity: Some(full.severity),
-                    component: "disk".to_owned(),
-                    acknowledged: self.acknowledged(
-                        Kind::StorageFailing,
-                        &full.finding,
-                        full.severity,
-                        "",
-                    ),
+                    severity: Some(alert.severity),
+                    component: component.to_owned(),
+                    acknowledged: self.acknowledged(kind, &alert.finding, alert.severity, ""),
                     ..Said::default()
                 },
             })
@@ -390,6 +420,7 @@ pub(super) fn derive(ops: &OpsState, facts: &HealthFacts, at: At) -> Vec<Alert> 
         if !in_turn(ops, id.as_str()) {
             alerts.extend(host.reboots());
         }
+        alerts.extend(host.unmonitored());
         alerts.extend(host.bmc());
     }
     alerts
@@ -443,3 +474,7 @@ mod tests;
 #[cfg(test)]
 #[path = "alerts_log_list_tests.rs"]
 mod list_tests;
+
+#[cfg(test)]
+#[path = "alerts_log_not_monitored_tests.rs"]
+mod not_monitored_tests;

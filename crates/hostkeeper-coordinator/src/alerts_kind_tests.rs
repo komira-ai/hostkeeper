@@ -5,7 +5,7 @@ use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use super::Kind;
 
 /// Every kind, in the order `Alerts.List` answers them.
-const ALL: [Kind; 26] = [
+const ALL: &[Kind] = &[
     Kind::Halt,
     Kind::WaitingForOperator,
     Kind::Duplicate,
@@ -30,6 +30,7 @@ const ALL: [Kind; 26] = [
     Kind::CapacityRegressed,
     Kind::StorageFailing,
     Kind::UnexpectedReboot,
+    Kind::HostNotMonitored,
     Kind::BmcMissing,
     Kind::SilentWhileUpdating,
 ];
@@ -62,12 +63,13 @@ const fn listed(kind: Kind) -> usize {
         Kind::CapacityRegressed => 21,
         Kind::StorageFailing => 22,
         Kind::UnexpectedReboot => 23,
-        Kind::BmcMissing => 24,
-        Kind::SilentWhileUpdating => 25,
+        Kind::HostNotMonitored => 24,
+        Kind::BmcMissing => 25,
+        Kind::SilentWhileUpdating => 26,
     }
 }
 
-/// Proves: the five kinds of host health are not noted in the rows of `alerts` and the 21 kinds
+/// Proves: the six kinds of host health are not noted in the rows of `alerts` and the 21 kinds
 /// before them are.
 ///
 /// Catches: a host-health kind noted in the rows, whose key holds no finding, and a kind from
@@ -80,9 +82,10 @@ fn only_the_kinds_before_host_health_are_noted_in_the_rows() {
         Kind::CapacityRegressed,
         Kind::StorageFailing,
         Kind::UnexpectedReboot,
+        Kind::HostNotMonitored,
         Kind::BmcMissing,
     ];
-    for kind in ALL {
+    for &kind in ALL {
         assert_eq!(kind.noted_in_rows(), !health.contains(&kind), "{kind:?}");
     }
     assert_eq!(ALL.iter().filter(|kind| kind.noted_in_rows()).count(), 21);
@@ -102,6 +105,7 @@ fn a_silent_host_is_critical_and_the_hardware_kinds_default_to_warning() {
         Kind::StorageFailing,
         Kind::CapacityRegressed,
         Kind::UnexpectedReboot,
+        Kind::HostNotMonitored,
         Kind::BmcMissing,
     ] {
         assert_eq!(kind.severity(), proto::AlertSeverity::Warning, "{kind:?}");
@@ -114,15 +118,18 @@ fn a_silent_host_is_critical_and_the_hardware_kinds_default_to_warning() {
 #[test]
 fn every_kind_keeps_its_token_severity_and_wire_value() {
     use proto::AlertSeverity::{Critical, Warning};
-    let table = ALL.map(|kind| {
-        let wire = kind.proto();
-        (
-            kind.log_token(),
-            kind.severity(),
-            wire as i32,
-            wire.as_str_name(),
-        )
-    });
+    let table: Vec<_> = ALL
+        .iter()
+        .map(|&kind| {
+            let wire = kind.proto();
+            (
+                kind.log_token(),
+                kind.severity(),
+                wire as i32,
+                wire.as_str_name(),
+            )
+        })
+        .collect();
     assert_eq!(
         table,
         [
@@ -220,6 +227,12 @@ fn every_kind_keeps_its_token_severity_and_wire_value() {
                 28,
                 "ALERT_KIND_UNEXPECTED_REBOOT"
             ),
+            (
+                "host_not_monitored",
+                Warning,
+                31,
+                "ALERT_KIND_HOST_NOT_MONITORED"
+            ),
             ("bmc_missing", Warning, 32, "ALERT_KIND_BMC_MISSING"),
             (
                 "silent_while_updating",
@@ -233,17 +246,17 @@ fn every_kind_keeps_its_token_severity_and_wire_value() {
 
 /// Catches a kind missing from the list or listed twice, the list out of the order `Alerts.List`
 /// answers in (the order of [`Kind`]), and two kinds sharing a log token or a wire value: each
-/// kind is at its own place in the list, the list is strictly ascending, and the 26 tokens and
-/// the 26 wire values are distinct, none of them `ALERT_KIND_UNSPECIFIED`.
+/// kind is at its own place in the list, the list is strictly ascending, and the tokens and
+/// the wire values are distinct, none of them `ALERT_KIND_UNSPECIFIED`.
 #[test]
 fn the_list_holds_every_kind_once_in_answer_order_with_distinct_tokens_and_values() {
-    for (place, kind) in ALL.into_iter().enumerate() {
+    for (place, &kind) in ALL.iter().enumerate() {
         assert_eq!(listed(kind), place, "{kind:?}");
     }
     assert!(ALL.windows(2).all(|pair| pair[0] < pair[1]));
-    let tokens: BTreeSet<&str> = ALL.into_iter().map(Kind::log_token).collect();
+    let tokens: BTreeSet<&str> = ALL.iter().copied().map(Kind::log_token).collect();
     assert_eq!(tokens.len(), ALL.len());
-    let values: BTreeSet<i32> = ALL.into_iter().map(|kind| kind.proto() as i32).collect();
+    let values: BTreeSet<i32> = ALL.iter().map(|kind| kind.proto() as i32).collect();
     assert_eq!(values.len(), ALL.len());
     assert!(!values.contains(&(proto::AlertKind::Unspecified as i32)));
 }

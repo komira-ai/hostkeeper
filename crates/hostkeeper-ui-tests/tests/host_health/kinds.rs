@@ -17,11 +17,11 @@ fn found(kind: &str, severity: &str, host: &str, finding: &str, acknowledged: bo
 #[test]
 fn the_hardware_and_capacity_kinds_are_reasons_one_per_finding_with_their_severitys_tone() {
     // Asserts: for a live host, an alert of each of hardware_fault, capacity_regressed,
-    // storage_failing, unexpected_reboot and bmc_missing is one reason (kind alert, the group of
-    // the kind's words, the coordinator's message) with the tone of its severity (critical is bad,
-    // warning is warn); two findings of one kind are two reasons with two keys; an acknowledged
-    // alert is still a reason; a critical silent_host is a bad one; an alert of another host, and
-    // service_unhealthy and host_not_monitored, give none.
+    // storage_failing, unexpected_reboot, host_not_monitored and bmc_missing is one reason (kind
+    // alert, the group of the kind's words, the coordinator's message) with the tone of its
+    // severity (critical is bad, warning is warn); two findings of one kind are two reasons with
+    // two keys; an acknowledged alert is still a reason; a critical silent_host is a bad one; an
+    // alert of another host, and service_unhealthy, give none.
     // Catches: a new kind missing from the health kinds, two DIMMs' faults collapsed into one
     // reason, an acknowledged alert that drops out of the host's reasons, a critical alert shown
     // as a warning.
@@ -62,6 +62,13 @@ fn the_hardware_and_capacity_kinds_are_reasons_one_per_finding_with_their_severi
             "unexpected_reboot/boot-1",
             false,
         ),
+        (
+            "HOST_NOT_MONITORED",
+            "WARNING",
+            HOST,
+            "not_monitored/rasdaemon",
+            false,
+        ),
         ("BMC_MISSING", "WARNING", HOST, "bmc_missing/bmc", false),
         (
             "HARDWARE_FAULT",
@@ -71,13 +78,6 @@ fn the_hardware_and_capacity_kinds_are_reasons_one_per_finding_with_their_severi
             false,
         ),
         ("SERVICE_UNHEALTHY", "WARNING", HOST, "unhealthy/kbf", false),
-        (
-            "HOST_NOT_MONITORED",
-            "WARNING",
-            HOST,
-            "not_monitored/host",
-            false,
-        ),
     ];
     let mut alerts: Vec<Value> = rows
         .iter()
@@ -139,6 +139,12 @@ fn the_hardware_and_capacity_kinds_are_reasons_one_per_finding_with_their_severi
                 "unexpected reboot",
                 "unexpected_reboot/boot-1",
                 "unexpected reboot",
+                "warn"
+            ),
+            reason(
+                "host not monitored",
+                "not_monitored/rasdaemon",
+                "host not monitored",
                 "warn"
             ),
             reason("bmc missing", "bmc_missing/bmc", "bmc missing", "warn"),

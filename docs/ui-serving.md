@@ -60,7 +60,7 @@ typed in (`mount` in `ui/view.js`).
   and a table of every host. Under the alerts, the degraded hosts: how many, and each reason with the hosts that have it (most
   hosts first), each host a link to its page. A live host is degraded when it has a reason: an alert of `Alerts.List` that names
   it and says it is not healthy (a halt, a duplicate identity, a failed canary, a silent host, a trusted root, a failed
-  prerequisite, a hardware fault, a capacity regressed, a failing storage, an unexpected reboot, a missing BMC; an operator's hold, an abandon or an approval that waits is no reason), or a service of it halted, unhealthy or
+  prerequisite, a hardware fault, a capacity regressed, a failing storage, an unexpected reboot, a source of hardware events not monitored, a missing BMC; an operator's hold, an abandon or an approval that waits is no reason), or a service of it halted, unhealthy or
   whose last update failed; it is drawn `failed`, and its row says why under Why. When `Alerts.List` fails, the count is of the
   hosts' own reports, and says so. **Edit layout** shows the controls: rename the cluster, add a row (the next number), add a rack to a
   row (its height from a list, 42 U by default), resize, move to another row or remove a rack, remove a row, and move a server by
