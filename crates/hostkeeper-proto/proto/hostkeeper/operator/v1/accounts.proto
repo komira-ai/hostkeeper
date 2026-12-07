@@ -32,30 +32,51 @@ syntax = "proto3";
 
 package hostkeeper.operator.v1;
 
+// `(buildrules.mcp.access)`, the class of each method as an MCP tool.
+import "buildrules/mcp/options.proto";
+
 // The people who sign in with a name and a password. A user is an operator, as a token is: there
 // are no roles. Each mutating call is audited under the caller's name, with the user it concerned
 // as the entry's subject: `user_create`, `user_disable`, `user_enable`, `user_delete` and
 // `password_reset`.
 service Users {
   // Every user, by name. Changes nothing. No password and no hash is ever in the answer.
-  rpc List(ListUsersRequest) returns (ListUsersResponse);
+  rpc List(ListUsersRequest) returns (ListUsersResponse) {
+    // Read: lists users; changes nothing, and no password or hash is in the answer.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // Makes a user with a generated temporary password, which the answer carries once: the
   // coordinator keeps its hash only. The user must choose a new password at the first sign-in,
   // and the temporary one stops working an hour after it was made.
-  rpc Create(CreateUserRequest) returns (CreateUserResponse);
+  rpc Create(CreateUserRequest) returns (CreateUserResponse) {
+    // Hidden: the answer holds the new user's first password, a secret.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
   // Stops a user signing in, and ends their sessions at once. The last enabled user cannot be
   // disabled. Disabling a disabled user changes nothing.
-  rpc Disable(DisableUserRequest) returns (DisableUserResponse);
+  rpc Disable(DisableUserRequest) returns (DisableUserResponse) {
+    // Write: disables a user and ends their sessions.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Lets a disabled user sign in again, with the password they had. Enabling an enabled user
   // changes nothing.
-  rpc Enable(EnableUserRequest) returns (EnableUserResponse);
+  rpc Enable(EnableUserRequest) returns (EnableUserResponse) {
+    // Write: enables a disabled user again.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Gives a user a new temporary password, which the answer carries once, makes them choose
   // another at the next sign-in, and ends their sessions. Refused for the caller's own name: a
   // person changes their own password on the coordinator's page.
-  rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse);
+  rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse) {
+    // Hidden: the answer holds the new password, a secret.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
   // Removes a user and ends their sessions. The audit entries that name them stay. The last
   // enabled user cannot be deleted.
-  rpc Delete(DeleteUserRequest) returns (DeleteUserResponse);
+  rpc Delete(DeleteUserRequest) returns (DeleteUserResponse) {
+    // Write: removes a user.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
 }
 
 // The tokens a script calls with. A token made here belongs to a user, its owner, and acts as
@@ -68,13 +89,22 @@ service Users {
 service ApiTokens {
   // Every token, by name: the coordinator's tokens file's, which are read-only, and those made
   // here. Changes nothing. No token and no digest is ever in the answer.
-  rpc List(ListApiTokensRequest) returns (ListApiTokensResponse);
+  rpc List(ListApiTokensRequest) returns (ListApiTokensResponse) {
+    // Read: lists tokens by name; changes nothing, and no token value is in the answer.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // Makes a token of 32 random bytes, `hkt_` and 43 base64url characters, which the answer carries
   // once: the coordinator keeps its SHA-256 only.
-  rpc Create(CreateApiTokenRequest) returns (CreateApiTokenResponse);
+  rpc Create(CreateApiTokenRequest) returns (CreateApiTokenResponse) {
+    // Hidden: the answer holds the new token's value, a secret.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
   // Removes a token made here: it is refused from then on. A token of the tokens file is removed
   // by editing the file.
-  rpc Revoke(RevokeApiTokenRequest) returns (RevokeApiTokenResponse);
+  rpc Revoke(RevokeApiTokenRequest) returns (RevokeApiTokenResponse) {
+    // Write: revokes a token.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
 }
 
 // Why `Users` refused a request. The token is the value's name without the prefix, in lower

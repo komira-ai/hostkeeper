@@ -31,6 +31,9 @@ syntax = "proto3";
 
 package hostkeeper.operator.v1;
 
+// `(buildrules.mcp.access)`, the class of each method as an MCP tool.
+import "buildrules/mcp/options.proto";
+
 // A host's console. One session per host: a second `Open` of a host that has one is refused
 // `console_busy`, and `List` names who holds it. Each call that acts is audited under the
 // caller's name with the host as the entry's node: `console_open`, `console_close`,
@@ -41,26 +44,44 @@ service Console {
   // line, without contacting the device. The session is then attached by a WebSocket at
   // `/console/v1/stream/<session>` on the private listener, by the same operator name, within
   // `expires_in_secs`; an unattached session ends after that.
-  rpc Open(OpenConsoleRequest) returns (OpenConsoleResponse);
+  rpc Open(OpenConsoleRequest) returns (OpenConsoleResponse) {
+    // Hidden: opens a session only a WebSocket can use, and holds the host's one console.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
   // Reads or changes a Linux server's power through its BMC, after checking that the BMC at the
   // host's address has the host's BMC MAC. Answered when the BMC has acknowledged the command;
   // the host's own state follows later (`Hosts.Get`).
-  rpc Power(ConsolePowerRequest) returns (ConsolePowerResponse);
+  rpc Power(ConsolePowerRequest) returns (ConsolePowerResponse) {
+    // Write: powers a host on, off or cycles it through its BMC.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Sets the device a Linux server boots from through its BMC, after the same MAC check as
   // `Power`, and answers with the boot flags the BMC holds afterwards, read back.
-  rpc SetBootDevice(SetBootDeviceRequest) returns (SetBootDeviceResponse);
+  rpc SetBootDevice(SetBootDeviceRequest) returns (SetBootDeviceResponse) {
+    // Write: sets the device a host boots from next.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Every open console session, by host id. Changes nothing and is not audited.
-  rpc List(ListConsoleSessionsRequest) returns (ListConsoleSessionsResponse);
+  rpc List(ListConsoleSessionsRequest) returns (ListConsoleSessionsResponse) {
+    // Read: lists open console sessions; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // Ends the console session of a host, whoever holds it. The closer's name is in the audit
   // line.
-  rpc Close(CloseConsoleRequest) returns (CloseConsoleResponse);
+  rpc Close(CloseConsoleRequest) returns (CloseConsoleResponse) {
+    // Write: ends a host's console session.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Reads a Linux server's serial console without typing and says what it saw: opens a session
   // as `Open` does (the same checks, refusals and `console_open` line), attaches it in the
   // coordinator, reads until `max_bytes` came, `quiet_secs` passed without a byte or
   // `wait_secs` passed, then ends it as a stream ends (the payload deactivated, one
   // `console_close` line). It sends the host no byte, not even a newline. A Mac is `no_bmc_mac`; a
   // device not reached, or that fails before the host sent a byte, is refused with its cause.
-  rpc Probe(ProbeConsoleRequest) returns (ProbeConsoleResponse);
+  rpc Probe(ProbeConsoleRequest) returns (ProbeConsoleResponse) {
+    // Hidden: a call held open, up to 900 seconds, reading a serial console.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
 }
 
 // Why `Console` refused a request. The token is the value's name without the prefix, in lower

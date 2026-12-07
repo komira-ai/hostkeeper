@@ -83,7 +83,9 @@ pub const MAX_PROBE_ARGS: usize = 8;
 pub const MAX_PROBE_TEXT: usize = 4096;
 
 /// The `FileDescriptorSet` every file under `proto/hostkeeper` compiles to, with the files they
-/// import and their comments, encoded. Custom options (`(hostkeeper.secret)`) are kept in it.
+/// import and their comments, encoded. Custom options (`(hostkeeper.secret)`, and
+/// `(buildrules.mcp.access)` from `proto/buildrules/mcp/options.proto`, a copy of buildrules'
+/// file) are kept in it.
 pub const FILE_DESCRIPTOR_SET: &[u8] =
     include_bytes!(concat!(env!("OUT_DIR"), "/hostkeeper.binpb"));
 

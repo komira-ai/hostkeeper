@@ -35,6 +35,8 @@ syntax = "proto3";
 
 package hostkeeper.operator.v1;
 
+// `(buildrules.mcp.access)`, the class of each method as an MCP tool.
+import "buildrules/mcp/options.proto";
 // `MaintenanceKind`, the kinds a run applies.
 import "hostkeeper/agent/v1/maintenance.proto";
 // `AuditEntry`, which each call that changes something answers.
@@ -53,29 +55,47 @@ service Maintenance {
   // kinds; a host it cannot order is listed skipped, with why. Without `confirm` nothing is stored
   // and the answer is the run as it would be, with no id; it is refused as the stored run would
   // be.
-  rpc Schedule(ScheduleMaintenanceRequest) returns (ScheduleMaintenanceResponse);
+  rpc Schedule(ScheduleMaintenanceRequest) returns (ScheduleMaintenanceResponse) {
+    // Write: schedules a run, which orders hosts once confirmed.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // The newest runs, newest first, as many as `limit` allows, with no hosts; every run, or those
   // in the states asked. Changes nothing.
-  rpc List(ListMaintenanceRunsRequest) returns (ListMaintenanceRunsResponse);
+  rpc List(ListMaintenanceRunsRequest) returns (ListMaintenanceRunsResponse) {
+    // Read: the newest runs; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // One run, with each of its hosts, by node id: its step, since when, and why it halted,
   // deferred or was skipped. Changes nothing.
-  rpc Get(GetMaintenanceRunRequest) returns (GetMaintenanceRunResponse);
+  rpc Get(GetMaintenanceRunRequest) returns (GetMaintenanceRunResponse) {
+    // Read: one run and its hosts; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // Cancel a run: no host of it starts its turn from now on; a host in its turn finishes it, and
   // the hosts that had not started end as not reached. A halted host stays halted, and cordoned,
   // until it is put back: `PutBack` is still taken. Audited `maintenance_cancel`.
-  rpc Cancel(CancelMaintenanceRunRequest) returns (CancelMaintenanceRunResponse);
+  rpc Cancel(CancelMaintenanceRunRequest) returns (CancelMaintenanceRunResponse) {
+    // Write: cancels a run.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Retry a halted host's turn from the step that failed: its daemon is ordered the run again
   // (`MAINTAIN_ACTION_RETRY`) with a new try. The order is queued, and sent at each heartbeat of
   // the host until its daemon reports the turn at another step; the answer is the turn as stored,
   // still halted. Audited `maintenance_retry_host`.
-  rpc RetryHost(RetryMaintenanceHostRequest) returns (RetryMaintenanceHostResponse);
+  rpc RetryHost(RetryMaintenanceHostRequest) returns (RetryMaintenanceHostResponse) {
+    // Write: orders a halted host to try its step again.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Put a halted host back: its daemon runs the drained services' `resume`
   // (`MAINTAIN_ACTION_PUT_BACK`) and leaves the update as far as it got; the host's turn ends, and
   // the run goes on in its group. Taken in a run that has ended too (cancelled, or past its
   // window), for a host still halted there. The order is queued, and sent at each heartbeat of
   // the host until its daemon reports the turn at another step; the answer is the turn as stored,
   // still halted. Audited `maintenance_put_back`.
-  rpc PutBack(PutBackMaintenanceHostRequest) returns (PutBackMaintenanceHostResponse);
+  rpc PutBack(PutBackMaintenanceHostRequest) returns (PutBackMaintenanceHostResponse) {
+    // Write: orders a halted host back into service.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
 }
 
 // Why `Maintenance` refused a request. The token is the value's name without the prefix, in lower

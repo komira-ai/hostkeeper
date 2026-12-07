@@ -26,6 +26,8 @@ syntax = "proto3";
 
 package hostkeeper.operator.v1;
 
+// `(buildrules.mcp.access)`, the class of each method as an MCP tool.
+import "buildrules/mcp/options.proto";
 import "hostkeeper/operator/v1/operator.proto";
 
 // The host groups: what each group's hosts run, and by which rollout policy. A host is in one
@@ -35,24 +37,39 @@ import "hostkeeper/operator/v1/operator.proto";
 service HostGroups {
   // Every group, by name, a page at a time, each with its packages, policy, generation, host
   // count and, per package, its desired version. Changes nothing.
-  rpc List(ListHostGroupsRequest) returns (ListHostGroupsResponse);
+  rpc List(ListHostGroupsRequest) returns (ListHostGroupsResponse) {
+    // Read: lists host groups; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // One group, with, per package, its desired version, minimum version and convergence, and a
   // page of its hosts. Changes nothing.
-  rpc Get(GetHostGroupRequest) returns (GetHostGroupResponse);
+  rpc Get(GetHostGroupRequest) returns (GetHostGroupResponse) {
+    // Read: one host group and a page of its hosts; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // Create a group, or replace one whole. A package taken out of the list is uninstalled from
   // the group's hosts; one added is installed once the group has a desired version for it. A
   // package's minimum version in the group is not part of the body: `Put` neither reads nor
   // resets it (`Services.SetMinVersion` writes it). Audited `host_group_put`.
-  rpc Put(PutHostGroupRequest) returns (PutHostGroupResponse);
+  rpc Put(PutHostGroupRequest) returns (PutHostGroupResponse) {
+    // Write: creates or replaces a group, which may uninstall packages.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Remove a group no host is in or moving into, and that no inventory record, pending approval
   // or Mac allowlist entry names, with its desired versions and plan positions. Audited
   // `host_group_remove`.
-  rpc Remove(RemoveHostGroupRequest) returns (RemoveHostGroupResponse);
+  rpc Remove(RemoveHostGroupRequest) returns (RemoveHostGroupResponse) {
+    // Write: removes an empty group.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Move an enrolled host into another group, in one call: it is in the new group from this
   // write, and is moving until its packages match the new group's. An empty `host_group` moves
   // it out of its group into none: it is ordered no package from then on and keeps what it runs;
   // nothing is uninstalled. Audited `host_move`.
-  rpc Move(MoveHostRequest) returns (MoveHostResponse);
+  rpc Move(MoveHostRequest) returns (MoveHostResponse) {
+    // Write: moves a host to another group.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
 }
 
 // Why `HostGroups` refused a request. The token is the value's name without the prefix, in lower

@@ -31,6 +31,8 @@ syntax = "proto3";
 
 package hostkeeper.operator.v1;
 
+// `(buildrules.mcp.access)`, the class of each method as an MCP tool.
+import "buildrules/mcp/options.proto";
 import "hostkeeper/operator/v1/entry.proto";
 import "hostkeeper/release/v1/release.proto";
 
@@ -38,26 +40,44 @@ import "hostkeeper/release/v1/release.proto";
 service Repositories {
   // Every repository of the registry, by name, without its keyring (`keyring_sha256` names it),
   // and the registry's generation. Changes nothing.
-  rpc List(ListRepositoriesRequest) returns (ListRepositoriesResponse);
+  rpc List(ListRepositoriesRequest) returns (ListRepositoriesResponse) {
+    // Read: every repository, without keyrings; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // One repository, with its keyring. Changes nothing.
-  rpc Get(GetRepositoryRequest) returns (GetRepositoryResponse);
+  rpc Get(GetRepositoryRequest) returns (GetRepositoryResponse) {
+    // Read: one repository and its keyring of public keys; changes nothing.
+    option (buildrules.mcp.access) = ACCESS_READ;
+  }
   // Adds a repository, or replaces the one of its name: a new keyring or new fingerprints are a
   // key rotation, which reaches each host whose services name it at its next heartbeat. The
   // registry's generation grows by one. Writes the audit entry `repository_put`.
-  rpc Put(PutRepositoryRequest) returns (PutRepositoryResponse);
+  rpc Put(PutRepositoryRequest) returns (PutRepositoryResponse) {
+    // Write: adds or replaces a repository.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Removes a repository no package comes from. The registry's generation grows
   // by one. Writes the audit entry `repository_remove`.
-  rpc Remove(RemoveRepositoryRequest) returns (RemoveRepositoryResponse);
+  rpc Remove(RemoveRepositoryRequest) returns (RemoveRepositoryResponse) {
+    // Write: removes a repository.
+    option (buildrules.mcp.access) = ACCESS_WRITE;
+  }
   // Reads what the repository at a URL serves: its descriptor (`<base_uri>/hostkeeper-repository.json`)
   // and the signing key it names, over HTTPS, and answers the platforms, the channels, the packages
   // and the key's fingerprints, computed from the keyring, for the operator to confirm. Changes
   // nothing (docs/deploy/package-repositories.md, "hostkeeper repository format, version 1").
-  rpc Discover(DiscoverRepositoryRequest) returns (DiscoverRepositoryResponse);
+  rpc Discover(DiscoverRepositoryRequest) returns (DiscoverRepositoryResponse) {
+    // Hidden: the coordinator fetches a URL the caller names; doubtful as a tool.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
   // Adds the repository at a URL, as `Discover` showed it: reads the descriptor and the key again,
   // refuses when either differs from what the operator confirmed, and then does what `Put` does
   // with the entry it builds (same refusals, one audit entry `repository_put`, the registry's
   // generation up by one).
-  rpc Add(AddRepositoryRequest) returns (AddRepositoryResponse);
+  rpc Add(AddRepositoryRequest) returns (AddRepositoryResponse) {
+    // Hidden: the coordinator fetches a URL the caller names, as for Discover; doubtful as a tool.
+    option (buildrules.mcp.access) = ACCESS_HIDDEN;
+  }
 }
 
 // Why `Repositories` refused a request. The token is the value's name without the prefix, in
