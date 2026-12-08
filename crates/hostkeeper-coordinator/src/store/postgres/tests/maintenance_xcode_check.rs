@@ -46,6 +46,7 @@ fn the_archive_a_run_checks_is_kept_and_a_row_without_it_reads_none() {
             vec![Some("run-1900000000-1".to_owned()), None],
             vec![Some("run-1900000050-1".to_owned()), None],
             vec![Some("run-1900000090-2".to_owned()), Some(sha256)],
+            vec![Some("run-1900000300-1".to_owned()), None],
         ]
     );
     store.stop();

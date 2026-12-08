@@ -756,6 +756,7 @@ fn gate_of(gate: Gate) -> proto::GateReason {
         Gate::Bad => proto::GateReason::Bad,
         Gate::BelowMinVersion => proto::GateReason::Unspecified,
         Gate::Updating => proto::GateReason::Updating,
+        Gate::CordonedForRepair => proto::GateReason::CordonedForRepair,
         Gate::BusyElsewhere => proto::GateReason::BusyElsewhere,
         Gate::NoSlot => proto::GateReason::NoSlot,
         Gate::Quiet => proto::GateReason::Quiet,

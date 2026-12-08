@@ -68,6 +68,8 @@ fn the_parameters_give_the_kinds_in_the_order_of_a_cutover() {
     assert_eq!(params.maintain().kinds, [4, 3, 2, 1]);
     let probe = read(&json("run-1", &["MAINTENANCE_KIND_PROBE"])).expect("valid");
     assert_eq!(probe.kinds().collect::<Vec<_>>(), [Kind::Probe]);
+    let repair = read(&json("run-1", &["MAINTENANCE_KIND_REPAIR"])).expect("valid");
+    assert_eq!(repair.kinds().collect::<Vec<_>>(), [Kind::Repair]);
 }
 
 /// Proves: each refusal of the parameters, at each bound, word for word: a run id of 0 or 65
@@ -168,21 +170,24 @@ fn a_field_this_release_does_not_know_is_passed_over() {
     assert_eq!(params.maintain().linux_scope, 2);
 }
 
-/// Proves: each kind's word, its wire value both ways (`probe` is 5), and that `UNSPECIFIED`,
-/// `repair` (6, the coordinator's repair cordon, which no daemon of this release takes) and a
-/// value this release does not know are no kind.
+/// Proves: each kind's word, its wire value both ways (`probe` is 5, `repair`, the coordinator's
+/// repair cordon, 6), and that `UNSPECIFIED` and a value this release does not know are no kind.
 ///
 /// Catches: a kind read as another, which would apply an update the order did not name.
 #[test]
 fn each_kind_maps_to_its_wire_value_and_word() {
     let words = Kind::ALL.map(|kind| kind.to_string());
-    assert_eq!(words, ["macos", "xcode", "linux", "reboot", "probe"]);
+    assert_eq!(
+        words,
+        ["macos", "xcode", "linux", "reboot", "probe", "repair"]
+    );
     let wire = [
         WireKind::Macos,
         WireKind::Xcode,
         WireKind::Linux,
         WireKind::Reboot,
         WireKind::Probe,
+        WireKind::Repair,
     ];
     for (kind, value) in Kind::ALL.into_iter().zip(wire) {
         assert_eq!(kind.wire(), value);
@@ -190,7 +195,6 @@ fn each_kind_maps_to_its_wire_value_and_word() {
         assert_eq!(kind.name(), kind.to_string());
     }
     assert_eq!(Kind::from_wire(0), None);
-    assert_eq!(Kind::from_wire(i32::from(WireKind::Repair)), None);
     assert_eq!(Kind::from_wire(7), None);
 }
 

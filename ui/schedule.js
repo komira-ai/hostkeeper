@@ -75,6 +75,8 @@ const REFUSALS = {
   run_ended: "The run has already ended.",
   not_halted: "This host is not halted any more.",
   audit_unavailable: "The coordinator could not write the audit entry. Nothing was done; try again.",
+  notes_required: "Write what was done in the reason first: a put back needs notes on what was done.",
+  repair_run: "This host is cordoned for repair: its run is neither retried nor cancelled. Repair the host, then put it back with notes on what was done.",
 };
 
 // A refusal (or any error) of a Maintenance call in words: the sentence of `REFUSALS` for its

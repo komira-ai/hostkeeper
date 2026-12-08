@@ -7,8 +7,11 @@
 //
 // A host in its restart (`rebooting`, `not back`) has a button to its Console, or to its Desktop
 // when it is a Mac. A halted host has Put back, and Retry while its run is not ended. A run not
-// ended has Cancel. Each of these needs the run's typed reason and asks once, and a refusal is said
-// in words (`refusalWords` of `schedule.js`). There is no pause.
+// ended has Cancel. A repair run (the coordinator's cordon of a host for repair, of the one kind
+// `repair`) has neither Retry nor Cancel, which the coordinator refuses for it (`repair_run`): its
+// halted host has Put back alone, whose reason is the notes of what was done. Each of these needs
+// the run's typed reason and asks once, and a refusal is said in words (`refusalWords` of
+// `schedule.js`). There is no pause.
 
 import { action, describeError, enumLabel, field, fmtUnix, h, list, reasonProblem, table, trimmed } from "./view.js";
 import { refusalWords, skipWords } from "./schedule.js";
@@ -46,6 +49,12 @@ const STATE_WORDS = {
 // A run state in words; a state this module does not know is its lower-case name.
 export function stateWords(state) {
   return STATE_WORDS[state] || enumLabel(state, STATE);
+}
+
+// Whether the run is a repair run: its kinds are the one kind `repair`.
+function isRepair(run) {
+  const kinds = list(run, "kinds");
+  return kinds.length === 1 && kinds[0] === `${KIND}REPAIR`;
 }
 
 // Whether the run has ended: done, cancelled or its window ended.
@@ -137,16 +146,21 @@ function reasonOf(env, run) {
   return problem === null ? { reason } : { problem };
 }
 
-// Put back and Retry of a halted host: each needs the run's reason and asks once.
+// Put back and Retry of a halted host: each needs the run's reason and asks once. A repair run's
+// host has Put back alone.
 function hostButtons(env, run, turn) {
   const { ctx } = env;
   const host = turn.hostId;
+  const repair = isRepair(run);
+  const question = repair
+    ? `Put ${host} back? It was cordoned for repair: its drained services' resume runs and it is ordered again. The reason is written to its hardware log as the notes of what was done.`
+    : `Put ${host} back? Its drained services' resume runs, the update stays as far as it got, and the run goes on.`;
   const buttons = [action(ctx, "Put back", "put-back-host", async () => {
     const given = reasonOf(env, run);
     if (given.problem !== undefined) {
       return given.problem;
     }
-    if (!ctx.confirm(`Put ${host} back? Its drained services' resume runs, the update stays as far as it got, and the run goes on.`)) {
+    if (!ctx.confirm(question)) {
       return "Not put back.";
     }
     try {
@@ -157,7 +171,7 @@ function hostButtons(env, run, turn) {
     await env.after();
     return `Put ${host} back in run ${run["id"]}.`;
   })];
-  if (!isEnded(run)) {
+  if (!isEnded(run) && !repair) {
     buttons.unshift(action(ctx, "Retry", "retry-host", async () => {
       const given = reasonOf(env, run);
       if (given.problem !== undefined) {
@@ -200,16 +214,17 @@ function hostRow(env, run, turn) {
     actionsCell(env, run, turn));
 }
 
-// The reason field and Cancel of a run: Cancel only while the run is not ended; an ended run with
-// a halted host keeps the field, for Put back.
+// The reason field and Cancel of a run: Cancel only while the run is not ended and is no repair
+// run. An ended run, and a repair run, show the field only while a host of it is halted, for Put
+// back, the one act they offer.
 function controls(env, run, turns) {
   const { ctx } = env;
   const halted = turns.some((turn) => turn.step === `${STEP}HALTED`);
-  if (isEnded(run) && !halted) {
+  if ((isEnded(run) || isRepair(run)) && !halted) {
     return [];
   }
   const out = [field("Reason", "run-reason", env.state, run["id"], { maxlength: 256 })];
-  if (!isEnded(run)) {
+  if (!isEnded(run) && !isRepair(run)) {
     out.push(action(ctx, "Cancel", "cancel-run", async () => {
       const given = reasonOf(env, run);
       if (given.problem !== undefined) {

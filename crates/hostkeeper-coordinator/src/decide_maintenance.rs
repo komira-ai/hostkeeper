@@ -88,6 +88,19 @@
 //!
 //! A run whose window ended, or that was cancelled, starts no host: its hosts that had not started
 //! (waiting, or deferred) are not reached ([`Run::shown`], [`Run::cancel`]).
+//!
+//! **A repair run** ([`Run::is_repair`], the coordinator's own on a bad-hardware alert,
+//! [`crate::alerts::repair`]; docs/design/host-health-alerts.md section 6) is one host's turn of
+//! the one kind `repair`, and the rules ask less of it, since a broken host serves nothing: of rule 4 only
+//! that the host is live, announces `maintenance-v1` and `host-health-v1` (an older daemon is never
+//! sent a kind it does not know, [`Hold::NoHealthFeature`]) and runs no package update; no hold or
+//! exclusion of a package, no change of group, no batch, no order of hosts and no serving count
+//! holds it back, and it holds no batch place of its group ([`places_of`]), in its turn or after.
+//! It goes before the host's turns of other runs: a host that waits in a repair run and in another
+//! run (or deferred there) is offered the repair first, and is offered no other run's turn while
+//! the repair cordons it ([`Hold::CordonedForRepair`]); a host already in another run's turn
+//! finishes that first, and the repair starts after it. Its order has no drain deadline, and its
+//! daemon drains and then holds the host halted (`held_for_repair`) until an operator puts it back.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -98,6 +111,7 @@ use hostkeeper_wire::wire::Health;
 
 use crate::defer::DeferBackoff;
 use crate::fleet::{Fleet, Node};
+use crate::host_health::FEATURE as HEALTH_FEATURE;
 use crate::maintenance::{FEATURE, Kept};
 use crate::maintenance_effective::effective_of;
 use crate::maintenance_policy::{LinuxScope, Maintenance as Policy};
@@ -141,6 +155,10 @@ pub(crate) enum Hold {
     /// The host's turn holds `probe` and its last report does not list `probe` on demand (its
     /// daemon was replaced by one without it since the run took the host).
     NoProbe,
+    /// The host's turn is a repair and its daemon does not announce `host-health-v1`.
+    NoHealthFeature,
+    /// The host's turn is of another run, and a repair run cordons the host.
+    CordonedForRepair,
 }
 
 /// What the rules make of one host at one heartbeat.
@@ -248,15 +266,20 @@ fn turn(state: &OpsState, fleet: &Fleet, id: &HostId, unix_now: u64) -> Turn {
             };
         }
     }
-    runs.iter()
-        .enumerate()
-        .filter(|(_, run)| !run.ended_at(unix_now))
-        .find_map(|(r, run)| {
-            run.hosts
-                .iter()
-                .position(|host| host.host_id == id.as_str() && offered(host))
-                .map(|h| Turn::Waiting { run: r, host: h })
-        })
+    // A repair run's turn goes before the host's turns of other runs.
+    let waiting = |repair: bool| {
+        runs.iter()
+            .enumerate()
+            .filter(|(_, run)| run.is_repair() == repair && !run.ended_at(unix_now))
+            .find_map(|(r, run)| {
+                run.hosts
+                    .iter()
+                    .position(|host| host.host_id == id.as_str() && offered(host))
+                    .map(|h| Turn::Waiting { run: r, host: h })
+            })
+    };
+    waiting(true)
+        .or_else(|| waiting(false))
         .unwrap_or(Turn::None)
 }
 
@@ -368,6 +391,9 @@ fn start(view: &View<'_>, run: &Run, host: &RunHost) -> Result<(), Hold> {
         return Err(Hold::Backoff);
     }
     eligible(view, host)?;
+    if repairs(host) {
+        return Ok(());
+    }
     let policy = view.policy;
     let batch = run.batch.unwrap_or(policy.batch) as usize;
     let taken = places_of(&view.state.maintenance_runs, group, view.bake_beats);
@@ -454,6 +480,29 @@ fn eligible(view: &View<'_>, host: &RunHost) -> Result<(), Hold> {
     if host.kinds.contains(&Kind::Probe) && !lists_probe {
         return Err(Hold::NoProbe);
     }
+    let busy = fleet.is_busy_besides("", &id, view.now);
+    if repairs(host) {
+        if !node
+            .features
+            .iter()
+            .any(|feature| feature == HEALTH_FEATURE)
+        {
+            return Err(Hold::NoHealthFeature);
+        }
+        return if busy {
+            Err(Hold::InPackageUpdate)
+        } else {
+            Ok(())
+        };
+    }
+    if view
+        .state
+        .maintenance_runs
+        .iter()
+        .any(|run| run.cordons_for_repair(&host.host_id))
+    {
+        return Err(Hold::CordonedForRepair);
+    }
     let group = view.group_of(&host.host_id);
     let role = if group.is_empty() {
         node.role.as_str()
@@ -469,10 +518,15 @@ fn eligible(view: &View<'_>, host: &RunHost) -> Result<(), Hold> {
         return Err(Hold::GroupChanged);
     }
     // No service is named the empty string, so every service of the host counts.
-    if fleet.is_busy_besides("", &id, view.now) {
+    if busy {
         return Err(Hold::InPackageUpdate);
     }
     Ok(())
+}
+
+/// Whether `host`'s turn is a repair's: of the one kind `repair` ([`Run::is_repair`]).
+fn repairs(host: &RunHost) -> bool {
+    host.kinds == [Kind::Repair]
 }
 
 /// Why the host `id`, whose holds of a role are read for `role`, is left out of a maintenance run
@@ -491,11 +545,14 @@ pub(crate) fn package_skip(state: &OpsState, id: &str, role: &str) -> Option<Ski
     }
 }
 
-/// How many batch places of `group` are held, over every run of `runs`: one by each host in its
-/// turn, or done and still baking for the group's `bake_beats`, however many runs hold it so.
+/// How many batch places of `group` are held, over every run of `runs` but repair runs: one by each
+/// host in its turn, or done and still baking for the group's `bake_beats`, however many runs hold
+/// it so. A host cordoned for repair holds none: it may be out of service for days, and its group's
+/// maintenance goes on without it.
 fn places_of(runs: &[Run], group: &str, bake_beats: u32) -> usize {
     let mut holders: Vec<&str> = runs
         .iter()
+        .filter(|run| !run.is_repair())
         .flat_map(|run| &run.hosts)
         .filter(|host| host.host_group == group)
         .filter(|host| host.step.in_turn() || host.bakes(bake_beats))
