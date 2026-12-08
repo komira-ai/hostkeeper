@@ -927,9 +927,10 @@ fn maintenance_methods(path: &str) -> Vec<String> {
 #[test]
 fn the_maintenance_calls_of_the_pages_are_descriptor_methods_and_the_new_modules_call_nothing() {
     // Asserts: the Maintenance page calls Maintenance.List, Get, Schedule, Cancel, RetryHost and
-    // PutBack, the Home page and the host page call Maintenance.Schedule (for their Update button
-    // and Schedule form), each a method of the protobuf descriptors through the generated client;
-    // the modules of the Schedule form and of the runs section call nothing. (`calls.json` listing
+    // PutBack, the Home page calls Maintenance.Schedule (for its Update button) and the host page
+    // Schedule (for its Schedule form) then List, Get and PutBack (for the Hardware tab's repair
+    // run), each a method of the protobuf descriptors through the generated client; the modules of
+    // the Schedule form, of the runs section and of the Hardware tab call nothing. (`calls.json` listing
     // them is held by `calls_json_is_derived_from_the_pages` in `client.rs`.)
     let op = "hostkeeper.operator.v1.Maintenance";
     assert_eq!(
@@ -943,9 +944,9 @@ fn the_maintenance_calls_of_the_pages_are_descriptor_methods_and_the_new_modules
     );
     assert_eq!(
         maintenance_methods("pages/host.js"),
-        [format!("{op}/Schedule")]
+        ["Schedule", "List", "Get", "PutBack"].map(|name| format!("{op}/{name}"))
     );
-    for module in ["schedule.js", "runs.js"] {
+    for module in ["hardware.js", "runs.js", "schedule.js"] {
         let file = UiFile::named(module).expect("the module is held");
         assert_eq!(call_sites(file.path, file.text), Ok(vec![]), "{module}");
     }

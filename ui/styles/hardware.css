@@ -1,0 +1,89 @@
+/* Host health on the console (docs/design/host-health-alerts.md section 7): Home's banner of the
+   hosts that need attention, a server's badges, and the Host page's Hardware tab. */
+
+/* The banner: an error or a warning banner (app.css), one line per host. */
+.attention {
+  margin: 0 0 14px;
+}
+
+.attention ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attention-host small {
+  color: var(--muted);
+}
+
+/* A server's badges: small words with a tint of their tone; the words say it, the colour only helps. */
+.badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.badge.bad {
+  color: var(--bad);
+  background: var(--bad-bg);
+}
+
+.badge.warn {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+
+.badge.muted {
+  color: var(--muted);
+  background: var(--surface-2);
+}
+
+.badge.info {
+  color: var(--info);
+  background: var(--info-bg);
+}
+
+/* The Hardware tab: its alerts as the health card's reasons are drawn, the log as a table. */
+.hardware .reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hardware .reason {
+  padding: 8px 12px;
+  border-left: 3px solid var(--bad);
+}
+
+.hardware .reason.warn {
+  border-left-color: var(--warn);
+}
+
+.hardware .reason p,
+.hardware .records {
+  margin: 4px 0;
+}
+
+.hardware .since {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.hardware-log details pre {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

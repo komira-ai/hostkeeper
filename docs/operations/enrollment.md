@@ -97,9 +97,15 @@ heartbeat: `HOST_HELD_NONE` (no host by that id), `HOST_HELD_APPROVED` (approved
 retired host's record keeps its machine from being reinstalled by accident. There is no call that
 reads one record by host id: list the records and find it. The coordinator keeps at most 10000 records (`capacity` past them).
 
-The console's Inventory page is one table with four fields per server: Server name, BMC MAC, Data MAC and
-Notes. It lists the records, adds a server in its last row, edits a row's MACs and notes (`update-record`) and
-removes a row (`remove-record`, after a confirmation). Beside a server's name it says `enrolled` when a host
+The console's Inventory page is one table with five fields per server: Server name, BMC MAC, Data MAC,
+Notes and Memory. It lists the records, adds a server in its last row, edits a row's MACs and notes (`update-record`) and
+removes a row (`remove-record`, after a confirmation). Memory is the memory installed in the server and how many
+modules hold it (`256 GiB in 16 modules`), which the host's hardware is judged against
+([host-health-alerts.md](../design/host-health-alerts.md) section 4.3): an edited row has a field for the size
+(`256 GiB`, `1536 MiB`, `1 TiB`; a number alone is GiB, in whole bytes) and one for the count of modules; both are
+sent with the edit (`update-record`'s `installed_memory_bytes` and `memory_modules`) only when they change, both or
+neither, and emptying both clears the record's memory. A server added in the last row has no memory: set it with
+Edit. Beside a server's name it says `enrolled` when a host
 is enrolled against the record, `recorded at enrollment` for a record the coordinator wrote, and `no data
 MAC` for a record that holds none (a Mac's record written from its claims holds only its serial: add the
 Mac's data MAC with Edit). On its first page it also lists every enrolled host no record matches, one row

@@ -268,7 +268,15 @@ return { before, rows: rows(tree)[0], titles: nodes(tree).filter((n) => n.tag ==
     assert_eq!(out["out"]["before"], json!(["kind-server"]));
     assert_eq!(
         out["out"]["rows"],
-        json!(["Server name", "BMC MAC", "Data MAC", "Notes", "Address", ""])
+        json!([
+            "Server name",
+            "BMC MAC",
+            "Data MAC",
+            "Notes",
+            "Memory",
+            "Address",
+            ""
+        ])
     );
     assert_eq!(out["out"]["titles"], json!(["Inventory"]));
     assert_eq!(

@@ -12,7 +12,7 @@
 // pure function of the replies it is given.
 
 import { ApiError } from "./api.js";
-import { isDegraded, reasonsOf } from "./health.js";
+import { badgesOf, isDegraded, reasonsOf } from "./health.js";
 import { h, list } from "./view.js";
 
 const KIND_HOST = "LAYOUT_SUBJECT_KIND_HOST";
@@ -194,12 +194,13 @@ export function isMac(host) {
 // Every server the lab knows, joined with its place: one for each enrolled host (its entry's
 // place when an entry matches it, else its own), one for each inventory entry no host is enrolled
 // against (pending), and one for each placement whose host or entry is gone (offline, `gone`).
-// A server is `{key, kind, id, name, state, why, group, version, host, linux, mac, placement}`;
+// A server is `{key, kind, id, name, state, why, badges, group, version, host, linux, mac, placement}`;
 // `host` is the node id when a host is enrolled, `linux` whether that host's last heartbeat said it
 // is a Linux server (which has a serial Console), `mac` whether it said it is a Mac (which has a
 // Desktop), `placement` the placement or null. `why` is the short words of every reason the host
 // is not healthy (`health.js`, from the host and the alerts of Alerts.List that name it, `alerts`,
-// empty when they were not read), and a live host with one is `failed`.
+// empty when they were not read), and a live host with one is `failed`; `badges` its badges
+// (`badgesOf`), none for a server with no host.
 export function serversOf(layout, hosts, records, alerts = []) {
   const placed = new Map(layout.placements.map((p) => [p.key, p]));
   const seen = new Set();
@@ -219,6 +220,7 @@ export function serversOf(layout, hosts, records, alerts = []) {
       name: host.nodeId,
       state: isDegraded(host, reasons) ? "failed" : hostState(host),
       why: Array.from(new Set(reasons.map(({ group }) => group))),
+      badges: badgesOf(host, alerts),
       group: host.hostGroup || "",
       version: versionOf(host),
       host: host.nodeId,
@@ -230,7 +232,7 @@ export function serversOf(layout, hosts, records, alerts = []) {
     if (!seen.has(`inventory:${record.hostId}`)) {
       take({
         key: `inventory:${record.hostId}`, kind: "inventory", id: record.hostId, name: record.hostId,
-        state: "pending", why: [], group: record.hostGroup || "", version: "", host: null, linux: false, mac: false,
+        state: "pending", why: [], badges: [], group: record.hostGroup || "", version: "", host: null, linux: false, mac: false,
       });
     }
   }
@@ -238,12 +240,19 @@ export function serversOf(layout, hosts, records, alerts = []) {
   for (const p of layout.placements) {
     if (!seen.has(p.key) && !gear.has(p.key)) {
       take({
-        key: p.key, kind: p.kind, id: p.id, name: p.id, state: "offline", why: [], group: "", version: "",
+        key: p.key, kind: p.kind, id: p.id, name: p.id, state: "offline", why: [], badges: [], group: "", version: "",
         host: p.kind === "host" ? p.id : null, linux: false, mac: false, gone: true,
       });
     }
   }
   return out;
+}
+
+// A server's badges (`badges`, of `badgesOf` in `health.js`) as small chips, each named `badge`;
+// null for none.
+export function badgeChips(badges) {
+  return badges.length === 0 ? null : h("span", { class: "badges" },
+    badges.map(([word, tone]) => h("span", { class: `badge ${tone}`, name: "badge" }, word)));
 }
 
 // The servers standing in `rackId`, lowest U first.

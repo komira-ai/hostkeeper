@@ -6,7 +6,16 @@
 /// role, a host id, a reason. A host or request id no heartbeat or
 /// enrollment named is answered `NOT_FOUND` or the like, which passes.
 pub const REQUESTS: &[(&str, &str)] = &[
+    (
+        "hostkeeper.operator.v1.Alerts/Acknowledge",
+        r#"{"hostId": "storage-1", "finding": "memory_uncorrectable/DIMM D1",
+            "notes": "DIMM D1 ordered"}"#,
+    ),
     ("hostkeeper.operator.v1.Alerts/List", "{}"),
+    (
+        "hostkeeper.operator.v1.Alerts/Rebaseline",
+        r#"{"hostId": "storage-1", "notes": "DIMM D1 removed for good"}"#,
+    ),
     (
         "hostkeeper.operator.v1.ApiTokens/Create",
         r#"{"name": "build-script"}"#,
@@ -51,7 +60,11 @@ pub const REQUESTS: &[(&str, &str)] = &[
     (
         "hostkeeper.operator.v1.Enrollment/UpdateRecord",
         r#"{"hostId": "storage-1", "dataMacs": ["0c:c4:7a:00:00:02"], "bmcMac": "",
-            "notes": "rack 4\nslot 2"}"#,
+            "notes": "rack 4\nslot 2", "installedMemoryBytes": "274877906944", "memoryModules": 16}"#,
+    ),
+    (
+        "hostkeeper.operator.v1.Hardware/Log",
+        r#"{"hostId": "storage-1", "limit": 50}"#,
     ),
     (
         "hostkeeper.operator.v1.HostGroups/Get",

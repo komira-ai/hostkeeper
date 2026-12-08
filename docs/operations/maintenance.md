@@ -570,6 +570,18 @@ host is ordered again. A repair run is neither retried nor cancelled: both are r
 `repair_run`. Putting a host back while its alert still stands is allowed (the alert may be
 wrong; say so in the notes): that alert does not cordon it again, and a new fault does.
 
+On the console ([ui-serving.md](../ui-serving.md)): Home's banner names the host while its alert is
+critical and not acknowledged, and its server carries the badges `critical` and `cordoned for
+repair`. Open its page's **Hardware** tab: it shows the repair run, its reason and where the turn
+stands, the open hardware alerts with the records of the host's log they come from, and the log
+itself (filter it by part and severity; unfold a record for the line its source printed). While the
+host is being repaired, **Acknowledge** its alert with notes on what is being done ("DIMM D1 ordered,
+host stays cordoned"): it leaves the banner until the host boots again or the alert gets worse. Once
+the turn is `halted`, write what was repaired in the Put back notes box and press **Put back**; it asks
+first, and says so when a hardware alert still stands. When the host's capacity changed on purpose (a
+DIMM taken out for good), **Re-baseline** it, with notes, so the smaller capacity is its baseline. None
+of the three sends empty notes, and each note is kept in the host's hardware log.
+
 ## The Mac: macOS and Xcode
 
 A Mac takes the same run as a Linux host: the same Update and Schedule, batch, `min_serving`,
