@@ -23,6 +23,9 @@
 // A halt alert and the failed halt report of the same host and service are one reason. A failed
 // update whose reason is `tainted` (the halt a js-agent's update hook reports for a tainted agent)
 // carries the taint's facts as hostkeeper holds them: what the agent said and its log lines.
+// Besides the reasons: a host's badges (`badgesOf`: critical, warning, not monitored, cordoned for
+// repair), which Home's views draw beside its name, and the hosts Home's banner names
+// (`attentionOf`: a critical alert, or a warning of a host health kind, not acknowledged).
 // Everything here is a pure function of the replies it is given; no call is made here.
 
 import { enumLabel, list } from "./view.js";
@@ -246,4 +249,99 @@ export function fleetHealth(hosts, alerts) {
   const sorted = Array.from(groups, ([label, ids]) => ({ label, hosts: ids }))
     .sort((a, b) => b.hosts.length - a.hosts.length || a.label.localeCompare(b.label));
   return { degraded, groups: sorted };
+}
+
+// The kinds of alert the coordinator derives from a host's hardware event log and capacity
+// reports (docs/design/host-health-alerts.md section 5.1): the Host page's Hardware tab lists them
+// with their records and acknowledges them by their finding.
+export const HARDWARE_KINDS = [
+  "ALERT_KIND_HARDWARE_FAULT", "ALERT_KIND_CAPACITY_REGRESSED", "ALERT_KIND_STORAGE_FAILING",
+  "ALERT_KIND_UNEXPECTED_REBOOT", "ALERT_KIND_BMC_MISSING",
+];
+
+// The kind of alert that says a source of a host's hardware could not be read.
+const NOT_MONITORED = "ALERT_KIND_HOST_NOT_MONITORED";
+
+// The kinds the host health design adds: the hardware kinds, a service unhealthy or crash looping,
+// a host not monitored, and a host the job server refuses every job. A warning of one of them is on
+// Home's banner, and they give a host its badge.
+const HOST_HEALTH_KINDS = [
+  ...HARDWARE_KINDS, "ALERT_KIND_SERVICE_UNHEALTHY", "ALERT_KIND_SERVICE_CRASH_LOOP", NOT_MONITORED,
+  "ALERT_KIND_HOST_REFUSES_JOBS",
+];
+
+const CRITICAL = "ALERT_SEVERITY_CRITICAL";
+const WARNING = "ALERT_SEVERITY_WARNING";
+
+// The gate reason of every package of a host cordoned for repair: from its repair run's `waiting`
+// until an operator puts it back.
+export const CORDONED_FOR_REPAIR = "GATE_REASON_CORDONED_FOR_REPAIR";
+
+// Whether `host` (of Hosts.Get or Hosts.List) is cordoned for repair: a service of it is gated so.
+export function isCordoned(host) {
+  return list(host, "services").some((view) => view.gateReason === CORDONED_FOR_REPAIR);
+}
+
+// The badges of `host`, given the alerts of Alerts.List: each `[word, tone]`, in this order and at
+// most one of each: `critical` (`bad`) or else `warning` (`warn`) for the worst alert of a host
+// health kind that names it (an acknowledged one too: it is still open), `not monitored` (`muted`)
+// for a source that could not be read, and `cordoned for repair` (`info`). None for a healthy host.
+export function badgesOf(host, alerts) {
+  const id = given(host.nodeId);
+  const mine = id === null ? [] : alerts.filter((alert) => alert.hostId === id && HOST_HEALTH_KINDS.includes(alert.kind));
+  const judged = mine.filter((alert) => alert.kind !== NOT_MONITORED);
+  const out = [];
+  if (judged.some((alert) => alert.severity === CRITICAL)) {
+    out.push(["critical", "bad"]);
+  } else if (judged.some((alert) => alert.severity === WARNING)) {
+    out.push(["warning", "warn"]);
+  }
+  if (mine.some((alert) => alert.kind === NOT_MONITORED)) {
+    out.push(["not monitored", "muted"]);
+  }
+  if (isCordoned(host)) {
+    out.push(["cordoned for repair", "info"]);
+  }
+  return out;
+}
+
+// The first line of an alert's words, or its kind's words when it says none.
+function firstLine(alert) {
+  const said = given(alert.message);
+  return said === null ? kindWords(alert.kind) : said.split("\n")[0];
+}
+
+// Whether an alert puts its host on Home's banner: it names a host, is not acknowledged, and is
+// critical (of any kind) or a warning of a host health kind.
+function needsAttention(alert) {
+  return given(alert.hostId) !== null && alert.acknowledged !== true
+    && (alert.severity === CRITICAL || (alert.severity === WARNING && HOST_HEALTH_KINDS.includes(alert.kind)));
+}
+
+// The hosts Home's banner names, from the alerts of Alerts.List: each `{hostId, line, since,
+// tone}`, one per host, for its worst alert that needs attention (critical before warning, then
+// the newest by when the coordinator first saw it): `line` that alert's first line, `since` when
+// it was first seen (unix seconds, 0 for not said) and `tone` `bad` or `warn`. Newest first, then
+// by host id.
+export function attentionOf(alerts) {
+  const worst = new Map();
+  const rank = (alert) => [alert.severity === CRITICAL ? 1 : 0, Number(alert.firstObservedUnix || 0)];
+  const before = (a, b) => {
+    const [x, y] = [rank(a), rank(b)];
+    return x[0] !== y[0] ? x[0] > y[0] : x[1] > y[1];
+  };
+  for (const alert of alerts.filter(needsAttention)) {
+    const held = worst.get(alert.hostId);
+    if (held === undefined || before(alert, held)) {
+      worst.set(alert.hostId, alert);
+    }
+  }
+  return Array.from(worst.values())
+    .map((alert) => ({
+      hostId: alert.hostId,
+      line: firstLine(alert),
+      since: Number(alert.firstObservedUnix || 0),
+      tone: alert.severity === CRITICAL ? "bad" : "warn",
+    }))
+    .sort((a, b) => b.since - a.since || a.hostId.localeCompare(b.hostId));
 }

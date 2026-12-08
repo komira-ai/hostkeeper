@@ -1,5 +1,5 @@
-//! The Inventory page: one table of four fields per server (Server name, BMC MAC, Data MAC,
-//! Notes), an add row, and Edit and Remove on each row; what it sends (MACs normalised, nothing
+//! The Inventory page: one table of five fields per server (Server name, BMC MAC, Data MAC,
+//! Notes, Memory), an add row, and Edit and Remove on each row; what it sends (MACs normalised, nothing
 //! of a record's other fields) and what it says of a field that is wrong.
 
 mod support;
@@ -35,10 +35,10 @@ fn records_reply() -> Value {
 }
 
 #[test]
-fn inventory_page_shows_exactly_four_fields_in_one_table() {
-    // Proves: a record a host is enrolled against says "enrolled" beside its name; one table with the headings Server name, BMC MAC, Data MAC and Notes, then Address (read only: "-"
-    // when the server stands on no sled) and an empty one for the buttons, a row per record with those four fields and Edit and Remove, a last
-    // row to add a server with an input for each of the four fields, and nothing of a record's
+fn inventory_page_shows_exactly_five_fields_in_one_table() {
+    // Proves: a record a host is enrolled against says "enrolled" beside its name; one table with the headings Server name, BMC MAC, Data MAC, Notes and Memory, then Address (read only: "-"
+    // when the server stands on no sled) and an empty one for the buttons, a row per record with those five fields and Edit and Remove, a last
+    // row to add a server with an input for each of the first four fields (Memory is "-" there: it is set by Edit), and nothing of a record's
     // other fields: not its role, host group, serial, platform, window, state, who added it, nor
     // whether it is enrolled; a record that holds no data MAC says so beside its name.
     let mut ui = Ui::start();
@@ -61,18 +61,35 @@ return {
     assert_eq!(
         out["out"]["rows"],
         json!([
-            ["Server name", "BMC MAC", "Data MAC", "Notes", "Address", ""],
+            [
+                "Server name",
+                "BMC MAC",
+                "Data MAC",
+                "Notes",
+                "Memory",
+                "Address",
+                ""
+            ],
             [
                 "db-1 enrolled",
                 "0c:c4:7a:00:00:01",
                 "0c:c4:7a:00:00:02, 0c:c4:7a:00:00:03",
                 "rack 4 slot 2",
                 "-",
+                "-",
                 "Edit Remove"
             ],
-            ["mac-1 no data MAC", "-", "-", "-", "-", "Edit Remove"],
-            ["web-1", "-", "0c:c4:7a:00:00:31", "-", "-", "Edit Remove"],
-            ["", "", "", "", "-", "Add"],
+            ["mac-1 no data MAC", "-", "-", "-", "-", "-", "Edit Remove"],
+            [
+                "web-1",
+                "-",
+                "0c:c4:7a:00:00:31",
+                "-",
+                "-",
+                "-",
+                "Edit Remove"
+            ],
+            ["", "", "", "", "-", "-", "Add"],
         ])
     );
     assert_eq!(
@@ -613,12 +630,21 @@ return {
     assert_eq!(
         out["out"]["rows"],
         json!([
-            ["Server name", "BMC MAC", "Data MAC", "Notes", "Address", ""],
+            [
+                "Server name",
+                "BMC MAC",
+                "Data MAC",
+                "Notes",
+                "Memory",
+                "Address",
+                ""
+            ],
             [
                 "mac-1 enrolled recorded at enrollment, no data MAC",
                 "-",
                 "-",
                 "Recorded at enrollment from the host's claims: a Mac (darwin-arm64).",
+                "-",
                 "-",
                 "Edit Remove"
             ],
@@ -628,18 +654,20 @@ return {
                 "0c:c4:7a:00:00:31",
                 "-",
                 "-",
+                "-",
                 "Edit Remove"
             ],
-            ["mac-2 enrolled, no record", "-", "-", "-", "-", ""],
+            ["mac-2 enrolled, no record", "-", "-", "-", "-", "-", ""],
             [
                 "mac-3 enrolled, no record",
+                "-",
                 "-",
                 "-",
                 "-",
                 "C0-R0-R0-S0-S0",
                 ""
             ],
-            ["", "", "", "", "-", "Add"],
+            ["", "", "", "", "-", "-", "Add"],
         ])
     );
     assert_eq!(out["out"]["unrecorded"], json!([0, 0]));

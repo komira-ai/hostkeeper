@@ -12,7 +12,10 @@ is [operator-cli.md](../operator-cli.md).
 
 An alert is shown on the console's Home page and makes its host degraded, with the alert's message
 as the reason. A bad-hardware alert also takes its host out of service, cordoned for repair, until
-an operator puts it back (see [Put back](#put-back)); no other alert does.
+an operator puts it back (see [Put back](#put-back)); no other alert does. Home's banner names the
+hosts that need attention, and each host carries its badges. A host's page has a Hardware tab that
+lists its hardware alerts with their records, with Acknowledge, Re-baseline and Put back buttons that
+make the same calls as the `hk` lines below ([ui-serving.md](../ui-serving.md)).
 
 The commands below reach the coordinator's private listener: `https://<private-listener>` is its
 address, `<ca.pem>` the CA its certificate chains to, and `<token-file>` a file holding an operator
@@ -239,8 +242,3 @@ its entries: they are the evidence, and the daemon never does either.
 | `unknown_alert` | the host has no current alert with that finding |
 | `unknown_host` | no baseline, or no capacity report, of the host |
 | `audit_unavailable` | the audit entry could not be written, so nothing else was |
-
-## Not built yet
-
-- **The console's banner and Hardware panel**, with Acknowledge, Re-baseline and Put back buttons:
-  today these are `hk` calls.

@@ -3,8 +3,9 @@
 Status: design, built in part (the wire of HH1, the daemon's state file of HH3, its Linux capacity report of HH4, its rasdaemon
 source of HH9, its SMART and hwmon sources of HH11, the Linux kernel sources of HH10, its reader of the BMC's event log of HH8,
 the Mac's sources of HH12 and HH13, the coordinator's baseline, alerts, notes and heartbeat of HH5, its service alerts and
-likely-cause join of HH7, the repair cordon of HH14, the alert `host_refuses_jobs` of section 5.4, and `host_not_monitored`, the
-config package's template and the operations page of HH16, marked **Built** where they are). It extends the alerts of
+likely-cause join of HH7, the repair cordon of HH14, the alert `host_refuses_jobs` of section 5.4, the console of HH15, and
+`host_not_monitored`, the config package's template and the operations page of HH16, marked **Built** where they are). It extends the
+alerts of
 [hostkeeper-design.md](hostkeeper-design.md) section 6.7 (Built: `Alerts.List`, `hk alerts list`,
 `crates/hostkeeper-coordinator/src/alerts.rs` and its `alerts_*.rs` modules, the book `alerts_book.rs`), the daemon's observation of
 its services ([service-observation.md](../service-observation.md); Built: `crates/hostkeeper-observe`), the maintenance runs' drain
@@ -142,7 +143,7 @@ and by time (Built: migration `0033_hardware_events.sql`, `store/postgres/hardwa
 test (`hardware_log_tests.rs`, `conformance`). A record is written by a conditional insert on its key, so a record that two
 coordinators receive, or that a daemon sends again, is written once (Built: `Coordinator::write_hardware_events`, which the heartbeat calls with the `events` of each beat's `HostHealth`,
 by `Coordinator::hear_health` of `host_health.rs`, HH5). `Hardware.Log` (Built, `hk hardware log --host-id <host>` or `--serial <serial>`, `--since-unix`, `--component`,
-`--severity`, the least severity listed) lists a log newest first, paged; the host's page shows it (HH15). A
+`--severity`, the least severity listed) lists a log newest first, paged; the host's page shows it (Built, HH15: the Hardware tab, `ui/hardware.js`). A
 DIMM slot that fails twice in a year, or a machine whose disks keep failing, is one filter away.
 
 ## 3. Every source, normalized (New)
@@ -405,7 +406,7 @@ and the Postgres one only each host's last beat, so a baseline is a record of it
   `memory_modules` (`InventoryRecord` fields 18 and 19 of `enrollment.proto`; fields 1 to 17 are taken; set with
   `Enrollment.UpdateRecord`, Built, whose request gains the optional fields 5 and 6, Built: HH5, both or neither, the bytes zero exactly when the modules are; the
   coordinator keeps the installed memory with the host's baseline, keyed by the host id, not in the operations file, and fills the two
-  fields of every record it answers from it; the Inventory page's fields are HH15). The populated SMBIOS slots must number `memory_modules` and their
+  fields of every record it answers from it; the Inventory page's fields: Built, HH15, `ui/pages/inventory.js`). The populated SMBIOS slots must number `memory_modules` and their
   sizes must sum to `installed_memory_bytes`, exactly: SMBIOS reports module sizes, not usable memory, so there is no tolerance. A
   slot empty or smaller is a `capacity_short` record naming the slot. A firmware that maps a failed module out may still list it [V:
   how each board reports a disabled DIMM], which is why (b) exists.
@@ -686,6 +687,16 @@ alert, and `ui/health.js` turns the alerts that name a host, and its unhealthy s
   newest first, filtered by component and severity, each record with its normalized message and, unfolded, its raw line;
   **Acknowledge**, **Re-baseline** and **Put back** buttons, each with a notes box it will not send empty.
 - `hk alerts list` lists the alerts, with `--host-id` and `--severity` filters (New); `hk hardware log` lists the log (2.3).
+
+**Built (HH15).** The banner, the badges and the Hardware tab ([ui-serving.md](../ui-serving.md)): `attentionOf` and `badgesOf`
+of `ui/health.js`, drawn by `ui/pages/home.js`, `ui/lab.js` and `ui/sleds.js`; the tab is `ui/hardware.js`, on the host's page;
+the Inventory page's memory fields are `ui/pages/inventory.js`. As built, it differs from the list above in three ways. The
+banner is on Home only, on every view of it: a call belongs to a page (`ui/calls.json`), and the frame of the other pages makes
+none. A badge's severity is of the host health kinds only (the five hardware kinds, the two service kinds,
+`host_not_monitored` and `host_refuses_jobs`), acknowledged or not: a host's other alerts already make its state `failed`. The tab shows no baseline
+and no source states: the operator API does not serve a host's capacity report or its sources (`Hosts.Get` answers no
+`HostHealth`), so they wait for a field of `Host` that does; the tab says whether the daemon reports its hardware from the
+features it announces.
 
 What a line reads like: one host; what happened; cause before effect; numbers with units; what to do; the raw line below, never a bare
 error code. Section 1 shows the incident's. Others: `host-a: no BMC answers; hardware events cannot be read` (warning); `mac-1:
