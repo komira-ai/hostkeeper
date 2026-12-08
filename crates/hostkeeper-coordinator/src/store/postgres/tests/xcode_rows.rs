@@ -2,7 +2,7 @@
 //! section 1.1, job `xcode-feed`): the list the job keeps is the list a coordinator reads, and
 //! each keep replaces the one before whole. Nothing here reads a clock.
 
-use super::{TestDatabase, off_runtime, with_session};
+use super::{TestDatabase, off_runtime, versions_after, with_session};
 use crate::store::postgres::Postgres;
 use crate::store::postgres::migrate;
 use crate::store::postgres::xcode_rows::PgReleases;
@@ -172,16 +172,8 @@ fn the_release_before_runs_on_a_database_with_0028_and_this_one_on_its() {
     store.stop();
     assert_eq!(
         old.rows("SELECT version FROM schema_version WHERE version > 27 ORDER BY version"),
-        [
-            vec![Some("28".to_owned())],
-            vec![Some("29".to_owned())],
-            vec![Some("30".to_owned())],
-            vec![Some("31".to_owned())],
-            vec![Some("32".to_owned())],
-            vec![Some("33".to_owned())],
-            vec![Some("34".to_owned())]
-        ],
-        "0028 to 0034 ran"
+        versions_after(27),
+        "0028 and every later migration ran"
     );
     assert_eq!(
         old.rows("SELECT count(*) FROM xcode_releases"),

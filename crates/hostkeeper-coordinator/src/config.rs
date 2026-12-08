@@ -68,7 +68,6 @@ use hostkeeper_wire::identity::{
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::accounts::AccountStore;
-use crate::alerts::{DEFAULT_CERT_WINDOW_SECS, DEFAULT_SILENT_HOST_SECS};
 use crate::audit_file::wall_clock;
 use crate::backup::{Backup, Restore, backup, finish, restore};
 use crate::desired::DesiredStore;
@@ -481,18 +480,9 @@ pub struct Serve {
         value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(1..=65536)
     )]
     pub repository_descriptor_max_bytes: usize,
-    /// How long a host the coordinator has heard from may go without a heartbeat before it is an
-    /// alert (`silent_host`), in seconds.
-    #[arg(
-        long,
-        default_value_t = DEFAULT_SILENT_HOST_SECS,
-        value_parser = clap::value_parser!(u64).range(1..)
-    )]
-    pub alert_silent_host_secs: u64,
-    /// How long before the certificate the coordinator serves its hosts expires it is an alert
-    /// (`cert_near_expiry`), in seconds; 0 alerts only once it has expired.
-    #[arg(long, default_value_t = DEFAULT_CERT_WINDOW_SECS)]
-    pub alert_cert_window_secs: u64,
+    /// The thresholds of the alerts (`--alert-*`).
+    #[command(flatten)]
+    pub alerts: crate::alerts::AlertFlags,
 }
 
 /// The directory the binary serves under `/ui/` when `--ui-dir` is absent and this path is a
