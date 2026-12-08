@@ -157,7 +157,7 @@ fn the_build_is_the_one_buck2_farm_step_of_blackbox_with_no_if() {
         [build_problem()]
     );
     let second = format!(
-        "{BUILD_STEP}        timeout-minutes: 150\n        uses: komira-ai/komira/.github/actions/buck2-farm@b2080fe989248adf9b47d4bd14c0ecefa0802f79\n        with:\n          buck2: ${{{{ runner.temp }}}}/bin/buck2\n          assert-remote: ${{{{ runner.temp }}}}/bin/assert_remote\n          args: build //:ci\n"
+        "{BUILD_STEP}        timeout-minutes: 150\n        uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59\n        with:\n          buck2: ${{{{ runner.temp }}}}/bin/buck2\n          assert-remote: ${{{{ runner.temp }}}}/bin/assert_remote\n          args: build //:ci\n"
     );
     assert_eq!(
         problems_with(BUILD_STEP, &format!("{second}{BUILD_STEP}")),
@@ -193,7 +193,7 @@ fn farm_connect_takes_exactly_the_organisations_variables() {
 fn the_actions_and_the_tools_sources_name_one_komira_commit() {
     // Catches: buck2-farm moved to another commit than farm-connect and the tool's sources, so
     // the action runs a tool of another commit than its own.
-    let pinned = "buck2-farm@b2080fe989248adf9b47d4bd14c0ecefa0802f79";
+    let pinned = "buck2-farm@901015765e514feea45246b4c955a917180eff59";
     assert_eq!(
         problems_with(
             pinned,

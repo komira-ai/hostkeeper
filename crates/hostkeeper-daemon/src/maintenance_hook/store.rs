@@ -125,5 +125,6 @@ pub(crate) fn record_kind(kind: Kind) -> RecordKind {
         Kind::Linux => RecordKind::Linux,
         Kind::Reboot => RecordKind::Reboot,
         Kind::Probe => RecordKind::Probe,
+        Kind::Repair => RecordKind::Repair,
     }
 }

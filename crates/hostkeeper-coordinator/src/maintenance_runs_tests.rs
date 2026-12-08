@@ -27,7 +27,8 @@ const NOW: u64 = 1_900_000_000;
 /// The second names a host group, has no window, batch or drain deadline, was cancelled, and has
 /// a done host that applied kinds and has baked 2 heartbeats, and a halted one with a reason. The
 /// third names one host, has a batch of 1 and a drain deadline of 900, and a host staging under
-/// its turn's second offer.
+/// its turn's second offer. The fourth is a repair run, the coordinator's own: one host, no window
+/// or batch, no drain deadline, the last host taken, its host halted held for repair.
 pub(crate) fn sample() -> Vec<Run> {
     let host = |id: &str, group: &str, step: Step, since: u64, kinds: &[Kind]| RunHost {
         host_id: id.to_owned(),
@@ -158,7 +159,33 @@ pub(crate) fn sample() -> Vec<Run> {
             )
         }],
     };
-    vec![first, second, third]
+    let fourth = Run {
+        id: "run-1900000300-1".to_owned(),
+        kinds: vec![Kind::Repair],
+        host_ids: vec!["host-j".to_owned()],
+        host_group: String::new(),
+        window_start_unix: 0,
+        window_end_unix: 0,
+        batch: None,
+        drain_deadline_secs: Some(0),
+        take_last_host: true,
+        reason: "repair: hardware_fault memory_uncorrectable/DIMM D1".to_owned(),
+        by: "coordinator".to_owned(),
+        scheduled_unix: 1_900_000_300,
+        cancelled_unix: None,
+        xcode_sha256: String::new(),
+        hosts: vec![RunHost {
+            reason: "held_for_repair".to_owned(),
+            ..host(
+                "host-j",
+                "web",
+                Step::Halted,
+                1_900_000_400,
+                &[Kind::Repair],
+            )
+        }],
+    };
+    vec![first, second, third, fourth]
 }
 
 fn host(id: &str, group: &str, step: Step, since: u64) -> RunHost {
@@ -229,6 +256,7 @@ fn kind_names_and_proto() {
         (Kind::Linux, "linux", MaintenanceKind::Linux),
         (Kind::Reboot, "reboot", MaintenanceKind::Reboot),
         (Kind::Probe, "probe", MaintenanceKind::Probe),
+        (Kind::Repair, "repair", MaintenanceKind::Repair),
     ];
     assert_eq!(Kind::ALL.len(), expected.len());
     for (kind, name, proto) in expected {
@@ -506,6 +534,7 @@ fn sample_round_trips_and_covers() {
     assert!(runs.iter().any(|run| run.take_last_host));
     assert!(runs.iter().any(|run| !run.take_last_host));
     assert!(runs.iter().any(|run| run.kinds.is_empty()));
+    assert!(runs.iter().any(Run::is_repair));
 }
 
 /// Proves: a run or a host carrying a key it does not know is refused, not read past.
@@ -874,4 +903,47 @@ fn a_cancelled_run_shows_its_unstarted_hosts_not_reached_since_the_cancel() {
     );
     let draining = host("h2", "web", Step::Draining, 40);
     assert_eq!(run.shown(&draining, 70), draining);
+}
+
+/// Proves: a run is a repair run only when its kinds are exactly `[repair]`, and it cordons its
+/// host while the host's turn waits, is deferred, or has started and not ended (halted held for
+/// repair among them); not once the host is done, or put back and done, not when the run was
+/// cancelled, not for another host, and never for a run of other kinds whatever its host's step.
+///
+/// Catches: a cordon that outlives the put back (the host never ordered again), one that starts
+/// only once the drain has begun (a waiting repair host still ordered packages), or an ordinary
+/// halted maintenance turn read as a repair cordon.
+#[test]
+fn a_repair_run_cordons_its_host_from_waiting_until_its_turn_ends() {
+    let repair = |step: Step| Run {
+        kinds: vec![Kind::Repair],
+        ..run("run-r", vec![host("host-a", "web", step, 0)])
+    };
+    for step in [
+        Step::Waiting,
+        Step::Deferred,
+        Step::Draining,
+        Step::PuttingBack,
+        Step::Halted,
+    ] {
+        let run = repair(step);
+        assert!(run.is_repair(), "{step:?}");
+        assert!(run.cordons_for_repair("host-a"), "{step:?}");
+        assert!(!run.cordons_for_repair("host-b"), "{step:?}");
+    }
+    for step in [Step::Done, Step::NotReached, Step::Skipped] {
+        assert!(!repair(step).cordons_for_repair("host-a"), "{step:?}");
+    }
+    let mut cancelled = repair(Step::Halted);
+    cancelled.cancelled_unix = Some(10);
+    assert!(!cancelled.cordons_for_repair("host-a"));
+
+    for kinds in [vec![], vec![Kind::Linux], vec![Kind::Linux, Kind::Repair]] {
+        let other = Run {
+            kinds: kinds.clone(),
+            ..run("run-o", vec![host("host-a", "web", Step::Halted, 0)])
+        };
+        assert!(!other.is_repair(), "{kinds:?}");
+        assert!(!other.cordons_for_repair("host-a"), "{kinds:?}");
+    }
 }

@@ -40,6 +40,10 @@
 //!   every drained service in reverse order and ends the turn, done with the halt's reason kept
 //!   as its note, each kind left applied or not as it was. Neither runs a `rollback`. A write that
 //!   fails is refused `store_failed`, and nothing has run.
+//! - **A repair turn.** A turn of the kind `repair` (the coordinator's repair cordon,
+//!   docs/design/host-health-alerts.md section 6) runs no stage, no apply and no check: it drains
+//!   and then stands halted `held_for_repair` until a `PUT_BACK`. A `RETRY` of it under a higher
+//!   try is refused `invalid_order`, and nothing is written.
 //!
 //! The turn then runs on the caller's thread to its end, or to a reboot it waits for, and the
 //! answer says which: `Finished` (succeeded for done, deferred, or halt, with the record's reason),
@@ -155,6 +159,16 @@ fn act_on_halt(
         let resent = !maintenance_run::unfinished(&record);
         return maintenance_run::drive(ctx, store, record).reply(resent);
     }
+    if (order.action == TurnAction::Retry) & record.repairs() {
+        return Reply::refused(
+            Refusal::InvalidOrder,
+            format!(
+                "the maintenance turn of order {} (run {}) is a repair turn, which is not \
+                 retried: it is put back",
+                record.order_id, record.run_id
+            ),
+        );
+    }
     let event = match order.action {
         TurnAction::Retry => Event::Retried {
             order_try,
@@ -180,12 +194,15 @@ fn act_on_halt(
         TurnAction::Retry => "retries",
         _ => "puts back",
     };
+    // A Put back keeps the halt's reason as its note, a halt read from a repair turn's record
+    // included; a Retry lifts the halt the record held.
+    let halt = next.put_back.as_deref().or(record.halted.as_deref());
     ctx.log(&format!(
         "maintenance run {}: order {} try {} {what} the turn halted at {}; next: {action}",
         next.run_id,
         next.order_id,
         next.order_try,
-        record.halted.as_deref().unwrap_or_default(),
+        halt.unwrap_or_default(),
     ));
     maintenance_run::drive(ctx, store, next).reply(false)
 }

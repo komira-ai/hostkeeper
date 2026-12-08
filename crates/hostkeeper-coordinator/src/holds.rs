@@ -103,10 +103,20 @@ pub fn holding<'a>(
 /// force orders ([`crate::force`]), the assignments ([`crate::assignment`]), the labels, the
 /// exclusions, where each update plan stands ([`crate::rollouts`]), the services halted (and whom
 /// each halt holds, [`HaltScope`]) or with versions marked bad, which a plan reads of the other
-/// services, and the hosts in their turn
-/// of a maintenance run, over every run.
+/// services, the hosts in their turn
+/// of a maintenance run, over every run, and the hosts a repair run cordons.
 #[must_use]
 pub fn marks_of(state: &OpsState) -> Marks {
+    let cordoned_for_repair: BTreeSet<HostId> = state
+        .maintenance_runs
+        .iter()
+        .flat_map(|run| {
+            run.hosts
+                .iter()
+                .filter(|host| run.cordons_for_repair(&host.host_id))
+        })
+        .filter_map(|host| host.host_id.parse().ok())
+        .collect();
     let forced = state
         .services
         .iter()
@@ -165,7 +175,9 @@ pub fn marks_of(state: &OpsState) -> Marks {
             .flat_map(|run| &run.hosts)
             .filter(|host| host.step.in_turn())
             .filter_map(|host| host.host_id.parse().ok())
+            .chain(cordoned_for_repair.iter().cloned())
             .collect(),
+        cordoned_for_repair,
         holds: state.holds.clone(),
         forced,
         assignments: state.assignments.clone(),

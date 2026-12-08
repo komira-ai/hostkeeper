@@ -11,7 +11,8 @@ check by hand on a host. The design is [host-health-alerts.md](../design/host-he
 is [operator-cli.md](../operator-cli.md).
 
 An alert is shown on the console's Home page and makes its host degraded, with the alert's message
-as the reason. No alert takes a host out of service by itself (see [Not built yet](#not-built-yet)).
+as the reason. A bad-hardware alert also takes its host out of service, cordoned for repair, until
+an operator puts it back (see [Put back](#put-back)); no other alert does.
 
 The commands below reach the coordinator's private listener: `https://<private-listener>` is its
 address, `<ca.pem>` the CA its certificate chains to, and `<token-file>` a file holding an operator
@@ -38,9 +39,9 @@ follows one machine across host ids.
 
 | Kind | Severity | What it means | What to do |
 |---|---|---|---|
-| `hardware_fault` | the record's: warning or critical | a fault of the host's memory, CPU, PCIe, thermal, power or board in its log: an event of the last 7 days, or a condition asserted and not yet deasserted; one alert per finding, so two DIMMs are two alerts | read the record's raw line with `hk hardware log`; a critical one (an uncorrectable memory error, a CPU machine check, a failed power supply or fan) means taking the host out of service and repairing it; a warning, watching whether it repeats. It ends 7 days after the event, or when the condition is deasserted |
-| `capacity_regressed` | warning | the host came up with less memory, fewer CPUs, disks or network interfaces than its baseline: populated DIMM slots that do not match the inventory, `MemTotal` under the highest of the boots before by more than the larger of 1% and 1 GiB, or under 95% of the installed memory | compare `hk hardware log --component memory` with the host's inventory; repair the host, or, when the change was meant (a module taken out on purpose), [rebaseline](#rebaseline) it. It ends when a report is back at the baseline, or at a rebaseline |
-| `storage_failing` | the record's: warning or critical | a disk failing its SMART check, media errors growing, I/O errors, an ext4 error, a filesystem remounted read-only; or a filesystem 90% used (warning) or 97% used (critical), finding `filesystem_full/<mount>` | a disk: replace it; a full filesystem: free space on it. It ends when the disk passes again or is gone, the event is 7 days old, or the filesystem is under 90% |
+| `hardware_fault` | the record's: warning or critical | a fault of the host's memory, CPU, PCIe, thermal, power or board in its log: an event of the last 7 days, or a condition asserted and not yet deasserted; one alert per finding, so two DIMMs are two alerts | read the record's raw line with `hk hardware log`; a critical one (an uncorrectable memory error, a CPU machine check, a failed power supply or fan) [cordons the host for repair](#put-back): repair it and put it back; a warning, watching whether it repeats. It ends 7 days after the event, or when the condition is deasserted |
+| `capacity_regressed` | warning | the host came up with less memory, fewer CPUs, disks or network interfaces than its baseline: populated DIMM slots that do not match the inventory, `MemTotal` under the highest of the boots before by more than the larger of 1% and 1 GiB, or under 95% of the installed memory | compare `hk hardware log --component memory` with the host's inventory. One of memory, CPUs or disks [cordons the host for repair](#put-back): repair it, or, when the change was meant (a module taken out on purpose), [rebaseline](#rebaseline) it, then put it back. It ends when a report is back at the baseline, or at a rebaseline |
+| `storage_failing` | the record's: warning or critical | a disk failing its SMART check, media errors growing, I/O errors, an ext4 error, a filesystem remounted read-only; or a filesystem 90% used (warning) or 97% used (critical), finding `filesystem_full/<mount>` | a disk: replace it (a critical one of a disk [cordons the host for repair](#put-back), and is put back after); a full filesystem: free space on it. It ends when the disk passes again or is gone, the event is 7 days old, or the filesystem is under 90% |
 | `unexpected_reboot` | warning | the host started a new boot with no clean shutdown before it, outside a maintenance turn; one alert per boot | read the log of that boot's start (a panic report, a BMC entry, the kernel's lines of the boot before) for its cause. It ends 24 hours after the reboot |
 | `host_not_monitored` | warning | a source of hardware events the host is expected to have (the table [Expected sources](#expected-sources)) is unsupported or unreadable on it, so its faults are not seen; finding `not_monitored/<source>`, the daemon's reason in its message | on Linux, [add the tools](#adding-the-tools-to-a-groups-linux-hosts) to the group's config package; otherwise follow the reason (a database the daemon cannot read, a program that times out). It ends at the first heartbeat that reports the source read |
 | `bmc_missing` | warning | a Linux host whose BMC is absent (no `/dev/ipmi0`) or does not answer twice in a row: the BMC's event log, which outlives a crash, cannot be read. While it stands, the BMC's event log is not also `host_not_monitored` | load the IPMI driver (`ipmi_si`, `ipmi_devintf`) or fix the BMC; every Linux host is expected to have one. It ends at the first read the BMC answers |
@@ -87,7 +88,16 @@ none keeps its first report `unconfirmed` until a rebaseline or the inventory fi
 
 A host whose maintenance turn halted (a drain, an update or a check that failed) stays out of
 service, cordoned, until an operator puts it back; see
-[maintenance.md](maintenance.md#put-back). Its `--reason`, what was done, is the audit entry's.
+[maintenance.md](maintenance.md#put-back). Its `--reason`, what was done, is required: it is the
+put back's notes, written to the host's hardware log and to the audit entry.
+
+A host with bad hardware is cordoned for repair by the coordinator itself: a critical
+`hardware_fault`, a `capacity_regressed` of memory, CPUs or disks, or a critical `storage_failing`
+of a disk gives it a repair run of its own, by `coordinator`, which drains it and holds it halted;
+the alert `maintenance_halted` says so, and the host is ordered no package. Repair it, then put it
+back with the repair run's id (`hk maintenance list` shows it); see
+[maintenance.md](maintenance.md#a-host-cordoned-for-repair). A host put back while its alert still
+stands is not cordoned again by that alert; say in the reason why it went back.
 
 ```
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
@@ -230,9 +240,6 @@ its entries: they are the evidence, and the daemon never does either.
 
 ## Not built yet
 
-- **The repair cordon**: a critical hardware alert does not yet take its host out of service
-  through a maintenance run's drain; take such a host out by hand
-  ([design section 6](../design/host-health-alerts.md)).
 - **The alerts of a service**: a service unhealthy or in a crash loop is shown by its host's own
   report, not yet as an alert of its own.
 - **The console's banner and Hardware panel**, with Acknowledge, Re-baseline and Put back buttons:

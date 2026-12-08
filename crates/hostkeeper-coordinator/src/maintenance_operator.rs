@@ -13,22 +13,71 @@
 //! still halted.
 //!
 //! A call refuses, and changes nothing, `invalid_request` for a run id, a host id or a reason that
-//! breaks its rule, `unknown_run`, `run_ended` for a `RetryHost` of a run that has ended
-//! (cancelled, done or past its window: a `PutBack` of a host still halted in such a run is
-//! taken), `not_in_run` for a host the run does not hold, and `not_halted` for a host whose
-//! stored step is not halted (a host not back included). A call repeated while the host is still
-//! halted queues the act again under a newer try, in place of the one queued.
+//! breaks its rule, `notes_required` for a `PutBack` with no reason (none, or only blank: the
+//! reason is the put back's notes, required for every turn, docs/design/host-health-alerts.md
+//! section 5.2), `unknown_run`, `repair_run` for a `RetryHost` of a repair run (the coordinator's
+//! cordon of a host for repair, which ends only by a put back), `run_ended` for a `RetryHost` of a
+//! run that has ended (cancelled, done or past its window: a `PutBack` of a host still halted in
+//! such a run is taken), `not_in_run` for a host the run does not hold, and `not_halted` for a
+//! host whose stored step is not halted (a host not back included). A call repeated while the host
+//! is still halted queues the act again under a newer try, in place of the one queued.
+//!
+//! A `PutBack` taken writes its reason to the host's hardware event log too, after the change: a
+//! `note` record by the operator (source `operator`, `raw` `put_back <run id>`, its message the
+//! reason cut to the record's 120 bytes), so the log holds what was done when the host went back
+//! into service. Its id is made from the host, the run, the second, the operator and the reason,
+//! so the same call in one second writes one record. A note the log refuses is logged: the put
+//! back stands, and its audit entry holds the reason.
 
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use hostkeeper_proto::hostkeeper::operator::v1::MaintenanceRefusal as Refusal;
 use hostkeeper_wire::HostId;
 
 use crate::audit_actions::{MAINTENANCE_PUT_BACK, MAINTENANCE_RETRY_HOST};
+use crate::hardware_log::Record;
+use crate::log_records::{CODE_NOTE, SOURCE_OPERATOR, digest_id};
 use crate::maintenance_runs::{Act, Step};
 use crate::maintenance_service::{host_proto, run_id};
 use crate::operator::{Caller, entry_proto, valid_reason};
 use crate::ops::{AuditEntry, Write};
 use crate::service::Coordinator;
+
+/// The note of `by`'s put back of `host` in the run `run_id` at `unix` with `reason`, read in the
+/// boot `boot_id` (empty when unknown).
+fn put_back_note(
+    host: &HostId,
+    run_id: &str,
+    by: &str,
+    reason: &str,
+    unix: u64,
+    boot_id: &str,
+) -> Record {
+    Record {
+        host_id: host.as_str().to_owned(),
+        event_id: digest_id(
+            "note",
+            &[
+                host.as_str(),
+                "put_back",
+                run_id,
+                &unix.to_string(),
+                by,
+                reason,
+            ],
+        ),
+        time_unix: unix,
+        boot_id: boot_id.to_owned(),
+        component: "host".to_owned(),
+        severity: "info".to_owned(),
+        state: "event".to_owned(),
+        source: SOURCE_OPERATOR.to_owned(),
+        code: CODE_NOTE.to_owned(),
+        message: reason.to_owned(),
+        raw: format!("put_back {run_id}"),
+        by: by.to_owned(),
+        ..Record::default()
+    }
+}
 
 impl Coordinator {
     /// `Maintenance.RetryHost` of `request`, by `caller`: the halted host's daemon is ordered the
@@ -36,8 +85,8 @@ impl Coordinator {
     ///
     /// # Errors
     /// `unauthorized` and `forbidden`; `invalid_request`: not a run id, not a host id, or a reason
-    /// that breaks its rule; `unknown_run`; `run_ended`; `not_in_run`; `not_halted`;
-    /// `store_failed`; `audit_unavailable`.
+    /// that breaks its rule; `unknown_run`; `repair_run`; `run_ended`; `not_in_run`;
+    /// `not_halted`; `store_failed`; `audit_unavailable`.
     pub(crate) fn maintenance_retry_host(
         &self,
         caller: &Caller,
@@ -60,12 +109,13 @@ impl Coordinator {
 
     /// `Maintenance.PutBack` of `request`, by `caller`: the halted host's daemon is ordered to run
     /// the drained services' `resume` and leave the update as far as it got, under a new try, at
-    /// its next heartbeats. Taken in a run that has ended too.
+    /// its next heartbeats. Taken in a run that has ended too, and for a host cordoned for repair.
+    /// The reason, the put back's notes, is written to the host's hardware event log as well.
     ///
     /// # Errors
     /// `unauthorized` and `forbidden`; `invalid_request`: not a run id, not a host id, or a reason
-    /// that breaks its rule; `unknown_run`; `not_in_run`; `not_halted`; `store_failed`;
-    /// `audit_unavailable`.
+    /// over 256 bytes or with a control character; `notes_required`: no reason, or only blank;
+    /// `unknown_run`; `not_in_run`; `not_halted`; `store_failed`; `audit_unavailable`.
     pub(crate) fn maintenance_put_back(
         &self,
         caller: &Caller,
@@ -102,6 +152,9 @@ impl Coordinator {
         let [run, host, reason] = fields;
         let id = run_id(run)?;
         let host: HostId = host.parse().map_err(|_| Refusal::InvalidRequest)?;
+        if act == Act::PutBack && reason.trim().is_empty() {
+            return Err(Refusal::NotesRequired);
+        }
         let reason = valid_reason(reason).ok_or(Refusal::InvalidRequest)?;
         let action = match act {
             Act::Retry => MAINTENANCE_RETRY_HOST,
@@ -118,6 +171,9 @@ impl Coordinator {
                 .iter_mut()
                 .find(|run| run.id == id)
                 .ok_or(Refusal::UnknownRun)?;
+            if act == Act::Retry && run.is_repair() {
+                return Err(Refusal::RepairRun);
+            }
             if act == Act::Retry && run.ended_at(now) {
                 return Err(Refusal::RunEnded);
             }
@@ -135,6 +191,23 @@ impl Coordinator {
             answered = Some(host_proto(&run.shown(held, now)));
             Ok(entry)
         })?;
+        if act == Act::PutBack {
+            let boot = self
+                .health
+                .reports
+                .last(&host)
+                .map(|health| health.boot_id)
+                .unwrap_or_default();
+            let note = put_back_note(&host, id, by.name(), &reason, now, &boot);
+            if let Err(why) = self.write_own_records(&host, vec![note]) {
+                tracing::error!(
+                    %why,
+                    host = %host,
+                    run = %id,
+                    "a put back's notes were not written to the host's log; its audit entry holds them"
+                );
+            }
+        }
         Ok((answered, entry_proto(&done)))
     }
 }
