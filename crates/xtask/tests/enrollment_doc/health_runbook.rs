@@ -254,25 +254,31 @@ fn the_host_health_check_refuses_each_defect() {
             "the code's `bmc_missing` is missing under `## Alerts`",
         ]
     );
-    // Two kinds out of the order.
-    let reboot = doc
+    // Two kinds out of the order: the first two rows of the alerts table, which stand next to
+    // each other on the page whatever kinds are added after them, swapped.
+    let rows: Vec<&str> = doc
         .lines()
-        .find(|line| line.starts_with("| `unexpected_reboot` |"))
-        .expect("the reboot's row")
-        .to_owned();
-    let unmonitored = doc
-        .lines()
-        .find(|line| line.starts_with("| `host_not_monitored` |"))
-        .expect("the row of a source not monitored")
-        .to_owned();
+        .skip_while(|line| *line != ALERTS)
+        .skip(1)
+        .take_while(|line| !line.starts_with('#'))
+        .filter(|line| line.starts_with("| `"))
+        .take(2)
+        .collect();
+    let [first, second] = rows[..] else {
+        panic!("the alerts table has two rows: {rows:?}")
+    };
+    let kind = |row: &str| row.split('`').nth(1).unwrap_or_default().to_owned();
+    let (first_kind, second_kind) = (kind(first), kind(second));
     assert_eq!(
-        edit(
-            &format!("{reboot}\n{unmonitored}"),
-            &format!("{unmonitored}\n{reboot}")
-        ),
-        [
-            "`host_not_monitored` under `## Alerts` stands where the code lists `unexpected_reboot`: keep the code's order"
-        ]
+        [first_kind.as_str(), second_kind.as_str()],
+        HEALTH_KINDS[..2],
+        "the table's first two rows are the first two kinds"
+    );
+    assert_eq!(
+        edit(&format!("{first}\n{second}"), &format!("{second}\n{first}")),
+        [format!(
+            "`{second_kind}` under `## Alerts` stands where the code lists `{first_kind}`: keep the code's order"
+        )]
     );
     // An expected source the list does not have, and the one it replaced.
     assert_eq!(
