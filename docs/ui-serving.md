@@ -75,6 +75,18 @@ typed in (`mount` in `ui/view.js`).
   updates due, "Updates due on 4 hosts of mac-build"), it shows each one's words with an **Update** button (one `Maintenance.Schedule` call for the group, with the one
   Reason field of the notice, after one confirmation) and an **Open Maintenance** button that opens
   the Maintenance page; these alerts are not repeated in the alerts strip, and with none the notice is not shown.
+  On top of every view of Home, the **banner** names the hosts that need attention now
+  ([host-health-alerts.md](design/host-health-alerts.md) section 7): a host with a critical alert of any kind, or a warning of
+  a host health kind (a hardware fault, a capacity regressed, a failing storage, an unexpected reboot, a missing BMC, a service
+  unhealthy or crash looping, a host not monitored), that no operator acknowledged. It says "2 hosts need attention", then one
+  line per host, newest first: its name (a link to its page), the first line of its worst such alert (critical before warning)
+  and since when; it is red with any critical one, else amber, and absent when no host needs attention or `Alerts.List` failed.
+  An acknowledged alert leaves it (it stays in the alerts strip and on the host's page). Each server carries its **badges**
+  beside its name in the list and in a rack's table, on its faceplate or box in the racks, and in its tooltip: `critical` (red)
+  or `warning` (amber) for its worst alert of a host health kind, acknowledged or not; `not monitored` (grey) when a source of
+  its hardware could not be read; `cordoned for repair` (blue) while its packages are gated `cordoned_for_repair`. The banner
+  and the badges read nothing more than the page already does. Only Home shows the banner: the frame of the other pages makes
+  no call.
   Calls: `Hosts.List`, `Releases.Status`, `Alerts.List`, `Layout.Get`, `Enrollment.ListRecords`; on a button `Layout.PutName`,
   `AddRow`, `RemoveRow`, `PutRack`, `RemoveRack`, `PutSled`, `RemoveSled`, `Place` and `Unplace`; on the notice's Update `Maintenance.Schedule`.
 - **Enrollment** (approval): besides the host group, the Height (1U to 4U, 1U by default), Row, Rack and U position of the server.
@@ -91,6 +103,23 @@ typed in (`mount` in `ui/view.js`).
   hook tells hostkeeper no check and no run id, so they read "not reported to hostkeeper", and since hostkeeper has no action
   that clears a taint, the page says to clear it on the host first. `Alerts.List` is the page's last read; when it fails, the
   page says so and shows the reasons the host's own report gives.
+- **Host** (Hardware; `ui/hardware.js`): the tab's dot is red for a critical hardware alert of the host, amber for a warning or
+  a repair cordon. The tab says whether the host's daemon reports its hardware ("not reported by this daemon's release" for a
+  daemon that does not announce `host-health-v1`), and lists the host's open hardware alerts (a hardware fault, a capacity
+  regressed, a failing storage, an unexpected reboot, a missing BMC), each with its finding, severity, whether it is
+  acknowledged, its words, since when, what it is the likely cause of, and the records of the log it is derived from (those not
+  among the records read are counted). Opening the tab reads, once: the host's **hardware event log** (`Hardware.Log`, 50
+  records at a time, newest first, **More** for the next page), each record with when its source says it happened (and
+  "previous boot"), its severity, part, normalized message (a condition that began or ended says so, a note names its operator)
+  and source, and its raw line folded under it; **Part** and **Severity** (the least severity listed) filter it on **Show**. For a
+  host cordoned for repair it also reads the open runs (`Maintenance.List`) and its repair run (`Maintenance.Get`), and says the
+  run, its reason and where the host's turn stands. Three actions each have a notes box and send nothing while it is empty
+  (notes are trimmed, with no control character, at most 120 bytes, 256 for Put back): **Acknowledge** of an alert
+  (`Alerts.Acknowledge` with its finding; it leaves Home's banner until the host boots again or it gets worse; it stays offered on an acknowledged alert, whose badge stays, so later notes can be added to its log), **Re-baseline**
+  (`Alerts.Rebaseline`, after a confirmation; offered when the daemon reports its hardware) and, once the repair turn is
+  halted, **Put back** (`Maintenance.PutBack` of the repair run, after a confirmation that says when a hardware alert still
+  stands). Each writes a note to the host's log and an audit entry, and the page is read again. The tab does not show the
+  host's capacity baseline (its DIMM slots, CPUs, disks, NICs) or each source's state: the operator API does not serve them.
 - **Host** (Updates; `ui/updates.js`): the header shows what the host's maintenance report (`Host.maintenance` of `Hosts.Get`)
   lists as due, a short phrase each: "kernel update, restart needed" (a Linux kernel package, or a newer kernel installed and not
   running), "restart needed" (another reboot the host needs), "12 security updates", "3 other updates", "macOS 26.1 to 26.2,

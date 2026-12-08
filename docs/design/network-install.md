@@ -177,7 +177,7 @@ fetched (section 5): `linux-x86_64`, `linux-arm64`, or both.
 - **The record's platform.** The record carries an optional platform (item N14): `linux-x86_64` or `linux-arm64`. It
   chooses the boot set of the install entry, and the deb the seed installs. It is additive everywhere it appears: a new
   optional field of `InventoryRecord` and `AddRecordRequest`, typed as the existing `hostkeeper.agent.v1.Platform` with
-  `PLATFORM_UNSPECIFIED` meaning "not recorded"; a `--platform` flag of `hk enrollment add-record` (the UI's Inventory page shows four fields and not the platform, and an edit there keeps it); and a value the coordinator's store keeps for the record, behind the store's
+  `PLATFORM_UNSPECIFIED` meaning "not recorded"; a `--platform` flag of `hk enrollment add-record` (the UI's Inventory page shows five fields and not the platform, and an edit there keeps it); and a value the coordinator's store keeps for the record, behind the store's
   interface with the rest of the inventory (`crates/hostkeeper-coordinator/src/inventory.rs`, **Built**; item N14), so the move of
   that state to Postgres takes it as a column with a default. In today's file store the inventory is in the ops file,
   whose reader refuses unknown keys, so a platform there would make the release before refuse the whole file. The

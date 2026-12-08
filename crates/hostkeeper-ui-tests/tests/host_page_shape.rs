@@ -128,7 +128,7 @@ return nodes(shown).filter((n) => n.attrs["class"] === "service card").map((card
 
 #[test]
 fn the_page_has_one_tab_open_at_a_time_and_keeps_it_across_a_refresh_of_the_same_host() {
-    // Asserts: the six tabs in order, Overview on at first, a click on a tab shows that panel and
+    // Asserts: the tabs in order, Overview on at first, a click on a tab shows that panel and
     // hides the others in the tree the page hands to `show`, a refresh of the same host opens the
     // same tab, and another host opens Overview.
     let mut ui = ui_renders(
@@ -155,7 +155,7 @@ return { first, second, kept, reset };"#,
     ));
     assert_eq!(
         out["out"]["first"],
-        json!({"names": ["tab-overview", "tab-services", "tab-updates", "tab-trust", "tab-labels", "tab-placement", "tab-group", "tab-ssh", "tab-power"],
+        json!({"names": ["tab-overview", "tab-services", "tab-hardware", "tab-updates", "tab-trust", "tab-labels", "tab-placement", "tab-group", "tab-ssh", "tab-power"],
                "on": ["tab-overview"], "open": 1})
     );
     assert_eq!(

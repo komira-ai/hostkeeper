@@ -96,7 +96,7 @@ button.danger:hover {
   background: var(--bad-bg);
 }
 
-/* Inventory: a table of four fields; on a phone, one card per server. */
+/* Inventory: a table of five fields; on a phone, one card per server. */
 
 .inventory .note {
   margin: 0 0 8px;
@@ -202,7 +202,8 @@ button.danger:hover {
 
   .inventory td:nth-child(2)::before,
   .inventory td:nth-child(3)::before,
-  .inventory td:nth-child(4)::before {
+  .inventory td:nth-child(4)::before,
+  .inventory td:nth-child(5)::before {
     display: block;
     color: var(--muted);
     font-family: var(--font);
@@ -222,6 +223,10 @@ button.danger:hover {
 
   .inventory td:nth-child(4)::before {
     content: "Notes";
+  }
+
+  .inventory td:nth-child(5)::before {
+    content: "Memory";
   }
 
   .inventory td:nth-child(4):has(pre)::before,

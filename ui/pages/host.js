@@ -22,14 +22,16 @@
 // fails, the page says so and shows the reasons the host's own report gives. On a button of a
 // reason, after a confirm, Releases.ClearHalt (with the reason typed) or Hosts.Retry.
 // On the Updates tab, for a host with a maintenance report, Maintenance.Schedule on the Update, Check and Schedule
-// buttons (the Check sends no confirm; the other two ask first).
+// buttons (the Check sends no confirm; the other two ask first). The Hardware tab (`hardware.js`) reads when it is
+// opened: Hardware.Log, and for a host cordoned for repair Maintenance.List and Maintenance.Get; on a button,
+// Alerts.Acknowledge, Alerts.Rebaseline or Maintenance.PutBack, each with its notes.
 //
 // The page is a status header (name, status LED and word, role, group, what it runs, the last
 // heartbeat, what its maintenance report lists as due, and a small elevation of the rack it stands
 // in), then, when the host is not healthy,
 // why: every reason (`health.js`) in plain words, with when it began and the one action that fixes
 // it (Clear halt, Retry update), and for a js-agent taint what hostkeeper holds of it; then tabs (Overview, Services,
-// Updates (`updates.js`: the facts of the maintenance report Hosts.Get answers, each due item, the Xcodes, the last
+// Hardware (`hardware.js`: the repair cordon, the open hardware alerts, Re-baseline and the hardware event log), Updates (`updates.js`: the facts of the maintenance report Hosts.Get answers, each due item, the Xcodes, the last
 // look and how old it is; for a host with a report, an Update button and the Schedule form of `schedule.js`,
 // which call Maintenance.Schedule), Certificate, Labels, Placement, Host group, Remote SSH, Power and boot; every panel is in the page, the stylesheet shows the
 // chosen one, and the choice is kept across a refresh of the same host), then the danger zone,
@@ -47,6 +49,7 @@ import { isDegraded, reasonsOf } from "../health.js";
 import { crumbs, hostState, layoutOf, layoutProblem, rackName, slotOf, slotOptions, subjectOf } from "../lab.js";
 import { loadSsh, sshPanel } from "../sshpanel.js";
 import { dueNotice, isDue, isStale, updatesPanel } from "../updates.js";
+import { hardwarePanel, hardwareTone, loadHardware, newHardware } from "../hardware.js";
 import { newScheduleState, scheduleForm, updateControls } from "../schedule.js";
 
 // Rows of a facts table: a name and its value, no heading strip.
@@ -729,6 +732,11 @@ export async function render(ctx) {
     alertsFailure = error;
   }
   const reasons = reasonsOf(host, alerts);
+  const hardware = newHardware(nodeId, host, alerts, {
+    log: (r) => ctx.api.hardware.log(r), runs: (r) => ctx.api.maintenance.list(r), run: (r) => ctx.api.maintenance.get(r),
+    acknowledge: (r) => ctx.api.alerts.acknowledge(r), rebaseline: (r) => ctx.api.alerts.rebaseline(r),
+    putBack: (r) => ctx.api.maintenance.putBack(r),
+  }, alertsFailure !== null);
   const healthForm = { reason: "" };
   const labelsForm = {
     labels: Object.entries(host.labels || {}).map(([k, v]) => `${k}=${v}`).join(", "),
@@ -798,6 +806,7 @@ export async function render(ctx) {
   const tabs = [
     ["overview", "Overview", ""],
     ["services", "Services", servicesAttention ? "bad" : ""],
+    ["hardware", "Hardware", hardwareTone(hardware)],
     ["updates", "Updates", isDue(host) || isStale(host) ? "warn" : ""],
     ["trust", "Certificate", trustAttention ? "warn" : ""],
     ["labels", "Labels", ""],
@@ -809,6 +818,9 @@ export async function render(ctx) {
   if (!tabs.some(([id]) => id === chosen.tab) || chosen.node !== nodeId) {
     chosen.node = nodeId;
     chosen.tab = "overview";
+  }
+  if (chosen.tab === "hardware") {
+    await loadHardware(hardware);
   }
   let root;
   const repaint = () => ctx.show(assemble());
@@ -835,10 +847,11 @@ export async function render(ctx) {
         tabs.map(([id, label, tone]) => h("button", {
           type: "button", name: `tab-${id}`, class: `tab${chosen.tab === id ? " on" : ""}`,
           "aria-pressed": String(chosen.tab === id),
-          on: { click: () => { chosen.tab = id; repaint(); } },
+          on: { click: async () => { chosen.tab = id; if (id === "hardware" && !hardware.loaded) { await loadHardware(hardware); } repaint(); } },
         }, label, tone === "" ? null : h("span", { class: `dot ${tone}`, "aria-hidden": "true" })))),
       tabs.map(([id]) => h("div", { class: `panel${chosen.tab === id ? "" : " off"}` },
-        id === "updates" ? [...panels[id], ...maintenanceActions(ctx, host, scope, scheduling, repaint)] : panels[id])),
+        id === "updates" ? [...panels[id], ...maintenanceActions(ctx, host, scope, scheduling, repaint)]
+          : (id === "hardware" ? hardwarePanel(ctx, hardware, repaint) : panels[id]))),
       retireSection(ctx, nodeId));
     return root;
   };

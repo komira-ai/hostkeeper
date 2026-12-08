@@ -6,6 +6,10 @@
 // the conditions that need a person as one compact strip, then the degraded hosts: how many, with
 // their reasons grouped (`health.js`), each host a link to its page; below it, the servers not
 // placed yet. A server's row says, under Why, every reason its host is not healthy, in short.
+// On top of every view, the banner names the hosts that need attention now (a critical alert, or a
+// warning of a host health kind, not acknowledged), one line each, a link to its page; a server's
+// badges (critical, warning, not monitored, cordoned for repair: `health.js`) are beside its name in
+// the list and the rack's table, and on its faceplate or box in the racks.
 // The alerts `updates_due` (one per host group with hosts that have updates due) are not in the
 // alerts strip: they are a notice of their own, above it, that starts the group's update and links the
 // Maintenance page.
@@ -40,13 +44,13 @@ import {
   h, action, allPages, describeError, enumLabel, errorView, field, fmtUnix, list, pill, table, trimmed,
 } from "../view.js";
 import {
-  RACK_HEIGHTS, STATES, consoleWords, counts, crumbs, gearOf, inRack,
+  RACK_HEIGHTS, STATES, badgeChips, consoleWords, counts, crumbs, gearOf, inRack,
   layoutOf, layoutProblem, rackName, racksOf, roleWords, rowName, serversOf, shownNumber, sledsIn, stripPosition,
   subjectOf, usedU, worstState,
 } from "../lab.js";
 import { ApiError } from "../api.js";
 import { updateButton } from "../schedule.js";
-import { fleetHealth } from "../health.js";
+import { attentionOf, fleetHealth } from "../health.js";
 import { board, tip } from "../sleds.js";
 import { assignPanel, pick, selectionPanel } from "../sledpanels.js";
 import {
@@ -117,6 +121,27 @@ function alertsStrip(reply, failure) {
         h("span", { class: "said" }, alert.message || ""),
         h("small", {}, `since ${fmtUnix(alert.firstObservedUnix)}`));
     })));
+}
+
+// The banner: the hosts that need attention now (`attentionOf` of `health.js`: a critical alert, or a
+// warning of a host health kind, that no operator acknowledged), how many, and one line for each
+// host, the first line of its worst such alert and since when, newest first, its name a link to its
+// page; nothing when no host needs attention or the alerts could not be read.
+function attentionBanner(ctx, alerts) {
+  const hosts = attentionOf(alerts);
+  if (hosts.length === 0) {
+    return null;
+  }
+  const bad = hosts.some((one) => one.tone === "bad");
+  return h("div", { class: `attention ${bad ? "error" : "warning"}`, role: "alert", name: "attention" },
+    h("strong", {}, `${hosts.length} ${hosts.length === 1 ? "host needs" : "hosts need"} attention`),
+    h("ul", {}, hosts.map((one) => h("li", { class: `attention-host ${one.tone}`, name: "attention-host" },
+      h("button", {
+        type: "button", class: "linklike", name: "open-attention",
+        on: { click: () => ctx.navigate("host", { nodeId: one.hostId }) },
+      }, one.hostId),
+      h("span", { class: "said" }, `: ${one.line}`),
+      one.since > 0 ? h("small", {}, ` since ${fmtUnix(one.since)}`) : null))));
 }
 
 // The degraded hosts of the fleet: their count, then each reason with the hosts that have it, most
@@ -195,7 +220,7 @@ function serversList(ctx, layout, servers, state, redraw) {
       h("button", {
         type: "button", class: "linklike", name: "open-host",
         on: { click: () => (s.host !== null ? ctx.navigate("host", { nodeId: s.host }) : ctx.navigate("inventory", { record: s.id })) },
-      }, s.name)),
+      }, s.name), badgeChips(s.badges)),
     h("td", {}, pill(s.state, STATES.find(([x]) => x === s.state)[1])),
     h("td", { name: "why" }, s.why.join("; ") || "-"),
     h("td", { class: "mono" }, s.placement === null ? "-" : s.placement.address),
@@ -712,6 +737,7 @@ function lab(app, data, state) {
       const network = inRack(gear, rackAt.id);
       return h("section", { class: "page lab" },
         head(`${rowName(layout, rowAt.id)} / Rack ${shownNumber(rackAt.number)}`),
+        data.banner,
         addTo([rackAt]),
         moving(),
         h("div", { class: "rack-solo" }, rackColumn(rackAt, true),
@@ -723,7 +749,7 @@ function lab(app, data, state) {
                 h("td", {}, h("button", {
                   type: "button", class: "linklike", name: "open-host",
                   on: { click: () => (s.host !== null ? app.navigate("host", { nodeId: s.host }) : app.navigate("inventory", { record: s.id })) },
-                }, s.name)),
+                }, s.name), badgeChips(s.badges)),
                 h("td", { class: "mono" }, s.placement.address),
                 h("td", {}, `U${s.placement.u}`),
                 h("td", {}, pill(s.state, STATES.find(([x]) => x === s.state)[1])),
@@ -747,6 +773,7 @@ function lab(app, data, state) {
       const racks = racksOf(layout, rowAt.id);
       return h("section", { class: "page lab" },
         head(`${title} / ${rowName(layout, rowAt.id)}`),
+        data.banner,
         stateStrip(servers, true),
         edit ? addRack(rowAt.id) : null,
         addTo(racks),
@@ -758,6 +785,7 @@ function lab(app, data, state) {
     }
     return h("section", { class: "page lab" },
       head(title),
+      data.banner,
       renameCluster(),
       data.updates,
       data.alerts,
@@ -805,6 +833,7 @@ export async function render(ctx) {
     : h("p", { class: "note" }, "The coordinator is in its quiet start: it orders nothing yet.");
   return lab(ctx, {
     layout, servers, failure, notes,
+    banner: attentionBanner(ctx, alertList),
     updates: inside ? null : updatesNotice(ctx, alerts, { reason: "" }),
     alerts: inside ? null : alertsStrip(alerts, alertFailure),
     degraded: inside ? null : degradedStrip(ctx, hosts, alertList, alertFailure !== null),

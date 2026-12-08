@@ -11,7 +11,7 @@
 // which makes the one call, tells a refusal in words and reads the layout again.
 
 import { h } from "./view.js";
-import { consoleWords, dropStart, fitsAt, occupants, rackName, roleWords, sledWords, sledsIn } from "./lab.js";
+import { badgeChips, consoleWords, dropStart, fitsAt, occupants, rackName, roleWords, sledWords, sledsIn } from "./lab.js";
 
 // The look of the box of an item on a tray, by its name: "studio" is a Mac Studio, "nuc" a NUC,
 // anything else a plain small box. Cosmetic: it is never a record of the layout.
@@ -22,8 +22,8 @@ export function boxLook(name) {
   return /nuc/i.test(name) ? "nuc" : "generic";
 }
 
-// What a server's tooltip says: its name, group, version and state, then its address when it stands
-// on a sled.
+// What a server's tooltip says: its name, group, version, state and badges, then its address when it
+// stands on a sled.
 export function tip(server) {
   const parts = [server.name];
   if (server.group !== "") {
@@ -33,6 +33,9 @@ export function tip(server) {
     parts.push(`version ${server.version}`);
   }
   parts.push(server.state);
+  for (const [word] of server.badges || []) {
+    parts.push(word);
+  }
   if (server.placement !== null && server.placement.address !== "") {
     parts.push(server.placement.address);
   }
@@ -226,8 +229,8 @@ export function board(env) {
     }
   }
 
-  // A server's faceplate over its U: bezel, status LED, name. A click opens its host (the edit mode
-  // picks its sled up instead); hover says name, group, version, state and address.
+  // A server's faceplate over its U: bezel, status LED, name, state and badges. A click opens its host
+  // (the edit mode picks its sled up instead); hover says name, group, version, state, badges and address.
   function serverPlate(server, sled, rack) {
     const on = picked("sled", sled.id);
     return h("button", {
@@ -248,6 +251,7 @@ export function board(env) {
       h("span", { class: "plate-name" }, server.name),
       sled.height >= 2 && server.group !== "" ? h("span", { class: "plate-meta" }, server.group) : null),
     h("span", { class: "plate-state" }, server.state),
+    badgeChips(server.badges || []),
     h("span", { class: "bezel", "aria-hidden": "true" }),
     h("span", { class: "ear right", "aria-hidden": "true" }));
   }
@@ -279,8 +283,8 @@ export function board(env) {
     h("span", { class: "ear right", "aria-hidden": "true" }));
   }
 
-  // The box of an item on a bay of a tray: a small Mac Studio, NUC or plain box with its light (a
-  // server) or its tag (a switch). A click opens the host or the switch page; the edit mode picks it
+  // The box of an item on a bay of a tray: a small Mac Studio, NUC or plain box with its light, state
+  // and badges (a server) or its tag (a switch). A click opens the host or the switch page; the edit mode picks it
   // up instead, and it is dragged to another empty bay.
   function box(item, sled, slot) {
     const on = picked("item", item.key);
@@ -300,6 +304,7 @@ export function board(env) {
     isGear ? h("span", { class: "gear-tag" }, item.device.role === "bmc" ? "BMC" : "DATA") : h("span", { class: "led", "aria-hidden": "true" }),
     h("span", { class: "box-name" }, name),
     isGear ? null : h("span", { class: "box-state" }, item.state),
+    isGear ? null : badgeChips(item.badges || []),
     edit ? h("span", { class: "box-slot", "aria-hidden": "true" }, `${slot}`) : null);
   }
 

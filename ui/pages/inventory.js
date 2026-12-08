@@ -1,9 +1,12 @@
-// Inventory: the servers the operator built, one table of four fields each: Server name, BMC MAC,
-// Data MAC and Notes. Nothing else of a record is shown or sent (its role, host group, serial,
-// platform, window and the rest stay as the coordinator keeps them). The table has a row per
-// record, with Edit and Remove, and a last row to add a server. Calls: Enrollment.ListRecords and
-// Hosts.List; on Add, Enrollment.AddRecord; on Save, Enrollment.UpdateRecord, which changes the
-// record's MACs and notes and nothing else of it; on Remove, Enrollment.RemoveRecord, after a
+// Inventory: the servers the operator built, one table of five fields each: Server name, BMC MAC,
+// Data MAC, Notes and Memory (the memory installed and how many modules hold it, which the host's
+// hardware is judged against: docs/design/host-health-alerts.md section 4.3). Nothing else of a
+// record is shown or sent (its role, host group, serial, platform, window and the rest stay as the
+// coordinator keeps them). The table has a row per record, with Edit and Remove, and a last row to
+// add a server, whose memory is set with Edit. Calls: Enrollment.ListRecords and Hosts.List; on
+// Add, Enrollment.AddRecord; on Save, Enrollment.UpdateRecord, which changes the record's MACs and
+// notes, and its installed memory when the two memory fields changed (both or neither; both empty
+// clears it), and nothing else of it; on Remove, Enrollment.RemoveRecord, after a
 // confirm. The page's `edit` parameter names the record whose row is open for editing,
 // `pageToken` the page, and `record` (the Host page's link) marks that record's row. Beside a
 // row's name: `enrolled` when its server has an enrolled host (from ListRecords); `recorded at
@@ -29,7 +32,83 @@ const MAX_DATA_MACS = 16;
 const MAC_PROBLEM = "is not a MAC: twelve hex digits, with or without : - . between them.";
 export const NOTES_PROBLEM = "Notes are at most 256 bytes, with no control character but the line break.";
 // What an empty field of a row shows, by its key: an example of what goes there.
-const PLACEHOLDERS = { server: "Server name", bmcMac: "aa:bb:cc:dd:ee:ff", dataMac: "aa:bb:cc:dd:ee:01", notes: "Notes" };
+const PLACEHOLDERS = {
+  server: "Server name", bmcMac: "aa:bb:cc:dd:ee:ff", dataMac: "aa:bb:cc:dd:ee:01", notes: "Notes", memory: "256 GiB",
+  modules: "16",
+};
+// The units of a size of memory, largest first, as powers of two.
+const UNITS = [["TiB", 40n], ["GiB", 30n], ["MiB", 20n]];
+// The largest uint64, the most bytes a record holds; and the largest uint32, the most modules.
+const MAX_BYTES = (1n << 64n) - 1n;
+const MAX_MODULES = 4294967295;
+export const MEMORY_PROBLEM = "Installed memory is a size such as 256 GiB, 1536 MiB or 1 TiB (a number alone is GiB), in whole bytes.";
+export const MODULES_PROBLEM = "Modules is how many memory modules are installed: a whole number, 1 or more.";
+export const MEMORY_BOTH = "Give the installed memory and its modules both, or neither.";
+
+// A uint64 or uint32 field of a record (canonical JSON writes a uint64 as a string), as a BigInt;
+// 0 when absent or not digits.
+function count(value) {
+  return /^\d+$/.test(String(value)) ? BigInt(value) : 0n;
+}
+
+// Bytes in the largest unit that divides them (`256 GiB`, `1536 MiB`), else `<n> bytes`.
+export function sizeWords(bytes) {
+  const unit = UNITS.find(([, shift]) => bytes % (1n << shift) === 0n);
+  return unit === undefined ? `${bytes} bytes` : `${bytes >> unit[1]} ${unit[0]}`;
+}
+
+// The bytes a typed size of memory says (`256 GiB`, `256G`, `1.5 TiB`, `512 MiB`, `1000 bytes`; a
+// number alone is GiB), as a BigInt: whole bytes, at least 1 and at most MAX_BYTES; null for
+// anything else. It reads back every size `sizeWords` writes, so an edit that leaves it is no change.
+export function memoryBytes(text) {
+  const typed = /^(\d+)(?:\.(\d+))?\s*(tib|gib|mib|t|g|m|bytes|byte|b)?$/i.exec(trimmed(text));
+  if (typed === null) {
+    return null;
+  }
+  const shift = { t: 40n, g: 30n, m: 20n, b: 0n }[(typed[3] || "g")[0].toLowerCase()];
+  const fraction = typed[2] || "";
+  const scaled = BigInt(typed[1] + fraction) << shift;
+  const scale = 10n ** BigInt(fraction.length);
+  const bytes = scaled / scale;
+  return scaled % scale === 0n && bytes >= 1n && bytes <= MAX_BYTES ? bytes : null;
+}
+
+// What a record holds of its installed memory, in words: `256 GiB in 16 modules`, or "-" for none.
+export function memoryWords(record) {
+  const bytes = count(record.installedMemoryBytes);
+  const modules = Number(count(record.memoryModules));
+  return bytes === 0n ? "-" : `${sizeWords(bytes)} in ${modules} ${modules === 1 ? "module" : "modules"}`;
+}
+
+// What the two memory fields of an edit (`form.memory`, `form.modules`) hold against what `record`
+// keeps: `{ errors, fields }`. `errors` has a sentence for each field that is wrong (keys memory,
+// modules); `fields` holds UpdateRecord's two memory fields when they change the record (both
+// empty clears a record's memory: 0 and 0), and nothing when they do not, or are wrong.
+export function checkMemory(form, record) {
+  const text = trimmed(form.memory);
+  const typedModules = trimmed(form.modules);
+  const keptBytes = count(record.installedMemoryBytes);
+  const keptModules = Number(count(record.memoryModules));
+  if (text === "" && typedModules === "") {
+    return { errors: {}, fields: keptBytes === 0n && keptModules === 0 ? {} : { installedMemoryBytes: "0", memoryModules: 0 } };
+  }
+  if (text === "" || typedModules === "") {
+    return { errors: text === "" ? { memory: MEMORY_BOTH } : { modules: MEMORY_BOTH }, fields: {} };
+  }
+  const errors = {};
+  const bytes = memoryBytes(text);
+  if (bytes === null) {
+    errors.memory = MEMORY_PROBLEM;
+  }
+  const modules = /^\d{1,10}$/.test(typedModules) ? Number(typedModules) : 0;
+  if (modules < 1 || modules > MAX_MODULES) {
+    errors.modules = MODULES_PROBLEM;
+  }
+  if (Object.keys(errors).length > 0 || (bytes === keptBytes && modules === keptModules)) {
+    return { errors, fields: {} };
+  }
+  return { errors, fields: { installedMemoryBytes: bytes.toString(), memoryModules: modules } };
+}
 
 // A MAC in any common spelling (aa:bb:cc:dd:ee:ff, AA-BB-CC-DD-EE-FF, aabb.ccdd.eeff,
 // aabbccddeeff, with spaces around) as the one the coordinator keeps: lower case, colon-separated;
@@ -173,6 +252,7 @@ function recordRow(ctx, record, chosen, address) {
     h("td", {}, record.bmcMac || "-"),
     h("td", {}, (record.dataMacs || []).join(", ") || "-"),
     h("td", {}, record.notes ? h("pre", {}, record.notes) : "-"),
+    h("td", { name: "memory" }, memoryWords(record)),
     h("td", { class: "mono", name: "address" }, address),
     h("td", { class: "row-actions" },
       action(ctx, "Edit", "edit-record", async () => {
@@ -196,6 +276,7 @@ function unrecordedRow(host, address) {
     h("td", {}, "-"),
     h("td", {}, "-"),
     h("td", {}, "-"),
+    h("td", {}, "-"),
     h("td", { class: "mono", name: "address" }, address),
     h("td", { class: "row-actions" }));
 }
@@ -216,6 +297,8 @@ function editRow(ctx, record, address) {
     bmcMac: record.bmcMac || "",
     dataMac: (record.dataMacs || []).join(", "),
     notes: record.notes || "",
+    memory: count(record.installedMemoryBytes) === 0n ? "" : sizeWords(count(record.installedMemoryBytes)),
+    modules: count(record.memoryModules) === 0n ? "" : String(count(record.memoryModules)),
   };
   const fields = inputs("edit", form);
   const leave = () => {
@@ -228,16 +311,19 @@ function editRow(ctx, record, address) {
     h("td", {}, fields.cell("bmcMac", "BMC MAC", "input")),
     h("td", {}, fields.cell("dataMac", "Data MAC", "input")),
     h("td", {}, fields.cell("notes", "Notes", "textarea")),
+    h("td", {}, fields.cell("memory", "Installed memory", "input"), fields.cell("modules", "Memory modules", "input")),
     h("td", { class: "mono", name: "address" }, address),
     h("td", { class: "row-actions" },
       action(ctx, "Save", "save-record", async () => {
         const { errors, body } = checkForm(form, false, Boolean(record.serial));
+        const memory = checkMemory(form, record);
+        Object.assign(errors, memory.errors);
         fields.show(errors);
         if (Object.keys(errors).length > 0) {
           return "Correct the marked fields.";
         }
         await ctx.api.enrollment.updateRecord({
-          hostId: record.hostId, dataMacs: body.dataMacs, bmcMac: body.bmcMac, notes: body.notes,
+          hostId: record.hostId, dataMacs: body.dataMacs, bmcMac: body.bmcMac, notes: body.notes, ...memory.fields,
         });
         leave();
         return `Saved ${record.hostId}.`;
@@ -256,6 +342,7 @@ function addRow(ctx) {
     h("td", {}, fields.cell("bmcMac", "BMC MAC", "input")),
     h("td", {}, fields.cell("dataMac", "Data MAC", "input")),
     h("td", {}, fields.cell("notes", "Notes", "textarea")),
+    h("td", {}, "-"),
     h("td", {}, "-"),
     h("td", { class: "row-actions" }, action(ctx, "Add", "add-record", async () => {
       const { errors, body } = checkForm(form, true, false);
@@ -297,10 +384,10 @@ async function renderServers(ctx) {
     : [];
   return h("section", { class: "page inventory" },
     h("h2", {}, "Inventory"),
-    h("p", { class: "note" }, "The servers you built: each with its name, BMC MAC, data MAC and notes, and its address once it stands on a sled."),
+    h("p", { class: "note" }, "The servers you built: each with its name, BMC MAC, data MAC, notes and installed memory, and its address once it stands on a sled."),
     Array.isArray(unrecorded) ? null : h("p", { class: "note", role: "alert", name: "hosts-failed" },
       `The enrolled hosts could not be listed, so a host without a record is not shown here: ${describeError(unrecorded.failed)}`),
-    table(["Server name", "BMC MAC", "Data MAC", "Notes", "Address", ""], rows.concat(hostRows, [addRow(ctx)])),
+    table(["Server name", "BMC MAC", "Data MAC", "Notes", "Memory", "Address", ""], rows.concat(hostRows, [addRow(ctx)])),
     h("div", { class: "buttons" },
       pageToken === "" ? null : h("button", {
         type: "button", name: "first-page", on: { click: () => ctx.navigate("inventory", {}) },
