@@ -5,7 +5,7 @@ use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use super::Kind;
 
 /// Every kind, in the order `Alerts.List` answers them.
-const ALL: [Kind; 28] = [
+const ALL: [Kind; 29] = [
     Kind::Halt,
     Kind::WaitingForOperator,
     Kind::Duplicate,
@@ -34,6 +34,7 @@ const ALL: [Kind; 28] = [
     Kind::ServiceCrashLoop,
     Kind::BmcMissing,
     Kind::SilentWhileUpdating,
+    Kind::HostRefusesJobs,
 ];
 
 /// Where `kind` is in [`ALL`]. The match has no wildcard, so a kind added to [`Kind`] does not
@@ -68,15 +69,17 @@ const fn listed(kind: Kind) -> usize {
         Kind::ServiceCrashLoop => 25,
         Kind::BmcMissing => 26,
         Kind::SilentWhileUpdating => 27,
+        Kind::HostRefusesJobs => 28,
     }
 }
 
-/// Proves: the kinds of host health (the hardware kinds and the two service kinds) are not noted
-/// in the rows of `alerts` and every kind before them is.
+/// Proves: the kinds of host health (the hardware kinds and the two service kinds) and
+/// `host_refuses_jobs` are not noted in the rows of `alerts` and every kind before them is.
 ///
-/// Catches: a host-health kind noted in the rows, whose key holds no finding, and a kind from
-/// before host health left out of the rows, which the coordinators of one database no longer log
-/// once.
+/// Catches: a host-health kind noted in the rows, whose key holds no finding, `host_refuses_jobs`
+/// noted there, whose row a coordinator that has not yet read the job server would delete, and a
+/// kind from before host health left out of the rows, which the coordinators of one database no
+/// longer log once.
 #[test]
 fn only_the_kinds_before_host_health_are_noted_in_the_rows() {
     let health = [
@@ -87,6 +90,7 @@ fn only_the_kinds_before_host_health_are_noted_in_the_rows() {
         Kind::ServiceUnhealthy,
         Kind::ServiceCrashLoop,
         Kind::BmcMissing,
+        Kind::HostRefusesJobs,
     ];
     for kind in ALL {
         assert_eq!(kind.noted_in_rows(), !health.contains(&kind), "{kind:?}");
@@ -253,6 +257,12 @@ fn every_kind_keeps_its_token_severity_and_wire_value() {
                 Critical,
                 33,
                 "ALERT_KIND_SILENT_WHILE_UPDATING"
+            ),
+            (
+                "host_refuses_jobs",
+                Warning,
+                34,
+                "ALERT_KIND_HOST_REFUSES_JOBS"
             ),
         ]
     );

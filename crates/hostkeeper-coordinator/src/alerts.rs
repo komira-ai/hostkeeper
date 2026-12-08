@@ -84,6 +84,9 @@
 //!   whose units restarted more than `--alert-restarts` times in 10 minutes ([`service_alerts`]).
 //!   Each is joined with its likely cause, an open hardware alert of its host and boot
 //!   ([`cause`]).
+//! - `host_refuses_jobs`: a heard host whose refusals of the jobs that wait for it grew, read after
+//!   read of the job server's metrics, over `--alert-refuses-jobs-secs` with nothing booked on it
+//!   ([`crate::placements`]), naming the refusal of the most counts; until its next placement.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
@@ -232,6 +235,8 @@ pub struct EnrollmentFacts {
     pub(crate) wanted: BTreeMap<String, hostkeeper_wire::version::Version>,
     /// The hardware event logs and the last health of the heard hosts ([`log_alerts`]).
     pub(crate) health: log_alerts::HealthFacts,
+    /// The hosts that stand refusing the jobs that wait for them ([`crate::placements`]).
+    pub(crate) refusing: Vec<(HostId, crate::placements::Refusing)>,
 }
 
 /// When an observation is made: by the coordinator's clock (since its start, the clock the
@@ -322,6 +327,8 @@ pub(crate) fn derive_in(
         at,
         thresholds,
     ));
+    let refusing = &enrollment.refusing;
+    alerts.extend(crate::placements::refusing_hosts(fleet, refusing, at.now));
     alerts.sort_by(|a, b| a.subject.cmp(&b.subject));
     alerts.dedup_by(|a, b| a.subject == b.subject);
     cause::link(
@@ -790,6 +797,7 @@ impl Coordinator {
             xcode_waiting: self.xcode.release_waiting(),
             xcode_taken: self.xcode_taken(),
             due: self.due_facts(),
+            refusing: self.refusing_hosts(),
             wanted: self
                 .desired
                 .all()

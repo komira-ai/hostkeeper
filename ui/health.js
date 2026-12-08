@@ -71,10 +71,12 @@ function haltReport(view) {
 // enrollment or a renewal waiting for approval): the alerts strip shows them, and they are no
 // reason here. A kind this page does not know is no reason either. The five kinds the coordinator
 // derives from a host's hardware event log and capacity reports (a hardware fault, a capacity
-// regressed, a failing storage, an unexpected reboot, a missing BMC) are reasons; the kinds of a
-// service that is unhealthy or of a host that is not monitored are not yet.
+// regressed, a failing storage, an unexpected reboot, a missing BMC) are reasons, and so is a host
+// the job server refuses every job that waits for it; the kinds of a service that is unhealthy or
+// of a host that is not monitored are not yet.
 const HEALTH_ALERTS = [
   "ALERT_KIND_HALT", "ALERT_KIND_DUPLICATE", "ALERT_KIND_FAILED_CANARY", "ALERT_KIND_SILENT_HOST",
+  "ALERT_KIND_HOST_REFUSES_JOBS",
   "ALERT_KIND_TRUSTED_ROOT", "ALERT_KIND_PREREQUISITE_FAILED", "ALERT_KIND_HARDWARE_FAULT",
   "ALERT_KIND_CAPACITY_REGRESSED", "ALERT_KIND_STORAGE_FAILING", "ALERT_KIND_UNEXPECTED_REBOOT",
   "ALERT_KIND_BMC_MISSING",

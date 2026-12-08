@@ -15,12 +15,17 @@
 //! Over files there is one coordinator and nothing to claim: the alerts are observed every
 //! [`OBSERVE_EVERY`], the list of Xcode releases is read every [`FEED_EVERY`] and the requests
 //! expire at the reload tick, as before.
+//!
+//! The job server's metrics are no claimed job: with `--job-server-metrics-url` every coordinator
+//! reads them for itself and keeps what it read in memory ([`crate::job_server`]), on a database
+//! as over files.
 
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 
 use crate::alerts::{OBSERVE_EVERY, observe_every};
+use crate::job_server;
 use crate::service::Coordinator;
 use crate::store::postgres::alert_rows::PgAlerts;
 use crate::store::postgres::periodic::{ALERTS, PRUNE, PgJobs, REQUEST_EXPIRY, XCODE_FEED};
@@ -61,16 +66,23 @@ impl Coordinator {
 /// The coordinator's periodic work, for as long as the future is polled: over a database the
 /// jobs it claims every tick ([`run_claimed`]), else the alerts observed every
 /// [`OBSERVE_EVERY`] and the list of Xcode releases read every [`FEED_EVERY`] (never, without
-/// `--xcode-feed-url`). It never returns.
+/// `--xcode-feed-url`); and, either way, the job server's metrics read every
+/// [`job_server::READ_EVERY`] (never, without `--job-server-metrics-url`), by each coordinator for
+/// itself. It never returns.
 pub async fn periodic(coordinator: Arc<Coordinator>) -> Infallible {
-    match coordinator.jobs.clone() {
-        Some(jobs) => claim_every(coordinator, jobs).await,
-        None => {
-            let alerts = observe_every(Arc::clone(&coordinator), OBSERVE_EVERY);
-            let (never, _) = tokio::join!(alerts, read_every(coordinator, FEED_EVERY));
-            never
+    let metrics = job_server::read_every(Arc::clone(&coordinator), job_server::READ_EVERY);
+    let work = async move {
+        match coordinator.jobs.clone() {
+            Some(jobs) => claim_every(coordinator, jobs).await,
+            None => {
+                let alerts = observe_every(Arc::clone(&coordinator), OBSERVE_EVERY);
+                let (never, _) = tokio::join!(alerts, read_every(coordinator, FEED_EVERY));
+                never
+            }
         }
-    }
+    };
+    let (never, _) = tokio::join!(work, metrics);
+    never
 }
 
 /// Claims and runs the due jobs of `jobs` at each of their ticks ([`run_claimed`]); the first
