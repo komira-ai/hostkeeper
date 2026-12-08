@@ -879,6 +879,11 @@ enum GateReason {
   // As `GATE_REASON_HALTED_HERE`, but the host holds a generation above any this coordinator has
   // issued, so no generation it sends lifts it but the one `Releases.ClearHalt` issues past it.
   GATE_REASON_STALE_HALT_HERE = 38;
+  // The host is cordoned for repair: a bad-hardware alert gave it a repair run of its own
+  // (`MAINTENANCE_KIND_REPAIR`), waiting for its turn or held, drained, until an operator puts it
+  // back with `Maintenance.PutBack` (docs/design/host-health-alerts.md section 6). It is ordered
+  // nothing until then; this goes before `GATE_REASON_BUSY_ELSEWHERE`.
+  GATE_REASON_CORDONED_FOR_REPAIR = 39;
 }
 
 // Whether a service counts a host.

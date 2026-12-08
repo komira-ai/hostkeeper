@@ -22,12 +22,18 @@
 //!   `put_back`, and resumes every drained service in reverse order, leaving each kind applied or
 //!   not as it was, and the turn ends done (deferred when the halt came while a deferral put the
 //!   services back). Neither ever runs a `rollback`.
+//! - A **repair** turn (its kinds hold [`Kind::Repair`], the coordinator's repair cordon) launches
+//!   no stage: it drains every service, and once they are drained it stands halted
+//!   [`HELD_FOR_REPAIR`] in place of an apply, so no `cutover` and no `verify` ever run. That halt
+//!   is read from the record, not written to it. A drain that defers halts it as a failure does,
+//!   so the host stays cordoned. It moves only by a Put back, which resumes the drained services
+//!   and ends it done; a Retry is refused.
 
 use std::fmt;
 
 use hostkeeper_config::names::ServiceName;
 
-use super::record::{Kind, MaintenanceRecord, RunStep};
+use super::record::{HELD_FOR_REPAIR, Kind, MaintenanceRecord, RunStep};
 use crate::clock::BootId;
 
 /// A step to launch.
@@ -171,7 +177,8 @@ pub fn next_action(record: &MaintenanceRecord) -> Action {
 /// - [`Event::BootIdRead`] and [`Event::VersionRead`] fit an [`Action::Wait`]: the same boot id,
 ///   or a version not reached, keeps waiting; another boot id, or the version reached, applies
 ///   the kind.
-/// - [`Event::Retried`] and [`Event::PutBack`] fit a halted turn alone: see the module's rules.
+/// - [`Event::Retried`] and [`Event::PutBack`] fit a halted turn alone, and [`Event::Retried`] not
+///   a repair turn: see the module's rules.
 pub fn transition(
     record: &MaintenanceRecord,
     event: Event,
@@ -212,7 +219,7 @@ pub fn transition(
             true => Ok(applied(rec, kind)),
             false => Ok((rec, Action::Wait(kind))),
         },
-        (Event::Retried { order_try, boot }, Action::End(Ending::Halted(_))) => {
+        (Event::Retried { order_try, boot }, Action::End(Ending::Halted(_))) if !rec.repairs() => {
             Ok(retried(rec, order_try, boot.as_ref()))
         }
         (Event::PutBack { order_try }, Action::End(Ending::Halted(reason))) => {
@@ -252,7 +259,10 @@ fn ended(
             rec.deferred = Some(why(detail));
             rec.step = RunStep::PutBack;
         }
-        Outcome::Deferred(detail) if matches!(launch, Launch::Stage | Launch::Drain(_)) => {
+        // A repair turn's drain that defers halts it: the host stays cordoned.
+        Outcome::Deferred(detail)
+            if matches!(launch, Launch::Stage | Launch::Drain(_)) & !rec.repairs() =>
+        {
             rec.deferred = Some(why(detail));
             rec.step = RunStep::PutBack;
         }
@@ -328,12 +338,18 @@ fn settle(mut rec: MaintenanceRecord) -> (MaintenanceRecord, Action) {
             return (rec, action);
         }
         let action = match rec.step {
+            // A repair turn stages nothing.
+            RunStep::Stage if rec.repairs() => None,
             RunStep::Stage => Some(Action::Launch(Launch::Stage)),
             // The service launched last while it runs, the next one otherwise.
             RunStep::Drain => rec
                 .services
                 .get(rec.drained.len().saturating_sub(usize::from(rec.running)))
                 .map(|service| Action::Launch(Launch::Drain(service.clone()))),
+            // A drained repair turn is held for repair: nothing is applied.
+            RunStep::Apply if rec.repairs() => {
+                Some(Action::End(Ending::Halted(HELD_FOR_REPAIR.to_owned())))
+            }
             RunStep::Apply => {
                 rec.kinds
                     .iter()

@@ -8,6 +8,9 @@
 mod support;
 mod support_maintain;
 
+#[path = "maintain_operator/repair.rs"]
+mod repair;
+
 use std::sync::Arc;
 
 use hostkeeper_daemon::maintenance_hook::Kind as HookKind;

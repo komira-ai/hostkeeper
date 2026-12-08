@@ -22,7 +22,9 @@ pub const MAX_PARAMS_BYTES: u64 = 64 * 1024;
 
 /// A kind of maintenance the hook applies, in the order a cutover applies them: macOS before
 /// Xcode (a new Xcode can need a newer macOS), then Linux, then a reboot alone; a probe, which the
-/// coordinator orders only alone, last.
+/// coordinator orders only alone; and a repair cordon, the coordinator's own, also alone, last. A
+/// repair turn launches no hook step: the daemon drains the host and holds it until it is put
+/// back (docs/design/host-health-alerts.md section 6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
     Macos,
@@ -30,16 +32,18 @@ pub enum Kind {
     Linux,
     Reboot,
     Probe,
+    Repair,
 }
 
 impl Kind {
     /// Every kind, in the order a cutover applies them.
-    pub const ALL: [Kind; 5] = [
+    pub const ALL: [Kind; 6] = [
         Kind::Macos,
         Kind::Xcode,
         Kind::Linux,
         Kind::Reboot,
         Kind::Probe,
+        Kind::Repair,
     ];
 
     /// The kind's word, as the design and the report name it.
@@ -50,6 +54,7 @@ impl Kind {
             Kind::Linux => "linux",
             Kind::Reboot => "reboot",
             Kind::Probe => "probe",
+            Kind::Repair => "repair",
         }
     }
 
@@ -63,8 +68,7 @@ impl Kind {
             MaintenanceKind::Linux => Some(Kind::Linux),
             MaintenanceKind::Reboot => Some(Kind::Reboot),
             MaintenanceKind::Probe => Some(Kind::Probe),
-            // The coordinator's repair cordon, which no daemon of this release takes.
-            MaintenanceKind::Repair => None,
+            MaintenanceKind::Repair => Some(Kind::Repair),
         }
     }
 
@@ -76,6 +80,7 @@ impl Kind {
             Kind::Linux => MaintenanceKind::Linux,
             Kind::Reboot => MaintenanceKind::Reboot,
             Kind::Probe => MaintenanceKind::Probe,
+            Kind::Repair => MaintenanceKind::Repair,
         }
     }
 }

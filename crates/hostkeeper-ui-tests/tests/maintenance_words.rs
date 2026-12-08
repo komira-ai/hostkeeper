@@ -234,7 +234,10 @@ return seen.reports;"#,
 fn a_refused_cancel_retry_or_put_back_says_why_in_words() {
     // Asserts: Cancel refused `run_ended`, Retry refused `not_halted` and Put back refused
     // `not_in_run` and `unknown_run` each report their sentence, one call each, and the runs are
-    // not read again after a refusal.
+    // not read again after a refusal; so do Put back refused `notes_required` (a put back with no
+    // notes) and Cancel and Retry refused `repair_run` (a run the coordinator holds for repair).
+    // Catches: either new refusal shown as its bare code and token, which tells an operator
+    // nothing of what to do.
     for (button, method, token, words) in [
         (
             "cancel-run",
@@ -260,10 +263,32 @@ fn a_refused_cancel_retry_or_put_back_says_why_in_words() {
             "unknown_run",
             "The coordinator knows no run of this id.",
         ),
+        (
+            "put-back-host",
+            "Maintenance/PutBack",
+            "notes_required",
+            "Write what was done in the reason first: a put back needs notes on what was done.",
+        ),
+        (
+            "retry-host",
+            "Maintenance/RetryHost",
+            "repair_run",
+            "This host is cordoned for repair: its run is neither retried nor cancelled. Repair \
+             the host, then put it back with notes on what was done.",
+        ),
+        (
+            "cancel-run",
+            "Maintenance/Cancel",
+            "repair_run",
+            "This host is cordoned for repair: its run is neither retried nor cancelled. Repair \
+             the host, then put it back with notes on what was done.",
+        ),
     ] {
         let mut ui = halted_ui();
         let (status, code) = if token.starts_with("unknown") || token == "not_in_run" {
             (404, "NOT_FOUND")
+        } else if token == "notes_required" {
+            (400, "INVALID_ARGUMENT")
         } else {
             (412, "FAILED_PRECONDITION")
         };
