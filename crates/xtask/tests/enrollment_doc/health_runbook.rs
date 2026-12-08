@@ -43,14 +43,16 @@ const SOURCES: &str = "### Expected sources";
 /// The table of the refusals of `Alerts`.
 const REFUSALS: &str = "## Refusals";
 
-/// The kinds of host health the alerts table lists, in its order: the six the coordinator derives
-/// from a host's hardware event log and last health, then `silent_host`, which host health made
-/// critical.
+/// The kinds of host health the alerts table lists, in the order `Alerts.List` answers them: the
+/// kinds the coordinator derives from a host's hardware event log and last health and from what its
+/// heartbeats say of its services, then `silent_host`, which host health made critical.
 const HEALTH_KINDS: &[&str] = &[
     "hardware_fault",
     "capacity_regressed",
     "storage_failing",
     "unexpected_reboot",
+    "service_unhealthy",
+    "service_crash_loop",
     "host_not_monitored",
     "bmc_missing",
     "silent_host",

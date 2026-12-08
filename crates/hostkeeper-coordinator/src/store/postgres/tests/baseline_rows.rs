@@ -6,7 +6,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use super::{TestDatabase, off_runtime, with_session};
+use super::{TestDatabase, off_runtime, versions_after, with_session};
 use crate::baseline::{BaselineStore, HostBaseline};
 use crate::baseline_files::FileBaselines;
 use crate::baseline_store_tests::{Subject, baseline, conformance};
@@ -212,8 +212,8 @@ fn the_debug_form_shows_no_connection_detail() {
 
 /// Proves (B8, both ways, for `0034`): the release before (migrations `0001` to `0033`) runs on a
 /// database this release migrated and holds baselines, running nothing and leaving them; this
-/// release, started on a database the release before migrated, runs `0034` alone and makes the
-/// table empty.
+/// release, started on a database the release before migrated, runs `0034` and every later
+/// migration, and makes the table empty.
 ///
 /// Catches: a `0034` that is not `may-run`, which would turn a rollback into a restore, and a
 /// table the start does not make.
@@ -251,8 +251,8 @@ fn the_release_before_runs_on_a_database_with_0034_and_this_one_on_its() {
     );
     store.stop();
     assert_eq!(
-        old.rows("SELECT version FROM schema_version WHERE version > 33"),
-        [vec![Some("34".to_owned())]],
-        "0034 alone ran"
+        old.rows("SELECT version FROM schema_version WHERE version > 33 ORDER BY version"),
+        versions_after(33),
+        "0034 ran, and every later migration after it"
     );
 }

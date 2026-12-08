@@ -482,6 +482,7 @@ fn a_backup_copies_the_store_files_alone_and_names_what_it_passed_over() {
             format!("{state}.layout"),
             format!("{state}.hardware-events"),
             format!("{state}.baselines"),
+            format!("{state}.unhealthy"),
             ops.clone(),
             format!("{ops}.audit"),
             format!("{ops}.halts"),

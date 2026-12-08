@@ -16,7 +16,6 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use hostkeeper_enrollment::enroll::records::Records;
 use hostkeeper_enrollment::validity::SystemClock;
@@ -40,6 +39,8 @@ use crate::lock::{LockError, LockGuard, StateLock, lock_path};
 use crate::login::Login;
 use crate::ops::{Marker, OpsState, unlanded};
 use crate::service::Coordinator;
+use crate::service_health::{MemoryUnhealthy, UnhealthyStore};
+use crate::service_health_files::{FileUnhealthy, unhealthy_path};
 use crate::ssh_book::Book;
 use crate::ssh_ledger::Ledger;
 use crate::store::postgres::admin_rows::PgAdmin;
@@ -48,6 +49,7 @@ use crate::store::postgres::baseline_rows::PgBaselines;
 use crate::store::postgres::hardware_rows::PgHardwareLog;
 use crate::store::postgres::login_rows::PgLoginRows;
 use crate::store::postgres::periodic::PgJobs;
+use crate::store::postgres::service_unhealthy_rows::PgUnhealthy;
 use crate::store::postgres::ssh::PgLedger;
 use crate::store::postgres::ssh_book::PgBook;
 use crate::store::postgres::xcode_rows::PgReleases;
@@ -447,7 +449,8 @@ pub(super) fn with_login(
 
 /// `coordinator` with the stores kept beside the state, in the database's tables or, over files,
 /// in files beside the state file: the hardware event log ([`with_hardware_log`]), the hosts'
-/// capacity baselines ([`baselines_of`]), and the list of Xcode releases read at
+/// capacity baselines ([`baselines_of`]), when the hosts' services became unhealthy
+/// ([`unhealthy_of`]), and the list of Xcode releases read at
 /// `--xcode-feed-url` (none: not at all); and, with `--xcode-dir`, keeping Xcode archives in that
 /// directory.
 ///
@@ -460,7 +463,8 @@ pub(super) fn with_side_stores(
     database: Option<&Postgres>,
 ) -> Result<Coordinator, StartError> {
     let coordinator = with_hardware_log(coordinator, flags, database)
-        .with_baselines(baselines_of(database, flags.state_file.as_deref()));
+        .with_baselines(baselines_of(database, flags.state_file.as_deref()))
+        .with_unhealthy_store(unhealthy_of(database, flags.state_file.as_deref()));
     let known: Arc<dyn KnownReleases> = match database {
         Some(store) => Arc::new(PgReleases::new(store.clone())),
         None => Arc::new(FileReleases::new(xcode_releases_path(
@@ -511,13 +515,24 @@ pub(super) fn baselines_of(
     }
 }
 
-/// The thresholds of the alerts `flags` name: `--alert-silent-host-secs` and
-/// `--alert-cert-window-secs`.
-pub(crate) fn alert_thresholds(flags: &Serve) -> Thresholds {
-    Thresholds {
-        silent_after: Duration::from_secs(flags.alert_silent_host_secs),
-        cert_window_secs: flags.alert_cert_window_secs,
+/// When the hosts' services became unhealthy, in the database's table `service_unhealthy`, or,
+/// over files, in the file `<state-file>.unhealthy`; in memory with neither.
+pub(super) fn unhealthy_of(
+    database: Option<&Postgres>,
+    state_file: Option<&Path>,
+) -> Arc<dyn UnhealthyStore> {
+    match (database, state_file) {
+        (Some(store), _) => Arc::new(PgUnhealthy::new(store.clone())),
+        (None, Some(state)) => Arc::new(FileUnhealthy::new(unhealthy_path(state))),
+        (None, None) => Arc::new(MemoryUnhealthy::default()),
     }
+}
+
+/// The thresholds of the alerts `flags` name: `--alert-silent-host-secs`,
+/// `--alert-cert-window-secs`, `--alert-unhealthy-secs`, `--alert-restarts` and
+/// `--alert-cause-window-secs`.
+pub(crate) fn alert_thresholds(flags: &Serve) -> Thresholds {
+    flags.alerts.thresholds()
 }
 
 /// The lock of `path`, taken by `lock`.

@@ -65,7 +65,9 @@ impl AgentService {
 
     /// The ids of the records of the health `request` carries that were written, heard on a
     /// blocking thread, since the write is store I/O: none unless its daemon announced
-    /// `host-health-v1` and this coordinator advertises it ([`Coordinator::hear_health`]).
+    /// `host-health-v1` and this coordinator advertises it ([`Coordinator::hear_health`]). What
+    /// `request` says of its services is heard there first, whatever its features
+    /// ([`Coordinator::hear_services`]), since it reads and writes the store too.
     async fn health_written(
         &self,
         identity: &Identity,
@@ -78,9 +80,13 @@ impl AgentService {
         let coordinator = Arc::clone(&self.coordinator);
         let who = identity.clone();
         let health = request.health.clone();
-        tokio::task::spawn_blocking(move || coordinator.hear_health(&who, announced, health))
-            .await
-            .unwrap_or_default()
+        let services = request.services.clone();
+        tokio::task::spawn_blocking(move || {
+            coordinator.hear_services(&who, &services);
+            coordinator.hear_health(&who, announced, health)
+        })
+        .await
+        .unwrap_or_default()
     }
 
     /// The coordinator's enrollment, or the status of a coordinator that has none:

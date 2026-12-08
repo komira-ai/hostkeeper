@@ -2,8 +2,9 @@
 
 Status: design, built in part (the wire of HH1, the daemon's state file of HH3, its Linux capacity report of HH4, its rasdaemon
 source of HH9, its SMART and hwmon sources of HH11, the Linux kernel sources of HH10, its reader of the BMC's event log of HH8,
-the Mac's sources of HH12 and HH13, the coordinator's baseline, alerts, notes and heartbeat of HH5, the repair cordon of HH14, and
-`host_not_monitored`, the config package's template and the operations page of HH16, marked **Built** where they are). It extends the alerts of
+the Mac's sources of HH12 and HH13, the coordinator's baseline, alerts, notes and heartbeat of HH5, its service alerts and
+likely-cause join of HH7, the repair cordon of HH14, and `host_not_monitored`, the config package's template and the operations
+page of HH16, marked **Built** where they are). It extends the alerts of
 [hostkeeper-design.md](hostkeeper-design.md) section 6.7 (Built: `Alerts.List`, `hk alerts list`,
 `crates/hostkeeper-coordinator/src/alerts.rs` and its `alerts_*.rs` modules, the book `alerts_book.rs`), the daemon's observation of
 its services ([service-observation.md](../service-observation.md); Built: `crates/hostkeeper-observe`), the maintenance runs' drain
@@ -493,9 +494,9 @@ Alerts stay derived, as today (Built: `alerts.rs`, one function per kind, `Subje
 from the log. `alerts.rs` is at 998 lines (R12), so HH0 (section 12) first moves `Kind` and its `log_token`, `severity` and `proto` to
 their own module (Built: `alerts_kind.rs`); the new derivations go in `alerts_log.rs` (Built, HH5: the five kinds `hardware_fault`,
 `capacity_regressed`, `storage_failing`, `unexpected_reboot` and `bmc_missing`, from each heard host's log and last health), and the
-journal of `alert_raised` and `alert_cleared` records in `alerts_journal.rs`. The other two new kinds, the service ones and
-`host_not_monitored`, are HH7 and HH16 (Built: `host_not_monitored` in `alerts_log.rs`, from the pure rule `host_not_monitored` of
-`alerts_health.rs`).
+journal of `alert_raised` and `alert_cleared` records in `alerts_journal.rs`. The two service kinds are Built (HH7:
+`alerts_services.rs`, with the likely-cause join of 5.3 in `alerts_cause.rs`); so is `host_not_monitored` (HH16: in `alerts_log.rs`,
+from the pure rule `host_not_monitored` of `alerts_health.rs`).
 
 | Kind (log token) | `AlertKind` | Derived from | Severity | Cordons (6) |
 |---|---|---|---|---|
@@ -503,13 +504,14 @@ journal of `alert_raised` and `alert_cleared` records in `alerts_journal.rs`. Th
 | `capacity_regressed` | 26 | an asserted `capacity_short` record not deasserted | warning (decision 4) | memory, CPU or disk |
 | `storage_failing` | 27 | a `disk` record (failing, media errors, I/O errors, a filesystem error or a read-only remount), or a filesystem nearly full (90% W, 97% C; not a record) | the record's | a critical `disk` record |
 | `unexpected_reboot` | 28 | an `unexpected_reboot` record of the last 24 hours | warning | no |
-| `service_unhealthy` | 29 | a managed service unhealthy for `--alert-unhealthy-secs` (default 600) | warning; critical after 30 minutes | no |
-| `service_crash_loop` | 30 | restarts or `runs` past `--alert-restarts` (default 5) in 10 minutes | critical | no |
+| `service_unhealthy` | 29 | a managed service unhealthy for `--alert-unhealthy-secs` (default 600) (Built) | warning; critical after 30 minutes | no |
+| `service_crash_loop` | 30 | restarts or `runs` past `--alert-restarts` (default 5) in 10 minutes: `ServiceRestarts.recent` above it (Built) | critical | no |
 | `host_not_monitored` | 31 | an expected source (4.1) `unsupported` or `unreadable` | warning | no |
 | `bmc_missing` | 32 | a `bmc_missing` record not deasserted: a Linux host whose BMC is absent or does not answer (decision 6) | warning | no |
 
-The two service kinds are not hardware: they come from the services' health (Built: the health of each `ServiceBeat`, with the New
-reason, body and restarts of 4.1), not from hardware records. But for every alert that names a host, of any kind (these two, and the
+The two service kinds are not hardware: they come from the services' health (Built: the health of each `ServiceBeat`, with the
+reason, body and restarts of 4.1, heard from each gRPC heartbeat of a host that is not retiring and kept as its last word in
+memory, `service_health.rs`), not from hardware records. A heartbeat over the frozen JSON route is not heard, and raises neither. But for every alert that names a host, of any kind (these two, and the
 Built kinds such as `failed_update`, `host_halt` and `silent_host`), the coordinator writes an `alert_raised` record to the host's log
 when it is first observed and an `alert_cleared` record when it ends (5.2), under the component its records name, else `host`. So the
 host's log holds the whole history of its alerts (decision 7), hardware or not.
@@ -529,11 +531,17 @@ the same DIMM's hundredth record is one. The new kinds are not written to the `a
 of `store/postgres/alert_rows.rs` are keyed by the first six parts), which decide which coordinator logs an alert: a coordinator of the release before deletes every row it
 did not derive. Their once-logging is the log's own conditional insert (2.3).
 
-`service_unhealthy` keeps an `unhealthy_since` per host and service in the operations store (New, both backends), the same on every
-coordinator and kept across a restart. It counts `HEALTH_UNHEALTHY`, including a health URL that refuses connections, which is the
-crash-loop case. It is not raised during a maintenance turn of the host, a repair cordon (6), or the bake of a rollout of the service
-(Built: `OpsState.maintenance_runs`, the plan stages); and when at least 3 hosts and half or more of a host group's hosts are unhealthy
-for one service at once (a lease-server outage answers 503 to every js-agent), it is raised as one alert of the group.
+`service_unhealthy` keeps an `unhealthy_since` per host and service in the operations store (Built, both backends: the table
+`service_unhealthy` of `0035_service_unhealthy.sql` and `store/postgres/service_unhealthy_rows.rs`, or over files
+`<state-file>.unhealthy`, `service_health_files.rs`), the same on every coordinator and kept across a restart: written by a
+conditional insert when a heartbeat first says the service is unhealthy, so the first second stands, and removed when one says it
+is anything else or no longer lists it. It counts `HEALTH_UNHEALTHY`, including a health URL that refuses connections, which is the
+crash-loop case. It is not raised during a maintenance turn of the host or a repair cordon (6) (Built: `OpsState.maintenance_runs`,
+the turn's step), and a heartbeat in which the service is updating or waits for its promotion, the rollout's own window, does not
+count as unhealthy (Built); and when at least 3 hosts and half or more of a host group's hosts that run the service are unhealthy
+past the threshold for one service at once (a lease-server outage answers 503 to every js-agent), it is raised as one alert of the
+group, which names no host (Built; the hosts in no group are counted as one). `service_crash_loop` is raised in a maintenance turn
+too: the daemon's restart count leaves out a stop and start it ordered (4.1).
 
 ### 5.2 Clearing, acknowledging, notes: records of the same log
 
@@ -566,7 +574,11 @@ The effect (the job agent's crash loop, the lost host) was visible; the cause wa
 - A `service_unhealthy` or `service_crash_loop` alert gets a **likely cause** when the same host has an open `capacity_regressed`,
   `hardware_fault` or `unexpected_reboot` of the same boot id, or a record `of_previous_boot` at most `--alert-cause-window-secs`
   (default 600) before that boot. Order is not required: the daemon may report the short memory after the service already went bad.
-  The cause's text then names its effects, and the effect points at its cause.
+  The cause's text then names its effects, and the effect points at its cause. Built (HH7, `alerts_cause.rs`): the boot is the one
+  of the host's last health; a cause is one of the three kinds one of whose records was read in that boot and happened in it, or
+  happened at most the window before it began; a `hardware_fault` is a cause only when critical (the rule below); an alert of a
+  group names no cause. The effect's `likely_cause` reads `capacity_regressed: <host>: <the alert's message>` (each cause, `; `
+  between them), the cause's `likely cause of service_crash_loop of <service>, ...`.
 - A failed update (Built: `failed_update`) on a host with an open hardware alert, begun after that alert's boot, says so in its
   `likely_cause`. A host cordoned for repair takes no new rollout orders until it is put back (6; Built, HH14: the gate reason
   `cordoned_for_repair`).
@@ -728,7 +740,9 @@ and each refusal; and the incident from end to end.
   load an operations state that holds a repair run. A coordinator is rolled back past HH14 only once no repair run is stored.
 - **`silent_host`**: the same alert, now critical; a script that filters on severity sees it among the critical ones.
 - **Stores**: new tables (`hardware_events`, the baseline, `unhealthy_since`) by new migrations from `0033_hardware_events.sql` on
-  and their files counterparts (Built: `hardware_events`, and the baseline as `host_baselines`, `0034_host_baselines.sql`, HH5); `maintenance_runs.kinds` gains `repair`; no shipped migration edited; the `alerts` rows and their key
+  and their files counterparts (Built: `hardware_events`, and the baseline as `host_baselines`, `0034_host_baselines.sql`, HH5;
+  `unhealthy_since` as `service_unhealthy`, `0035_service_unhealthy.sql`, HH7, tested both ways by
+  `the_release_before_runs_on_a_database_with_0035_and_this_one_on_its`); `maintenance_runs.kinds` gains `repair`; no shipped migration edited; the `alerts` rows and their key
   unchanged.
 - **The inventory**: two optional fields; a record without them is a host with no installed memory known.
 - **The log's schema** is additive from its first release (B8): a later record may carry a new field, a new `component`, `source` or
@@ -763,7 +777,7 @@ Each lands with its own tests, among them one that fails without it. A daemon pu
 | HH4 | Daemon, Linux: the capacity report (memory with the SMBIOS devices, CPUs, disks, NICs, with the device filters) | HH3 |
 | HH5 | Coordinator: the baseline and the inventory seed, `capacity_short` records, `alert_raised` and `alert_cleared` records of every host alert, `capacity_regressed`, `unexpected_reboot`, `hardware_fault`, `storage_failing`, `bmc_missing`, `silent_host` critical, `hk alerts acknowledge` and `rebaseline` with notes as log records, the `ui/health.js` kinds; advertises `host-health-v1` (Built) | HH0, HH2, HH4 |
 | HH6 | Observer and daemon, Linux: `NRestarts`, `Result`, `start-limit-hit`, the health reason and body | HH1 |
-| HH7 | Coordinator: `service_unhealthy` and `service_crash_loop`, the likely-cause join | HH5, HH6 |
+| HH7 | Coordinator: `service_unhealthy` and `service_crash_loop`, the likely-cause join (Built) | HH5, HH6 |
 | HH8 | Daemon, Linux: the SEL and SDR decoder, `Get Device ID` | HH3 |
 | HH9 | Daemon, Linux: rasdaemon's database | HH3 |
 | HH10 | Daemon, Linux: the journal's kernel lines, `/dev/kmsg`, taint, pstore, `HardwareCorrupted`, ext4 errors, read-only remounts, `statvfs` (Built: section 3.1) | HH3 |

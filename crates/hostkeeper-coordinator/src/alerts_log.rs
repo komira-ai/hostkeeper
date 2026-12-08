@@ -101,6 +101,14 @@ pub(crate) struct HealthFacts {
     /// Whether every log was read: when a read failed the alerts of the logs are derived from
     /// less than the logs hold, and the journal writes nothing.
     pub(crate) read: bool,
+    /// What each heard host's last gRPC heartbeat said of its services
+    /// ([`crate::service_health`]).
+    pub(crate) services: BTreeMap<HostId, crate::service_health::Services>,
+    /// When each service of those hosts became unhealthy, unix seconds, by host and service.
+    pub(crate) unhealthy_since: BTreeMap<HostId, BTreeMap<String, u64>>,
+    /// The host group of each of those hosts, while the coordinator holds host groups; a host in
+    /// none, or of a coordinator that holds none, is not named.
+    pub(crate) groups: BTreeMap<HostId, String>,
 }
 
 /// How bad a severity token is: 0 for a token that is no warning, 1 a warning, 2 a critical.
@@ -444,12 +452,36 @@ pub(super) fn stamp_last_seen(alerts: &mut [Alert], fleet: &Fleet, at: At) {
 }
 
 impl Coordinator {
-    /// The facts of host health for `heard`: each host's whole log, and the last health of each
-    /// host that sent one. A log that cannot be read is logged, left out and makes `read` false.
-    pub(super) fn health_facts(&self, heard: &[HostId]) -> HealthFacts {
+    /// The facts of host health for `heard`: each host's whole log, the last health of each
+    /// host that sent one, and the services of each host of `heard` that said anything of them,
+    /// with when each became unhealthy and the host's group. A log that cannot be read is logged,
+    /// left out and makes `read` false; when the seconds of the services cannot be read, they are
+    /// logged and none is unhealthy for this observation.
+    pub(crate) fn health_facts(&self, heard: &[HostId]) -> HealthFacts {
+        let mut services = self.service_health.reports.all();
+        services.retain(|host, _| heard.contains(host));
+        let held = self.service_health.unhealthy.all().unwrap_or_else(|why| {
+            tracing::warn!(%why, "when the hosts' services became unhealthy could not be read: no service is unhealthy for this observation");
+            crate::service_health::Since::new()
+        });
+        let unhealthy_since = services
+            .keys()
+            .filter_map(|host| Some((host.clone(), held.get(host.as_str())?.clone())))
+            .collect();
+        let groups = if self.desired.host_groups().is_empty() {
+            BTreeMap::new()
+        } else {
+            services
+                .keys()
+                .filter_map(|host| Some((host.clone(), self.membership_of(host)?.0.to_string())))
+                .collect()
+        };
         let mut facts = HealthFacts {
             last: self.health.reports.all(),
             read: true,
+            services,
+            unhealthy_since,
+            groups,
             ..HealthFacts::default()
         };
         for host in heard {

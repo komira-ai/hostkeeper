@@ -30,6 +30,8 @@ const ALL: &[Kind] = &[
     Kind::CapacityRegressed,
     Kind::StorageFailing,
     Kind::UnexpectedReboot,
+    Kind::ServiceUnhealthy,
+    Kind::ServiceCrashLoop,
     Kind::HostNotMonitored,
     Kind::BmcMissing,
     Kind::SilentWhileUpdating,
@@ -63,14 +65,16 @@ const fn listed(kind: Kind) -> usize {
         Kind::CapacityRegressed => 21,
         Kind::StorageFailing => 22,
         Kind::UnexpectedReboot => 23,
-        Kind::HostNotMonitored => 24,
-        Kind::BmcMissing => 25,
-        Kind::SilentWhileUpdating => 26,
+        Kind::ServiceUnhealthy => 24,
+        Kind::ServiceCrashLoop => 25,
+        Kind::HostNotMonitored => 26,
+        Kind::BmcMissing => 27,
+        Kind::SilentWhileUpdating => 28,
     }
 }
 
-/// Proves: the six kinds of host health are not noted in the rows of `alerts` and the 21 kinds
-/// before them are.
+/// Proves: the kinds of host health (the hardware kinds, `host_not_monitored` and the two service
+/// kinds) are not noted in the rows of `alerts` and every kind before them is.
 ///
 /// Catches: a host-health kind noted in the rows, whose key holds no finding, and a kind from
 /// before host health left out of the rows, which the coordinators of one database no longer log
@@ -82,18 +86,24 @@ fn only_the_kinds_before_host_health_are_noted_in_the_rows() {
         Kind::CapacityRegressed,
         Kind::StorageFailing,
         Kind::UnexpectedReboot,
+        Kind::ServiceUnhealthy,
+        Kind::ServiceCrashLoop,
         Kind::HostNotMonitored,
         Kind::BmcMissing,
     ];
     for &kind in ALL {
         assert_eq!(kind.noted_in_rows(), !health.contains(&kind), "{kind:?}");
     }
-    assert_eq!(ALL.iter().filter(|kind| kind.noted_in_rows()).count(), 21);
+    assert_eq!(
+        ALL.iter().filter(|kind| kind.noted_in_rows()).count(),
+        ALL.len() - health.len()
+    );
 }
 
-/// Proves: `silent_host` is critical (a host that stopped heartbeating is a risk now), and the
-/// kinds derived from a host's hardware are warnings by default: their alerts carry the severity
-/// of their own records.
+/// Proves: `silent_host` and `service_crash_loop` are critical (a host that stopped heartbeating,
+/// or a service restarting over and over, is a risk now), and the kinds derived from a host's
+/// hardware, and `service_unhealthy`, are warnings by default: their alerts carry a severity of
+/// their own.
 ///
 /// Catches: `silent_host` left at warning, and a hardware kind that answers critical for every
 /// record whatever the record's severity.
@@ -105,11 +115,16 @@ fn a_silent_host_is_critical_and_the_hardware_kinds_default_to_warning() {
         Kind::StorageFailing,
         Kind::CapacityRegressed,
         Kind::UnexpectedReboot,
+        Kind::ServiceUnhealthy,
         Kind::HostNotMonitored,
         Kind::BmcMissing,
     ] {
         assert_eq!(kind.severity(), proto::AlertSeverity::Warning, "{kind:?}");
     }
+    assert_eq!(
+        Kind::ServiceCrashLoop.severity(),
+        proto::AlertSeverity::Critical
+    );
 }
 
 /// Catches a kind whose log token, severity or wire value changed, and one left out of the list:
@@ -228,6 +243,18 @@ fn every_kind_keeps_its_token_severity_and_wire_value() {
                 "ALERT_KIND_UNEXPECTED_REBOOT"
             ),
             (
+                "service_unhealthy",
+                Warning,
+                29,
+                "ALERT_KIND_SERVICE_UNHEALTHY"
+            ),
+            (
+                "service_crash_loop",
+                Critical,
+                30,
+                "ALERT_KIND_SERVICE_CRASH_LOOP"
+            ),
+            (
                 "host_not_monitored",
                 Warning,
                 31,
@@ -246,8 +273,8 @@ fn every_kind_keeps_its_token_severity_and_wire_value() {
 
 /// Catches a kind missing from the list or listed twice, the list out of the order `Alerts.List`
 /// answers in (the order of [`Kind`]), and two kinds sharing a log token or a wire value: each
-/// kind is at its own place in the list, the list is strictly ascending, and the tokens and
-/// the wire values are distinct, none of them `ALERT_KIND_UNSPECIFIED`.
+/// kind is at its own place in the list, the list is strictly ascending, and the tokens and the
+/// wire values are distinct, one per kind, none of them `ALERT_KIND_UNSPECIFIED`.
 #[test]
 fn the_list_holds_every_kind_once_in_answer_order_with_distinct_tokens_and_values() {
     for (place, &kind) in ALL.iter().enumerate() {

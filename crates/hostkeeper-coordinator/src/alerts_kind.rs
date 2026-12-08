@@ -60,6 +60,13 @@ pub enum Kind {
     StorageFailing,
     /// The host rebooted with no clean shutdown, outside a maintenance turn.
     UnexpectedReboot,
+    /// A managed service of a host has been unhealthy for `--alert-unhealthy-secs`, or of half or
+    /// more of a host group's hosts (`alerts_services.rs`); its severity is the
+    /// alert's own.
+    ServiceUnhealthy,
+    /// A managed service's units on a host restarted more than `--alert-restarts` times in 10
+    /// minutes.
+    ServiceCrashLoop,
     /// A source of hardware events the host is expected to have is unsupported or unreadable on
     /// it, so its faults are not seen ([`crate::alerts::health::host_not_monitored`]).
     HostNotMonitored,
@@ -101,15 +108,18 @@ impl Kind {
             Self::CapacityRegressed => "capacity_regressed",
             Self::StorageFailing => "storage_failing",
             Self::UnexpectedReboot => "unexpected_reboot",
+            Self::ServiceUnhealthy => "service_unhealthy",
+            Self::ServiceCrashLoop => "service_crash_loop",
             Self::HostNotMonitored => "host_not_monitored",
             Self::BmcMissing => "bmc_missing",
             Self::SilentWhileUpdating => "silent_while_updating",
         }
     }
 
-    /// How soon it needs a person: a stop, or a risk now, is critical. `hardware_fault` and
-    /// `storage_failing` are warnings here: each alert of them carries the severity of its own
-    /// records ([`crate::alerts::Said::severity`]).
+    /// How soon it needs a person: a stop, or a risk now, is critical. `hardware_fault`,
+    /// `storage_failing` and `service_unhealthy` are warnings here: each alert of the first two
+    /// carries the severity of its own records, and of the third its own, critical after 30
+    /// minutes ([`crate::alerts::Said::severity`]).
     #[must_use]
     pub const fn severity(self) -> proto::AlertSeverity {
         match self {
@@ -123,6 +133,7 @@ impl Kind {
             | Self::MaintenanceNotBack
             | Self::RepeatedDeferral
             | Self::SilentHost
+            | Self::ServiceCrashLoop
             | Self::SilentWhileUpdating => proto::AlertSeverity::Critical,
             Self::WaitingForOperator
             | Self::DuplicateClaimPending
@@ -138,17 +149,18 @@ impl Kind {
             | Self::CapacityRegressed
             | Self::StorageFailing
             | Self::UnexpectedReboot
+            | Self::ServiceUnhealthy
             | Self::HostNotMonitored
             | Self::BmcMissing => proto::AlertSeverity::Warning,
         }
     }
 
     /// Whether the alerts of the kind are noted in the rows of `alerts` over a database
-    /// ([`crate::alerts::Book::over`]): the 21 kinds before host health are, keyed by six parts
-    /// that name no finding. The six kinds of host health are not, for two reasons: a coordinator
-    /// of the release before deletes the rows of the kinds it did not derive, and two findings of
-    /// one kind and host would share a key. Their alerts are first observed by the book's memory,
-    /// and logged by the coordinator that first observes them.
+    /// ([`crate::alerts::Book::over`]): the kinds before host health are, keyed by six parts
+    /// that name no finding. The kinds of host health are not: a coordinator of the release before
+    /// deletes the rows of the kinds it did not derive, and two findings of one kind and host would
+    /// share a key. Their alerts are first observed by the book's memory, and logged by the
+    /// coordinator that first observes them.
     #[must_use]
     pub const fn noted_in_rows(self) -> bool {
         !matches!(
@@ -157,6 +169,8 @@ impl Kind {
                 | Self::CapacityRegressed
                 | Self::StorageFailing
                 | Self::UnexpectedReboot
+                | Self::ServiceUnhealthy
+                | Self::ServiceCrashLoop
                 | Self::HostNotMonitored
                 | Self::BmcMissing
         )
@@ -190,6 +204,8 @@ impl Kind {
             Self::CapacityRegressed => proto::AlertKind::CapacityRegressed,
             Self::StorageFailing => proto::AlertKind::StorageFailing,
             Self::UnexpectedReboot => proto::AlertKind::UnexpectedReboot,
+            Self::ServiceUnhealthy => proto::AlertKind::ServiceUnhealthy,
+            Self::ServiceCrashLoop => proto::AlertKind::ServiceCrashLoop,
             Self::HostNotMonitored => proto::AlertKind::HostNotMonitored,
             Self::BmcMissing => proto::AlertKind::BmcMissing,
             Self::SilentWhileUpdating => proto::AlertKind::SilentWhileUpdating,

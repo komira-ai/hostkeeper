@@ -109,6 +109,7 @@ async fn the_enrollment_store_alerts_read_the_store() {
     .with_alert_thresholds(Thresholds {
         silent_after: secs(3_600),
         cert_window_secs: u64::MAX / 2,
+        ..Thresholds::default()
     });
     let s1 = identity(&rig.coordinator, &first);
     rig.coordinator
@@ -281,6 +282,9 @@ fn the_alert_flags_set_the_thresholds_and_default_to_300_s_and_14_days() {
         Thresholds {
             silent_after: secs(300),
             cert_window_secs: 1_209_600,
+            unhealthy_secs: 600,
+            restarts: 5,
+            cause_window_secs: 600,
         }
     );
     assert_eq!(alert_thresholds(&default), Thresholds::default());
@@ -296,10 +300,62 @@ fn the_alert_flags_set_the_thresholds_and_default_to_300_s_and_14_days() {
         Thresholds {
             silent_after: secs(60),
             cert_window_secs: 7_200,
+            ..Thresholds::default()
         }
     );
     let zero = serve_with(&["--alert-silent-host-secs", "0"]).expect_err("refused");
     assert_eq!(zero.kind(), clap::error::ErrorKind::ValueValidation);
     let expired_only = serve_with(&["--alert-cert-window-secs", "0"]).expect("parsed");
     assert_eq!(alert_thresholds(&expired_only).cert_window_secs, 0);
+}
+
+/// Proves: without the flags the service alerts are derived with 600 s of unhealth, more than 5
+/// restarts in 10 minutes and a cause window of 600 s; `--alert-unhealthy-secs`,
+/// `--alert-restarts` and `--alert-cause-window-secs` set each threshold, and only its own; an
+/// unhealthy time of 0 s is refused at parsing, and 0 restarts (any restart is a crash loop) and
+/// a cause window of 0 s are taken.
+///
+/// Catches: a default that is not the documented one, two values crossed on their way to the
+/// derivation, and a threshold of no time at all that would raise every unhealthy beat.
+#[test]
+fn the_service_alert_flags_set_their_thresholds_and_default_to_600_s_5_restarts_and_600_s() {
+    use crate::config::alert_thresholds;
+    let default = alert_thresholds(&serve_with(&[]).expect("parsed"));
+    assert_eq!(
+        (
+            default.unhealthy_secs,
+            default.restarts,
+            default.cause_window_secs
+        ),
+        (600, 5, 600)
+    );
+    let set = serve_with(&[
+        "--alert-unhealthy-secs",
+        "120",
+        "--alert-restarts",
+        "9",
+        "--alert-cause-window-secs",
+        "900",
+    ])
+    .expect("parsed");
+    assert_eq!(
+        alert_thresholds(&set),
+        Thresholds {
+            unhealthy_secs: 120,
+            restarts: 9,
+            cause_window_secs: 900,
+            ..Thresholds::default()
+        }
+    );
+    let zero = serve_with(&["--alert-unhealthy-secs", "0"]).expect_err("refused");
+    assert_eq!(zero.kind(), clap::error::ErrorKind::ValueValidation);
+    let any =
+        serve_with(&["--alert-restarts", "0", "--alert-cause-window-secs", "0"]).expect("parsed");
+    assert_eq!(
+        (
+            alert_thresholds(&any).restarts,
+            alert_thresholds(&any).cause_window_secs
+        ),
+        (0, 0)
+    );
 }

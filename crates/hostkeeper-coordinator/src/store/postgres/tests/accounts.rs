@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use super::{ID, SPENT_NOW, TestDatabase, off_runtime};
+use super::{ID, SPENT_NOW, TestDatabase, newest, off_runtime};
 use crate::accounts::{AccountStore, Accounts, AccountsError};
 use crate::store::conformance_tests::rich_accounts;
 use crate::store::postgres::session::Session;
@@ -268,7 +268,7 @@ fn the_release_before_starts_on_a_database_with_0010_and_this_one_on_its() {
     store.stop();
     assert_eq!(
         older.rows("SELECT version FROM schema_version ORDER BY version"),
-        (1..=34)
+        (1..=newest())
             .map(|n| vec![Some(n.to_string())])
             .collect::<Vec<_>>()
     );
