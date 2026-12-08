@@ -505,6 +505,13 @@ succeed (a check that fails `update_due` for a package the mirror will not have 
 back is taken in a run that has ended, too, for a host still halted in it. The host's due items
 stay due, and a later run updates it.
 
+The reason is required, for every turn: it is the put back's notes, what was done. A Put back with
+none, or only blank, is refused `notes_required`. The coordinator also writes it to the host's
+hardware event log (`hk hardware log --host-id build-03`) as a `note` record by the operator,
+`put_back <run id>`, its message the reason cut to 120 bytes, so the host's history says why it went
+back into service. A note the log refuses is logged by the coordinator; the put back stands, and its
+audit entry holds the reason.
+
 Neither call reaches the host at once. Each stores the act, and the coordinator sends it at each of
 the host's heartbeats until the daemon reports the turn at another step; the answer still shows
 the host `halted`, and the alert adds "a retry is sent to its daemon" (or "a put back"). Watch the
@@ -538,6 +545,30 @@ button of its server's row in Home's List view, and see whether it is stuck at t
 does not boot. Once it reports, the turn goes on (to the check), and a failure there halts it as
 above. While a host is stored rebooting or not back, the coordinator raises no `silent_host` for
 it.
+
+### A host cordoned for repair
+
+A host with bad hardware is taken out of service by the coordinator itself, with no person in the
+loop ([host-health-alerts.md](../design/host-health-alerts.md) section 6). Its alert cordons when it
+is a critical `hardware_fault`, a `capacity_regressed` of memory, CPUs or disks, or a critical
+`storage_failing` of a disk. The coordinator then stores a run of its own: the one kind `repair` on
+the one host, by `coordinator`, its reason `repair: <alert kind> <finding>` (audited
+`maintenance_schedule`), with no window, no batch and no drain deadline, and writes a `note` to the
+host's hardware log. A second such alert of the host joins the run's reason. From then on the host is
+ordered no package (`hk hosts get` shows `cordoned_for_repair` for each) and no other run's turn.
+
+The turn starts at the host's next heartbeat (a host that is silent waits at `waiting`), whatever
+its group's batch and `min_serving`, and once the host runs no package update. Its daemon runs each
+drained service's `drain`, as in any turn, and then holds the host halted with the reason
+`held_for_repair`: nothing is applied and nothing resumes. The alert `maintenance_halted` says the
+host is cordoned for repair. A drain that fails or defers halts it too, under its own reason.
+
+Repair the host, then put it back as in [Put back](#put-back), with the repair run's id
+(`hk maintenance list` shows it, by `coordinator`) and notes on what was done as the reason, such
+as "replaced DIMM D1; memtest clean". Its drained services resume, the turn ends done, and the
+host is ordered again. A repair run is neither retried nor cancelled: both are refused
+`repair_run`. Putting a host back while its alert still stands is allowed (the alert may be
+wrong; say so in the notes): that alert does not cordon it again, and a new fault does.
 
 ## The Mac: macOS and Xcode
 
@@ -1048,6 +1079,8 @@ with `build.json` the group as `get` answered it, its `maintenance` changed:
 | `not_halted` | `RetryHost` or `PutBack` of a host whose turn is not halted |
 | `store_failed` | the run could not be read or written, or, with `--xcode-sha256`, the Xcode store could not be read; nothing changed, and asking again is safe |
 | `audit_unavailable` | the audit entry could not be written; nothing changed, and asking again is safe |
+| `notes_required` | `PutBack` with no reason, or only blank: the reason is the put back's notes |
+| `repair_run` | `Cancel` or `RetryHost` of a repair run, the coordinator's cordon of a host for repair: it ends only by a put back |
 
 ## Not built yet
 

@@ -39,7 +39,9 @@ fn place(host: &RunHost) -> String {
 }
 
 /// `maintenance_halted`: each host whose turn is stored halted, with the run, the group and the
-/// reason its daemon gave, and the act queued for it, if one is.
+/// reason its daemon gave, and the act queued for it, if one is. A host held halted by a repair run
+/// (`held_for_repair`, or a drain that failed) is told cordoned for repair, which only a put back
+/// with notes ends: a repair run is neither retried nor cancelled.
 pub(super) fn halted(ops: &OpsState) -> Vec<Alert> {
     turns_at(ops, Step::Halted)
         .map(|(run, turn)| {
@@ -54,20 +56,32 @@ pub(super) fn halted(ops: &OpsState) -> Vec<Alert> {
                 Some(Act::Retry) => "; a retry is sent to its daemon",
                 Some(Act::PutBack) => "; a put back is sent to its daemon",
             };
-            Alert {
-                subject: Subject {
-                    host: host.clone(),
-                    group: turn.host_group.clone(),
-                    ..Subject::of(Kind::MaintenanceHalted)
-                },
-                message: format!(
+            let message = if run.is_repair() {
+                format!(
+                    "{host} is cordoned for repair by maintenance run {}, {}: {said}; it stays \
+                     drained and cordoned, and is ordered nothing, until an operator repairs it \
+                     and puts it back with Maintenance.PutBack, with notes on what was \
+                     done{queued}",
+                    run.id,
+                    place(turn)
+                )
+            } else {
+                format!(
                     "{host} halted in its turn of maintenance run {}, {}: {said}; the host stays \
                      cordoned and no further host of its group starts in the run until an \
                      operator acts with Maintenance.RetryHost or Maintenance.PutBack \
                      (Maintenance.Cancel ends the run but leaves the host halted){queued}",
                     run.id,
                     place(turn)
-                ),
+                )
+            };
+            Alert {
+                subject: Subject {
+                    host: host.clone(),
+                    group: turn.host_group.clone(),
+                    ..Subject::of(Kind::MaintenanceHalted)
+                },
+                message,
                 said: Said::default(),
             }
         })

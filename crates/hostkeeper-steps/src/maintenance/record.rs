@@ -22,6 +22,9 @@ pub const MAINTENANCE_RECORD_FILE: &str = "maintenance-record.json";
 /// The name a record that does not read is kept under by [`MaintenanceStore::clear_record`],
 /// beside where it was.
 pub const MAINTENANCE_CORRUPT_FILE: &str = "maintenance-record.json.corrupt";
+/// Why a drained turn of [`Kind::Repair`] stands halted: it is held for repair until an operator
+/// puts it back.
+pub const HELD_FOR_REPAIR: &str = "held_for_repair";
 
 /// A kind of maintenance, in the order a run applies them: macOS before Xcode (a new Xcode can
 /// need a newer macOS), and a Linux update before a reboot with nothing to install.
@@ -39,6 +42,10 @@ pub enum Kind {
     /// A probe: read-only programs run on the drained host, nothing installed. A run of it holds
     /// no other kind.
     Probe,
+    /// A repair cordon (docs/design/host-health-alerts.md section 6): the host is drained and
+    /// held, with no stage, no apply and no check, until an operator puts it back. The
+    /// coordinator orders it alone.
+    Repair,
 }
 
 impl fmt::Display for Kind {
@@ -49,6 +56,7 @@ impl fmt::Display for Kind {
             Kind::Linux => "linux",
             Kind::Reboot => "reboot",
             Kind::Probe => "probe",
+            Kind::Repair => "repair",
         })
     }
 }
@@ -191,6 +199,15 @@ impl MaintenanceRecord {
         };
         record.check()?;
         Ok(record)
+    }
+
+    /// Whether the turn is a repair cordon: its kinds hold [`Kind::Repair`]. Such a turn runs no
+    /// stage, no apply and no check: it drains, then stands halted [`HELD_FOR_REPAIR`] until an
+    /// operator's Put back, and is never retried.
+    pub fn repairs(&self) -> bool {
+        self.kinds
+            .iter()
+            .any(|progress| progress.kind == Kind::Repair)
     }
 
     /// The rules every record keeps: both ids given; one kind at least, each once, in the order

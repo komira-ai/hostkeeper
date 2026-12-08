@@ -360,7 +360,9 @@ pub(crate) fn maintenance(refusal: MaintenanceRefusal) -> Status {
         MaintenanceRefusal::Unspecified | MaintenanceRefusal::StoreFailed => Code::Internal,
         MaintenanceRefusal::Unauthorized => Code::Unauthenticated,
         MaintenanceRefusal::Forbidden => Code::PermissionDenied,
-        MaintenanceRefusal::InvalidRequest => Code::InvalidArgument,
+        MaintenanceRefusal::InvalidRequest | MaintenanceRefusal::NotesRequired => {
+            Code::InvalidArgument
+        }
         MaintenanceRefusal::UnknownGroup
         | MaintenanceRefusal::UnknownHost
         | MaintenanceRefusal::UnknownRun
@@ -370,7 +372,8 @@ pub(crate) fn maintenance(refusal: MaintenanceRefusal) -> Status {
         | MaintenanceRefusal::LastHost
         | MaintenanceRefusal::HostInMaintenance
         | MaintenanceRefusal::RunEnded
-        | MaintenanceRefusal::NotHalted => Code::FailedPrecondition,
+        | MaintenanceRefusal::NotHalted
+        | MaintenanceRefusal::RepairRun => Code::FailedPrecondition,
         MaintenanceRefusal::AuditUnavailable => Code::Unavailable,
     };
     refused(code, refusal.as_str_name(), "MAINTENANCE_REFUSAL_")

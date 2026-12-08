@@ -332,8 +332,10 @@ fn the_maintenance_enums_have_fixed_numbers_and_tokens() {
             op::MaintenanceRefusal::NotHalted as i32,
             op::MaintenanceRefusal::StoreFailed as i32,
             op::MaintenanceRefusal::AuditUnavailable as i32,
+            op::MaintenanceRefusal::NotesRequired as i32,
+            op::MaintenanceRefusal::RepairRun as i32,
         ],
-        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     );
     let current = current_pool();
     let refusal = current
@@ -366,6 +368,8 @@ fn the_maintenance_enums_have_fixed_numbers_and_tokens() {
             "not_halted",
             "store_failed",
             "audit_unavailable",
+            "notes_required",
+            "repair_run",
         ]
     );
 
@@ -705,4 +709,51 @@ fn the_kinds_of_the_maintenance_messages_are_the_agents_kind_enum() {
             other => panic!("{message}.{field} is {other:?}"),
         }
     }
+}
+
+/// Proves: the gate reason `GATE_REASON_CORDONED_FOR_REPAIR` is new to the release before at 39,
+/// this build serves it by that name and number and its generated type agrees, every value the
+/// release before has keeps its name and number, and a reader of the release before keeps a host
+/// service carrying 39: it reads the number as it is and writes it back unchanged, and this build
+/// reads what it wrote as the new value.
+///
+/// Catches: the new reason given a number an older value has, and an older coordinator or client
+/// in between that loses it.
+#[test]
+fn the_cordoned_for_repair_gate_reason_is_new_at_39_and_an_older_reader_keeps_it() {
+    let (number, token) = (39, "GATE_REASON_CORDONED_FOR_REPAIR");
+    let name = "hostkeeper.operator.v1.GateReason";
+    let (older, now) = (baseline_pool(), current_pool());
+    let before = older.get_enum_by_name(name).expect("released");
+    let current = now.get_enum_by_name(name).expect("served");
+    assert_eq!(op::GateReason::CordonedForRepair as i32, number);
+    assert_eq!(op::GateReason::CordonedForRepair.as_str_name(), token);
+    assert_eq!(
+        current.get_value(number).map(|v| v.name().to_owned()),
+        Some(token.to_owned())
+    );
+    assert!(before.get_value(number).is_none());
+    assert!(before.get_value_by_name(token).is_none());
+    for kept in before.values() {
+        let same = current.get_value(kept.number()).expect("kept");
+        assert_eq!(same.name(), kept.name());
+    }
+
+    let message = older
+        .get_message_by_name("hostkeeper.operator.v1.HostService")
+        .expect("released");
+    let entry = op::HostService {
+        service: "hostkeeper".to_owned(),
+        gate_reason: op::GateReason::CordonedForRepair.into(),
+        ..op::HostService::default()
+    };
+    let bytes = entry.encode_to_vec();
+    let read = DynamicMessage::decode(message, bytes.as_slice()).expect("decodes");
+    assert_eq!(
+        read.get_field_by_name("gate_reason").as_deref(),
+        Some(&prost_reflect::Value::EnumNumber(number))
+    );
+    assert_eq!(read.encode_to_vec(), bytes, "the number is written back");
+    let back = op::HostService::decode(read.encode_to_vec().as_slice()).expect("decodes");
+    assert_eq!(back.gate_reason(), op::GateReason::CordonedForRepair);
 }

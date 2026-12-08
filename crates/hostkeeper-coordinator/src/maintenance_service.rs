@@ -101,7 +101,7 @@ struct Seen {
     role: String,
     /// The kinds the kept report lists as due, each once, a major upgrade of macOS only when
     /// the host's group allows one ([`maintenance_mac::counts_as_due`]), and `xcode` when the
-    /// coordinator finds it due ([`crate::maintenance_xcode::due_of`]); never `probe`.
+    /// coordinator finds it due ([`crate::maintenance_xcode::due_of`]); never `probe` or `repair`.
     due: Vec<Kind>,
     /// Whether the kept report lists `probe` among the kinds the daemon runs when named.
     probe: bool,
@@ -125,7 +125,8 @@ fn kind_of(value: i32) -> Option<Kind> {
 /// `request` read against the rules of `ScheduleMaintenanceRequest`.
 ///
 /// # Errors
-/// `invalid_request`: a kind unspecified, unknown or named twice; `probe` with another kind or
+/// `invalid_request`: a kind unspecified, unknown or named twice, or `repair` (the coordinator's
+/// own, [`crate::alerts::repair`]); `probe` with another kind or
 /// with `host_group`; both or neither of `host_ids`
 /// and `host_group`; more than [`MAX_HOST_IDS`] host ids, one that is not a host id or one named
 /// twice; a group name that is not one; a window start without an end, an end not after its
@@ -136,7 +137,9 @@ fn asked(request: &proto::ScheduleMaintenanceRequest) -> Result<Asked, Refusal> 
     let invalid = Refusal::InvalidRequest;
     let mut kinds = Vec::new();
     for value in &request.kinds {
-        let kind = kind_of(*value).ok_or(invalid)?;
+        let kind = kind_of(*value)
+            .filter(|kind| *kind != Kind::Repair)
+            .ok_or(invalid)?;
         if kinds.contains(&kind) {
             return Err(invalid);
         }
@@ -488,7 +491,7 @@ impl Coordinator {
                             .iter()
                             .filter(|item| maintenance_mac::counts_as_due(item, macos_major))
                             .filter_map(|item| kind_of(item.kind))
-                            .filter(|kind| *kind != Kind::Probe)
+                            .filter(|kind| !matches!(kind, Kind::Probe | Kind::Repair))
                             .collect()
                     })
                     .unwrap_or_default();
@@ -618,8 +621,9 @@ impl Coordinator {
     ///
     /// # Errors
     /// `unauthorized` and `forbidden`; `invalid_request`: not a run id, or a reason that breaks
-    /// its rule; `unknown_run`; `run_ended`: it is cancelled, done or past its window;
-    /// `store_failed`; `audit_unavailable`.
+    /// its rule; `unknown_run`; `repair_run`: a repair run, which ends only when its host is put
+    /// back; `run_ended`: it is cancelled, done or past its window; `store_failed`;
+    /// `audit_unavailable`.
     pub(crate) fn maintenance_cancel(
         &self,
         caller: &Caller,
@@ -638,6 +642,9 @@ impl Coordinator {
                 .iter_mut()
                 .find(|run| run.id == id)
                 .ok_or(Refusal::UnknownRun)?;
+            if run.is_repair() {
+                return Err(Refusal::RepairRun);
+            }
             if run.ended_at(now) {
                 return Err(Refusal::RunEnded);
             }

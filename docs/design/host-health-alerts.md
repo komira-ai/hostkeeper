@@ -2,8 +2,8 @@
 
 Status: design, built in part (the wire of HH1, the daemon's state file of HH3, its Linux capacity report of HH4, its rasdaemon
 source of HH9, its SMART and hwmon sources of HH11, the Linux kernel sources of HH10, its reader of the BMC's event log of HH8,
-the Mac's sources of HH12 and HH13, and the coordinator's baseline, alerts, notes and heartbeat of HH5, marked **Built** where they
-are). It extends the alerts of
+the Mac's sources of HH12 and HH13, the coordinator's baseline, alerts, notes and heartbeat of HH5, and the repair cordon of HH14,
+marked **Built** where they are). It extends the alerts of
 [hostkeeper-design.md](hostkeeper-design.md) section 6.7 (Built: `Alerts.List`, `hk alerts list`,
 `crates/hostkeeper-coordinator/src/alerts.rs` and its `alerts_*.rs` modules, the book `alerts_book.rs`), the daemon's observation of
 its services ([service-observation.md](../service-observation.md); Built: `crates/hostkeeper-observe`), the maintenance runs' drain
@@ -540,7 +540,9 @@ for one service at once (a lease-server outage answers 503 to every js-agent), i
   `notes_required` (no notes), `invalid_request` (too long, a control character, a host id that is no node id, an empty or over long
   finding), `unknown_alert` (no current alert of the host with that finding), `unknown_host` (no baseline held of the host) and
   `audit_unavailable` (the audit entry could not be written, so nothing else is); putting a host back is the Built `Maintenance.PutBack`
-  (`hk maintenance put-back`), whose `reason` becomes required for every turn and is written to the log as the put back's notes (New, HH14).
+  (`hk maintenance put-back`), whose `reason` is required for every turn (`notes_required` without it) and is written to the log as the
+  put back's notes: a `note` record by the operator, `raw` `put_back <run id>`, its message the reason cut to 120 bytes (Built, HH14:
+  `maintenance_operator.rs`).
 - An acknowledged alert is still derived but flagged: it leaves the banner, and comes back as new on a new boot id or a worse
   severity. A rebaseline replaces the stored baseline (and confirms an `unconfirmed` one), and the `capacity_short` record is
   deasserted.
@@ -555,7 +557,8 @@ The effect (the job agent's crash loop, the lost host) was visible; the cause wa
   (default 600) before that boot. Order is not required: the daemon may report the short memory after the service already went bad.
   The cause's text then names its effects, and the effect points at its cause.
 - A failed update (Built: `failed_update`) on a host with an open hardware alert, begun after that alert's boot, says so in its
-  `likely_cause`. A host cordoned for repair takes no new rollout orders until it is put back (6).
+  `likely_cause`. A host cordoned for repair takes no new rollout orders until it is put back (6; Built, HH14: the gate reason
+  `cordoned_for_repair`).
 - js-agent's `/healthz` is the health URL its package declares (Built in komira-ai/jobscheduler: `crates/js-agent/src/health.rs`, `503`
   with `not placeable: <reason>`, and `healthUrl` in `packaging/js-agent/deb/README.md`), so its reason reaches the coordinator in
   `health_body` (4.1). js-agent also offers the job service the memory and CPU it detected (Built there: `crates/js-agent/src/host.rs`,
@@ -572,19 +575,21 @@ through the maintenance run's drain (Built: `hostkeeper.operator.v1.Maintenance`
 `crates/hostkeeper-coordinator/src/maintenance_runs.rs`, the turn steps of `MaintenanceHostStep`), so the host leaves service exactly
 as it does for a maintenance window:
 
-1. The coordinator schedules a run of one host, of a New kind `MAINTENANCE_KIND_REPAIR` (6 of `enum MaintenanceKind`; 0 to 5 are
-   taken), as itself (audit actor `coordinator`, reason `repair: <kind> <finding>`), with no window, no batch, `take_last_host` (a
+1. The coordinator schedules a run of one host, of the kind `MAINTENANCE_KIND_REPAIR` (6 of `enum MaintenanceKind`, Built in HH1),
+   as itself (audit actor `coordinator`, reason `repair: <kind> <finding>`), with no window, no batch, `take_last_host` (a
    broken host serves nothing, so the group's serving floor does not hold it back) and no drain deadline. A `note` record says so in
-   the host's log.
+   the host's log. (Built, HH14: `alerts_repair.rs`.)
 2. The host's turn drains as every turn does (Built: the step `draining`): the daemon runs each drained service's `[hook] drain`. For
    js-agent that is its own cordon on the lease server's own-host route, with the host's own credential, and its hold file (Built there,
    [maintenance-updates.md](maintenance-updates.md) sections 5.3 and 5.4): running jobs finish, no new lease starts. A drain waits for
    its work by default and cuts nothing.
 3. A repair turn has no apply step. Once drained, it stops at the Built step `halted`, with the reason `held_for_repair`: the state
    maintenance-updates.md sections 5.4 and 5.7 already define ("the host stays halted and cordoned until Put back"), with no resume
-   and no rollback. js-agent's hold file keeps the cordon across a reboot and while no hook runs.
+   and no rollback. js-agent's hold file keeps the cordon across a reboot and while no hook runs. (Built, HH14: the daemon's
+   `hostkeeper-steps` maintenance machine; a drain that fails or defers halts the turn too, under its own reason.)
 4. The operator repairs the host and puts it back with `Maintenance.PutBack`, notes required: the daemon runs each drained service's
-   `resume`, js-agent uncordons, the turn ends `done`, and the notes go into the log. Retry and Cancel are not offered on a repair turn.
+   `resume`, js-agent uncordons, the turn ends `done`, and the notes go into the log. Retry and Cancel are not offered on a repair turn
+   (Built, HH14: both refused `repair_run`, and the daemon refuses a `RETRY` of a repair turn).
 
 **What the job service sees** is a drain that does not come back until an operator puts the host back (decision 9): a cordoned host
 with no new work, its jobs finishing. hostkeeper tells the job service nothing else, and no change in jobscheduler is needed.
@@ -594,6 +599,18 @@ a maintenance turn has the repair run queued behind it (one turn per host, Built
 drain: its repair turn waits at `waiting` and drains when the host beats again, and a host that is off holds no leases. While cordoned
 for repair, the host takes no new rollout orders and no maintenance run but its own. Put back with the hardware alert still open is
 allowed (the operator may judge the alert wrong), and the notes say so; the alert stays until its records end it.
+
+**Built (HH14).** `crates/hostkeeper-coordinator/src/alerts_repair.rs` cordons at each observation of the alerts. An alert cordons
+when it is a critical `hardware_fault`, a `capacity_regressed` of `memory`, `cpu` or `disk`, or a critical `storage_failing` of a
+record (a nearly full filesystem names none). What says an alert has cordoned its host is the coordinator's repair `note` in the
+host's log, `about` the alert's first record (`raw` `repair <run id> <kind> <finding>`): an alert so noted cordons nothing again, so
+a host put back while its alert stands is not cordoned again by it, and a new episode, whose first record is new, cordons it again.
+Nothing is decided while a log could not be read. The run waits at `waiting` until the host's daemon announces `host-health-v1`,
+and starts once it does and runs no package update; no batch, order of hosts, serving count, package hold or exclusion holds it, and it
+holds no batch place of its group (`decide_maintenance.rs`). A host's waiting repair is offered before its turns of other runs, which
+wait while the repair cordons it. The gate tells a cordoned host `cordoned_for_repair` (`GATE_REASON_CORDONED_FOR_REPAIR`, 39) for
+every package, an update or an uninstall, from its repair run's `waiting` to its end (`decide.rs`), and the plans leave it out as a
+host in maintenance. The alert `maintenance_halted` of a host held for repair says it is cordoned for repair until put back with notes.
 
 ## 7. The console: how a person is told (decisions 1 and 12)
 
@@ -690,8 +707,14 @@ and each refusal; and the incident from end to end.
   sent no `health_written`; an older agent, which reads the answer strictly, is never sent it either (`GATED_FIELDS`, Built).
 - **An older `hk` or console**: the new `Alert` fields are unknown and the new kinds read as `ALERT_KIND_UNSPECIFIED`, shown by their
   message; `MAINTENANCE_KIND_REPAIR` reads as unspecified in a run's kinds.
-- **`Maintenance.PutBack`**: a call with an empty `reason`, which is accepted today, is refused `notes_required` (decision 3); a script
-  that puts hosts back must pass one.
+- **`Maintenance.PutBack`**: a call with no `reason`, or only blank, which the release before refused `invalid_request`, is refused
+  `notes_required` (decision 3; Built, HH14); a script that puts hosts back must pass one, as it already had to. `RetryHost` and
+  `Cancel` of a repair run are refused `repair_run`. Both refusals are new values of `MaintenanceRefusal` (16 and 17), an enum no
+  release before carries.
+- **The gate reason `cordoned_for_repair`** (`GATE_REASON_CORDONED_FOR_REPAIR`, 39) is a new value: an older `hk` or console reads
+  it as a number it does not know, and keeps it (`tests/additions_maintenance_api.rs` of `hostkeeper-proto`).
+- **A stored repair run**: a coordinator of the release before reads a run's kinds strictly and does not know `repair`, so it cannot
+  load an operations state that holds a repair run. A coordinator is rolled back past HH14 only once no repair run is stored.
 - **`silent_host`**: the same alert, now critical; a script that filters on severity sees it among the critical ones.
 - **Stores**: new tables (`hardware_events`, the baseline, `unhealthy_since`) by new migrations from `0033_hardware_events.sql` on
   and their files counterparts (Built: `hardware_events`, and the baseline as `host_baselines`, `0034_host_baselines.sql`, HH5); `maintenance_runs.kinds` gains `repair`; no shipped migration edited; the `alerts` rows and their key
@@ -736,7 +759,7 @@ Each lands with its own tests, among them one that fails without it. A daemon pu
 | HH11 | Daemon, Linux: `smartctl --json` and hwmon, with the source states | HH3 |
 | HH12 | Daemon, Mac: boot id, marker, the panic parser and classifier, `system_profiler` and the capacity | HH3 |
 | HH13 | Daemon, Mac: `SMARTStatus`, the thermal rule, the `runs` ring | HH12 |
-| HH14 | Coordinator and daemon: the repair cordon (section 6), `PutBack`'s `reason` required for every turn, no rollout to a cordoned host | HH5 |
+| HH14 | Coordinator and daemon: the repair cordon (section 6), `PutBack`'s `reason` required for every turn, no rollout to a cordoned host (Built) | HH5 |
 | HH15 | Console: banner, badges, the Hardware panel with the log, the notes boxes, the Inventory page's memory fields | HH2, HH14 |
 | HH16 | The template of the lines a group's `hostkeeper-config-<group>` adds (`Depends: smartmontools, rasdaemon`, `/var/log/journal`, 3.3), `host_not_monitored` turned on, an operations page (what each alert means, what to do, how to acknowledge, rebaseline and put back, how to add the tools) and the "check on a host" lists as a runbook; the operators then change their own config packages | HH5 |
 | HH17 | The incident replayed end to end (section 8), last | HH1 to HH16 |

@@ -737,6 +737,10 @@ fn every_rollout_hold_maps_to_its_proto_gate_reason() {
         (Some(Why::Gate(Gate::Bad)), R::Bad),
         (Some(Why::Gate(Gate::BelowMinVersion)), R::Unspecified),
         (Some(Why::Gate(Gate::Updating)), R::Updating),
+        (
+            Some(Why::Gate(Gate::CordonedForRepair)),
+            R::CordonedForRepair,
+        ),
         (Some(Why::Gate(Gate::BusyElsewhere)), R::BusyElsewhere),
         (Some(Why::Gate(Gate::NoSlot)), R::NoSlot),
         (Some(Why::Gate(Gate::Quiet)), R::Quiet),

@@ -743,7 +743,8 @@ impl Coordinator {
     /// Observes the alerts now: notes the rebooting hosts that did not come back
     /// ([`Self::note_not_back`]), reads the enrollment store, derives every alert ([`derive`])
     /// and logs each the last observation did not find ([`Book`]); then writes the raising and
-    /// the clearing of the alerts of hosts to the hosts' logs ([`journal`]).
+    /// the clearing of the alerts of hosts to the hosts' logs ([`journal`]), and cordons for
+    /// repair the hosts of the alerts that cordon ([`repair`]).
     ///
     /// # Errors
     /// [`StoreError`]: the enrollment store could not be read; nothing is noted or logged.
@@ -756,6 +757,7 @@ impl Coordinator {
             Ok::<_, StoreError>((alerts, unix))
         })?;
         self.journal_alerts(&observed, &health);
+        self.cordon_for_repair(&observed, &health);
         Ok(observed)
     }
 
@@ -955,6 +957,9 @@ pub(crate) mod log_alerts;
 
 #[path = "alerts_journal.rs"]
 mod journal;
+
+#[path = "alerts_repair.rs"]
+pub(crate) mod repair;
 
 #[cfg(test)]
 #[path = "alerts_rowless_tests.rs"]

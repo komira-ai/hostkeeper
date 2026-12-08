@@ -7,7 +7,8 @@
 //! column), which no release before reads.
 //! A coordinator that starts again reads its runs from there.
 //!
-//! What a run holds is what `Maintenance.Schedule` decided: its kinds, where (hosts, or a host
+//! What a run holds is what `Maintenance.Schedule` decided (or, for a repair run, the coordinator
+//! on a bad-hardware alert, [`crate::alerts::repair`]): its kinds, where (hosts, or a host
 //! group), its window, its batch and drain deadline (absent: each group's), whether it may take a
 //! group's last host, its reason, who scheduled it and when, for a run of `probe` the SHA-256 of
 //! the Xcode archive its probes check, and its hosts, each with its group,
@@ -99,6 +100,11 @@ named! {
         /// A probe: the host drained, the daemon's read-only programs run, the host put back.
         /// Never due; a run of it holds no other kind.
         Probe = "probe" => Probe,
+        /// A repair cordon (docs/design/host-health-alerts.md section 6): the host drained and
+        /// held, with no apply step, until an operator puts it back. The coordinator's own, on a
+        /// bad-hardware alert ([`crate::alerts::repair`]); never due, never an operator's, and a
+        /// run of it holds no other kind and one host.
+        Repair = "repair" => Repair,
     }
 }
 
@@ -369,6 +375,24 @@ fn is_false(b: &bool) -> bool {
 }
 
 impl Run {
+    /// Whether it is a repair run: the coordinator's cordon of one host for repair, of the one
+    /// kind [`Kind::Repair`]. It has no window and is never cancelled, so it ends only when its
+    /// host's turn does, put back by an operator.
+    pub(crate) fn is_repair(&self) -> bool {
+        self.kinds == [Kind::Repair]
+    }
+
+    /// Whether it is a repair run that holds `host_id` cordoned: its turn waits to start, or has
+    /// started and not ended (draining, held halted for repair). Such a host is ordered no package
+    /// and starts no other run's turn until it is put back.
+    pub(crate) fn cordons_for_repair(&self, host_id: &str) -> bool {
+        self.is_repair()
+            && self.cancelled_unix.is_none()
+            && self.hosts.iter().any(|host| {
+                host.host_id == host_id && (host.step.in_turn() || host.step.may_start())
+            })
+    }
+
     /// Whether its window has ended at `now`.
     pub(crate) fn window_ended(&self, now: u64) -> bool {
         self.window_end_unix != 0 && now >= self.window_end_unix
