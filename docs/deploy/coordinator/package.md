@@ -164,6 +164,12 @@ site's `https://xcodereleases.com/data.json`, which the coordinator reads once a
 newer than any its Xcode store holds exists ([xcode-releases.md](../../operations/xcode-releases.md)); a URL
 that is not `https://`, or names no file, is refused at start. The coordinator reads no third party unless the key is set.
 
+`job-server-metrics-url` (empty: off) is the `http://` address of the job server's metrics (its
+`--metrics-listen`, path `/metrics`), which each coordinator reads every 60 seconds to alert when a host it
+has heard from refuses the jobs that wait for it, with nothing booked on it, for `alert-refuses-jobs-secs`
+(900, at least 1): the alert `host_refuses_jobs` ([host-health-alerts.md](../../design/host-health-alerts.md)
+section 5.4). An address that is not `http://`, or names a user, a query or a fragment, is refused at start.
+
 `xcode-dir` (absent: no store) is a directory, which must exist, where the coordinator keeps the Xcode
 archives an operator pushes to it, exactly as Apple ships them, for its own Macs to read; the coordinator
 does not make it and does not start when it is missing or is not a directory. It must be writable by the

@@ -225,8 +225,7 @@ pub struct Serve {
     /// namespace whose interfaces are loopback and one private network, such as a container's
     /// on one overlay network, where the address of that interface is not known before the
     /// container starts. No address is trusted: what needs a token without the flag needs it
-    /// with the flag.
-    /// An address of one interface is taken with it as without it.
+    /// with the flag. An address of one interface is taken with it as without it.
     #[arg(long)]
     pub private_listen_wildcard: bool,
     /// A third listener, on the farm LAN, for network-installed hosts, which have no tailnet:
@@ -292,6 +291,9 @@ pub struct Serve {
     /// The list of Xcode releases the coordinator reads.
     #[command(flatten)]
     pub xcode: crate::config_xcode::XcodeFlags,
+    /// The job server's metrics the coordinator reads, and the alert read from them.
+    #[command(flatten)]
+    pub job_server: crate::config_job_server::JobServerFlags,
     /// How a Mac's macOS update of a maintenance run is applied.
     #[command(flatten)]
     pub maintenance: crate::config_maintenance::MaintenanceFlags,
@@ -441,8 +443,7 @@ pub struct Serve {
     /// in .html, .css, .js, .json, .svg, .png or .ico of at most 4 MiB inside it are served.
     /// The files need no token; the operator API they call does. It must be a directory at
     /// start. Without it, /usr/share/hostkeeper-coordinator/ui is served when it is a
-    /// directory (the container image holds the web app there), and otherwise no file is
-    /// served.
+    /// directory (the container image holds the web app there), and otherwise no file is served.
     #[arg(long)]
     pub ui_dir: Option<PathBuf>,
     /// How long after its start the coordinator orders nothing, in seconds, so that it hears
@@ -539,8 +540,7 @@ pub struct Parts {
 /// file; the ops file must be one this build reads), `--ui-dir` is missing or not a directory,
 /// `--private-listen` (without `--private-listen-wildcard`), `--lan-listen` (without `--lan-listen-wildcard`) or `--lan-address` is a wildcard
 /// address, a `--lan-name` is no DNS name, `--health-listen` is a wildcard address (without
-/// `--health-listen-wildcard`), `--quiet-secs` is below two
-/// heartbeat intervals,
+/// `--health-listen-wildcard`), `--quiet-secs` is below two heartbeat intervals,
 /// another coordinator holds the lock of the state files, a halt was being written when the
 /// coordinator stopped, both token flags or neither is given, an allow-list entry names no
 /// services with no legacy service set or names a host group by a name that is no group name,

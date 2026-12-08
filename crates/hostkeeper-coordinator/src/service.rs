@@ -148,8 +148,7 @@ pub struct Coordinator {
     pub(crate) operator_keys: crate::operator_keys::OperatorKeys,
     /// What each host's daemon last reported of its SSH access ([`crate::ssh_heartbeat`]).
     pub(crate) ssh_reports: crate::ssh_heartbeat::SshReports,
-    /// What each host's daemon last reported of its serial console baseline
-    /// ([`crate::serial_console_report`]).
+    /// Each host's last report of its serial console ([`crate::serial_console_report`]).
     pub(crate) serial_console_reports: crate::serial_console_report::SerialConsoleReports,
     /// The host prerequisites file and the hosts' reports ([`crate::prerequisites`]).
     pub(crate) prerequisites: crate::prerequisites::HostPrerequisites,
@@ -158,8 +157,7 @@ pub struct Coordinator {
     pub(crate) console: crate::console::Console,
     /// Reads private repositories' origins ([`crate::repository_serve`]); none: those reads are 502.
     pub(crate) repository_origin: Option<crate::repository_origin::RepositoryOrigin>,
-    /// How long `Repositories.Discover` and `Add` may take to read a descriptor and its keyring,
-    /// and the most bytes of a descriptor ([`crate::repository_discover`]).
+    /// The limits of `Repositories.Discover` and `Add` ([`crate::repository_discover`]).
     pub(crate) discovery: crate::repository_discover::Limits,
     /// Held by `Services.SetRepository` from its check that the registry holds the repository to
     /// its write, and by `Repositories.Remove` from its check that no service names the
@@ -173,6 +171,7 @@ pub struct Coordinator {
     pub(crate) health: crate::host_health::HealthState,
     /// Each host's last word of its services, and their unhealthy seconds ([`crate::service_health`]).
     pub(crate) service_health: crate::service_health::ServiceHealth,
+    pub(crate) job_server: crate::job_server::JobServer,
     /// Told when CI's set of a desired state finds the fleet's lock held and waits for it: a
     /// test's progress event, so a race is made to happen rather than waited for.
     #[cfg(test)]
@@ -236,6 +235,7 @@ impl Coordinator {
             hardware: Arc::new(crate::hardware_log::MemoryLog::default()),
             health: crate::host_health::HealthState::default(),
             service_health: crate::service_health::ServiceHealth::default(),
+            job_server: crate::job_server::JobServer::default(),
             #[cfg(test)]
             set_waits: Mutex::new(None),
         }

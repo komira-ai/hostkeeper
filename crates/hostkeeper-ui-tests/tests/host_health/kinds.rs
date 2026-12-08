@@ -158,3 +158,46 @@ fn the_hardware_and_capacity_kinds_are_reasons_one_per_finding_with_their_severi
         ])
     );
 }
+
+#[test]
+fn a_host_the_job_server_refuses_is_a_warning_reason_of_that_host_alone() {
+    // Asserts: for a live host, a host_refuses_jobs alert that names it is one reason (kind alert,
+    // the group "host refuses jobs", the coordinator's message whole, tone warn), and the same
+    // alert of another host gives it none.
+    // Catches: the kind missing from the health kinds, so a host that takes no job looks healthy,
+    // and an alert of one host shown as a reason of another.
+    let message = "mac-1 has taken no job for 15 minutes while jobs wait that it could run: the job \
+                   server refuses it because the mount provider tierstore is down on the host \
+                   (provider-down, 840 refusals in that time). It ends at the host's next placement";
+    let alerts = json!([
+        alert(
+            "HOST_REFUSES_JOBS",
+            "WARNING",
+            "mac-1",
+            "",
+            message,
+            "1799990000"
+        ),
+        alert(
+            "HOST_REFUSES_JOBS",
+            "WARNING",
+            "mac-2",
+            "",
+            "mac-2 has taken no job",
+            "1"
+        ),
+    ]);
+    let shape = "({ kind, key, group, said, tone }) => [kind, key, group, said, tone]";
+    let out = pure(&format!(
+        "return health.reasonsOf({}, {alerts}).map({shape});",
+        live("mac-1", json!([])),
+    ));
+    let reason = json!([
+        "alert",
+        "alert:host refuses jobs:",
+        "host refuses jobs",
+        message,
+        "warn"
+    ]);
+    assert_eq!(out, json!([reason]));
+}
