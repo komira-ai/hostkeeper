@@ -3,7 +3,7 @@
 //! and 5.7): kept through the real store, refused below 0, 0 in a row written without them, and
 //! the release before runs beside them. Nothing here reads a clock.
 
-use super::{TestDatabase, with_session};
+use super::{TestDatabase, versions_after, with_session};
 use crate::maintenance_runs::Step;
 use crate::maintenance_runs::tests::sample;
 use crate::store::postgres::migrate;
@@ -104,13 +104,7 @@ fn the_release_before_runs_on_a_database_with_0030_and_this_one_on_its() {
     store.stop();
     assert_eq!(
         old.rows("SELECT version FROM schema_version WHERE version > 29 ORDER BY version"),
-        [
-            vec![Some("30".to_owned())],
-            vec![Some("31".to_owned())],
-            vec![Some("32".to_owned())],
-            vec![Some("33".to_owned())],
-            vec![Some("34".to_owned())]
-        ],
-        "0030 to 0034 after it ran"
+        versions_after(29),
+        "0030 and every later migration ran"
     );
 }

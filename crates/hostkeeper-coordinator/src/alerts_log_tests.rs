@@ -96,6 +96,7 @@ fn facts(mut records: Vec<Record>, health: Option<agent::HostHealth>) -> Enrollm
                 .into_iter()
                 .collect(),
             read: true,
+            ..HealthFacts::default()
         },
         ..EnrollmentFacts::default()
     }

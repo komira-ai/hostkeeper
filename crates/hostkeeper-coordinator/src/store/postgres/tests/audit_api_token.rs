@@ -3,7 +3,7 @@
 //! release before wrote as holding none; the release before runs on a database this release
 //! migrated, and the rows it writes leave the column NULL. Nothing here reads a clock.
 
-use super::{TestDatabase, with_session};
+use super::{TestDatabase, versions_after, with_session};
 use crate::audit_file::{AuditLine, Filter, Query};
 use crate::ops::AuditEntry;
 use crate::store::postgres::migrate;
@@ -132,16 +132,7 @@ fn the_release_before_runs_on_a_database_with_0027_and_this_one_on_its() {
     store.stop();
     assert_eq!(
         old.rows("SELECT version FROM schema_version WHERE version > 26"),
-        [
-            vec![Some("27".to_owned())],
-            vec![Some("28".to_owned())],
-            vec![Some("29".to_owned())],
-            vec![Some("30".to_owned())],
-            vec![Some("31".to_owned())],
-            vec![Some("32".to_owned())],
-            vec![Some("33".to_owned())],
-            vec![Some("34".to_owned())]
-        ],
-        "0027 ran, and 0028 to 0034 after it"
+        versions_after(26),
+        "0027 ran, and every later migration after it"
     );
 }

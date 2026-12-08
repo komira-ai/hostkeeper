@@ -108,6 +108,10 @@
 //!   record's installed memory, judged at every heartbeat that reports the host's capacity, kept in
 //!   the database's table `host_baselines` or in a file beside the state file; `alerts_notes`,
 //!   `Alerts.Acknowledge` and `Alerts.Rebaseline`, each with an operator's notes;
+//! - `service_health` and `service_health_files`: what each host's gRPC heartbeats say of its
+//!   managed services, kept as its last word, and when each became unhealthy, kept in the
+//!   database's table `service_unhealthy` or in a file beside the state file, which the alerts
+//!   `service_unhealthy` and `service_crash_loop` read;
 //! - [`stamp`]: the commit and the version `--version` prints;
 //! - [`http`] and [`listen`]: the two HTTP surfaces (the heartbeat surface and the private
 //!   surface of CI and the operator) and the TLS listeners under them; `health`, the plain
@@ -265,6 +269,8 @@ pub(crate) mod self_heal;
 pub(crate) mod serial_console_report;
 pub mod service;
 mod service_errors;
+pub(crate) mod service_health;
+pub(crate) mod service_health_files;
 pub(crate) mod service_put;
 pub(crate) mod service_repository;
 pub mod services;
@@ -348,6 +354,8 @@ pub(crate) mod backup_repositories_tests;
 mod backup_segment_tests;
 #[cfg(test)]
 mod backup_tests;
+#[cfg(test)]
+mod backup_unhealthy_tests;
 #[cfg(test)]
 mod bake_canary_tests;
 #[cfg(test)]
