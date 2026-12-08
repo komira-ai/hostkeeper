@@ -211,10 +211,10 @@ fn the_banner_names_each_host_once_by_its_worst_open_alert_newest_first() {
     assert_eq!(
         out,
         json!([
-            {"hostId": "node-2", "line": "node-2: nvme1n1 media errors", "since": 1799996000, "tone": "warn"},
-            {"hostId": "node-6", "line": "unexpected reboot", "since": 1799996000, "tone": "warn"},
-            {"hostId": "node-1", "line": ECC, "since": 1799995000, "tone": "bad"},
-            {"hostId": "node-4", "line": "js-agent is halted at 0.1.250 by node-4", "since": 1799995000, "tone": "bad"},
+            {"hostId": "node-2", "line": "node-2: nvme1n1 media errors", "since": 1799996000.0, "tone": "warn"},
+            {"hostId": "node-6", "line": "unexpected reboot", "since": 1799996000.0, "tone": "warn"},
+            {"hostId": "node-1", "line": ECC, "since": 1799995000.0, "tone": "bad"},
+            {"hostId": "node-4", "line": "js-agent is halted at 0.1.250 by node-4", "since": 1799995000.0, "tone": "bad"},
         ])
     );
     let none = pure("return health.attentionOf([]);");

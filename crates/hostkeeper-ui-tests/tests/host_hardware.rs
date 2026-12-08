@@ -41,17 +41,19 @@ const ACK: &str = " Notes for Acknowledge: what was done Acknowledge";
 const SEL_RAW: &str =
     "01a4 | 11/26/2026 | 03:00:12 | Memory #0x53 DIMM_D1 | Uncorrectable ECC | Asserted";
 
-/// A record of node-1's log.
-fn record(
-    id: &str,
-    time: &str,
-    component: &str,
-    subject: &str,
-    severity: &str,
-    state: &str,
-    source: &str,
-    message: &str,
-) -> Value {
+/// A record of node-1's log, of its event id, time, component, subject, severity, state, source
+/// and message.
+fn record(fields: [&str; 8]) -> Value {
+    let [
+        id,
+        time,
+        component,
+        subject,
+        severity,
+        state,
+        source,
+        message,
+    ] = fields;
     json!({"hostId": "node-1", "machineSerial": "SN-0001", "observedUnix": time,
            "event": {"eventId": id, "timeUnix": time, "component": format!("HARDWARE_COMPONENT_{component}"),
                      "subject": subject, "severity": format!("HARDWARE_SEVERITY_{severity}"),
@@ -62,7 +64,7 @@ fn record(
 /// node-1's log, newest first: an operator's note, the capacity record that began, the SEL's
 /// uncorrectable error of the boot before (with its raw line), and the end of a sensor's condition.
 fn log() -> Value {
-    let mut note = record(
+    let mut note = record([
         "note:1",
         "1795670000",
         "HOST",
@@ -71,9 +73,9 @@ fn log() -> Value {
         "EVENT",
         "operator",
         "replaced DIMM D1; memtest clean",
-    );
+    ]);
     note["by"] = json!("alice");
-    let short = record(
+    let short = record([
         SHORT_ID,
         "1795663000",
         "MEMORY",
@@ -82,8 +84,8 @@ fn log() -> Value {
         "ASSERTED",
         "baseline",
         "Memory 16 GiB short: MemTotal 251543660 kB, was 268320876 kB",
-    );
-    let mut sel = record(
+    ]);
+    let mut sel = record([
         SEL_ID,
         "1795662012",
         "MEMORY",
@@ -92,10 +94,10 @@ fn log() -> Value {
         "EVENT",
         "sel",
         ECC,
-    );
+    ]);
     sel["event"]["raw"] = json!(SEL_RAW);
     sel["event"]["ofPreviousBoot"] = json!(true);
-    let ended = record(
+    let ended = record([
         "sel:01a5@1790000000",
         "1795662240",
         "THERMAL",
@@ -104,7 +106,7 @@ fn log() -> Value {
         "DEASSERTED",
         "sel",
         "CPU 1 temperature back under its threshold",
-    );
+    ]);
     json!({"records": [note, short, sel, ended]})
 }
 
@@ -151,7 +153,7 @@ const view = (t) => {
     reports: words(by(panel, "reports")[0]),
     cordon: cordon === undefined ? null : words(cordon),
     alerts: by(panel, "hardware-alert").map(words),
-    rebaseline: by(t, "rebaseline").length,
+    rebaseline: by(t, "rebaseline-form").length,
     log: log === undefined ? null : rows(log),
     raw: log === undefined ? [] : by(log, "raw").map(words),
     buttons: nodes(t).filter((n) => n.tag === "button" && ["acknowledge", "rebaseline", "put-back", "log-show", "log-more"]
@@ -266,11 +268,11 @@ fn the_log_filters_by_part_and_severity_and_reads_its_next_page() {
     // Catches: filters chosen and not sent, More that replaces the records or repeats the first
     // page, enum spellings the coordinator refuses.
     let mut ui = host_ui(&reporting(), &json!({}));
-    let first = json!({"records": [record("a", "1795670000", "MEMORY", "DIMM D1", "CRITICAL", "EVENT", "sel", "one")],
+    let first = json!({"records": [record(["a", "1795670000", "MEMORY", "DIMM D1", "CRITICAL", "EVENT", "sel", "one"])],
                        "nextPageToken": "t-1"});
     ui.reply(&m("Hardware/Log"), json!({}));
     ui.reply(&m("Hardware/Log"), first);
-    ui.reply(&m("Hardware/Log"), json!({"records": [record("b", "1795663000", "MEMORY", "DIMM D2", "WARNING", "EVENT", "sel", "two")]}));
+    ui.reply(&m("Hardware/Log"), json!({"records": [record(["b", "1795663000", "MEMORY", "DIMM D2", "WARNING", "EVENT", "sel", "two"])]}));
     ui.reply(&m("Hardware/Log"), json!({}));
     let out = drive(
         &mut ui,

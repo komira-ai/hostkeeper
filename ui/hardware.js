@@ -61,11 +61,11 @@ export function notesProblem(text, most) {
 // it, the repair run, and what is typed in each notes box. Nothing is read until `loadHardware`.
 export function newHardware(nodeId, host, alerts, calls, unread) {
   return {
-    nodeId, host, calls, unread: unread === true,
+    nodeId, server: host, calls, unread: unread === true,
     alerts: alerts.filter((alert) => alert.hostId === nodeId && HARDWARE_KINDS.includes(alert.kind)),
     filter: { component: "", severity: "" },
-    loaded: false, records: [], next: "", logFailure: null,
-    repair: null, repairFailure: null,
+    loaded: false, records: [], nextToken: "", logFailure: null,
+    cordon: null, repairFailure: null,
     notes: { ack: [], rebaseline: "", putBack: "" },
   };
 }
@@ -76,7 +76,7 @@ export function hardwareTone(state) {
   if (state.alerts.some((alert) => alert.severity === "ALERT_SEVERITY_CRITICAL")) {
     return "bad";
   }
-  return state.alerts.length > 0 || isCordoned(state.host) ? "warn" : "";
+  return state.alerts.length > 0 || isCordoned(state.server) ? "warn" : "";
 }
 
 // Reads a page of the log with the filters chosen: the first (`token` "") in place of what was
@@ -95,13 +95,13 @@ async function readLog(state, token) {
   try {
     const reply = await state.calls.log(request);
     state.records = (token === "" ? [] : state.records).concat(list(reply, "records"));
-    state.next = reply && typeof reply.nextPageToken === "string" ? reply.nextPageToken : "";
+    state.nextToken = reply && typeof reply.nextPageToken === "string" ? reply.nextPageToken : "";
     state.logFailure = null;
   } catch (error) {
     state.logFailure = error;
     if (token === "") {
       state.records = [];
-      state.next = "";
+      state.nextToken = "";
     }
   }
 }
@@ -122,9 +122,9 @@ async function repairOf(state) {
 // repair, its repair run.
 export async function loadHardware(state) {
   await readLog(state, "");
-  if (isCordoned(state.host)) {
+  if (isCordoned(state.server)) {
     try {
-      state.repair = await repairOf(state);
+      state.cordon = await repairOf(state);
       state.repairFailure = null;
     } catch (error) {
       state.repairFailure = error;
@@ -153,7 +153,8 @@ function words(value, prefix) {
 function recordRow(record) {
   const event = record.event || {};
   const state = { HARDWARE_EVENT_STATE_ASSERTED: "began", HARDWARE_EVENT_STATE_DEASSERTED: "ended" }[event.state];
-  const by = typeof record.by === "string" && record.by !== "" ? `note by ${record.by}` : null;
+  const operator = record["by"];
+  const by = typeof operator === "string" && operator !== "" ? `note by ${operator}` : null;
   const raw = typeof event.raw === "string" && event.raw !== "" ? event.raw : null;
   const what = [event.message || event.code || "-", state === undefined ? null : `(${state})`, by === null ? null : `(${by})`]
     .filter((part) => part !== null).join(" ");
@@ -169,18 +170,18 @@ function recordRow(record) {
 // host's turn; once the turn is halted (drained and held), Put back with its notes.
 function cordonSection(ctx, state) {
   const { nodeId } = state;
-  if (!isCordoned(state.host)) {
+  if (!isCordoned(state.server)) {
     return h("p", { name: "cordon" }, "Not cordoned for repair.");
   }
   if (state.repairFailure !== null) {
     return h("p", { class: "warning", role: "alert", name: "cordon" },
       `Cordoned for repair. Its repair run could not be read: ${describeError(state.repairFailure)}`);
   }
-  if (state.repair === null || state.repair.turn === null) {
+  if (state.cordon === null || state.cordon.turn === null) {
     return h("p", { class: "warning", name: "cordon" },
       "Cordoned for repair, and no open repair run lists the host: the Maintenance page shows its runs.");
   }
-  const { run, turn } = state.repair;
+  const { run, turn } = state.cordon;
   const halted = turn.step === HALTED;
   return h("div", { name: "cordon" },
     h("p", { class: "notice" }, `Cordoned for repair by run ${run["id"]}: ${run.reason || "no reason given"}.`),
@@ -259,7 +260,7 @@ function alertsSection(ctx, state) {
 // Re-baseline: the host's capacity baseline becomes its last capacity report, with notes.
 function rebaselineSection(ctx, state) {
   const { nodeId } = state;
-  return h("fieldset", { class: "card", name: "rebaseline" },
+  return h("fieldset", { class: "card", name: "rebaseline-form" },
     h("legend", {}, "Re-baseline"),
     h("p", { class: "note" },
       "Say that the host's capacity is as it should be now: its baseline becomes its last capacity report, and its "
@@ -297,12 +298,12 @@ function logSection(ctx, state, repaint) {
     state.records.length === 0
       ? (state.logFailure === null ? h("p", { class: "quiet" }, "No record.") : null)
       : table(["When", "Severity", "Part", "What", "Source"], state.records.map(recordRow)),
-    state.next === "" ? null : action(ctx, "More", "log-more", reread(state.next)));
+    state.nextToken === "" ? null : action(ctx, "More", "log-more", reread(state.nextToken)));
 }
 
 // The tab: what it says before it is read, or every section once it is.
 export function hardwarePanel(ctx, state, repaint) {
-  const reports = reportWords(state.host);
+  const reports = reportWords(state.server);
   return [
     h("section", { class: "hardware card", name: "hardware" },
       h("h3", {}, "Hardware"),
