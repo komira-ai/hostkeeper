@@ -2,7 +2,8 @@
 //! it, with no socket: the feature advertised and offered, the records of a health written to the
 //! host's log and named in the answer, nothing kept for a daemon that did not announce it or a
 //! coordinator that does not advertise it, a health over a bound dropped whole, and the incident of
-//! 2026-11 (a DIMM lost across a reboot) judged from two boots' heartbeats.
+//! 2026-11 (a DIMM lost across a reboot) judged from two boots' heartbeats, its job agent's crash
+//! loop named with the short memory as its likely cause.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -360,4 +361,162 @@ async fn retiring_a_host_forgets_its_last_health() {
     .await;
     assert_eq!((code, said.as_str()), (Code::Ok, ""));
     assert_eq!(world.coordinator.health.reports.last(&s1()), None);
+    assert_eq!(
+        world.coordinator.service_health.reports.all(),
+        Default::default()
+    );
+}
+
+/// A heartbeat of the boot `boot` reporting `mem_kib` of memory, whose service `kbf` is the
+/// incident's job agent: unhealthy, its health URL answering `503 not placeable`, its units
+/// restarted 89 times, 7 of them in the last 10 minutes.
+fn looping_in(boot: &str, mem_kib: u64) -> agent::HeartbeatRequest {
+    let mut message = with_health(Some(capacity_of(boot, mem_kib)));
+    let service = &mut message.services[0];
+    service.health = agent::Health::Unhealthy as i32;
+    service.health_reason = Some("health_url_status".to_owned());
+    service.health_body = Some("503 not placeable: memory short".to_owned());
+    service.restarts = Some(agent::ServiceRestarts {
+        count: 89,
+        recent: 7,
+        last_result: "exit-code".to_owned(),
+        exit_status: Some(1),
+    });
+    message
+}
+
+/// Each alert of `world` now of a kind of `kinds`: its kind, service and likely cause.
+fn alerts_of(world: &World, kinds: &[proto::AlertKind]) -> Vec<(proto::AlertKind, String, String)> {
+    world
+        .coordinator
+        .list_alerts(
+            &crate::marks_support::operator(),
+            proto::ListAlertsRequest {},
+        )
+        .expect("listed")
+        .alerts
+        .into_iter()
+        .filter(|alert| kinds.contains(&alert.kind()))
+        .map(|alert| (alert.kind(), alert.service, alert.likely_cause))
+        .collect()
+}
+
+/// Proves: the incident end to end over gRPC: the job agent crash-looping and unhealthy in the
+/// boot the host came up 16 GiB short in is raised at once as `service_crash_loop` and, ten
+/// minutes after its first unhealthy heartbeat, as `service_unhealthy`, each with the short memory
+/// as its likely cause, which names them in turn; an observation journals both in the host's log
+/// as `alert_raised` records; and once the agent is healthy again the two alerts end and the
+/// observation journals their `alert_cleared` records.
+///
+/// Catches: the service facts of the gRPC heartbeat never reaching the alerts (the incident's loop
+/// raised nothing), the cause not joined across the two heartbeats, and service alerts that are
+/// neither journaled nor cleared.
+#[tokio::test]
+async fn the_incidents_crash_loop_names_the_short_memory_as_its_likely_cause() {
+    let enrollment = EnrollmentRig::new("grpc-host-health-loop-enrollment");
+    let certificate = enrolled(&enrollment.enrollment, &HostKey::new(), "machine-1", "s1");
+    let unix = Arc::new(AtomicU64::new(AUDIT_UNIX));
+    let world = world_at("grpc-host-health-loop", &enrollment, &unix);
+    world
+        .coordinator
+        .set_installed_memory("s1", 256 << 30, 16)
+        .expect("the installed memory");
+    answer(
+        &world,
+        &certificate,
+        &with_health(Some(capacity_of("b1", 268_320_876))),
+    )
+    .await;
+    unix.store(AUDIT_UNIX + 3_600, Ordering::SeqCst);
+    answer(&world, &certificate, &looping_in("b2", 251_543_660)).await;
+    let kinds = [
+        proto::AlertKind::CapacityRegressed,
+        proto::AlertKind::ServiceUnhealthy,
+        proto::AlertKind::ServiceCrashLoop,
+    ];
+    assert_eq!(
+        alerts_of(&world, &kinds),
+        vec![(
+            proto::AlertKind::ServiceCrashLoop,
+            "kbf".to_owned(),
+            String::new()
+        )]
+    );
+
+    unix.store(AUDIT_UNIX + 4_200, Ordering::SeqCst);
+    answer(&world, &certificate, &looping_in("b2", 251_543_660)).await;
+    let listed = alerts_of(&world, &kinds);
+    let causes: Vec<(proto::AlertKind, &str)> = listed
+        .iter()
+        .map(|(kind, _, cause)| (*kind, cause.as_str()))
+        .collect();
+    assert_eq!(
+        causes[0],
+        (
+            proto::AlertKind::CapacityRegressed,
+            "likely cause of service_unhealthy of kbf, service_crash_loop of kbf"
+        )
+    );
+    assert_eq!(
+        causes[1..]
+            .iter()
+            .map(|(kind, _)| *kind)
+            .collect::<Vec<_>>(),
+        [
+            proto::AlertKind::ServiceUnhealthy,
+            proto::AlertKind::ServiceCrashLoop
+        ]
+    );
+    for (_, cause) in &causes[1..] {
+        assert!(
+            cause.starts_with("capacity_regressed: s1: ") && cause.contains("16 GiB"),
+            "{cause}"
+        );
+    }
+
+    world.coordinator.observe_alerts().expect("observed");
+    let codes = |records: &[proto::HardwareRecord]| -> Vec<String> {
+        records
+            .iter()
+            .filter_map(|record| record.event.as_ref())
+            .filter(|event| event.message.starts_with("service_"))
+            .map(|event| {
+                format!(
+                    "{} {}",
+                    event.code,
+                    event.message.split(':').next().unwrap_or("")
+                )
+            })
+            .collect()
+    };
+    let mut raised = codes(&records(&world).await);
+    raised.sort();
+    assert_eq!(
+        raised,
+        [
+            "alert_raised service_crash_loop",
+            "alert_raised service_unhealthy"
+        ]
+    );
+
+    unix.store(AUDIT_UNIX + 4_215, Ordering::SeqCst);
+    answer(
+        &world,
+        &certificate,
+        &with_health(Some(capacity_of("b2", 251_543_660))),
+    )
+    .await;
+    world.coordinator.observe_alerts().expect("observed");
+    assert_eq!(alerts_of(&world, &kinds[1..]), Vec::new());
+    let mut journaled = codes(&records(&world).await);
+    journaled.sort();
+    assert_eq!(
+        journaled,
+        [
+            "alert_cleared service_crash_loop",
+            "alert_cleared service_unhealthy",
+            "alert_raised service_crash_loop",
+            "alert_raised service_unhealthy"
+        ]
+    );
 }
