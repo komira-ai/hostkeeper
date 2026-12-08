@@ -78,7 +78,7 @@ typed in (`mount` in `ui/view.js`).
   On top of every view of Home, the **banner** names the hosts that need attention now
   ([host-health-alerts.md](design/host-health-alerts.md) section 7): a host with a critical alert of any kind, or a warning of
   a host health kind (a hardware fault, a capacity regressed, a failing storage, an unexpected reboot, a missing BMC, a service
-  unhealthy or crash looping, a host not monitored), that no operator acknowledged. It says "2 hosts need attention", then one
+  unhealthy or crash looping, a host not monitored, a host the job server refuses every job), that no operator acknowledged. It says "2 hosts need attention", then one
   line per host, newest first: its name (a link to its page), the first line of its worst such alert (critical before warning)
   and since when; it is red with any critical one, else amber, and absent when no host needs attention or `Alerts.List` failed.
   An acknowledged alert leaves it (it stays in the alerts strip and on the host's page). Each server carries its **badges**

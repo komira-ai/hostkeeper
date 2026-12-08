@@ -50,7 +50,8 @@ const SHORT: &str = "node-2: memory 16 GiB short of its baseline";
 #[test]
 fn a_badge_says_the_worst_host_health_alert_a_source_not_monitored_and_the_repair_cordon() {
     // Asserts: a critical host health alert gives `critical` (an acknowledged one too: it is still
-    // open) over a warning of the same host; a warning alone gives `warning`; a source not monitored
+    // open) over a warning of the same host; a warning alone gives `warning`, a host the job server
+    // refuses every job included; a source not monitored
     // is its own grey badge and no warning; a host cordoned for repair says so in blue, after its
     // severity; alerts of other kinds (a halt, a failed prerequisite), of another host or of the
     // fleet give no badge, and neither does a healthy host.
@@ -114,6 +115,13 @@ fn a_badge_says_the_worst_host_health_alert_a_source_not_monitored_and_the_repai
             "the certificate expires",
             "1799995000"
         ),
+        alert(
+            "HOST_REFUSES_JOBS",
+            "WARNING",
+            "node-8",
+            "node-8 has taken no job",
+            "1799995000"
+        ),
     ]);
     let hosts = json!([
         live("node-1", json!([])),
@@ -123,6 +131,7 @@ fn a_badge_says_the_worst_host_health_alert_a_source_not_monitored_and_the_repai
         live("node-5", json!([])),
         live("node-6", cordoned()),
         live("node-7", json!([])),
+        live("node-8", json!([])),
     ]);
     let out = pure(&format!(
         "return {hosts}.map((host) => health.badgesOf(host, {alerts}));"
@@ -141,14 +150,15 @@ fn a_badge_says_the_worst_host_health_alert_a_source_not_monitored_and_the_repai
             [],
             [["cordoned for repair", "info"]],
             [],
+            [["warning", "warn"]],
         ])
     );
 }
 
 #[test]
 fn the_banner_names_each_host_once_by_its_worst_open_alert_newest_first() {
-    // Asserts: a host is named for a critical alert of any kind or a warning of a host health kind,
-    // and not for an acknowledged alert, a warning of another kind, or an alert of the fleet; each
+    // Asserts: a host is named for a critical alert of any kind or a warning of a host health kind
+    // (a host the job server refuses every job among them), and not for an acknowledged alert, a warning of another kind, or an alert of the fleet; each
     // host once, by its worst alert (a critical one over a newer warning, the newest of its critical
     // ones), its line the first line of that alert's words (the kind's words when it says none);
     // the hosts newest first, a tie by host id.
@@ -206,6 +216,13 @@ fn the_banner_names_each_host_once_by_its_worst_open_alert_newest_first() {
             "1800000000"
         ),
         alert("UNEXPECTED_REBOOT", "WARNING", "node-6", "", "1799996000"),
+        alert(
+            "HOST_REFUSES_JOBS",
+            "WARNING",
+            "node-7",
+            "node-7 has taken no job",
+            "1799994000"
+        ),
     ]);
     let out = pure(&format!("return health.attentionOf({alerts});"));
     assert_eq!(
@@ -215,6 +232,7 @@ fn the_banner_names_each_host_once_by_its_worst_open_alert_newest_first() {
             {"hostId": "node-6", "line": "unexpected reboot", "since": 1799996000.0, "tone": "warn"},
             {"hostId": "node-1", "line": ECC, "since": 1799995000.0, "tone": "bad"},
             {"hostId": "node-4", "line": "js-agent is halted at 0.1.250 by node-4", "since": 1799995000.0, "tone": "bad"},
+            {"hostId": "node-7", "line": "node-7 has taken no job", "since": 1799994000.0, "tone": "warn"},
         ])
     );
     let none = pure("return health.attentionOf([]);");

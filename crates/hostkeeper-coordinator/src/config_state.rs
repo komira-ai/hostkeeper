@@ -473,7 +473,8 @@ pub(super) fn with_side_stores(
     };
     let coordinator = coordinator
         .with_xcode_feed(flags.xcode.feed())
-        .with_known_xcode_releases(known);
+        .with_known_xcode_releases(known)
+        .with_job_server(flags.job_server.metrics(), flags.job_server.window());
     match &flags.xcode.xcode_dir {
         None => Ok(coordinator),
         Some(dir) => coordinator.with_xcode_dir(dir, flags.xcode.xcode_max_bytes),
