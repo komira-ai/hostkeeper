@@ -4,6 +4,8 @@
 
 Status: design, for the maintainers' comments. This is the single current design for hostkeeper and the entry point for every other hostkeeper document.
 
+The plan to write hostkeeper in Mojo on komira (the package map, the threads, the build and the switch) is [mojo-hostkeeper.md](mojo-hostkeeper.md).
+
 hostkeeper is the generic host lifecycle system: it installs, updates, rolls back, health-observes and retires the services that run on a host. kbf, tierstore and jobscheduler hosts are installed and updated by it. It knows no service by name. Each service tells it what to do through a hook that ships in the service's own package.
 
 ## What changed in this revision
