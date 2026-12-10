@@ -293,8 +293,8 @@ between two rows by its common and Linux kinds and its macOS kinds.
 | `hostkeeper-pxe-seed` | 1,485 | d | `hostkeeper_pxe_seed`; `encoding` | Pure text; goldens under `tests/golden/`. |
 | `examples/hello` | 1,580 | d | `hello`; `http_server`, `hostkeeper_hook` (c), `cli_flags` (c) | The first Mojo service with a hook (step H5). |
 | `hostkeeper-testkit` | 657 | d | `hostkeeper_testkit` (test package); `runtime_paths` | |
-| `hostkeeper-contract` | 122 | e | — | A gate (Decision D7); step H4 points it at a binary. |
-| `hostkeeper-privileged` | 1,340 | e | — | A gate; its tests build the Rust programs through `CARGO_BIN_EXE_*` today, and step H4 lets each take a path. |
+| `hostkeeper-contract` | 122 | e | — | A gate (Decision D7); since step H4 it starts the program under test by path (section 5.3). |
+| `hostkeeper-privileged` | 1,340 | e | — | A gate; since step H4 each test takes the coordinator, the daemon and `pxe` by path (section 5.3). |
 | `hostkeeper-ui-tests` | 1,698 | e | — | A gate, and the UI client's generator (Decision D12). |
 | `hostkeeper-measure` | 3,230 | e | — | An operator's tool for the technical report; not shipped. |
 | `coverage-gate` | 1,203 | e | — | The Cargo coverage gate; each Mojo package holds its own floor (rule T3). |
@@ -558,9 +558,17 @@ A host or a coordinator deployment switches to a Mojo release only when that rel
 never on a pull request (rule B9): on Linux in `blackbox.yml` and the privileged runs, on a Mac in the beta stage
 (`macos-test`, `macos-device`).
 
-1. **The black-box contract suites** (`crates/hostkeeper-contract`): the coordinator's wire against stand-in hosts, an
-   operator and CI; the daemon's heartbeat against a stand-in coordinator. Today they link the Rust programs in process;
-   step H4 makes them start the program under test by path over loopback, so they judge the Rust and the Mojo build alike.
+1. **The black-box contract suites** (`crates/hostkeeper-contract`): the coordinator's wire against stand-in hosts and an
+   operator; the daemon's heartbeat against a stand-in coordinator. Since step H4 they start the program under test by
+   path over loopback, so they judge the Rust and the Mojo build alike: the path of each role is the crate's test build,
+   unless its `programs.toml` names another build's, and a path with no program there is refused by name
+   (`hostkeeper_testkit::programs`). What a suite drives from outside is a test build of the program: the coordinator's
+   binary with `--clock-file`, the file of the seconds its clock reads, which the suite sets
+   (`hostkeeper_contract::coordinator_build`); and the daemon's heartbeat loop and link over fakes of the host, beating
+   when the suite says so, its lookup of the coordinator's name the suite's (the lines of
+   `hostkeeper_contract::daemon_build`). The shipped programs take neither (Decision D9); a Mojo build is judged by these
+   suites when its test builds take the same flag and speak the same lines. `hostkeeper-privileged` and the macOS
+   device tests take the coordinator, the daemon and `pxe` by path the same way.
 2. **The recorded sequences and the frozen routes** (`tests/fixtures/recorded/sequences/`, `fixtures/api/`), replayed
    over the wire against the Mojo coordinator; `move_v0_1_221.rs` against it.
 3. **The store's conformance suite** on a test database, with rows written by the Rust store read back by the Mojo one,

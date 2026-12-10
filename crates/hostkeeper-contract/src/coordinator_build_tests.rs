@@ -1,20 +1,25 @@
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::ffi::OsStringExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use hostkeeper_oidc::Roots;
 use hostkeeper_testkit::Scratch;
 
-use super::{ClockError, file_clock, main, read, set, split};
+use super::{ClockError, file_clock, main, own_roots, read, set, split};
 
 fn words(args: &[&str]) -> Vec<OsString> {
     args.iter().map(OsString::from).collect()
 }
 
+/// A scratch directory of the test. A unit test has no `CARGO_TARGET_TMPDIR`: its binary is in
+/// `<target>/<profile>/deps`, so the scratch is under `<target>/tmp`.
 fn scratch(name: &str) -> Scratch {
-    Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a scratch directory")
+    let exe = std::env::current_exe().expect("the test binary");
+    let target = exe.ancestors().nth(3).expect("the target directory");
+    Scratch::under(&target.join("tmp"), name).expect("a scratch directory")
 }
 
 /// Proves: `--clock-file FILE` is taken out of the arguments, wherever it is, and every other
@@ -180,5 +185,26 @@ fn the_test_build_needs_a_clock_file_and_is_the_coordinators_binary() {
         ])),
         ExitCode::from(2),
         "the coordinator's usage error"
+    );
+}
+
+/// Proves: the test build trusts one root of its own, a certificate it makes, so the
+/// coordinator's start reads no store of the host's; and a root it cannot make is refused in
+/// words that say so.
+///
+/// Catches: a test build that trusts the host's system store, whose coordinator does not start
+/// on a host with none.
+#[test]
+fn the_test_build_trusts_one_root_of_its_own() {
+    match own_roots() {
+        Ok(Roots::Given(certs)) => assert_eq!(certs.len(), 1),
+        other => panic!(
+            "not one root of its own: {:?}",
+            other.map(|_| "the system store")
+        ),
+    }
+    assert_eq!(
+        ClockError::NoRoot("no key".to_owned()).to_string(),
+        "cannot make the test build's root certificate: no key"
     );
 }

@@ -5,9 +5,12 @@ use std::path::{Path, PathBuf};
 use super::{ProgramError, program};
 use crate::Scratch;
 
-/// A scratch directory of the test, under the crate's target directory.
+/// A scratch directory of the test. A unit test has no `CARGO_TARGET_TMPDIR`: its binary is in
+/// `<target>/<profile>/deps`, so the scratch is under `<target>/tmp`.
 fn scratch(name: &str) -> Scratch {
-    Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a scratch directory")
+    let exe = std::env::current_exe().expect("the test binary");
+    let target = exe.ancestors().nth(3).expect("the target directory");
+    Scratch::under(&target.join("tmp"), name).expect("a scratch directory")
 }
 
 /// Writes an executable file at `dir/name` and answers its path.
@@ -258,10 +261,7 @@ fn a_value_that_is_not_a_string_is_refused_naming_the_role() {
         program(&file, &[("coordinator", built.as_str())], "coordinator")
             .expect_err("not a string")
             .to_string(),
-        format!(
-            "{}: `coordinator` is not a path (a string)",
-            file.display()
-        )
+        format!("{}: `coordinator` is not a path (a string)", file.display())
     );
 }
 

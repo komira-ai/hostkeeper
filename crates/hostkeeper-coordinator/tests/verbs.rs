@@ -18,6 +18,7 @@ use clap::Parser;
 use clap::error::ErrorKind;
 use hostkeeper_coordinator::config::{Cli, Command, main, main_with_clock};
 use hostkeeper_coordinator::service::Clock;
+use hostkeeper_oidc::Roots;
 use support::scratch;
 
 fn args(words: &[&str]) -> Vec<OsString> {
@@ -325,9 +326,12 @@ fn main_with_clock_is_the_binary_and_its_clock_adds_no_flag() {
         .chain(["--clock-file", "clock"])
         .collect();
     assert_eq!(
-        main_with_clock(args(&with_flag), Arc::clone(&never)),
+        main_with_clock(args(&with_flag), Arc::clone(&never), Roots::System),
         ExitCode::from(2)
     );
     assert_eq!(main(args(&with_flag)), ExitCode::from(2));
-    assert_eq!(main_with_clock(args(&SERVE), never), ExitCode::from(1));
+    assert_eq!(
+        main_with_clock(args(&SERVE), never, Roots::System),
+        ExitCode::from(1)
+    );
 }
