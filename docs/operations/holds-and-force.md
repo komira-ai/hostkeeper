@@ -136,6 +136,18 @@ the JSON heartbeat route; any other waits for the next heartbeat over gRPC.
   The update plan goes on with the other hosts; it does not finish while a held host is one of
   its hosts, and once only held hosts are left it takes no place of `--live-rollouts`
   (`nothing_to_order`).
+  A halt a hook raised (for example one whose reason is `tainted`) is not lifted by putting the
+  cause right on the host. The host keeps its own hold and refuses every order of the service
+  (`halted`) until it is told a greater halt generation, so it reports no update that would clear
+  the halt by itself, and its report of the hook's halt (phase `halt`) keeps it at `failed_here`
+  after the halt is cleared. Once the cause is fixed on the host, run
+  `hk releases clear-halt --service S --reason R`, which lifts the group's halt and the host's own
+  hold, then `hk hosts retry --node-id N --service S` for the host that failed, which sets that
+  report aside so the host is ordered the desired version again, its hook included. A halt after
+  the host's switch is a failure of the version it runs, which `Hosts.Retry` refuses
+  (`nothing_to_retry`); a force repairs it. A halt at a version older than the one desired is
+  retried once by the coordinator itself
+  ([Force, retry or clear a halt](#force-retry-or-clear-a-halt-which-one), step 2).
 - A host can hold a halt of a service of its own: its step record of the service ended in a halt,
   and it refuses every order of the service (`halted`) until it is told a halt generation above the
   one in its `held-halt` file. Its heartbeat reports that halt (`ServiceBeat.local_halt`: the
@@ -267,7 +279,13 @@ the force of another group is not touched. The reply lists the hosts and entries
 Otherwise it sets the desired version to the target, records the force, lifts the bad mark of
 the target, marks bad each version a targeted host leaves on a downgrade (from the versions the
 hosts last reported), clears a standing halt, and raises the service's halt generation so that
-a host holding a halt of the service lifts it. The audit entries are written in that order, in
+a host holding a halt of the service lifts it. Both are the group's: a force aimed at one host
+clears the group's one standing halt whichever host raised it, with every report kept with it
+(one `clear_halt` entry, when a halt stands), and the generation it raises lifts the halt every
+host of the group holds of the service under a lower generation, targeted or not. The generation
+is one past the group's last one, not past the highest a host holds, so a host that holds a halt
+of an earlier coordinator (`stale_halt_here`) keeps it until `Releases.ClearHalt`; a targeted
+host is forced all the same. The audit entries are written in that order, in
 one write; the `force` entry names the token, the targets and the hosts holding an update slot
 that the force passed.
 
@@ -325,7 +343,7 @@ not interchangeable.
 
 | | What it does | What it does not do |
 |---|---|---|
-| `hk releases force --service S --version V --reason R --request -` (`Releases.Force`) | Orders the targeted hosts, at their next heartbeat, a hookless switch of S to V: the units stop, `current` moves (or stays, when V is what runs), the units start. It stops a hung hooked step, lifts the halt of the host (its generation is issued past the held one), and ignores the plan, bad marks and failed-here. Aimed at one host through `hosts` in the request, it touches no other. | It cuts running work with no drain. It does not run the hook, so what the hook would have done (a data move, a hand-over) is not done. It does not reach a held pair unless `--include-held` is given. It does not clear a halt of another host. A force to a version other than the pinned one is refused `pinned` on a host whose root pinned the service. |
+| `hk releases force --service S --version V --reason R --request -` (`Releases.Force`) | Orders the targeted hosts, at their next heartbeat, a hookless switch of S to V: the units stop, `current` moves (or stays, when V is what runs), the units start. It stops a hung hooked step and ignores the plan, bad marks and failed-here. In each group it reaches it clears the group's standing halt of S, whichever host raised it, and raises the group's halt generation, so every host of the group that holds a halt of S under a lower generation lifts it at its next heartbeat. Aimed at one host through `hosts` in the request, it orders no other host, but those changes are the group's. | It cuts running work with no drain. It does not run the hook, so what the hook would have done (a data move, a hand-over) is not done. It does not reach a held pair unless `--include-held` is given. It does not touch the halt of a group it does not reach. It does not lift a halt a host holds under a generation above any this coordinator issued (`stale_halt_here`): the force counts on from its own last generation, where `hk releases clear-halt` counts past the highest a host holds. A force to a version other than the pinned one is refused `pinned` on a host whose root pinned the service. |
 | `hk hosts retry --node-id N --service S` (`Hosts.Retry`), and the coordinator's own retry of a halt at an older version | Sets aside the host's failed report of S, so the hooked update of the desired version is ordered again at the next try. The coordinator's retry does the same after it clears the halt, and when the host can take a force it orders the force of the desired version instead of the update. | It does not clear a halt and does not stop a hung step. A report of the hook's own halt (phase `halt`) is not set aside by a clear and stands until a retry. |
 | `hk releases clear-halt --service S --reason R` (`Releases.ClearHalt`) | Lifts the standing halt of S and the halts hosts hold of it, so the plan orders the hosts again. | It orders nothing by itself and does not repair the host. If the cause stands, the next update halts again. It does not stop a hung step. |
 | Readiness restart (automatic) | A service whose units are up and whose health URL gives no 2xx for the release's `restart_after_secs` is sent a force of the version it runs, at most `max_restarts_per_hour` times an hour. | It does not run when the release has no `readiness`, for the service `hostkeeper`, or while the host is updating the service. |
@@ -353,7 +371,10 @@ Which one to use:
    while the host's last update is the failure. Fix the cause on the host first. Then force the
    host to the desired version (the command the status names), which also lifts the halt, or,
    when the host already runs the desired version healthy and only the record is left, run
-   `hk releases clear-halt`.
+   `hk releases clear-halt`. To have the hook run again instead, on a host that halted before
+   its switch (it still runs an older version), run `hk releases clear-halt` and then
+   `hk hosts retry` for that host: the clear alone leaves the host at `failed_here`.
+   A force of one host also clears the halt another host of its group raised.
 4. **Never clear a halt while the host is still broken.** A clear orders nothing and hides the
    alert; the host halts again at the next update, or sits halted with no one told.
 5. **A failed report that only needs another try** (a `failed_here` host whose reason is
