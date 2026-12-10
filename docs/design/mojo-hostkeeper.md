@@ -98,7 +98,7 @@ that hostkeeper needs for the package.
 
 | Package | ts | js | hk | What hostkeeper uses it for | Evidence |
 |---|---|---|---|---|---|
-| `json` | a | a | a | the heartbeat JSON, the state files, the hook's last line, `target.json`; a number keeps its source text | komira `json/README.md`; serde is in 17 crates (`grep -l serde crates/*/Cargo.toml`) |
+| `json` | a | a | a | the heartbeat JSON, the state files, the hook's last line, `target.json`; a number keeps its source text | komira `json/README.md`; serde is in 22 manifests (`grep -l serde crates/*/Cargo.toml`) |
 | `log` | a | a | a | replaces `tracing` (the coordinator's 121 files that use it change line by line) | `grep -rln 'tracing::' crates/hostkeeper-coordinator/src` |
 | `connect` | a | a | a | the coordinator's gRPC server and the gateway's routing: `POST /<package>.<Service>/<Method>` is Connect's unary JSON path; hostkeeper keeps its own refusal shape, bearer and cookie admission | komira `connect/README.md`; `crates/hostkeeper-coordinator/src/grpc/gateway.rs` |
 | `grpc` | a | a | a | the daemon's and `hk`'s gRPC client, unary and the bidirectional stream of `Ssh/Tunnel` | komira `grpc/README.md`; `crates/hostkeeper-link/src/grpc.rs`, `crates/hostkeeper-hk/src/ssh/` |
@@ -190,7 +190,7 @@ and the folder `<name>/` where there is one).
 | Modules | Lines | Disp. | Goes to | Notes and evidence |
 |---|---:|---|---|---|
 | Start, flags and config: `main`, `lib`, `config`, `config_bound`, `config_database`, `config_error`, `config_file`, `config_job_server`, `config_listen`, `config_retired`, `config_secs`, `config_state`, `config_stop`, `features`, `stamp`, `identity`, `jobs`, `queue`, `retry`, `defer`, `intents`, `acks`, `log_records`, `lock`, `marks_support`, `testutil`; and `build.rs` (40) | 5,661 | d | `hostkeeper_coordinator`; `cli_flags` (c), `toml` (b), `log`, `async_rt` (b) | `serve`, `backup`, `restore`, `export`, `ssh-ca`, `check-ca` (`config.rs:183-195`). The flags file is flags (`config_file.rs:1-20`). The retired `--mdm-*` flags are still accepted and ignored (`config_retired.rs:1-8`): deployments pass them. `jobs` claims periodic jobs from the database (`jobs.rs:105`). |
-| Listeners: `listen`, `graceful`, `health`, `http`, `live`, `status`, `proxy_protocol`, `ui`, `version_route` | 2,774 | b | `http_server` (b), `http_core` (b); the PROXY reader and the UI file server in `hostkeeper_coordinator_api` | hyper and tokio-rustls with a task per connection today (`listen.rs:33-54,268`). komira's `http_server` serves no static files (its README), so the UI file server stays here. |
+| Listeners: `listen`, `graceful`, `health`, `http`, `live`, `status`, `proxy_protocol`, `ui`, `version_route` | 2,774 | b | `http_server` (b), `http_core` (b); the PROXY reader and the UI file server in `hostkeeper_coordinator_api` | hyper and tokio-rustls with a task per connection today (`listen.rs:268`). komira's `http_server` serves no static files (its README), so the UI file server stays here. |
 | `websocket` | 313 | c | `websocket` (c) | RFC 6455 server side (`websocket.rs:1-8`). |
 | `grpc` (agent service, gateway, operator services) | 4,881 | d | `hostkeeper_coordinator_api`; `connect`, `proto_codec`, `hostkeeper_wire` | The heartbeat has two transports, gRPC and the frozen JSON route, which must decide alike (`grpc/tests/heartbeat.rs:1-5`). The gateway maps refusals to its own closed error set (`docs/gateway.md`). |
 | `store` (the Backend trait, the files backend, the fake, Postgres) | 12,612 | d | `hostkeeper_coordinator_store`; `db_postgres` (b), `db` | The Postgres store, its 35 migrations as data files, the shared fence lock and the row protocols. The files backend is not ported (Decision D5); the fake is, for tests. One conformance suite runs over every backend (`store/conformance_tests.rs`). |
@@ -199,7 +199,7 @@ and the folder `<name>/` where there is one).
 | `backup`, `transfer` | 1,225 | e | — | The file store's verbs and the move between backends (`transfer.rs:1-12`). They stay in the last Rust release (Decision D5). |
 | Lab layout: `layout`, `operator_layout` | 2,233 | d | `hostkeeper_coordinator_groups` | |
 | Login and accounts: `login`, `login_routes`, `login_support`, `session`, `password`, `accounts`, `operator_accounts`, `initial_admin`, `tokens`, `operator_keys` | 4,969 | b | `crypto` (b: Argon2id), `password` (b), `unicode_norm` (c), `rate_limit`; the rest in `hostkeeper_coordinator_api` | Argon2id PHC strings over NFKC (`password.rs:1-12,33,150`). An operator whose stored hash cannot be verified is locked out, so step H11's tests verify hashes the Rust coordinator wrote. |
-| Outbound reads: `job_server`, `origin_https`, `placements` | 760 | d | `hostkeeper_coordinator_groups`; `http_client` (b) | The job server's `/metrics` page (four names) and a repository origin over HTTPS, whose credential never reaches a log line (`repository_origin.rs:23-25`). |
+| Outbound reads: `job_server`, `origin_https`, `placements` | 760 | d | `hostkeeper_coordinator_groups`; `http_client` (b) | The job server's `/metrics` page (four names) and a repository origin over HTTPS, whose credential never reaches a log line (`repository_origin.rs:2-13`). |
 | Decision: `decide`, `group_decision_support`, `group_scope`, `install_order`, `orderable` | 1,468 | d | `hostkeeper_decide`; `containers` (b) | Pure. The recorded sequences pin its answers (`tests/fixtures/recorded/sequences/`). |
 | Update plans: `stages`, `canary`, `bake`, `plan_memo`, `rollouts`, `rollouts_calls_support`, `group_rollouts` | 2,218 | d | `hostkeeper_decide` | |
 | Fleet view and waits: `fleet`, `fleet_autoretry`, `fleet_groups`, `fleet_orders`, `fleet_retry`, `fleet_shared`, `converge`, `group_converge`, `wait`, `silent`, `failed_hosts`, `running` | 3,681 | d | `hostkeeper_coordinator_fleet`; `async_rt` (b), `clock` (b) | `wait` holds a read until convergence (`Releases.WaitConverged`). |
@@ -210,7 +210,7 @@ and the folder `<name>/` where there is one).
 | Host groups: `host_groups`, `host_groups_support`, `host_group_proto`, `operator_host_groups`, `host_move`, `moving`, `facts`, `group_reach`, `prerequisites`, `operate`, `operator` | 4,485 | d | `hostkeeper_coordinator_groups`; `toml` | |
 | Hosts and inventory: `hosts`, `inventory`, `inventory_enrolled`, `inventory_memory`, `inventory_update`, `inventory_window` | 1,944 | d | `hostkeeper_coordinator_groups` | |
 | Enrollment service: `enrollment`, `operator_enrollment` | 3,139 | d | `hostkeeper_coordinator_enrollment`; `hostkeeper_enrollment` | Approval, nonces, renewal, retirement. |
-| Services: `service`, `services`, `service_ci`, `service_decide`, `service_enrollment`, `service_errors`, `service_groups`, `service_health`, `service_health_files`, `service_maintain`, `service_orders`, `service_put`, `service_repository`, `service_store` | 4,356 | d | `hostkeeper_coordinator_groups`; `toml` | `service.rs` holds the `Coordinator` every handler takes; it is ported with the store (step H8). |
+| Services: `service`, `services`, `service_ci`, `service_decide`, `service_enrollment`, `service_errors`, `service_groups`, `service_health`, `service_health_files`, `service_maintain`, `service_orders`, `service_put`, `service_repository`, `service_store` | 4,356 | d | `hostkeeper_coordinator_groups`; `toml` | `service.rs` holds the `Coordinator` every handler takes; it is ported with the fleet and the groups (step H9). |
 | Repositories: `repositories`, `repositories_support`, `repository_credential`, `repository_discover`, `repository_origin`, `repository_origin_support`, `repository_push`, `repository_serve`, `operator_repositories` | 2,215 | d | `hostkeeper_coordinator_groups`; `http_client` (b), `http_server` (b) | |
 | SSH certificate authority: `ssh_ca`, `ssh_cert`, `ssh_sign`, `ssh_ledger`, `ssh_operators`, `config_ssh` | 1,983 | c | `ssh_keys` (c), `crypto`; the signing rules in `hostkeeper_coordinator_ssh` | `ssh_cert.rs` writes the OpenSSH certificate bytes. The CA key never reaches a log, a message or a file. |
 | SSH tunnel: `ssh_access`, `ssh_book`, `ssh_book_memory`, `ssh_heartbeat`, `ssh_tunnel` | 2,241 | d | `hostkeeper_coordinator_ssh`; `grpc` | The tunnel carries bytes; it does not speak SSH. |
@@ -363,7 +363,7 @@ The Mojo rules of komira (M1 to M16) apply to all of this code and to every komi
   (the placer, the observer and the launchd crate here; `SystemUnits` and `LaunchUnits` in jobscheduler's crate). One
   module that reads the union of both property sets is imported by all of them.
 - **`plist` is a package.** jobscheduler's page chose about 30 lines over `xml` and no package. hostkeeper reads plists in
-  seven crates, binary ones too (managed preferences may be either, `crates/hostkeeper-enroll/src/managed.rs:14`), and
+  seven crates, binary ones too (managed preferences may be either, `crates/hostkeeper-enroll/src/managed.rs:8`), and
   writes them. Two users with a binary reader make it a package.
 - **No runtime protobuf reflection.** The coordinator's `releases.rs` and the daemon's `target.rs` read JSON through
   prost-reflect's dynamic messages today. In Mojo they use the generated types of `hostkeeper.release.v1`. `target.json`
@@ -440,7 +440,7 @@ checked against their seal).
 
 ### 3.3 Memory
 
-The services book nothing on top of `memory_schedulable_percent` (rule B14). The daemon keeps the unit's `MemoryMin=640M`
+No program adds a memory limit of its own. The daemon keeps the unit's `MemoryMin=640M`
 and `OOMScoreAdjust=-900`. Its buffers are bounded by its lanes: a child's output by `supervisor`'s cap, a download by a
 size-limited sink that hashes as it writes. The coordinator holds what its sessions, connections and the Xcode upload in
 flight hold, each bounded by a value at start.
@@ -569,7 +569,7 @@ path knows the language of a binary: it execs a file by path. So:
 6. **The capability words.** The first Mojo daemon announces what it serves, and at least what a working host needs:
    `heartbeat-v2`, `order-v1`, `grpc-v1`, `target-v1`, `install-v1`, `abort-v1`, `forced-v1`, `clear-record-v1`,
    `halt-v1`, `deferred-v1`, `verdict-acks-v1`, `repositories-v1`, `facts-v1` and `force-rollback-v1`
-   (`crates/hostkeeper-link/src/beat.rs:154,168-190`). The others (`operator-keys-v1`, `ssh-v1`, `prerequisites-v1`,
+   (`crates/hostkeeper-link/src/beat.rs:154,168-190`). The others (`private-repository-v1`, `operator-keys-v1`, `ssh-v1`, `prerequisites-v1`,
    `maintenance-v1`, `host-health-v1`) come with the steps that serve them (open question 7). The Mojo daemon sends its
    first heartbeat by gRPC and falls back to the JSON route on a transport failure.
 7. **The order:** the first Mojo release merges with the automatic desired version off for it (`RELEASE_SETS_DESIRED`
@@ -680,7 +680,7 @@ numbering, so the three lists are one.
 | H10 | `hostkeeper_coordinator_enrollment` | H7, H8 | approval, nonce and renewal cases; a host enrolled by the Rust coordinator renews against the Mojo one |
 | H11 | `hostkeeper_coordinator_api`: the listeners, the agent service, the JSON heartbeat route, the gateway, the operator services, login and accounts, the TLS reload | K19, K24, K32, K33, K48, K49, K55, H9, H10 | the frozen routes and the gateway vectors; a password hash written by Rust verifies; a session cookie without its CSRF header is refused |
 | H12 | `hostkeeper_coordinator_alerts`, `_maintenance`, `_xcode` | K51, H9 | the ported tests; an Xcode upload resumed at a byte offset completes; a range read of a stored archive |
-| H13 | `hostkeeper_coordinator_ssh` and `hostkeeper_coordinator_console`, with `hostkeeper_console` | K50, K52, K53, H11 | a certificate equals the Rust one for the same inputs; the tunnel carries bytes both ways; the console's session cases on a scripted `ipmitool` |
+| H13 | `hostkeeper_coordinator_ssh` and `hostkeeper_coordinator_console`, with `hostkeeper_console` | K50, K51, K52, K53, H11 | a certificate equals the Rust one for the same inputs; the tunnel carries bytes both ways; the console's session cases on a scripted `ipmitool` |
 | H14 | `hostkeeper_coordinator` and its program: start, the lanes, drain, the image | K24, H11, H12, H13 | the lane sizes on the start line; a store call waits for a session and the lane does not grow; the image's rules of `crates/xtask/tests/packaging/container.rs` |
 | H15 | The first Mojo coordinator: the rehearsal on a restored database, then a stop-first switch of one deployment (an operator step) | H4, H14, open question 4 | the gate of 5.3, items 1 to 3 |
 | H16 | `hostkeeper_steps`: the engine, the record, the seal, the layout, the self-update and the hand-over | K3, K28, K29, K46, K57, H3 | the step-record fixtures; the literal tree digest; the hand-over cases of `handover.rs`, with a Rust-written record |
