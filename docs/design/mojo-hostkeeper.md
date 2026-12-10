@@ -1,0 +1,788 @@
+# hostkeeper in Mojo: the package map, the threads, the build and the switch
+
+Status: **proposal, for review. Nothing on this page is built.** No komira package work and no port work starts before the
+owner approves this page. The Rust daemon keeps running every host, and the Rust coordinator keeps serving, until each
+host and each coordinator deployment switches. Until then the Rust tree gets its normal work, and the Mojo port follows
+main (Decision D10).
+
+This page says where every part of hostkeeper goes when hostkeeper is written in Mojo on top of komira. It uses the rule of
+the two pages before it, tierstore's (komira-ai/tierstore, `docs/design/mojo-tierstore.md`) and jobscheduler's
+(komira-ai/jobscheduler, `docs/design/mojo-jobscheduler.md`): a part that another komira module would plausibly use goes
+to komira; a part that only hostkeeper needs stays in this repository. It keeps **one komira package list and one
+numbering of komira steps with both pages**, so komira builds each common package once.
+
+Section 1 is the end state. Section 2 is the package map: the komira packages hostkeeper uses, then every crate and every
+major module of this workspace, then hostkeeper's own Mojo packages. Sections 3 to 5 say how it works: threads and I/O,
+the build, and the formats and the switch (how a host's daemon and the coordinator go to Mojo and back, and the
+update-hook contract). Section 6 is the order of work, one pull request per step, with the tests that fail first.
+Section 7 lists the decisions. Section 8 lists the open questions, each with a recommended answer.
+
+How the facts were found. **Measured:** every line count on this page, with the command of the appendix (production
+lines, the same rule as both sibling pages), at the commit this page was written on; the module rows of each crate add up
+to that crate's count. **Read:** each row names the file or the search it rests on. komira was read at its main branch on
+the day this page was written: the `README.md` of the packages under `src/`, the code of the packages this page names,
+and `docs/design/work_stealing_runtime.md` and `docs/design/native_packaging.md`. Where this page says komira does not
+have a thing, the search is named. **Inferred:** thread totals, lane sizes and anything marked "inferred"; none of it was
+measured on a running host.
+
+## 1. The end state
+
+- Seven shipped programs, written in Mojo and built in this repository against komira packages: `hostkeeper` (the
+  daemon, Linux and macOS), `hostkeeper-coordinator` (with its container image), `hostkeeper-coordinator-update` (the
+  coordinator's updater, today a binary of `crates/xtask`), `hk` (the operator's command line, Linux and macOS), `pxe`
+  (the network-install service), `hostkeeper-bootstrap` (the Mac's first install) and the example service `hello`.
+  These are the programs `.github/workflows/artifacts.yml` builds today (the `cargo build` lines of its build job).
+- Each program does what the Rust program does on main at the time of its step, no more. It reads the same flags and
+  configuration files. It writes the same files on disk. It speaks the same wires. Section 5.1 lists them.
+- The daemon and the coordinator run on komira's work-stealing runtime (tierstore's step K24), with every thread in a
+  lane of fixed size, set at start (section 3). No pool grows.
+- The reusable parts are komira packages. hostkeeper uses 45 komira packages: 22 as they are, 14 extended and 9 new,
+  of which 5 are new to the combined list (section 2.1 counts them).
+- hostkeeper keeps only hostkeeper logic, in 40 Mojo library packages and 7 programs under `src/` and `examples/` (section 2.3).
+- The operator web app (`ui/`) stays what it is: static HTML, CSS and JavaScript with no build step, served by the Mojo
+  coordinator (Decision D11). It runs in a browser, so it is not shipped program code in the sense of this page.
+- The gates stay Rust and judge both builds from outside until the last switch: the black-box contract suites, the
+  privileged tests, the UI tests and the hook conformance harness (Decision D7).
+- The Rust workspace is deleted after the last host and the last coordinator deployment have run the Mojo programs for
+  a set time (step H32).
+
+### 1.1 What does not change
+
+- The paths: `/etc/hostkeeper/hostkeeper.toml`, the state directory and its binary directory, the packages directory,
+  `facts.json`, `placed.json`, the host's enrollment store, the units, the plists, the OpenRC script and the packages
+  (`packaging/`).
+- The wires: `hostkeeper.agent.v1`, `hostkeeper.operator.v1` and `hostkeeper.release.v1`
+  (`crates/hostkeeper-proto/proto`), the JSON heartbeat route and the frozen JSON routes, the HTTP/JSON gateway, the
+  WebSocket routes of the console and the terminal, and the capability words of both sides.
+- The store: the Postgres schema `hostkeeper` and its 35 migration files, byte for byte, with the row protocols of the
+  multi-instance design ([coordinator-multi-instance.md](coordinator-multi-instance.md)).
+- The update-hook contract that the daemon runs for every service: the steps, the exit codes 0, 1, 75 and 76, the JSON
+  last line, the params file, the bounds ([host-updates.md](host-updates.md) section 3.2).
+- The configuration: every key of `hostkeeper.toml` and every flag of each program. No new key and no new flag comes
+  with the port (Decision D9): `hostkeeper.toml`'s loader refuses an unknown key, so a Rust daemon after a switch back
+  must read the same file.
+- A host keeps its enrolled key and certificate across the switch, so no host enrolls again.
+
+### 1.2 What is not ported
+
+- **Tools that are not shipped:** `xtask` (except the updater and `db-backup`, which are shipped code: section 2.2),
+  `coverage-gate`, `hostkeeper-measure`. They stay Rust while the Rust tree exists.
+- **The gates:** `hostkeeper-contract`, `hostkeeper-privileged`, `hostkeeper-ui-tests` and the conformance harness's
+  Rust form stay Rust until the last switch. Step H4 makes each one take the program under test by path, so they judge
+  a Mojo program as well (Decision D7).
+- **The coordinator's file store,** with `backup`, `restore` and `export`: the Mojo coordinator serves Postgres only
+  (Decision D5). The last Rust release keeps the file store until item C9 of
+  [coordinator-storage.md](coordinator-storage.md) retires it.
+- **Generators of checked-in code:** the `hk` command table and the UI's client are generated from the protobuf
+  descriptors by Rust code today (`crates/hostkeeper-hk`, `crates/hostkeeper-ui-tests`), and the additive check of the
+  protos compares descriptor sets (`crates/hostkeeper-proto/src/compat.rs`). They stay Rust tools that write checked-in
+  Mojo and JavaScript, with a freshness test (Decision D12), as jobscheduler's page does for `js-job-surface`.
+
+## 2. The package map
+
+Each row has one of five letters, as on the sibling pages:
+
+- **(a)** an existing komira package, used as it is;
+- **(b)** an existing komira package, extended (the row says what is added);
+- **(c)** a new komira package (the row names it and says who else can use it);
+- **(d)** hostkeeper-only Mojo code, in this repository;
+- **(e)** dropped: not written in Mojo.
+
+### 2.1 The komira packages: one list with tierstore's and jobscheduler's
+
+The column **ts** is tierstore's letter, **js** is jobscheduler's (section 2.1 of each page), **hk** is hostkeeper's. A dash
+means that repository does not use the package. **Steps** names the komira steps of the combined numbering (section 6.1)
+that hostkeeper needs for the package.
+
+**Used as they are (a): 22 packages.**
+
+| Package | ts | js | hk | What hostkeeper uses it for | Evidence |
+|---|---|---|---|---|---|
+| `json` | a | a | a | the heartbeat JSON, the state files, the hook's last line, `target.json`; a number keeps its source text | komira `json/README.md`; serde is in 17 crates (`grep -l serde crates/*/Cargo.toml`) |
+| `log` | a | a | a | replaces `tracing` (the coordinator's 121 files that use it change line by line) | `grep -rln 'tracing::' crates/hostkeeper-coordinator/src` |
+| `connect` | a | a | a | the coordinator's gRPC server and the gateway's routing: `POST /<package>.<Service>/<Method>` is Connect's unary JSON path; hostkeeper keeps its own refusal shape, bearer and cookie admission | komira `connect/README.md`; `crates/hostkeeper-coordinator/src/grpc/gateway.rs` |
+| `grpc` | a | a | a | the daemon's and `hk`'s gRPC client, unary and the bidirectional stream of `Ssh/Tunnel` | komira `grpc/README.md`; `crates/hostkeeper-link/src/grpc.rs`, `crates/hostkeeper-hk/src/ssh/` |
+| `protobuf`, `proto_codec` | a | a | a | messages generated from the same `.proto` files, binary and proto3 canonical JSON; replaces prost and prost-reflect | komira `proto_codec/README.md`; no runtime descriptor pool in komira (`grep -rliE 'DescriptorPool\|DynamicMessage' src`: none) |
+| `jose`, `jwks`, `http_auth` | – | – | a | RS256 verification of CI's OIDC tokens with the RFC 8725 gate; the issuer's key set fetched and cached | komira `jose/README.md`, `jwks/README.md`, `http_auth/jwks_fetch.mojo`; `crates/hostkeeper-oidc/src/lib.rs` |
+| `encoding` | a | a | a | hex, base64, PEM armor | komira `encoding/src/encoding/pem.mojo` |
+| `datetime` | a | a | a | certificate validity, RFC 3339 times | `crates/hostkeeper-enrollment` (`time`) |
+| `komira_error`, `awslc` | a | a | a | the error type; aws-lc under `crypto` (replaces ring) | komira `awslc/README.md` |
+| `fs` | a | a | a | `write_file_atomic` for the state files of both programs | komira `fs/README.md` |
+| `runtime_paths` | a | a | a | scratch folders in tests | komira `runtime_paths/README.md` |
+| `host_probe` | a | a | a | the CPUs and memory the process may use: the worker count, the daemon's capacity report | komira `host_probe/README.md`; `crates/hostkeeper-daemon/src/capacity.rs` |
+| `supervisor` | b | b | a | every child the daemon and the coordinator start: hook steps through `systemd-run --wait`, `apt-get`, `launchctl`, `ipmitool`, `smartctl`, `sshd -t`, `gh`, with a deadline and an output cap (`run_with_timeout`, tierstore's K23, on main), a stdin pipe and its own process group | komira `supervisor/README.md`; six hand-written reader-and-watchdog loops today (`crates/hostkeeper-observe/src/command.rs:83`, `crates/hostkeeper-launchd/src/launchctl.rs:138`, `crates/hostkeeper-daemon/src/line_process.rs:67`, and others) |
+| `db` | – | a | a | the pool under `db_postgres`; hostkeeper keeps its own migration runner (one transaction per file, the `older-releases` header, the additive lint), which komira's `MigrationRunner` does not have | komira `db/migration.mojo:1-40`; `crates/hostkeeper-coordinator/src/store/postgres/migrate.rs:1-30` |
+| `compression`, `zlib` | – | a | a | gzip, zstd and xz payloads of a `.deb` in `pxe` (one-shot decode) | `crates/hostkeeper-pxe/src/deb.rs:105-131`; komira `compression/README.md` |
+| `rate_limit` | – | – | a | the login limiter (a fixed window per key) | `crates/hostkeeper-coordinator/src/login.rs` |
+| `db_sqlite` | – | a | a | tests only: making rasdaemon-shaped database files; the daemon itself keeps its lock-free reader (section 2.4) | `rusqlite` is a dev-dependency of `crates/hostkeeper-daemon` only |
+
+**Extended (b): 14 packages.**
+
+| Package | ts | js | hk | What hostkeeper adds, beyond the sibling pages | Steps | Evidence |
+|---|---|---|---|---|---|---|
+| `async_rt` | b | b | b | IPv6 listen addresses; UDP sockets bound to an interface with broadcast (DHCP and TFTP); a Unix datagram send (`sd_notify`). The rest is K6, K24 and K29. | K6, K24, K29, K55, K56 | komira `async_rt/README.md` (IPv4 TCP only); `crates/hostkeeper-pxe/src/serve.rs`; `crates/hostkeeper-daemon/src/notify.rs` |
+| `clock` | b | b | b | nothing beyond K3: the `Clock` trait with a manual clock replaces the `UnixClock` and `Sleeper` ports of each crate | K3 | `crates/hostkeeper-link/src/lib.rs`, `crates/hostkeeper-enrollment/src/lib.rs` |
+| `libc` | b | b | b | the trusted open (a regular file, no link, no FIFO wait, owner and mode checked on the descriptor), repeated today in many crates (`grep -rl O_NOFOLLOW crates/*/src`); `getxattr` (the Mac's quarantine check); `ioctl` for `/dev/ipmi0` | K4, K30, K57 | `crates/hostkeeper-config/src/trust.rs`, `crates/hostkeeper-wire/src/secret.rs`, `crates/hostkeeper-install/src/macos_pkg/signers.rs`; `crates/hostkeeper-daemon/src/ipmi.rs` |
+| `sync` | a | b | b | nothing beyond K28 (a timed wait) | K28 | `crates/hostkeeper-openrc`, `crates/hostkeeper-steps/src/deadman.rs` |
+| `containers` | b | b | b | nothing beyond K27: `SortedMap` and `SortedSet`; `BTreeMap` is used in almost every crate | K27 | `grep -rl BTreeMap crates/*/src` |
+| `http_server` | b | b | b | an upgrade hook that hands the connection to a handler after `101` (the WebSocket routes); a ranged answer from a file (the Xcode store) | K19, K33, K51 | komira `http_server/README.md` (`grep -in upgrade`: none); `crates/hostkeeper-coordinator/src/console/route.rs`, `xcode_get.rs` |
+| `http_core` | a | b | b | nothing beyond K32: client authentication, the peer chain, a certificate swap for new handshakes (replaces `crates/hostkeeper-tls`) | K32 | `crates/hostkeeper-tls/src/source.rs`; komira `http_core/tls/s2n_shim.mojo` |
+| `http_client` | a | b | b | nothing beyond K31 and tierstore's streaming transport K13 (downloads of whole packages to a file, `hk xcode add`'s resumed upload) | K13, K31 | `crates/hostkeeper-package/src/net.rs`; `crates/hostkeeper-hk/src/xcode_push/` |
+| `crypto` | b | b | b | certificate issuing: a DER writer, PKCS#10 parse and build, an X.509 certificate builder and signer, P-256 keys in SEC1 and PKCS#8 PEM, the check that a key matches a certificate; Argon2id | K32, K47, K48 | komira `crypto/src/crypto/cert/` (parse and verify only; `grep -rli 'csr\|pkcs10' src/crypto`: none); `crates/hostkeeper-enrollment/src/ca/`, `crates/hostkeeper-enroll/src/key.rs` |
+| `password` | – | – | b | the Argon2id PHC form (`$argon2id$v=19$m=..,t=..,p=..$salt$hash`) beside today's PBKDF2 form; hashes the Rust coordinator stored must verify | K48 | komira `password/README.md` (PBKDF2 only); `crates/hostkeeper-coordinator/src/password.rs:1-12` |
+| `toml` | c | a | b | a writer: `hostkeeper-bootstrap` writes `hostkeeper.toml` and a signers file (the reader landed as K9) | K59 | komira `toml/README.md` ("It does not write TOML"); `crates/hostkeeper-bootstrap/src/settings.rs:443-466` |
+| `db_postgres` | – | b | b | sessions without TLS: the DSN file allows `sslmode` `disable` and `prefer` only (`dsn.rs`), and komira's client always starts TLS | K35, K58 | komira `db_postgres/README.md`; `crates/hostkeeper-coordinator/src/store/postgres/dsn.rs:1-30` |
+| `net` | – | a | b | IPv6 addresses (listen addresses, PROXY protocol sources, URL literals) | K55 | komira `net/README.md` ("It resolves IPv4 only"); `crates/hostkeeper-coordinator/src/config_listen.rs`, `crates/hostkeeper-config/src/url.rs` |
+| `xml` | – | b | b | nothing beyond K45 (a plist's `DOCTYPE`); the plist reader and writer are the new `plist` below | K45 | `crates/hostkeeper-daemon/src/mac_config.rs` |
+
+**New (c): 9 packages.** Each name was checked against the names under komira's `src/` (`ls src`).
+
+| Package | ts | js | hk | What it holds | Who else uses it | Steps |
+|---|---|---|---|---|---|---|
+| `cli_flags` | – | c | c | jobscheduler's flag parser. hostkeeper needs repeatable and conflicting flags, subcommands (`ssh-ca init`, `maintenance-hook <step>`) and a flags file read as flags (the coordinator's `serve.toml`). It replaces `clap` in every shipped program. | jobscheduler, tierstore | K25 |
+| `tar` | – | c | c | jobscheduler's tar package: `pxe` reads the `data.tar` of each `.deb`; the updater and the tests read release tarballs | jobscheduler | K36 |
+| `hostkeeper_hook` | – | c | c | the whole update-hook contract, from this repository's `crates/hostkeeper-hook` (section 2.4): the service side of K26, and the updater side (the `next` table: what the updater runs after each outcome), the readers of `systemctl show` and `launchctl print`, and the conformance harness as a module | tierstore, jobscheduler, and every service a host runs | K26, K46 |
+| `macos_sys` | – | c | c | jobscheduler's Darwin package: `proc_pidinfo`, `sysctlbyname` (`kern.bootsessionuuid`, the Mac's capacity) | jobscheduler | K44 |
+| `websocket` | – | – | c | RFC 6455, server side: the handshake and accept key, masked frames with a size limit, ping, pong, close, UTF-8 text. Lifted from komira's `relay` (`ws_frame.mojo`, `ws_handshake.mojo`), which then depends on it. | `relay` | K50 |
+| `ssh_keys` | – | – | c | OpenSSH key and certificate bytes: `ssh-ed25519` keys, OpenSSH user and host certificates of that key type, signed with Ed25519, `SHA256:` fingerprints | any komira service that hands out SSH access | K52 |
+| `ssh_client` | – | – | c | an SSH client transport: `curve25519-sha256`, one AEAD cipher, `ssh-ed25519` host keys checked against a pin before any credential, user authentication by certificate, one session channel with a pty and a shell | any komira tool that opens a shell on a host; komira has no SSH code (`grep -rli ssh src --include=*.mojo`: comments only) | K53 |
+| `plist` | – | – | c | Apple property lists: the XML and the binary (`bplist00`) reader, the XML writer | jobscheduler (`version.plist`, `diskutil -plist`, the `.mobileconfig`), which its page reads over `xml` | K54 |
+| `unicode_norm` | – | – | c | NFKC normalisation, exact for the Unicode version of the Rust crate, applied to a password before it is hashed | any komira login that stores passwords | K49 |
+
+**Counts.** A row that names several packages counts each one. hostkeeper uses 45 komira packages: 22 as they are, 14
+extended and 9 new. Of the 9 new ones, 4 are already on jobscheduler's list (`cli_flags`, `tar`, `hostkeeper_hook`,
+`macos_sys`) and 5 are new to the combined list (`websocket`, `ssh_keys`, `ssh_client`, `plist`, `unicode_norm`).
+
+**Landed since the sibling pages were written** (by package name and README on komira main): `toml` (a reader; K9),
+`fuse` (the codec; K21a) and `supervisor`'s `run_with_timeout` (K23). Not landed: `cli_flags`, `hostkeeper_hook`,
+`tar`, `macos_sys`, the `clock` trait, `SortedMap`, the `libc` calls of K4, K5 and K30, and the work-stealing runtime
+(its design, `docs/design/work_stealing_runtime.md`, says "design, not built").
+
+**Not used, and why.** `metrics`: hostkeeper serves no metrics (`grep -rn '/metrics' crates --include=*.rs` finds only
+the coordinator's read of the job server's page; `render_metrics` in `crates/hostkeeper-tls` has no caller outside
+tests). The coordinator reads four names from that page (`placements.rs:9-16`), with a reader of about one screen that
+stays hostkeeper code. `metrics_reader` is a store query seam, not a text reader. `objectstore*`, `aws_*`, `oci`,
+`cgroup`, `fuse`, `byte_buffer`: no hostkeeper part stores objects, runs containers or mounts trees. `totp`: the one
+hit is a test string (`accounts_tests.rs:331`). `login_tokens`, `auth_store`, `device_login`: their stored forms differ
+from the coordinator's tables, which a switch back must still read.
+
+**Candidates that are not komira packages, and why.**
+
+| Need | Answer | Evidence |
+|---|---|---|
+| Sigstore attestation | Not a package. hostkeeper never verifies a bundle in process: it runs the pinned `gh attestation verify` offline as a child with `--custom-trusted-root`. The Mojo programs run the same child through `supervisor`. | `crates/hostkeeper-package/src/gh.rs:1-40`; `grep -rliE 'sigstore\|dsse\|in_toto' src` in komira: generated clients only |
+| OpenPGP | Not a package. hostkeeper reads only the primary-key fingerprints of a keyring (packet headers, SHA-1 or SHA-256 of the key material); apt checks the signatures. The scanner stays in `hostkeeper_release`. | `crates/hostkeeper-release/src/registry.rs:224-267` |
+| DHCP and TFTP | Not a package. The codecs are hostkeeper's (`hostkeeper_pxe_packets`); only the UDP sockets go to komira (K56). | `crates/hostkeeper-pxe-packets/src/lib.rs` |
+| IPMI | Not a package. The coordinator runs `ipmitool`; the daemon reads `/dev/ipmi0` with one `ioctl` (K57) and its own framing in `hostkeeper_daemon_health`. | `crates/hostkeeper-coordinator/src/console/ipmitool.rs`; `crates/hostkeeper-daemon/src/ipmi.rs` |
+| The PROXY protocol | Not a package yet: no second user (`grep -rli 'proxy protocol' src --include=README.md` in komira: none). It stays in `hostkeeper_coordinator_api`. | `crates/hostkeeper-coordinator/src/proxy_protocol.rs:1-8` |
+| `ar` (the outer container of a `.deb`) | Not a package: one screen, in `hostkeeper_pxe`. | `crates/hostkeeper-pxe/src/deb.rs` |
+| A protobuf descriptor package | Not now: the generators and the additive check stay Rust (section 1.2). | `crates/hostkeeper-proto/src/compat.rs` |
+
+### 2.2 Every Rust crate, and every major module of the coordinator and the daemon
+
+The disposition column gives the main letter. The "goes to" column names the komira packages (from 2.1, with their
+letter) and the hostkeeper packages (from 2.3). The workspace has 265,433 production lines in 33 crates under `crates/`,
+and `examples/hello` has 1,580 more (measured).
+
+**`crates/hostkeeper-coordinator`: 94,949 lines.** Each row names its modules under `src/` (a module is `<name>.rs`
+and the folder `<name>/` where there is one).
+
+| Modules | Lines | Disp. | Goes to | Notes and evidence |
+|---|---:|---|---|---|
+| Start, flags and config: `main`, `lib`, `config`, `config_bound`, `config_database`, `config_error`, `config_file`, `config_job_server`, `config_listen`, `config_retired`, `config_secs`, `config_state`, `config_stop`, `features`, `stamp`, `identity`, `jobs`, `queue`, `retry`, `defer`, `intents`, `acks`, `log_records`, `lock`, `marks_support`, `testutil`; and `build.rs` (40) | 5,661 | d | `hostkeeper_coordinator`; `cli_flags` (c), `toml` (b), `log`, `async_rt` (b) | `serve`, `backup`, `restore`, `export`, `ssh-ca`, `check-ca` (`config.rs:183-195`). The flags file is flags (`config_file.rs:1-20`). The retired `--mdm-*` flags are still accepted and ignored (`config_retired.rs:1-8`): deployments pass them. `jobs` claims periodic jobs from the database (`jobs.rs:105`). |
+| Listeners: `listen`, `graceful`, `health`, `http`, `live`, `status`, `proxy_protocol`, `ui`, `version_route` | 2,774 | b | `http_server` (b), `http_core` (b); the PROXY reader and the UI file server in `hostkeeper_coordinator_api` | hyper and tokio-rustls with a task per connection today (`listen.rs:33-54,268`). komira's `http_server` serves no static files (its README), so the UI file server stays here. |
+| `websocket` | 313 | c | `websocket` (c) | RFC 6455 server side (`websocket.rs:1-8`). |
+| `grpc` (agent service, gateway, operator services) | 4,881 | d | `hostkeeper_coordinator_api`; `connect`, `proto_codec`, `hostkeeper_wire` | The heartbeat has two transports, gRPC and the frozen JSON route, which must decide alike (`grpc/tests/heartbeat.rs:1-5`). The gateway maps refusals to its own closed error set (`docs/gateway.md`). |
+| `store` (the Backend trait, the files backend, the fake, Postgres) | 12,612 | d | `hostkeeper_coordinator_store`; `db_postgres` (b), `db` | The Postgres store, its 35 migrations as data files, the shared fence lock and the row protocols. The files backend is not ported (Decision D5); the fake is, for tests. One conformance suite runs over every backend (`store/conformance_tests.rs`). |
+| State: `desired`, `desired_edit`, `desired_file`, `desired_groups`, `desired_limits`, `registry`, `trusted_publishers`, `trusted_root`, `jti_file`, `verdicts`, `verdict_file`, `write_record`, `ca_check` | 3,629 | d | `hostkeeper_coordinator_store`; `json`, `crypto` | The `*_file` modules are file-store forms (not ported); the rest are the records over the Backend. |
+| Ops and audit: `ops`, `ops_audit_only`, `ops_edit`, `ops_file`, `ops_hooks`, `ops_pending`, `audit_actions`, `audit_file` | 3,448 | d | `hostkeeper_coordinator_store` | The action strings are API (`audit_actions.rs`). `audit_file` and `ops_file` are file-store forms. |
+| `backup`, `transfer` | 1,225 | e | — | The file store's verbs and the move between backends (`transfer.rs:1-12`). They stay in the last Rust release (Decision D5). |
+| Lab layout: `layout`, `operator_layout` | 2,233 | d | `hostkeeper_coordinator_groups` | |
+| Login and accounts: `login`, `login_routes`, `login_support`, `session`, `password`, `accounts`, `operator_accounts`, `initial_admin`, `tokens`, `operator_keys` | 4,969 | b | `crypto` (b: Argon2id), `password` (b), `unicode_norm` (c), `rate_limit`; the rest in `hostkeeper_coordinator_api` | Argon2id PHC strings over NFKC (`password.rs:1-12,33,150`). An operator whose stored hash cannot be verified is locked out, so step H11's tests verify hashes the Rust coordinator wrote. |
+| Outbound reads: `job_server`, `origin_https`, `placements` | 760 | d | `hostkeeper_coordinator_groups`; `http_client` (b) | The job server's `/metrics` page (four names) and a repository origin over HTTPS, whose credential never reaches a log line (`repository_origin.rs:23-25`). |
+| Decision: `decide`, `group_decision_support`, `group_scope`, `install_order`, `orderable` | 1,468 | d | `hostkeeper_decide`; `containers` (b) | Pure. The recorded sequences pin its answers (`tests/fixtures/recorded/sequences/`). |
+| Update plans: `stages`, `canary`, `bake`, `plan_memo`, `rollouts`, `rollouts_calls_support`, `group_rollouts` | 2,218 | d | `hostkeeper_decide` | |
+| Fleet view and waits: `fleet`, `fleet_autoretry`, `fleet_groups`, `fleet_orders`, `fleet_retry`, `fleet_shared`, `converge`, `group_converge`, `wait`, `silent`, `failed_hosts`, `running` | 3,681 | d | `hostkeeper_coordinator_fleet`; `async_rt` (b), `clock` (b) | `wait` holds a read until convergence (`Releases.WaitConverged`). |
+| Halts: `halt`, `halt_heal`, `group_halt`, `reconcile`, `clear_record` | 1,739 | d | `hostkeeper_coordinator_fleet` | |
+| Forces: `force`, `force_rollback`, `auto_force`, `group_force`, `readiness_restart`, `self_heal` | 1,606 | d | `hostkeeper_coordinator_fleet` | |
+| Assignment: `assign`, `assign_support`, `assignment`, `group_assign`, `group_uninstall`, `holds`, `membership` | 1,934 | d | `hostkeeper_coordinator_fleet` | |
+| Orders and picks: `orders`, `order_terms`, `releases`, `picks`, `macos_resolve`, `index_set_support`, `agent_service` | 1,751 | d | `hostkeeper_coordinator_fleet`; `hostkeeper_release` | `releases.rs` reads release targets from JSON through prost-reflect today; in Mojo, generated types (section 2.4). |
+| Host groups: `host_groups`, `host_groups_support`, `host_group_proto`, `operator_host_groups`, `host_move`, `moving`, `facts`, `group_reach`, `prerequisites`, `operate`, `operator` | 4,485 | d | `hostkeeper_coordinator_groups`; `toml` | |
+| Hosts and inventory: `hosts`, `inventory`, `inventory_enrolled`, `inventory_memory`, `inventory_update`, `inventory_window` | 1,944 | d | `hostkeeper_coordinator_groups` | |
+| Enrollment service: `enrollment`, `operator_enrollment` | 3,139 | d | `hostkeeper_coordinator_enrollment`; `hostkeeper_enrollment` | Approval, nonces, renewal, retirement. |
+| Services: `service`, `services`, `service_ci`, `service_decide`, `service_enrollment`, `service_errors`, `service_groups`, `service_health`, `service_health_files`, `service_maintain`, `service_orders`, `service_put`, `service_repository`, `service_store` | 4,356 | d | `hostkeeper_coordinator_groups`; `toml` | `service.rs` holds the `Coordinator` every handler takes; it is ported with the store (step H8). |
+| Repositories: `repositories`, `repositories_support`, `repository_credential`, `repository_discover`, `repository_origin`, `repository_origin_support`, `repository_push`, `repository_serve`, `operator_repositories` | 2,215 | d | `hostkeeper_coordinator_groups`; `http_client` (b), `http_server` (b) | |
+| SSH certificate authority: `ssh_ca`, `ssh_cert`, `ssh_sign`, `ssh_ledger`, `ssh_operators`, `config_ssh` | 1,983 | c | `ssh_keys` (c), `crypto`; the signing rules in `hostkeeper_coordinator_ssh` | `ssh_cert.rs` writes the OpenSSH certificate bytes. The CA key never reaches a log, a message or a file. |
+| SSH tunnel: `ssh_access`, `ssh_book`, `ssh_book_memory`, `ssh_heartbeat`, `ssh_tunnel` | 2,241 | d | `hostkeeper_coordinator_ssh`; `grpc` | The tunnel carries bytes; it does not speak SSH. |
+| SSH terminal: `ssh_client`, `ssh_terminal`, `ssh_terminal_route` | 985 | c | `ssh_client` (c), `ssh_keys` (c), `websocket` (c) | The UI's terminal: the coordinator opens SSH to a host's `sshd` over the tunnel (`ssh_client.rs:1-30`, `russh` today). |
+| `console` (the broker, its routes and the `ipmitool` children) | 4,224 | d | `hostkeeper_coordinator_console`; `hostkeeper_console`, `websocket` (c), `supervisor` | A reader and a writer thread per `ipmitool` child today (`console/ipmitool.rs:141,169`). |
+| Alerts: `alerts`, `alerts_book`, `alerts_cause`, `alerts_failures`, `alerts_health`, `alerts_journal`, `alerts_kind`, `alerts_log`, `alerts_maintenance`, `alerts_notes`, `alerts_prerequisites`, `alerts_repair`, `alerts_rows`, `alerts_services`, `alerts_thresholds`, `alerts_updates`, `group_alerts` | 4,042 | d | `hostkeeper_coordinator_alerts` | |
+| Hardware log and baselines: `hardware_log`, `hardware_files`, `baseline`, `baseline_files`, `baseline_judge`, `host_health` | 1,723 | d | `hostkeeper_coordinator_alerts` | |
+| Kept reports: `bmc_report`, `serial_console_report`, `full_disk_access`, `remote_login_probe` | 346 | d | `hostkeeper_coordinator_alerts` | |
+| Maintenance: `maintenance`, `maintenance_effective`, `maintenance_mac`, `maintenance_operator`, `maintenance_policy`, `maintenance_runs`, `maintenance_service`, `maintenance_xcode`, `decide_maintenance`, `config_maintenance` | 3,077 | d | `hostkeeper_coordinator_maintenance` | `decide_maintenance` runs in the same transaction as `decide`. |
+| Xcode store and feed: `xcode_store`, `xcode_put`, `xcode_put_range`, `xcode_partial`, `xcode_get`, `xcode_files`, `xcode_feed`, `xcode_service`, `config_xcode` | 3,287 | d | `hostkeeper_coordinator_xcode`; `http_server` (b: ranged answers), `crypto` | |
+
+**`crates/hostkeeper-daemon` and `crates/hostkeeper`: 48,203 lines** (48,164 and 39). `maintenance_hook/` is split
+between two rows by its common and Linux kinds and its macOS kinds.
+
+| Modules | Lines | Disp. | Goes to | Notes and evidence |
+|---|---:|---|---|---|
+| Start-up: `start`, `boot`, `boot_step`, `notify`, `shutdown_probe`, `terminate`, `watchers`, `run_units`, `unit_links`, `package_dirs`, `layout`, `files`, `stamp`, `unix_clock`, `lib` | 3,136 | d | `hostkeeper_daemon`; `async_rt` (b: `sd_notify` by K56), `libc` (b), `clock` (b) | The daemon reads two variables of the environment, `NOTIFY_SOCKET` and `WATCHDOG_USEC` (`cli.rs:307-314`), set by systemd: the Mojo daemon reads those two and no other (rule S2). |
+| Executor: `executor`, `verb`, `verbs`, `checks`, `entry`, `locks`, `halt`, `pin`, `refusal`, `hook_log` | 5,189 | d | `hostkeeper_daemon`; `hostkeeper_hook` (c), `hostkeeper_steps` | One order at a time under the service lock and the step lock. |
+| Built-in steps: `builtin`, `place`, `prune`, `uninstall`, `rollback_floor` | 1,397 | d | `hostkeeper_daemon` | |
+| Self-update: `selfupdate`, `handover`, `seed`, `packaged`, `own_package`, `own_job` | 1,335 | d | `hostkeeper_daemon`; `libc` (b: `execv` keeping the pid) | The switch of a host (section 5.4) is this row. |
+| Links: `links`, `link_adapters`, `coordinator_address`, `facts_file`, `host_identity`, `identity_group`, `node`, `console` | 2,659 | d | `hostkeeper_daemon`; `hostkeeper_link`, `hostkeeper_enroll` | |
+| Packages: `packages`, `real_packages`, `installed`, `installers`, `archive_versions`, `coordinator_store`, `macos_pkg` | 1,052 | d | `hostkeeper_daemon`; `hostkeeper_package`, `hostkeeper_install` | |
+| Repositories: `repository`, `repositories`, `repository_push`, `mirror`, `target` | 2,419 | d | `hostkeeper_daemon`; `proto_codec` | `target.rs` reads the sealed `target.json` through prost-reflect today; in Mojo, generated types. |
+| Linux maintenance look: `maintenance_apt`, `maintenance_dnf`, `maintenance_apk`, `maintenance_host`, `maintenance_reboot`, `maintenance_collect`, `maintenance_collectors`, `maintenance_facts`, `maintenance_own` | 1,903 | d | `hostkeeper_daemon_maintenance`; `supervisor` | |
+| Maintenance run and hook: `maintenance_run`, `maintenance_linux`, `maintenance_state`, `maintenance_hook` (common and Linux kinds) | 4,484 | d | `hostkeeper_daemon_maintenance`; `hostkeeper_hook` (c), `toml` | `hostkeeper maintenance-hook <step>`: the OS maintenance hook. |
+| macOS maintenance: `maintenance_macos`, `maintenance_mac`, `maintenance_mdm`, `maintenance_softwareupdate`, `maintenance_xcode`, `maintenance_plist`, `maintenance_account`, `maintenance_boot`, `maintenance_hook` (macOS kinds), `update_account`, `update_account_make`, `update_account_make_fake`, `xcode_clt`, `prerequisites` | 7,130 | d | `hostkeeper_daemon_mac`; `plist` (c), `macos_sys` (c), `supervisor` | |
+| Health core: `health_state`, `host_health`, `capacity`, `filesystems`, `hardware_sources`, `serial_baseline` | 2,147 | d | `hostkeeper_daemon_health`; `host_probe`, `libc` (b: `statvfs`) | |
+| Linux hardware: `kernel_log`, `kernel_files`, `kernel_sources`, `rasdaemon`, `sqlite_read`, `smart`, `hwmon` | 4,299 | d | `hostkeeper_daemon_health`; `supervisor` | `sqlite_read` reads rasdaemon's database without a lock, so rasdaemon's writer is never held back (`sqlite_read.rs:1-22`); it stays hostkeeper code. |
+| BMC and IPMI: `ipmi`, `bmc`, `sel`, `sel_source`, `sel_tables`, `sdr` | 1,815 | d | `hostkeeper_daemon_health`; `libc` (b: `ioctl`) | `ipmi-rs` today (`ipmi.rs:8,29`). |
+| macOS hardware: `mac_health`, `mac_disk`, `mac_panic`, `mac_thermal`, `mac_capacity`, `mac_runs` | 1,925 | d | `hostkeeper_daemon_mac`; `plist` (c), `macos_sys` (c) | |
+| macOS platform: `adapters`, `mac`, `mac_config`, `mac_files`, `launchd_plist`, `auto_install`, `keep_awake`, `full_disk_access`, `remote_login_probe`, `line_process` | 2,329 | d | `hostkeeper_daemon_mac`; `hostkeeper_launchd`, `plist` (c) | `adapters` and `line_process` serve Linux too; they go to `hostkeeper_daemon` if the split asks. |
+| SSH host setup: `ssh_host`, `ssh_host_mac`, `ssh_setup`, `ssh_files`, `ssh_effective`, `authorized_keys`, `operator_keys`, `login_account`, `mac_ssh` | 3,030 | d | `hostkeeper_daemon_ssh`; `libc` (b: the `*at` calls), `supervisor` (`sshd -t`) | The managed block of `authorized_keys` is a stored format (5.1). |
+| Command line: `cli`, `local`, and `crates/hostkeeper` | 1,467 | d | `hostkeeper` (the binary), `hostkeeper_daemon`; `cli_flags` (c) | The local verbs `activate`, `pin`, `unpin`, `renew` stay: the break-glass runbook uses them. |
+| `observer` | 299 | d | `hostkeeper_daemon`; `hostkeeper_observe` | |
+| `testing` | 188 | d | tests of `hostkeeper_daemon` | |
+
+**The other 30 crates, and `examples/hello`.** A crate with clearly separate parts has a row per part.
+
+| Crate or part | Lines | Disp. | Goes to | Notes and evidence |
+|---|---:|---|---|---|
+| `hostkeeper-hook`: the contract (steps, params, exit codes, last line, the `next` table) | 1,053 | c | `hostkeeper_hook` (c) | The contract's own crate, which jobscheduler's agent already uses from git for its harness (section 2.4). |
+| `hostkeeper-hook`: the conformance harness (feature `conformance`) | 1,676 | c | `hostkeeper_hook` (c), its module `conformance` | A service's tests import one package. |
+| `hostkeeper-steps`: the engine (runner, record, resume, dead-man, force, artifact, seal, capture, launcher port) | 3,991 | d | `hostkeeper_steps`; `hostkeeper_hook` (c), `clock` (b), `sync` (b), `crypto` | |
+| `hostkeeper-steps`: self-update, layout, prune, hand-over, bad versions | 1,523 | d | `hostkeeper_steps`; `libc` (b: link swap by `renameat`) | |
+| `hostkeeper-steps`: the maintenance turn | 1,076 | d | `hostkeeper_steps` | |
+| `hostkeeper-steps`: the systemd launcher | 540 | d | `hostkeeper_steps`; `supervisor` | `systemd-run --wait --collect --pipe` per step. |
+| `hostkeeper-install`: core (registry, announce, lock, version directory) | 1,927 | d | `hostkeeper_install`; `libc` (b), `crypto` | |
+| `hostkeeper-install`: the repository installer (apt) | 3,758 | d | `hostkeeper_install`; `supervisor` | |
+| `hostkeeper-install`: the `macos-pkg` installer | 2,193 | d | `hostkeeper_install`; `plist` (c), `supervisor` | `pkgutil --check-signature` checks the signature. |
+| `hostkeeper-package`: pinned fetch and stores | 1,982 | d | `hostkeeper_package`; `http_client` (b), `crypto`, `toml` | |
+| `hostkeeper-package`: attestation (bundle, `gh`) | 631 | d | `hostkeeper_package`; `supervisor`, `crypto` | |
+| `hostkeeper-placed` | 1,382 | d | `hostkeeper_placed`; `libc` (b), `json`, `hostkeeper_hook` (c: the unit readers) | `placed.json` keeps unknown keys on every write. |
+| `hostkeeper-observe` | 2,174 | d | `hostkeeper_observe`; `supervisor`, `crypto`, `hostkeeper_hook` (c) | |
+| `hostkeeper-link`: the heartbeat loop, orders, deferral, certificate source | 4,252 | d | `hostkeeper_link`; `clock` (b), `async_rt` (b) | |
+| `hostkeeper-link`: transports (JSON and gRPC over mutual TLS, dial, reach) | 1,802 | d | `hostkeeper_link`; `http_client` (b), `grpc`, `net` (b) | The certificate pair is read again at every heartbeat. |
+| `hostkeeper-link`: wire mappings | 1,031 | d | `hostkeeper_link`; `proto_codec` | |
+| `hostkeeper-enroll`: enrollment and renewal core | 2,240 | d | `hostkeeper_enroll`; `crypto` (b: P-256 PKCS#8, PKCS#10) | |
+| `hostkeeper-enroll`: gRPC client and certificate probe | 849 | d | `hostkeeper_enroll`; `grpc`, `http_core` (b) | |
+| `hostkeeper-enroll`: host claims, Mac managed preferences | 502 | d | `hostkeeper_enroll`; `plist` (c) | |
+| `hostkeeper-launchd`: `launchctl`, service manager, unit control | 1,671 | d | `hostkeeper_launchd`; `supervisor`, `hostkeeper_hook` (c) | |
+| `hostkeeper-launchd`: plists, step launcher, process probe, boot id | 1,383 | d | `hostkeeper_launchd`; `plist` (c), `macos_sys` (c) | |
+| `hostkeeper-openrc` | 917 | d | `hostkeeper_openrc`; `supervisor`, `sync` (b) | |
+| `hostkeeper-wire`: heartbeat JSON, names, version | 2,463 | d | `hostkeeper_wire`; `json`, `containers` (b) | Two version grammars exist today (`hostkeeper-config/src/names.rs:58-65` and `src/version.rs:19` here); both stay, byte for byte. |
+| `hostkeeper-wire`: certificate identity, secret files, operator keys, prerequisites | 774 | d | `hostkeeper_wire`; `crypto` (b), `libc` (b: the trusted open) | |
+| `hostkeeper-release`: manifest, target, receipt, staged tree, grammars | 1,725 | d | `hostkeeper_release`; `proto_codec` | |
+| `hostkeeper-release`: repository registry, keyring fingerprints, descriptor | 1,183 | d | `hostkeeper_release`; `crypto`, `json` | |
+| `hostkeeper-config` | 1,623 | d | `hostkeeper_config`; `toml`, `libc` (b) | The strict loader of `hostkeeper.toml`: an unknown key is refused by name. |
+| `hostkeeper-tls` | 610 | b | `http_core` (b); the reload glue in `hostkeeper_coordinator_api` | Its reload metrics have no caller outside tests. |
+| `hostkeeper-console`: BMC power, boot device, Serial over LAN | 1,153 | d | `hostkeeper_console`; `supervisor` | |
+| `hostkeeper-console`: sessions, operators and targets files, credential | 1,275 | d | `hostkeeper_console`; `toml`, `libc` (b) | |
+| `hostkeeper-enrollment` | 6,256 | d | `hostkeeper_enrollment`; `crypto` (b: K47), `proto_codec`, `libc` (b) | The CA (ECDSA P-256, 7-day host certificates) and the durable store. |
+| `hostkeeper-oidc` | 3,282 | d | `hostkeeper_oidc`; `jose`, `jwks`, `http_auth`, `http_client` | The claim rules for CI tokens and the spent-token store stay here. |
+| `hostkeeper-proto` | 1,807 | d | `hostkeeper_proto`, generated by komira's `mojo_proto_library` from the same 25 `.proto` files (9,110 lines); the bounds checks of `maintenance.rs` and `health.rs` | The descriptor-set check and the generators stay Rust (section 1.2). |
+| `hostkeeper-hk`: the generated API calls and the CLI core | 4,377 | d | `hostkeeper_hk`; `cli_flags` (c), `http_client` (b), `json` | |
+| `hostkeeper-hk`: `ssh`, `ssh-proxy`, `ssh-revoke`, `ssh-status` | 1,522 | d | `hostkeeper_hk`; `grpc`, `supervisor`, `async_rt` (b) | Runs the operator's own `ssh` with the proxy as its stream. |
+| `hostkeeper-hk`: `xcode add`, push, verify, farm check | 5,554 | d | `hostkeeper_hk`; `http_client` (b), `supervisor`, `crypto` | macOS only in use. |
+| `hostkeeper-bootstrap` | 1,847 | d | `hostkeeper_bootstrap`; `plist` (c), `toml` (b: the writer), `cli_flags` (c) | The Mac's first install. |
+| `hostkeeper-pxe` | 7,184 | d | `hostkeeper_pxe`; `async_rt` (b: UDP), `tar` (c), `compression`, `http_server`, `hostkeeper_hook` (c), `hostkeeper_package` | Drops to an unprivileged user after binding (K30's set-id calls). |
+| `hostkeeper-pxe-packets` | 1,757 | d | `hostkeeper_pxe_packets` | Pure functions over bytes. |
+| `hostkeeper-pxe-seed` | 1,485 | d | `hostkeeper_pxe_seed`; `encoding` | Pure text; goldens under `tests/golden/`. |
+| `examples/hello` | 1,580 | d | `hello`; `http_server`, `hostkeeper_hook` (c), `cli_flags` (c) | The first Mojo service with a hook (step H5). |
+| `hostkeeper-testkit` | 657 | d | `hostkeeper_testkit` (test package); `runtime_paths` | |
+| `hostkeeper-contract` | 122 | e | — | A gate (Decision D7); step H4 points it at a binary. |
+| `hostkeeper-privileged` | 1,340 | e | — | A gate; its tests build the Rust programs through `CARGO_BIN_EXE_*` today, and step H4 lets each take a path. |
+| `hostkeeper-ui-tests` | 1,698 | e | — | A gate, and the UI client's generator (Decision D12). |
+| `hostkeeper-measure` | 3,230 | e | — | An operator's tool for the technical report; not shipped. |
+| `coverage-gate` | 1,203 | e | — | The Cargo coverage gate; each Mojo package holds its own floor (rule T3). |
+| `xtask`: `coordinator_update` and `src/bin/hostkeeper-coordinator-update.rs` (the shipped updater) | 2,855 | d | `hostkeeper_coordinator_update`; `cli_flags` (c), `http_client` (b), `tar` (c), `crypto`, `supervisor` | A static binary in the release (`artifacts.yml`). It shares `crate::release` with CI tooling today; in Mojo it is its own package, with a copy of the few release-contract names it reads, held to xtask's by one test. |
+| `xtask`: `netinstall_report`, `db_backup` | 722 | d | `db-backup` to `hostkeeper_coordinator_update` (a second verb); `netinstall_report` stays Rust | `db-backup` is production code: the coordinator machine's backup unit runs it (`docs/deploy/coordinator/README.md`, "Backups"). |
+| `xtask`: `release` | 12,520 | e | — | The release's verbs and checks: build tooling. Stays Rust; its static-link check (`release/package/elf.rs`) is unchanged (section 4). |
+| `xtask`: `channels`, `repository` | 8,882 | e | — | Publishing the apt and rpm repositories: build tooling. |
+| `xtask`: `mac_farm` | 2,167 | e | — | Cargo on a farm Mac; goes when the Mac programs build through Buck2. |
+| `xtask`: `farm`, `install`, `debs`, `netboot_iso`, `mirrored`, `advisories` | 1,727 | e | — | CI helpers. They move to Zig as komira tools, not to Mojo (build tooling is Zig). |
+| `xtask`: `main`, `lib`, `stamp`, `testdir`, and `build.rs` (38) | 728 | e | — | |
+| `ui/` (not Rust: 18,842 lines of HTML, CSS and JavaScript without `ui/vendor` and the generated `ui/gen`) | — | e | served by `hostkeeper_coordinator_api` | Unchanged (Decision D11). |
+
+**Counts of the rows above (main letter).** 106 rows: 32 for the coordinator, 19 for the daemon, and 55 for the other
+crates and their parts (with `examples/hello` and `ui/`).
+
+| Letter | Coordinator | Daemon | Other | All |
+|---|---:|---:|---:|---:|
+| (a) reused as is | 0 | 0 | 0 | **0** |
+| (b) extended | 2 | 0 | 1 | **3** |
+| (c) new komira package | 3 | 0 | 2 | **5** |
+| (d) hostkeeper-only Mojo | 26 | 19 | 41 | **86** |
+| (e) dropped or kept Rust | 1 | 0 | 11 | **12** |
+
+The main letter is the unit's own fate: most (d) rows use komira packages too, and their "goes to" cell names them.
+
+### 2.3 The hostkeeper Mojo packages
+
+The Mojo code of this repository goes under `src/`, one package per layer, as on the sibling pages. Each package has a
+README with examples that run as tests, a BUCK file and its own coverage floor. This is a starting list; a step may split
+a package. The layering of `crates/xtask/tests/layering` carries over: the pure packages read no clock and open no
+socket, and `hostkeeper_config`, `hostkeeper_release` and the hook package depend on no other hostkeeper package.
+
+| Layer | Packages |
+|---|---|
+| pure | `hostkeeper_proto`, `hostkeeper_wire`, `hostkeeper_release`, `hostkeeper_config`, `hostkeeper_decide`, `hostkeeper_pxe_packets`, `hostkeeper_pxe_seed` |
+| host | `hostkeeper_steps`, `hostkeeper_install`, `hostkeeper_package`, `hostkeeper_placed`, `hostkeeper_observe`, `hostkeeper_link`, `hostkeeper_enroll`, `hostkeeper_launchd`, `hostkeeper_openrc` |
+| daemon | `hostkeeper_daemon`, `hostkeeper_daemon_health`, `hostkeeper_daemon_maintenance`, `hostkeeper_daemon_ssh`, `hostkeeper_daemon_mac` |
+| coordinator | `hostkeeper_enrollment`, `hostkeeper_oidc`, `hostkeeper_console`, `hostkeeper_coordinator_store`, `hostkeeper_coordinator_fleet`, `hostkeeper_coordinator_groups`, `hostkeeper_coordinator_api`, `hostkeeper_coordinator_enrollment`, `hostkeeper_coordinator_ssh`, `hostkeeper_coordinator_console`, `hostkeeper_coordinator_alerts`, `hostkeeper_coordinator_maintenance`, `hostkeeper_coordinator_xcode`, `hostkeeper_coordinator` |
+| tools | `hostkeeper_hk`, `hostkeeper_pxe`, `hostkeeper_bootstrap`, `hostkeeper_coordinator_update` |
+| app | the binaries `hostkeeper_bin`, `hostkeeper_coordinator_bin`, `hk_bin`, `pxe_bin`, `hostkeeper_bootstrap_bin`, `hostkeeper_coordinator_update_bin`, and `hello` under `examples/`: each `main` forwards to its library (rule T4); the program names do not change |
+| test | `hostkeeper_testkit` |
+
+The Mojo rules of komira (M1 to M16) apply to all of this code and to every komira package above:
+
+- no pointer type in a public signature (M1);
+- a `# SAFETY:` comment on every `UnsafePointer` (M3), and no wildcard origins outside FFI internals (M4);
+- FFI only in the module that owns the resource (M9): files and sockets in `libc` and `async_rt`, Darwin calls in
+  `macos_sys`, children in `supervisor`, `/dev/ipmi0` behind `libc`'s `ioctl` wrapper, each behind a safe function with
+  an `# FFI-BOUNDARY:` comment;
+- `ParallelDispatch` and `fork_join_shared`, never stdlib `parallelize` (M7);
+- `.mojoc` packages, with `deps` as the full transitive closure (M11);
+- movable-only values in `Slab` or behind `OwnedPointer` (M14);
+- files under 1000 lines (M15): the large modules of the store and the executor are split as they are ported.
+
+### 2.4 Choices, and why
+
+- **`hostkeeper_hook` is built from this repository's `crates/hostkeeper-hook`, not from jobscheduler's copy.**
+  jobscheduler's page plans the package (K26) from `crates/js-update-hook`, the service side. But the contract's own
+  crate is here: `js-update-hook` writes its last line "in the shape the contract's own crate reads" (its `report.rs`),
+  and jobscheduler's agent already depends on `hostkeeper-hook` from git for the harness. The harness needs the updater
+  side (the `next` table) to drive its cases, so the whole crate moves, and K46 adds the updater side and the harness
+  to K26's service side. One byte difference must be settled by a golden in both directions: jobscheduler's writer
+  always prints `reversible`, this crate prints it only when it is stated or false (`crates/hostkeeper-hook/src/line.rs`),
+  and `next` reads the two differently for a cleanup.
+- **The unit readers go to `hostkeeper_hook` too.** `systemctl show` and `launchctl print` are read on both sides today
+  (the placer, the observer and the launchd crate here; `SystemUnits` and `LaunchUnits` in jobscheduler's crate). One
+  module that reads the union of both property sets is imported by all of them.
+- **`plist` is a package.** jobscheduler's page chose about 30 lines over `xml` and no package. hostkeeper reads plists in
+  seven crates, binary ones too (managed preferences may be either, `crates/hostkeeper-enroll/src/managed.rs:14`), and
+  writes them. Two users with a binary reader make it a package.
+- **No runtime protobuf reflection.** The coordinator's `releases.rs` and the daemon's `target.rs` read JSON through
+  prost-reflect's dynamic messages today. In Mojo they use the generated types of `hostkeeper.release.v1`. `target.json`
+  is sealed as written, so each side only has to read the other's output, not write identical bytes (section 5.1).
+- **The SSH client is new code, not a spawned `ssh`.** The coordinator's image is distroless (`packaging/container/Dockerfile`),
+  with no `ssh` program, and the terminal must check the host key pin before any credential. The tunnel itself carries
+  bytes and needs no SSH code; `hk ssh` keeps running the operator's own `ssh`.
+- **The rasdaemon reader stays.** komira's `db_sqlite` would take read locks on a database another process writes, which
+  holds that writer back; the Rust reader takes none on purpose.
+- **The gates stay Rust.** They are the one oracle that both builds face (Decision D7).
+
+## 3. Threads and I/O on komira's runtime
+
+### 3.1 Today
+
+These counts come from `grep -rn 'Builder::new_multi_thread\|Builder::new_current_thread\|thread::spawn\|thread::Builder\|spawn_blocking'`
+over the production code of each crate. They are read from the code, not measured on a running host.
+
+- **The daemon** runs one tokio runtime with its defaults (`crates/hostkeeper-daemon/src/cli.rs:405`): as many workers as
+  CPUs and a blocking pool that can grow to tokio's cap. Besides it, threads start per event: one per watched run
+  (`watchers.rs:92`), a deadline watchdog per child (`line_process.rs:67`), a reader per observed command
+  (`hostkeeper-observe/src/command.rs:83`), pipe threads per `launchctl` call (`hostkeeper-launchd/src/launchctl.rs:138`),
+  the dead-man (`hostkeeper-steps/src/deadman.rs:192`), and a thread per DNS lookup of the coordinator
+  (`hostkeeper-link/src/dial.rs:84`). The link and the enroller each build a small current-thread runtime to block on
+  (`hostkeeper-link/src/grpc.rs:131`, `hostkeeper-enroll/src/grpc.rs:133`). Nothing is bounded: the thread count follows
+  the services and the children.
+- **The coordinator** runs one tokio runtime with its defaults (`crates/hostkeeper-coordinator/src/config.rs:940`). About
+  40 `spawn_blocking` sites send store calls, password hashing (`login.rs:195,216`), the periodic jobs (`jobs.rs:105,119`)
+  and file reloads (`listen.rs:657-677`) to the blocking pool, which no code bounds (`grep -rn max_blocking_threads crates`:
+  none). The Postgres store has its own threads: one per pooled session (`--database-pool`, `store/postgres/pool.rs:1-3`),
+  one that opens the store and one that beats the instance row (`store/postgres/mod.rs:423,469`). Each console session
+  starts a reader and a writer thread for its `ipmitool` child (`console/ipmitool.rs:141,169`).
+- **`pxe`** runs one tokio runtime with its defaults for HTTP, DHCP and TFTP (`crates/hostkeeper-pxe/src/serve.rs:199-204`).
+
+### 3.2 In Mojo: fixed lanes, sized at start
+
+Every thread belongs to one lane. Each lane has a fixed size, set at start, written to the start line, and checked
+against `host_probe`. No lane grows. A full queue is back-pressure: the caller waits, or gets the refusal it gets today.
+Every program runs on komira's work-stealing runtime (step K24), because each shares its host: the daemon with the
+services it runs (and with the jobs, on a build host), the coordinator with its container's neighbours.
+
+No lane size is a new key or a new flag (Decision D9). A size that has a flag today keeps it; every other size is a
+constant of the release.
+
+**The daemon.**
+
+| Lane | Size | Runs | Never does |
+|---|---|---|---|
+| Workers (work-stealing runtime) | 2 | the heartbeat link and its gRPC client, enrollment and renewal, the health-URL probes of the observer, the coordinator's address lookups (on the file lane), the private mirror, timers | a blocking call on a file or a child |
+| Executor | 1 | the orders, one at a time under the service lock and the global step lock, as today | wait on the network |
+| Children | 4 | every child through `supervisor`, with its deadline and output cap: a hook step's `systemd-run --wait`, `apt-get`, `dpkg`, `launchctl`, `ipmitool`, `smartctl`, `sshd -t`, `gh` | |
+| Dead-man | 1 | the deadline of the running step, read from the step record | |
+| File | 2 | state writes with `fsync`, the tree digest and the seal, the kernel log, rasdaemon's file, `resolve_host` | wait on the network |
+| Maintenance | 1 | the maintenance sequencer | |
+
+A child is waited on through its process descriptor on the reactor, as `supervisor` already does, not by a thread per
+child. The daemon then has a fixed set of 11 threads, independent of the number of services and children (inferred
+from the table; the unit's `MemoryMin=640M` stays).
+
+**The coordinator.**
+
+| Lane | Size | Runs | Never does |
+|---|---|---|---|
+| Workers (work-stealing runtime) | the CPUs the process may use, from `host_probe`, as tokio's default today | the three listeners and their connections, the gRPC services, the gateway, the WebSocket streams, the SSH tunnels, the alerts loop, timers | a store call, a hash |
+| Store | `--database-pool`, one Postgres session per thread, as today | every store call, in the caller's order; the shared fence lock and the row locks are per session (`store/postgres/writer.rs:43`), so this lane is never a general pool | wait on anything but its database |
+| Instance | 1 | the `instances` row's beat | |
+| Periodic jobs | 1 | claims and runs the periodic jobs from the database | |
+| Password | 2 | Argon2id hashing and verification, behind the login limiter, with a deadline for the caller | |
+| Console | 2 per console session, up to the console's session cap | the pipes of each `ipmitool` child | |
+| File | 4 | the Xcode store's reads and writes, the UI's files, the reloads of the TLS files, tokens and operator keys | |
+
+**`pxe`.** Workers 2 (HTTP, and the DHCP and TFTP sockets as tasks), File 2 (the boot sets, read for serving and
+checked against their seal).
+
+### 3.3 Memory
+
+The services book nothing on top of `memory_schedulable_percent` (rule B14). The daemon keeps the unit's `MemoryMin=640M`
+and `OOMScoreAdjust=-900`. Its buffers are bounded by its lanes: a child's output by `supervisor`'s cap, a download by a
+size-limited sink that hashes as it writes. The coordinator holds what its sessions, connections and the Xcode upload in
+flight hold, each bounded by a value at start.
+
+## 4. The build
+
+The same answer as tierstore's page, section 4, which its step T0 proved. This page does not design a second one:
+
+1. komira is a git external cell, pinned by commit (`[external_cell_komira] commit_hash`), named `komira`.
+2. hostkeeper's Mojo packages load komira's rules (`@komira//tools/build/mojo:defs.bzl`: `mojo_library`, `mojo_binary`,
+   `mojo_test`) and name komira packages in `deps`.
+3. hostkeeper pins buildrules at the same commit as komira.
+4. `toolchains/BUCK` calls `komira_toolchains(omit = ["proto", "rust"])` beside buildrules' `rust_toolchains`, as
+   tierstore's does; one target platform is also the one execution platform, so the Rust and the Mojo targets run on the
+   same workers.
+5. Step H0 proves it with one package that depends on `komira//src/json:json`.
+
+The Cargo workspace and the Mojo packages build side by side until the last Rust crate is deleted. Cargo stays the build of
+record for the Rust crates (`docs/farm.md`); the Mojo packages build only through Buck2. A pull request builds and tests on
+Linux x86_64 only (rule B9 of this repository); the macOS packages build and test in the release's beta stage, as the
+macOS Rust code does today.
+
+**Four differences from tierstore.**
+
+- **Static programs.** The release builds `hostkeeper`, `pxe`, `hk`, the updater and the coordinator's tarball as static
+  musl programs, and `cargo xtask release check-linux-pkg` refuses a package that holds a program with a program
+  interpreter or a `NEEDED` entry (`crates/xtask/src/release/package/elf.rs`). That is what lets one daemon package run on
+  every Linux the farm has, Alpine's musl included (`packaging/alpine/hostkeeper.initd`), and lets the self-update copy
+  one file (section 5.4). komira's binaries link dynamically against glibc 2.34 and komira's shared libraries
+  (`docs/design/native_packaging.md`, "glibc floor"). So step K60 adds a static link mode to `mojo_binary`, and no
+  program that ships static today ships as Mojo before it lands. The rule is not weakened (rule T7). Only the coordinator's
+  container image may carry libraries beside its program, because its base is ours (open question 1).
+- **The SBOM.** The release publishes a CycloneDX file per program, made by `cargo cyclonedx` today. Step K61 makes one
+  from the Buck2 graph of a `mojo_binary`, with the same asset name.
+- **Coverage.** `coverage-gate` judges the Rust crates from Cargo's coverage. Each Mojo package keeps its own floor of
+  99% lines and 99% branches through komira's coverage rules (rule T3); no shared census is added.
+- **Generated code.** komira's `mojo_proto_library` generates `hostkeeper_proto` from `crates/hostkeeper-proto/proto`,
+  which stays the one source. The `hk` command table and the UI's client stay generated by the Rust generators, checked
+  in, with their freshness tests (Decision D12).
+
+## 5. The formats and the switch
+
+### 5.1 What the two builds share
+
+Both builds read and write these formats. Each format has fixture files, and each build's tests read the same fixtures
+(rule B8). The test that runs the previous release on new data and the reverse is named in the "Fixtures" column, or
+added by the step that ports the format.
+
+| Format | Defined in | Fixtures |
+|---|---|---|
+| `hostkeeper.toml`: the keys, and the refusal of an unknown key | `crates/hostkeeper-config/src/daemon.rs` | `crates/hostkeeper-config/tests/daemon.rs`; `packaging/linux/hostkeeper.toml.template`; the seeds' goldens `crates/hostkeeper-pxe-seed/tests/golden/` |
+| The step record (`step-record.json`, schema 1) and `params.toml` | `crates/hostkeeper-steps/src/record.rs` | `crates/hostkeeper-steps/tests/fixtures/` (seven records, each with a README) |
+| The binary directory (`versions/<N>`, `current`, `previous`, `next`) and `bad-versions` | `crates/hostkeeper-steps/src/selfupdate.rs`, `handover.rs`, `bad.rs` | `crates/hostkeeper-steps/tests/{selfupdate,handover,package_layout}.rs` |
+| Version directories, the seal and the tree digest | `crates/hostkeeper-steps/src/seal.rs`, `artifact.rs`; [tree-digest.md](../tree-digest.md) | the test that holds a literal digest of a fixed tree, run in both languages |
+| `target.json` in each version (proto3 canonical JSON of the release entry) | `crates/hostkeeper-daemon/src/target.rs` | each side reads the other's output (section 2.4) |
+| `placed.json` (schema 1, unknown keys kept) | `crates/hostkeeper-placed/src/store.rs` | `crates/hostkeeper-placed/tests/{store,installed,tombstone,save_rules}.rs` |
+| `facts.json`, pins, `coordinator-address.json`, `health-state.json`, the held halt | `crates/hostkeeper-daemon/src/{facts_file,pin,coordinator_address,health_state,halt}.rs` | `crates/hostkeeper-daemon/tests/facts_file.rs` and the module tests; step H20 adds shared fixture files |
+| The host's enrollment store (`gen-<n>/`, `current`) and the identity copy | `crates/hostkeeper-enroll/src/store.rs`; `crates/hostkeeper-daemon/src/host_identity.rs` | step H18 adds a store written by the Rust enroller and read by the Mojo one, and the reverse |
+| The managed block of `authorized_keys` | `crates/hostkeeper-daemon/src/authorized_keys.rs` | the module's tests; step H23 adds shared fixtures |
+| The update-hook contract (section 5.6) | `crates/hostkeeper-hook` | `crates/hostkeeper-hook/tests/` and the conformance harness |
+| `hostkeeper.agent.v1`, `.operator.v1`, `.release.v1` (additive only) | `crates/hostkeeper-proto/proto`; `crates/hostkeeper-proto/src/compat.rs` | `crates/hostkeeper-proto/proto/compat/baseline.binpb`; `crates/hostkeeper-coordinator/tests/move_v0_1_221.rs` (a daemon of an old release against the new coordinator) |
+| The JSON heartbeat route, the frozen JSON routes, the answers' gated fields | `crates/hostkeeper-wire/src/wire.rs`; `crates/hostkeeper-coordinator/src/http.rs`, `features.rs` | `crates/hostkeeper-coordinator/tests/fixtures/api/`, `fixtures/recorded/sequences/` (replayed by `tests/frozen_routes.rs` and `tests/replay.rs`) |
+| The gateway and the login routes | `docs/gateway.md`; `crates/hostkeeper-coordinator/src/grpc/gateway.rs`, `login_routes.rs` | `grpc/tests/gateway.rs`; `crates/hostkeeper-ui-tests` |
+| The Postgres schema: 35 migrations, `schema_version`, the lock keys, the row protocols | `crates/hostkeeper-coordinator/src/store/postgres/`; [coordinator-multi-instance.md](coordinator-multi-instance.md) | `migrate_tests.rs` pins the SHA-256 of every migration file, so the Mojo build embeds the same bytes; `store/conformance_tests.rs` |
+| Stored credentials: Argon2id PHC strings, API tokens as SHA-256, the CA key (PKCS#8, P-256) | `crates/hostkeeper-coordinator/src/password.rs`, `accounts.rs`; `crates/hostkeeper-enrollment/src/ca/` | step H11 verifies hashes the Rust coordinator wrote |
+| The audit table and its action strings | `crates/hostkeeper-coordinator/src/audit_actions.rs`; migrations | `audit_list_tests.rs` |
+| The repository descriptor (`hostkeeper-repository.json`, version 1) | `crates/hostkeeper-release/src/descriptor.rs` | `crates/xtask/src/channels/apt/index/golden` |
+| The capability words of both sides | `crates/hostkeeper-link/src/beat.rs` (`ANNOUNCED`); `crates/hostkeeper-coordinator/src/features.rs` (`FEATURES`) | `crates/hostkeeper-proto/tests/features.rs`; `crates/hostkeeper-wire/src/wire_features_tests.rs` |
+| The command lines, exit codes and `--version` text of every program | `crates/hostkeeper-daemon/src/cli.rs`, `local.rs`; `crates/hostkeeper-coordinator/src/config.rs` | `crates/hostkeeper-daemon/tests/cli_removed_verbs.rs`; `cargo xtask release check-binary` |
+| The units, the plists, the OpenRC script, the container image's rules | `packaging/`; `crates/hostkeeper-launchd/src/` | `crates/xtask/tests/packaging/`; `crates/hostkeeper-launchd/tests/golden/` |
+
+Not shared: the coordinator's file-store files (desired-state JSON, the ops file, its halts and audit files, the
+verdicts, the enrollment directory's records), which the Mojo coordinator does not serve (Decision D5).
+
+### 5.2 Refusals, not silence
+
+The Mojo programs know every flag and every key of the Rust release. Both loaders of `hostkeeper.toml` refuse an unknown
+key by name, as the Rust one does today. A Mojo program refuses by name a flag of a part it does not serve yet, with the
+exit code of a bad flag. A Mojo daemon announces only the capability words it serves (section 5.4), so the coordinator
+sends it nothing else; that needs no coordinator change, because every order and every report is already gated on the
+announce.
+
+### 5.3 The gate
+
+A host or a coordinator deployment switches to a Mojo release only when that release passes, on the release commit and
+never on a pull request (rule B9): on Linux in `blackbox.yml` and the privileged runs, on a Mac in the beta stage
+(`macos-test`, `macos-device`).
+
+1. **The black-box contract suites** (`crates/hostkeeper-contract`): the coordinator's wire against stand-in hosts, an
+   operator and CI; the daemon's heartbeat against a stand-in coordinator. Today they link the Rust programs in process;
+   step H4 makes them start the program under test by path over loopback, so they judge the Rust and the Mojo build alike.
+2. **The recorded sequences and the frozen routes** (`tests/fixtures/recorded/sequences/`, `fixtures/api/`), replayed
+   over the wire against the Mojo coordinator; `move_v0_1_221.rs` against it.
+3. **The store's conformance suite** on a test database, with rows written by the Rust store read back by the Mojo one,
+   and the reverse.
+4. **The privileged tests** (`crates/hostkeeper-privileged`) against the Mojo daemon: the update of a tierstore-shaped
+   package through the real coordinator and daemon, on systemd and on OpenRC.
+5. **A two-binary switch case**: a host goes from the Rust daemon to the Mojo daemon by its self-update and back by
+   `force_rollback`, with a service installed and running (section 5.4); on a Mac in `macos-device`.
+6. **The hook conformance harness** against `hello` in Mojo, and the Mojo daemon running the Rust `hello`'s hook.
+7. **The shared fixtures** of 5.1, read and written by the Mojo tests.
+
+### 5.4 How a host's daemon switches, and how it switches back
+
+The daemon is a package that updates itself, with built-in steps and no hook (`crates/hostkeeper-daemon/src/builtin.rs`;
+[packages-native.md](packages-native.md) section 10.4; [two-programs.md](two-programs.md) section 4.3). Nothing in that
+path knows the language of a binary: it execs a file by path. So:
+
+1. **The Mojo release is the next release of the same package `hostkeeper`,** with the same units, paths and package
+   names. Its `bin/hostkeeper` is the Mojo program (Decision D3).
+2. **Rust to Mojo is an ordinary `update hostkeeper <V>`.** The Rust daemon checks the order, stages the package, copies
+   `tree/usr/bin/hostkeeper` to `versions/<N>` of its binary directory, points `next` at it, writes the step record as
+   awaiting restart and exits. The unit starts it again; the binary named by `current` reads the record before anything
+   else and execs `next`, keeping the process id, so `Type=notify` and the watchdog carry over
+   (`crates/hostkeeper-steps/src/handover.rs`). The Mojo binary finds that it is `N`, takes the state lock, makes itself
+   `current` and the Rust binary `previous`, confirms, and runs `activate` of its own package.
+3. **A Mojo binary that dies before it settles** is retried three times by the Rust one (`HAND_OVER_TRIES`), then the
+   Rust daemon marks the version bad and the coordinator stops ordering it. This is today's safety net, unchanged.
+4. **Mojo to Rust is `force_rollback hostkeeper <older>`,** which the coordinator sends only to a daemon that announced
+   `force-rollback-v1`. The Mojo daemon runs the same hand-over in the other direction. So the Mojo daemon implements the
+   hand-over both as the old binary and as the new one, and stages a Rust package as any other.
+5. **The floors, both ways** ([two-programs.md](two-programs.md) section 4.2). The Mojo package declares `min_hostkeeper`
+   as the oldest release that reads every file it writes; an older daemon defers it as `daemon_too_old`. The Mojo
+   program compiles in `OLDEST_READER` as the last Rust release, so a switch back to it is allowed. The first Mojo
+   release therefore writes no format the last Rust release cannot read (rule B8), and the switch case of 5.3 proves it.
+6. **The capability words.** The first Mojo daemon announces what it serves, and at least what a working host needs:
+   `heartbeat-v2`, `order-v1`, `grpc-v1`, `target-v1`, `install-v1`, `abort-v1`, `forced-v1`, `clear-record-v1`,
+   `halt-v1`, `deferred-v1`, `verdict-acks-v1`, `repositories-v1`, `facts-v1` and `force-rollback-v1`
+   (`crates/hostkeeper-link/src/beat.rs:154,168-190`). The others (`operator-keys-v1`, `ssh-v1`, `prerequisites-v1`,
+   `maintenance-v1`, `host-health-v1`) come with the steps that serve them (open question 7). The Mojo daemon sends its
+   first heartbeat by gRPC and falls back to the JSON route on a transport failure.
+7. **The order:** the first Mojo release merges with the automatic desired version off for it (`RELEASE_SETS_DESIRED`
+   in `release.yml`), so a merge to main does not move the fleet; one canary host group is set by hand
+   (`Releases.SetDesired` with the group), then group by group by each group's plan; Linux first, the Mac last; Alpine
+   hosts only once the static program of K60 runs there. The last Rust release stays in the apt suite as the way back.
+8. **Break-glass is unchanged:** root stops the daemon, re-points the binary directory's `current` and restarts the unit
+   ([docs/operations/self-update-after-bootstrap.md](../operations/self-update-after-bootstrap.md)). The Mojo program
+   keeps the local verbs `activate`, `pin`, `unpin` and `renew`.
+
+### 5.5 How the coordinator switches, and how it switches back
+
+The coordinator is not a package the daemon installs. It ships as a container image (with a deb, an rpm and a tarball),
+and it runs as several instances on one Postgres ([coordinator-multi-instance.md](coordinator-multi-instance.md)): any
+instance serves any host and any operator.
+
+1. **A rehearsal first:** the Mojo coordinator runs against a scratch database restored from a dump
+   (`docs/deploy/coordinator/README.md`, the restore drill), with the gate of 5.3.
+2. **The first switch is stop-first, one instance:** the Rust instances stop, one Mojo instance starts on the same
+   database. A mixed overlap of a Rust and a Mojo instance is not allowed at first: the row protocols are proven by the
+   Rust model of `crates/hostkeeper-coordinator/tests/multi_instance_model`, which has no Mojo copy (Decision D6). The
+   updater (`hostkeeper-coordinator-update`) and the compose shape are already stop-first.
+3. **Migrations stay additive** and each says `may-run` unless it truly cannot, so the Rust image still starts on a
+   schema that a Mojo release moved.
+4. **Switch back** is the Rust image on the same database: the operator sets the older image, or a fix-forward release
+   carries the Rust program under a higher version. The updater never downgrades by itself; it restores the old container
+   when the new one fails its readiness, and marks the version failed.
+5. **After a soak,** start-first overlap of Mojo with Mojo is allowed, as for Rust today.
+6. **What the image keeps:** the entry point `/usr/bin/hostkeeper-coordinator` with no default arguments, `serve` first,
+   the `--version` text, `GET /v1/version[?at_least=]`, `/healthz` and `/readyz`, the graceful stop, user 65532, the UI at
+   `/usr/share/hostkeeper-coordinator/ui`, and two builds that are byte equal before release.
+7. **The order between the two programs** does not matter: the wire is additive, and the gate runs each Mojo program
+   against the other side's Rust program (an old daemon against the new coordinator is `move_v0_1_221.rs`; a Mojo daemon
+   against the Rust coordinator is the black-box suite).
+
+### 5.6 The update-hook contract
+
+The daemon is the contract's **runner**: for every service it runs `<command> <hook_args> <step> [--params <file>]` as a
+transient unit, reads the exit code (0, 1, 75 deferred, 76 halt; anything else, a timeout or a signal is a failure) and
+the JSON last line, and decides the next step by the `next` table. The steps are `prepare`, `cutover`, `verify`,
+`rollback`, `cleanup`, and `uninstall`, `drain`, `resume`, and a manifest's `boot` step. The authoritative text is
+[host-updates.md](host-updates.md) section 3.2 (the step table, the exit codes, the last line and its defaults, the
+re-checks), with the bounds of the manifest's `[hook]` (`crates/hostkeeper-config/src/manifest.rs:160-193`). The code is
+`crates/hostkeeper-hook/src/{step,exit,line,params,next}.rs` and `crates/hostkeeper-steps/src/runner.rs`.
+
+A service is the contract's **server**: tierstore and jobscheduler implement the steps in their own binaries. On
+tierstore's page, step **T18** ("`update-hook` and `config-hook` in Mojo") ports tierstore's side; on jobscheduler's page,
+step K26 builds the shared package `hostkeeper_hook`, and J22 and J32 use it. This page adds K46, so that one komira
+package holds the whole contract, both sides and the harness, built from this repository's crate (section 2.4).
+
+Nothing in the contract depends on the hook's language: the command is any executable. So a Mojo daemon runs a Rust hook
+and a Rust daemon runs a Mojo hook, and the gate of 5.3 (item 6) runs both. The contract does not change with the port;
+a change to it is additive and goes through [host-updates.md](host-updates.md) first.
+
+## 6. The order of work
+
+One step is one pull request, except the switch steps, which are operator steps. Each step writes its Mojo unit tests
+first; they fail before the code exists, and the pull request check runs them. Steps K are in komira-ai/komira. Steps H
+are in this repository. A step names the steps it needs. Steps without a dependency can run at the same time.
+
+The smallest piece that ships alone is the coordinator in its container image: the image's base is ours, so it may carry
+the libraries a Mojo program needs, and the coordinator switches by an image on one database. The daemon, `pxe`, `hk` and
+the updater ship static today, so they wait for K60. The Mac comes last, as on the sibling pages.
+
+### 6.1 komira, bottom up: one numbering with tierstore's and jobscheduler's
+
+Steps K1 to K24 are tierstore's and K25 to K45 are jobscheduler's (section 6.1 of each page; the highest K step on both
+pages is K45, by `grep -oE 'K[0-9]+' docs/design/mojo-*.md` in each repository; jobscheduler's `docs/design/risks-f.md`
+numbers its risks K19 to K48, which are risk ids, not steps). hostkeeper needs these of them: K3 (`clock`), K4 and K30
+(`libc`), K6, K24 and K29 (`async_rt`), K13 (the streaming transport), K19 and K33 (`http_server`), K25 (`cli_flags`),
+K26 (`hostkeeper_hook`), K27 (`SortedMap`), K28 (`sync`), K31 (`http_client`), K32 (`http_core` and `crypto`), K35
+(`db_postgres`), K36 (`tar`), K44 (`macos_sys`) and K45 (`xml`). K9 and K23 have landed. The steps below continue the
+numbering, so the three lists are one.
+
+| Step | Change | Needs | Tests written first |
+|---|---|---|---|
+| K46 | `hostkeeper_hook`: the updater side (the `next` table, `Context`, `Phase`, `Verdict`, the lenient report reader, the params writer), the `systemctl` and `launchctl` readers, and the conformance harness as a module, from `crates/hostkeeper-hook` | K26 | the `next` table's cases of `crates/hostkeeper-hook/tests/contract.rs`, ported; a report line written by jobscheduler's writer and one written by this crate's each read back the same `reversible`; the harness fails a hook copy with one deliberate defect per contract rule |
+| K47 | `crypto`: a DER writer; PKCS#10 parse with its self-signature check, and build; an X.509 certificate builder and signer (validity, URI and DNS SANs, basic constraints, key usage, extended key usage); P-256 keys in SEC1 and PKCS#8 PEM; the check that a key matches a certificate | K32 | a CSR made by the Rust enroller parses and its signature checks; a certificate issued from it verifies under the CA and carries the expected SAN and EKU; a key that does not match is refused |
+| K48 | `crypto` and `password`: Argon2id, and the PHC form beside the PBKDF2 form | — | the RFC 9106 vectors; a PHC string written by the Rust coordinator verifies; a changed salt fails; the cost is read from each string |
+| K49 | `unicode_norm`: new package, NFKC | — | the Unicode normalisation test file of the version the Rust crate uses, checked in; composed and decomposed forms of one password normalise to the same bytes |
+| K50 | `websocket`: new package, lifted from `relay` | — | `relay`'s frame tests, moved; an unmasked client frame and a set RSV bit are refused; a text frame that is not UTF-8 is refused; a frame past the size limit is refused by name |
+| K51 | `http_server`: a connection upgrade handed to the handler after `101`; a ranged answer from a file | K19 | on loopback: after the upgrade the handler reads the client's first frame; a `Range` request gets `206` with the asked bytes; a range past the end gets `416` |
+| K52 | `ssh_keys`: new package | — | an Ed25519 certificate signed by the package equals the bytes `ssh-keygen -s` writes for the same key, serial, principals and validity (a checked-in fixture); the `SHA256:` fingerprint of a fixture key; a truncated certificate is refused |
+| K53 | `ssh_client`: new package | K50, K52 | key exchange and cipher vectors from captured sessions; a host key that does not match the pin is refused before any credential is sent; against an OpenSSH server in a named integration target on the farm: a pty and a shell answer |
+| K54 | `plist`: new package | K45 | the XML and binary forms of one fixture read to the same values; the writer's output equals a launchd plist golden of this repository, copied in; a binary list with a bad offset table is refused |
+| K55 | `net` and `async_rt`: IPv6 addresses, listeners and dials | K6 | `[::1]:0` binds and accepts on loopback; an IPv6 literal in a URL parses; a malformed literal is refused |
+| K56 | `async_rt` and `libc`: UDP sockets with broadcast and a bound interface; a Unix datagram send | K6, K30 | on loopback: a datagram round trip; a send to a missing socket path answers its errno; the interface binding case runs on the farm in a named integration target |
+| K57 | `libc`: the trusted open (regular file, no link, no FIFO wait, owner and mode on the descriptor), `getxattr`, an `ioctl` wrapper | K30 | on scratch files: a link, a FIFO and a file of the wrong mode are each refused by name; a file of the right owner and mode opens |
+| K58 | `db_postgres`: sessions without TLS (`sslmode` `disable` and `prefer`) | K35 | against a test database without TLS, a session opens under `disable`; `prefer` falls back to plain only when the server refuses TLS |
+| K59 | `toml`: a writer for strings, booleans, integers, string arrays and nested tables | K9 | the written text of a fixture table equals the golden of `hostkeeper-bootstrap`; what is written reads back equal |
+| K60 | `tools/build`: a static link mode for `mojo_binary` on `linux-x86_64` and `linux-arm64` (no program interpreter, no `NEEDED` entry), per a komira design | — | a fixture program built with it has no `PT_INTERP` and no `DT_NEEDED` (read by komira's own ELF check); it runs in a musl-only container on the farm in a named integration target |
+| K61 | `tools/build`: a CycloneDX SBOM of a `mojo_binary` from its build graph | — | the SBOM of a fixture program names every package of its `deps` closure and nothing else; a missing package fails the check |
+
+### 6.2 hostkeeper
+
+| Step | Change | Needs | Tests written first |
+|---|---|---|---|
+| H0 | The komira cell; one package that depends on `komira//src/json:json` | — | that package's test, built in CI on Linux x86_64 |
+| H1 | `hostkeeper_proto`, generated from `crates/hostkeeper-proto/proto` | H0 | a heartbeat and an answer encode to the bytes of the Rust fixtures (`crates/hostkeeper-proto/tests/fixtures`); an unknown field is skipped |
+| H2 | `hostkeeper_wire` | K27, K57, H1 | the heartbeat JSON fixtures, both ways; the gated fields are left out for a daemon that did not announce them; both version grammars refuse what Rust refuses |
+| H3 | `hostkeeper_config` and `hostkeeper_release` | K9, H1 | each refusal of `crates/hostkeeper-config/tests/daemon.rs`, word for word; the manifest rules of `hostkeeper-release`; the keyring fingerprints of fixture keyrings |
+| H4 | The gates take the program under test by path (Rust): `hostkeeper-contract` over loopback, `hostkeeper-privileged` and the macOS beta tests | — | each suite passes against the Rust programs given by path; a missing path is refused by name |
+| H5 | `hello` in Mojo, with its hook on `hostkeeper_hook` | K25, K26, K46, H0 | the conformance harness passes against it; the Rust daemon installs, updates and rolls it back in the privileged run |
+| H6 | `hostkeeper_decide`: the decision and the update plans | K27, H2, H3 | the recorded sequences and `decide_golden_tests.rs`, as data, byte for byte |
+| H7 | `hostkeeper_enrollment` and `hostkeeper_oidc` | K47, K31, H1 | a CA key and certificate written by Rust load; an issued host certificate has the Rust profile; the claim refusals of `hostkeeper-oidc`, word for word |
+| H8 | `hostkeeper_coordinator_store`: the Backend, the fake, the Postgres store, the migrations and the row protocols | K29, K35, K58, H2 | the store's conformance suite on the fake and a test database; the migration files' pinned hashes; rows the Rust store wrote read back, and the reverse |
+| H9 | `hostkeeper_coordinator_fleet` and `hostkeeper_coordinator_groups` | K3, H6, H8 | the ported tests of each module row, on the manual clock |
+| H10 | `hostkeeper_coordinator_enrollment` | H7, H8 | approval, nonce and renewal cases; a host enrolled by the Rust coordinator renews against the Mojo one |
+| H11 | `hostkeeper_coordinator_api`: the listeners, the agent service, the JSON heartbeat route, the gateway, the operator services, login and accounts, the TLS reload | K19, K24, K32, K33, K48, K49, K55, H9, H10 | the frozen routes and the gateway vectors; a password hash written by Rust verifies; a session cookie without its CSRF header is refused |
+| H12 | `hostkeeper_coordinator_alerts`, `_maintenance`, `_xcode` | K51, H9 | the ported tests; an Xcode upload resumed at a byte offset completes; a range read of a stored archive |
+| H13 | `hostkeeper_coordinator_ssh` and `hostkeeper_coordinator_console`, with `hostkeeper_console` | K50, K52, K53, H11 | a certificate equals the Rust one for the same inputs; the tunnel carries bytes both ways; the console's session cases on a scripted `ipmitool` |
+| H14 | `hostkeeper_coordinator` and its program: start, the lanes, drain, the image | K24, H11, H12, H13 | the lane sizes on the start line; a store call waits for a session and the lane does not grow; the image's rules of `crates/xtask/tests/packaging/container.rs` |
+| H15 | The first Mojo coordinator: the rehearsal on a restored database, then a stop-first switch of one deployment (an operator step) | H4, H14, open question 4 | the gate of 5.3, items 1 to 3 |
+| H16 | `hostkeeper_steps`: the engine, the record, the seal, the layout, the self-update and the hand-over | K3, K28, K29, K46, K57, H3 | the step-record fixtures; the literal tree digest; the hand-over cases of `handover.rs`, with a Rust-written record |
+| H17 | `hostkeeper_install`, `hostkeeper_package`, `hostkeeper_placed` | K13, K31, K57, H16 | a `placed.json` written by Rust is rewritten with its unknown keys kept; a fetch past its size limit is refused; the apt installer's cases on a scripted `apt-get` |
+| H18 | `hostkeeper_link` and `hostkeeper_enroll` | K31, K32, K47, K55, H2, H7 | a stand-in coordinator on loopback: enroll, heartbeat, renew; a certificate pair replaced on disk is used at the next heartbeat; the first beat falls back to JSON on a transport failure |
+| H19 | `hostkeeper_observe`, `hostkeeper_openrc` | K28, H16 | the observer's cases on a scripted `systemctl`; the OpenRC launcher kills its group at the deadline |
+| H20 | `hostkeeper_daemon`: start, the executor, the verbs, the self-update both ways, the local verbs, facts, repositories | K25, K56, H17, H18, H19 | the step and order cases of `crates/hostkeeper-daemon/tests`; a hand-over from a Rust-written record; `facts.json` written only when its bytes change |
+| H21 | `hostkeeper_daemon_health`: health, Linux hardware, IPMI | K57, H20 | the kernel log and rasdaemon fixtures; a database being written is read without a lock |
+| H22 | `hostkeeper_daemon_maintenance` and `hostkeeper maintenance-hook` | H20 | the maintenance cases on scripted package tools; the hook passes the conformance harness |
+| H23 | `hostkeeper_daemon_ssh` | H20 | an `authorized_keys` written by Rust keeps every line outside the managed block |
+| H24 | The Linux daemon's packages (static program, SBOM) and its gate | K60, K61, H20 to H23 | the packages' file lists equal the Rust ones'; release: the gate of 5.3, items 1, 4, 5 and 7 |
+| H25 | The first switch of one canary host group: an operator step | H24 | the gate of 5.3 on that release |
+| H26 | `hostkeeper_coordinator_update` (with `db-backup`) | K25, K31, K36, K60, K61, H3 | the updater's cases of `crates/xtask/src/coordinator_update` on a stand-in registry; it never downgrades; a failed start restores the old container |
+| H27 | `hostkeeper_pxe`, `_packets`, `_seed` | K36, K56, K60, H17 | the packet goldens; the seeds' goldens; a boot set whose seal does not match is not served |
+| H28 | `hostkeeper_hk` and the `hk` program | K25, K31, K60, H1 | the command table and help equal the Rust golden; `hk` against a stand-in coordinator; a missing token file is refused by name |
+| H29 | The Mac: `hostkeeper_launchd`, the `macos-pkg` installer, `hostkeeper_daemon_mac`, `hostkeeper_bootstrap`, the Mac's enroll claims | K44, K54, K59, H20 | the plist goldens; release: `macos-test` and `macos-device` against the Mojo programs |
+| H30 | The macOS package and the first switch of one Mac: an operator step | H29, open question 6 | the gate of 5.3 on that release |
+| H31 | All hosts and all coordinator deployments on Mojo: operator steps, one group at a time | H15, H25, H30 | the gate of 5.3 on each release |
+| H32 | Delete the Rust crates, after every host and deployment has run Mojo for a set time | H31 | a deletion with no test of its own: the gate of 5.3 passes with no Rust crate left but the gates, the generators and `xtask`, and the supersession check (rule B22) |
+
+## 7. Decisions this page makes
+
+- **D1.** The Mojo programs do what the Rust ones do on main at the time of each step, no more.
+- **D2.** One komira package list and one K numbering with tierstore's and jobscheduler's pages; this page's steps are
+  K46 to K61.
+- **D3.** The Mojo daemon is the next release of the same package `hostkeeper`, not a new package or channel; a host
+  switches by its own self-update and back by `force_rollback`.
+- **D4.** `hostkeeper_hook` holds the whole contract, both sides and the harness, built from `crates/hostkeeper-hook`
+  (K26 and K46).
+- **D5.** The Mojo coordinator serves Postgres only. The file store, `backup`, `restore`, `export` and `transfer` stay in
+  the last Rust release until item C9 of [coordinator-storage.md](coordinator-storage.md).
+- **D6.** The first coordinator switch is stop-first, with no overlap of a Rust and a Mojo instance; overlap of Mojo with
+  Mojo comes after a soak.
+- **D7.** The gates (`hostkeeper-contract`, `hostkeeper-privileged`, `hostkeeper-ui-tests`, the Rust form of the harness)
+  stay Rust until the last switch, each taking the program under test by path.
+- **D8.** Threads come in fixed lanes on the work-stealing runtime, with today's sizes where today has a size (section 3).
+  There is no growing pool and no thread per event.
+- **D9.** No new configuration key and no new flag comes with the port: the Rust loaders refuse what they do not know,
+  and a switch back must read the same files.
+- **D10.** The Rust tree keeps its normal work during the port. A step ports main as it is when the step starts.
+- **D11.** The operator web app stays static HTML, CSS and JavaScript, served by the Mojo coordinator.
+- **D12.** The generators of checked-in code (the `hk` command table, the UI's client) and the additive check of the
+  protos stay Rust tools, with freshness tests.
+- **D13.** No program that ships static today ships as Mojo before komira links Mojo programs statically (K60); the
+  release's static-link check is not weakened.
+- **D14.** The coordinator in its container image is the first shipped Mojo program; then the Linux daemon; then the
+  updater, `pxe` and `hk`; then the Mac.
+
+## 8. Open questions
+
+Each question has the recommended answer.
+
+1. Can komira link a Mojo program statically (K60), for glibc and for Alpine's musl? **Ask komira's owners for a design
+   first.** If it cannot, ship only the coordinator's image as Mojo (it carries its libraries; the distroless base becomes
+   one with the Mojo runtime libraries, checked by the image's tests), and keep the daemon, `pxe`, `hk` and the updater
+   Rust: the daemon runs on every Linux the farm has and updates itself by copying one file.
+2. Does jobscheduler's page take this page's source for `hostkeeper_hook` (D4)? **Yes**: the contract's own crate is here,
+   jobscheduler's agent already depends on it for the harness, and the harness needs the updater side. jobscheduler's K26
+   keeps its number and its tests; K46 adds the rest.
+3. Does tierstore's page move its hook's shared part to `hostkeeper_hook`? **Yes**, as jobscheduler's open question 1
+   recommends; tierstore keeps its steps and its record (its step T18).
+4. Which coordinator deployment is live, the container service or the compose file with the updater? This repository
+   documents both (`release.yml`, `docs/deploy/coordinator/README.md`). **Assume a service with start-first updates**, and
+   make the first Mojo deployment stop-first by hand (D6).
+5. Are the frozen JSON routes other than `POST /v1/heartbeat` still called? **Port them** until a count of calls, read
+   from the edge, shows none for a set time; every Rust daemon's first heartbeat needs the heartbeat route, so that one
+   stays while any Rust daemon exists.
+6. Does komira build, sign and package a Mojo executable for macOS arm64? **Ask komira's owners.** Until it does, the Mac
+   programs (`hostkeeper` on a Mac, `hk`, `hostkeeper-bootstrap`, `hello`) stay Rust, and `mac_farm` stays.
+7. Which capability words does the first Mojo daemon serve? **The fourteen of 5.4 item 6, on Linux with apt only.** The
+   rest come with steps H21 to H23 and H29, each announced only when served; the canary group of H25 is one whose hosts
+   need no maintenance turn, SSH setup or hardware reports.
+8. Does the first Mojo coordinator need the SSH terminal (K53), the largest new komira package? **Yes**: it is an
+   operator's feature today, and a switch must not take one away. If K53 is late, the switch waits; the tunnel and the
+   certificates do not depend on it.
+9. Where do the UI's JavaScript tests run once no Rust coordinator is left? **Keep the Rust harness as a gate** (D7)
+   while the Rust tree exists; its real-router test takes the coordinator by path (H4). Moving the page tests to komira's
+   pinned Node is a later change with its own pull request.
+10. Is the coordinator IPv6-capable in Mojo from the first release? **Yes** (K55): its configuration accepts IPv6 listen
+    addresses and URL literals today (`config_listen.rs`, `crates/hostkeeper-config/src/url.rs`).
+11. Where does `db-backup` live? **A second verb of the Mojo `hostkeeper-coordinator-update`**: both run on the coordinator
+    machine beside the container runtime, and both are shipped code that `xtask` holds today.
+12. Which roots does `hk` trust for its two calls outside the coordinator (the CI runner's token request, Apple's published
+    root)? **komira's bundled roots**; the calls to the coordinator keep trusting only the CA file given.
+13. Does the store lane move to `db_postgres`'s reactor-driven queries later? **No, not in the port**: the store's session
+    locks are per session; revisit after the switch with a measurement, as jobscheduler's page answers its question 5.
+
+## Appendix: how the numbers were measured
+
+Production lines, from the root of this repository, with the rule of both sibling pages:
+
+```text
+prod() { find "$@" -name '*.rs' ! -name '*_tests.rs' ! -name 'tests.rs' ! -name 'testing*.rs' \
+  ! -path '*/tests/*' ! -path '*_tests/*' ! -path '*/benches/*' ! -path '*/examples/*' | xargs cat | wc -l; }
+prod crates/<crate>                                        # one crate
+cd crates/hostkeeper-coordinator/src && prod decide.rs decide group_decision_support.rs ...   # one row
+```
+
+A row's count is `prod` over the `<name>.rs` file and the `<name>/` folder of each module it names (a name with no folder
+or no file is skipped). `examples/hello` is measured with the same `find` without the `*/examples/*` exclusion. The `ui/`
+count is `wc -l` of its `.js`, `.css` and `.html` files outside `ui/vendor` and `ui/gen`.
+
+The total is 265,433 lines for the 33 crates under `crates/` (measured): 94,949 for the coordinator, 48,164 for the
+daemon, 29,601 for `xtask`, and 92,719 for the other 30. `examples/hello` is 1,580. The komira facts are from
+`src/<package>/README.md`, the files named in each row and the searches named on this page.
