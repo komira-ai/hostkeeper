@@ -1,10 +1,11 @@
 //! The daemon's heartbeat against a stand-in coordinator.
 //!
-//! The daemon is the shipped one, at the highest seam its public API gives: `Daemon::new` over
-//! the fakes of its privileged ports, the heartbeat loop `Links::heartbeater` makes of it, and
-//! the coordinator link `HostLink` with the reach of the coordinator's name, the address file in
-//! the state directory and the mutual TLS of the JSON and gRPC routes. A beat is sent by hand
-//! (`Heartbeater::beat_once`).
+//! The daemon under test is a program taken by path ([`programs`], role `daemon`) and started as
+//! a process of its own ([`host`]): the daemon's test build, the shipped daemon at the highest
+//! seam its public API gives: `Daemon::new` over the fakes of its privileged ports, the heartbeat
+//! loop `Links::heartbeater` makes of it, and the coordinator link `HostLink` with the reach of
+//! the coordinator's name, the address file in the state directory and the mutual TLS of the
+//! JSON and gRPC routes. A beat is sent when the test asks for it.
 //!
 //! Stood in, and nothing else:
 //!
@@ -17,12 +18,18 @@
 //!   machine the test runs on.
 //!
 //! The scenarios: [`dns_loss`] (the daemon keeps heartbeating over the address it last reached
-//! when the coordinator's name cannot be looked up) and [`config_package`] (a package with
-//! nothing to observe is healthy on the wire).
+//! when the coordinator's name cannot be looked up), [`config_package`] (a package with nothing
+//! to observe is healthy on the wire) and [`by_path`] (the daemon under test is the program its
+//! path names).
 
+mod by_path;
+#[path = "../shared/child.rs"]
+mod child;
 mod config_package;
 mod dns_loss;
 mod host;
 mod pki;
+#[path = "../shared/programs.rs"]
+mod programs;
 mod resolver;
 mod stand_in;

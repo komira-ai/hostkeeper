@@ -17,9 +17,13 @@
 //!   over gRPC with TLS and the operator's bearer token, called from a test that is not async,
 //!   and the canonical JSON of a reply.
 //!
+//! - [`programs`]: the path of each program a gate suite judges, its default the program cargo
+//!   built, another build's named by a programs file, and a missing one refused by name.
+//!
 //! No helper opens a port, so there is no port helper.
 
 pub mod operator;
+pub mod programs;
 
 use std::io;
 use std::path::{Path, PathBuf};
