@@ -231,14 +231,14 @@ fn exactly_one_step_uses_farm_connect() {
     );
 }
 
-/// The step of the committed file that builds `//:ci`.
-const CI_STEP: &str = "      - name: buck2 build //:ci on the farm, local 0
+/// The step of the committed file that builds `//:ci` and `//:mojo`.
+const CI_STEP: &str = "      - name: buck2 build //:ci //:mojo on the farm, local 0
         timeout-minutes: 150
         uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
-          args: build //:ci
+          args: build //:ci //:mojo
 ";
 
 /// The step of the committed file that checks the worker property set.
@@ -285,24 +285,29 @@ fn the_committed_steps_are_the_ones_the_rules_name() {
 
 #[test]
 fn the_builds_go_through_buck2_farm_with_exactly_their_inputs() {
-    // Catches: a build of something other than `//:ci` or the buildrules command line through the
-    // action, one without the pinned buck2 or the built tool (the action would run `./buck2`,
-    // which this repository has not, or no assert_remote), and a third buck2-farm step the rules
-    // would not read.
+    // Catches: a build of something other than `//:ci //:mojo` or the buildrules command line
+    // through the action (here `//:ci` without the Mojo packages of src/, which the pull request
+    // would then never build), one without the pinned buck2 or the built tool (the action would
+    // run `./buck2`, which this repository has not, or no assert_remote), and a third buck2-farm
+    // step the rules would not read.
     let farm = farm_steps_problem();
     let twice = CI_STEP.repeat(2);
     for (from, to) in [
         (
-            "          args: build //:ci\n",
+            "          args: build //:ci //:mojo\n",
             "          args: build //...\n",
+        ),
+        (
+            "          args: build //:ci //:mojo\n",
+            "          args: build //:ci\n",
         ),
         (
             "--out ${{ runner.temp }}/buildrules-cli\n",
             "--out ${{ runner.temp }}/elsewhere\n",
         ),
         (
-            "          assert-remote: ${{ runner.temp }}/bin/assert_remote\n          args: build //:ci\n",
-            "          args: build //:ci\n",
+            "          assert-remote: ${{ runner.temp }}/bin/assert_remote\n          args: build //:ci //:mojo\n",
+            "          args: build //:ci //:mojo\n",
         ),
         (CI_STEP, twice.as_str()),
     ] {
@@ -318,7 +323,7 @@ fn a_buck2_command_outside_the_action_is_refused() {
     // which the rules no longer know to build nothing on the farm.
     let plain = "\"$RUNNER_TEMP/bin/buck2\" build //:ci";
     let replaced = format!(
-        "      - name: buck2 build //:ci on the farm, local 0\n        timeout-minutes: 150\n        run: '{plain}'\n"
+        "      - name: buck2 build //:ci //:mojo on the farm, local 0\n        timeout-minutes: 150\n        run: '{plain}'\n"
     );
     assert_eq!(
         problems_with(CI_STEP, &replaced),
@@ -491,7 +496,7 @@ fn the_daemon_is_stopped_after_the_build_however_the_job_went() {
             FILE,
             &moved(
                 KILL_STEP,
-                "      - name: buck2 build //:ci on the farm, local 0\n"
+                "      - name: buck2 build //:ci //:mojo on the farm, local 0\n"
             )
         ),
         kill

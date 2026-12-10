@@ -12,6 +12,11 @@ rust-lang.org
 # The Zig release komira builds its CI tools with, which farm.yml downloads (pinned by SHA-256) to
 # build komira's assert_remote.
 ziglang.org
+# The conda channels of the Mojo compiler and its C and C++ runtime that komira's Mojo toolchain
+# pins (toolchains/mojo_pins.bzl, komira's own file copied at the commit .buckconfig pins), each
+# by URL, SHA-256 and size; the farm's workers fetch them, not this repository's code.
+=conda.anaconda.org
+=conda.modular.com
 # The page of a RustSec advisory, which the advisories issue links each advisory to.
 rustsec.org
 
