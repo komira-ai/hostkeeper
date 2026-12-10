@@ -128,8 +128,8 @@ that hostkeeper needs for the package.
 | `http_server` | b | b | b | an upgrade hook that hands the connection to a handler after `101` (the WebSocket routes); a ranged answer from a file (the Xcode store) | K19, K33, K51 | komira `http_server/README.md` (`grep -in upgrade`: none); `crates/hostkeeper-coordinator/src/console/route.rs`, `xcode_get.rs` |
 | `http_core` | a | b | b | nothing beyond K32: client authentication, the peer chain, a certificate swap for new handshakes (replaces `crates/hostkeeper-tls`) | K32 | `crates/hostkeeper-tls/src/source.rs`; komira `http_core/tls/s2n_shim.mojo` |
 | `http_client` | a | b | b | nothing beyond K31 and tierstore's streaming transport K13 (downloads of whole packages to a file, `hk xcode add`'s resumed upload) | K13, K31 | `crates/hostkeeper-package/src/net.rs`; `crates/hostkeeper-hk/src/xcode_push/` |
-| `crypto` | b | b | b | certificate issuing: a DER writer, PKCS#10 parse and build, an X.509 certificate builder and signer, P-256 keys in SEC1 and PKCS#8 PEM, the check that a key matches a certificate; Argon2id | K32, K47, K48 | komira `crypto/src/crypto/cert/` (parse and verify only; `grep -rli 'csr\|pkcs10' src/crypto`: none); `crates/hostkeeper-enrollment/src/ca/`, `crates/hostkeeper-enroll/src/key.rs` |
-| `password` | – | – | b | the Argon2id PHC form (`$argon2id$v=19$m=..,t=..,p=..$salt$hash`) beside today's PBKDF2 form; hashes the Rust coordinator stored must verify | K48 | komira `password/README.md` (PBKDF2 only); `crates/hostkeeper-coordinator/src/password.rs:1-12` |
+| `crypto` | b | b | b | certificate issuing over aws-lc's own X.509 code: PKCS#10 parse and build, an X.509 certificate builder and signer, P-256 keys in SEC1 and PKCS#8 PEM, the check that a key matches a certificate; Argon2id over libsodium (section 2.5) | K32, K47, K48 | komira `crypto/src/crypto/cert/` (parse and verify only; `grep -rli 'csr\|pkcs10' src/crypto`: none); komira `third_party/aws-lc/files.bzl` (builds aws-lc's `crypto/x509/`, `crypto/pem/` and `crypto/pkcs8/`); `crates/hostkeeper-enrollment/src/ca/`, `crates/hostkeeper-enroll/src/key.rs` |
+| `password` | – | – | b | the Argon2id PHC form (`$argon2id$v=19$m=..,t=..,p=..$salt$hash`) beside today's PBKDF2 form, computed by `crypto`'s Argon2id (section 2.5); hashes the Rust coordinator stored must verify | K48 | komira `password/README.md` (PBKDF2 only); `crates/hostkeeper-coordinator/src/password.rs:1-12` |
 | `toml` | c | a | b | a writer: `hostkeeper-bootstrap` writes `hostkeeper.toml` and a signers file (the reader landed as K9) | K59 | komira `toml/README.md` ("It does not write TOML"); `crates/hostkeeper-bootstrap/src/settings.rs:443-466` |
 | `db_postgres` | – | b | b | sessions without TLS: the DSN file allows `sslmode` `disable` and `prefer` only (`dsn.rs`), and komira's client always starts TLS | K35, K58 | komira `db_postgres/README.md`; `crates/hostkeeper-coordinator/src/store/postgres/dsn.rs:1-30` |
 | `net` | – | a | b | IPv6 addresses (listen addresses, PROXY protocol sources, URL literals) | K55 | komira `net/README.md` ("It resolves IPv4 only"); `crates/hostkeeper-coordinator/src/config_listen.rs`, `crates/hostkeeper-config/src/url.rs` |
@@ -144,8 +144,8 @@ that hostkeeper needs for the package.
 | `hostkeeper_hook` | – | c | c | the whole update-hook contract, from this repository's `crates/hostkeeper-hook` (section 2.4): the service side of K26, and the updater side (the `next` table: what the updater runs after each outcome), the readers of `systemctl show` and `launchctl print`, and the conformance harness as a module | tierstore, jobscheduler, and every service a host runs | K26, K46 |
 | `macos_sys` | – | c | c | jobscheduler's Darwin package: `proc_pidinfo`, `sysctlbyname` (`kern.bootsessionuuid`, the Mac's capacity) | jobscheduler | K44 |
 | `websocket` | – | – | c | RFC 6455, server side: the handshake and accept key, masked frames with a size limit, ping, pong, close, UTF-8 text. Lifted from komira's `relay` (`ws_frame.mojo`, `ws_handshake.mojo`), which then depends on it. | `relay` | K50 |
-| `ssh_keys` | – | – | c | OpenSSH key and certificate bytes: `ssh-ed25519` keys, OpenSSH user and host certificates of that key type, signed with Ed25519, `SHA256:` fingerprints | any komira service that hands out SSH access | K52 |
-| `ssh_client` | – | – | c | an SSH client transport: `curve25519-sha256`, one AEAD cipher, `ssh-ed25519` host keys checked against a pin before any credential, user authentication by certificate, one session channel with a pty and a shell | any komira tool that opens a shell on a host; komira has no SSH code (`grep -rli ssh src --include=*.mojo`: comments only) | K53 |
+| `ssh_keys` | – | – | c | OpenSSH key and certificate bytes: `ssh-ed25519` keys, OpenSSH user and host certificates of that key type, signed with Ed25519, `SHA256:` fingerprints. It encodes bytes only; the signature and the hash are `crypto`'s (section 2.5) | any komira service that hands out SSH access | K52 |
+| `ssh_client` | – | – | c | a minimal SSH client transport: one key exchange (`curve25519-sha256`), one cipher (AES-256-GCM), Ed25519 only (`ssh-ed25519` host keys checked against a pin before any credential, user authentication by an Ed25519 certificate), one session channel with a pty and a shell. Every primitive is `crypto`'s (section 2.5) | any komira tool that opens a shell on a host; komira has no SSH code (`grep -rli ssh src --include=*.mojo`: comments only) | K53 |
 | `plist` | – | – | c | Apple property lists: the XML and the binary (`bplist00`) reader, the XML writer | jobscheduler (`version.plist`, `diskutil -plist`, the `.mobileconfig`), which its page reads over `xml` | K54 |
 | `unicode_norm` | – | – | c | NFKC normalisation, exact for the Unicode version of the Rust crate, applied to a password before it is hashed | any komira login that stores passwords | K49 |
 
@@ -369,11 +369,40 @@ The Mojo rules of komira (M1 to M16) apply to all of this code and to every komi
   prost-reflect's dynamic messages today. In Mojo they use the generated types of `hostkeeper.release.v1`. `target.json`
   is sealed as written, so each side only has to read the other's output, not write identical bytes (section 5.1).
 - **The SSH client is new code, not a spawned `ssh`.** The coordinator's image is distroless (`packaging/container/Dockerfile`),
-  with no `ssh` program, and the terminal must check the host key pin before any credential. The tunnel itself carries
+  with no `ssh` program, and the terminal must check the host key pin before any credential. The new code is the protocol,
+  not cryptography: section 2.5. The tunnel itself carries
   bytes and needs no SSH code; `hk ssh` keeps running the operator's own `ssh`.
 - **The rasdaemon reader stays.** komira's `db_sqlite` would take read locks on a database another process writes, which
   holds that writer back; the Rust reader takes none on purpose.
 - **The gates stay Rust.** They are the one oracle that both builds face (Decision D7).
+
+### 2.5 Cryptography: wrapped, not written
+
+No cryptographic code is written in Mojo (Decision D15). Every primitive hostkeeper needs is an existing audited C
+library, called through FFI only in the module that owns it, komira's `crypto` (rule M9), behind a safe function that
+takes and returns values (rule M1), with an `# FFI-BOUNDARY:` comment on each call. komira already works this way: `crypto`
+calls aws-lc 1.39.0, which the package `awslc` vendors as one static archive (komira `crypto/mopm.toml`,
+`awslc/README.md`, `crypto/src/crypto/internal/asm/`). What the new packages write is encoding and protocol, never a
+primitive.
+
+| Primitive | Used by | Library | State in komira |
+|---|---|---|---|
+| Ed25519 (sign, verify) | `ssh_keys` (K52), `ssh_client` (K53), the coordinator's SSH CA | aws-lc (`ED25519_sign`, `ED25519_verify`) | wrapped in `crypto` today (`internal/asm/ed25519_ffi.mojo`) |
+| X25519, for the key exchange `curve25519-sha256` | `ssh_client` (K53) | aws-lc (`X25519`) | wrapped in `crypto` today (`x25519.mojo`) |
+| SHA-256, for the exchange hash, the key derivation of RFC 4253 section 7.2 and the `SHA256:` fingerprints | `ssh_client`, `ssh_keys` | aws-lc | wrapped in `crypto` today |
+| AES-256-GCM, the SSH cipher (the RFC 5647 construction, as OpenSSH offers it) | `ssh_client` (K53) | aws-lc (`EVP_AEAD`) | wrapped in `crypto` today (`internal/asm/aes_gcm_ffi.mojo`) |
+| X.509 and PKCS#10 building, parsing and signing; P-256 keys in SEC1 and PKCS#8 PEM; ECDSA P-256 | `hostkeeper_enrollment`, `hostkeeper_enroll` (K47) | aws-lc (`X509`, `X509_REQ`, `X509_sign`, `X509_REQ_verify`, `EVP_PKEY`, the PEM and PKCS#8 routines; the DER is written by aws-lc's own encoders) | ECDSA P-256 wrapped today; the X.509 and PEM code is compiled into `awslc` already (komira `third_party/aws-lc/files.bzl`), and K47 adds the safe functions in `crypto` |
+| Argon2id | `password` (K48), the coordinator's login | libsodium (`crypto_pwhash_argon2id_str_verify`, `crypto_pwhash_str_alg`), which has had an independent public security audit; aws-lc has no Argon2 (`grep -ci argon third_party/aws-lc/files.bzl` in komira: 0) | not in komira: K48 vendors libsodium's `crypto_pwhash` sources into `crypto`'s native build, as `crypto` already builds its own C (pinned by url, sha256 and size, symbols renamed, ISC licence); no new komira package; open question 14 |
+
+**The SSH transport stays minimal.** `ssh_client` speaks one key exchange (`curve25519-sha256`, RFC 8731), one cipher
+(AES-256-GCM, whose tag is the MAC, so no separate MAC is negotiated), one host key type and one user key type
+(`ssh-ed25519`, the user's key carried in an Ed25519 certificate), and no compression. It offers nothing else and refuses
+by name a server that offers none of these. OpenSSH's server offers all of them in its default configuration (the
+unsuffixed name `curve25519-sha256` since its release 7.4), and hostkeeper's setup of `sshd` restricts none of them
+(`crates/hostkeeper-daemon/src/ssh_setup.rs` sets up trust of the CA only). This is narrower than the Rust client
+(`russh`, `crates/hostkeeper-coordinator/src/ssh_client.rs`), which accepts other host key types: the operator pins a
+host's Ed25519 key, and a pin of another type is refused by name. Its own code is the packet format, the transport and channel messages and the order of the hash calls of RFC 4253 section
+7.2; a second cipher, key exchange or key type is a change to this page first.
 
 ## 3. Threads and I/O on komira's runtime
 
@@ -647,13 +676,13 @@ numbering, so the three lists are one.
 | Step | Change | Needs | Tests written first |
 |---|---|---|---|
 | K46 | `hostkeeper_hook`: the updater side (the `next` table, `Context`, `Phase`, `Verdict`, the lenient report reader, the params writer), the `systemctl` and `launchctl` readers, and the conformance harness as a module, from `crates/hostkeeper-hook` | K26 | the `next` table's cases of `crates/hostkeeper-hook/tests/contract.rs`, ported; a report line written by jobscheduler's writer and one written by this crate's each read back the same `reversible`; the harness fails a hook copy with one deliberate defect per contract rule |
-| K47 | `crypto`: a DER writer; PKCS#10 parse with its self-signature check, and build; an X.509 certificate builder and signer (validity, URI and DNS SANs, basic constraints, key usage, extended key usage); P-256 keys in SEC1 and PKCS#8 PEM; the check that a key matches a certificate | K32 | a CSR made by the Rust enroller parses and its signature checks; a certificate issued from it verifies under the CA and carries the expected SAN and EKU; a key that does not match is refused |
-| K48 | `crypto` and `password`: Argon2id, and the PHC form beside the PBKDF2 form | — | the RFC 9106 vectors; a PHC string written by the Rust coordinator verifies; a changed salt fails; the cost is read from each string |
+| K47 | `crypto`: safe functions over aws-lc's X.509 code (section 2.5): PKCS#10 parse with its self-signature check, and build; an X.509 certificate builder and signer (validity, URI and DNS SANs, basic constraints, key usage, extended key usage); P-256 keys in SEC1 and PKCS#8 PEM; the check that a key matches a certificate | K32 | a CSR made by the Rust enroller parses and its signature checks; a certificate issued from it verifies under the CA and carries the expected SAN and EKU; a key that does not match is refused |
+| K48 | `crypto`: Argon2id over vendored libsodium (section 2.5); `password`: the PHC form beside the PBKDF2 form | — | the RFC 9106 vectors; a PHC string written by the Rust coordinator verifies; a changed salt fails; the cost is read from each string |
 | K49 | `unicode_norm`: new package, NFKC | — | the Unicode normalisation test file of the version the Rust crate uses, checked in; composed and decomposed forms of one password normalise to the same bytes |
 | K50 | `websocket`: new package, lifted from `relay` | — | `relay`'s frame tests, moved; an unmasked client frame and a set RSV bit are refused; a text frame that is not UTF-8 is refused; a frame past the size limit is refused by name |
 | K51 | `http_server`: a connection upgrade handed to the handler after `101`; a ranged answer from a file | K19 | on loopback: after the upgrade the handler reads the client's first frame; a `Range` request gets `206` with the asked bytes; a range past the end gets `416` |
-| K52 | `ssh_keys`: new package | — | an Ed25519 certificate signed by the package equals the bytes `ssh-keygen -s` writes for the same key, serial, principals and validity (a checked-in fixture); the `SHA256:` fingerprint of a fixture key; a truncated certificate is refused |
-| K53 | `ssh_client`: new package | K50, K52 | key exchange and cipher vectors from captured sessions; a host key that does not match the pin is refused before any credential is sent; against an OpenSSH server in a named integration target on the farm: a pty and a shell answer |
+| K52 | `ssh_keys`: new package; no cryptographic code of its own (section 2.5) | — | an Ed25519 certificate signed by the package equals the bytes `ssh-keygen -s` writes for the same key, serial, principals and validity (a checked-in fixture); the `SHA256:` fingerprint of a fixture key; a truncated certificate is refused |
+| K53 | `ssh_client`: new package, the minimal transport of section 2.5 | K50, K52 | key exchange and cipher vectors from captured sessions; a server that offers no `curve25519-sha256`, no AES-256-GCM or no `ssh-ed25519` host key is refused by name; a host key that does not match the pin is refused before any credential is sent; against an OpenSSH server in a named integration target on the farm: a pty and a shell answer |
 | K54 | `plist`: new package | K45 | the XML and binary forms of one fixture read to the same values; the writer's output equals a launchd plist golden of this repository, copied in; a binary list with a bad offset table is refused |
 | K55 | `net` and `async_rt`: IPv6 addresses, listeners and dials | K6 | `[::1]:0` binds and accepts on loopback; an IPv6 literal in a URL parses; a malformed literal is refused |
 | K56 | `async_rt` and `libc`: UDP sockets with broadcast and a bound interface; a Unix datagram send | K6, K30 | on loopback: a datagram round trip; a send to a missing socket path answers its errno; the interface binding case runs on the farm in a named integration target |
@@ -728,6 +757,9 @@ numbering, so the three lists are one.
   release's static-link check is not weakened.
 - **D14.** The coordinator in its container image is the first shipped Mojo program; then the Linux daemon; then the
   updater, `pxe` and `hk`; then the Mac.
+- **D15.** No cryptographic code is written in Mojo. Every primitive is an existing audited C library (aws-lc, and
+  libsodium for Argon2id), wrapped through FFI in `crypto` behind a safe API; the SSH transport stays minimal: one key
+  exchange, one cipher, Ed25519 only (section 2.5).
 
 ## 8. Open questions
 
@@ -767,6 +799,10 @@ Each question has the recommended answer.
     root)? **komira's bundled roots**; the calls to the coordinator keep trusting only the CA file given.
 13. Does the store lane move to `db_postgres`'s reactor-driven queries later? **No, not in the port**: the store's session
     locks are per session; revisit after the switch with a measurement, as jobscheduler's page answers its question 5.
+14. Does any deployment set `--password-parallelism` above 1? libsodium computes Argon2id with one lane only, so it
+    cannot verify a stored hash with `p` above 1. **Read the flag of each deployment before K48.** If none sets it, vendor
+    libsodium; if one does, vendor the Argon2 reference implementation that libsodium's code comes from (the Password
+    Hashing Competition's `argon2`, CC0 or Apache-2.0), under the same safe function in `crypto`.
 
 ## Appendix: how the numbers were measured
 
