@@ -1,9 +1,9 @@
 # hostkeeper in Mojo: the package map, the threads, the build and the switch
 
 Status: **step H0 of section 6.2 is in this repository (`src/hostkeeper_wire`, section 4); nothing else on this page is
-built.** No komira package work and no port work starts before the
-owner approves this page. The Rust daemon keeps running every host, and the Rust coordinator keeps serving, until each
-host and each coordinator deployment switches. Until then the Rust tree gets its normal work, and the Mojo port follows
+built.** The owner approved this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
+daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
+switches. Until then the Rust tree gets its normal work, and the Mojo port follows
 main (Decision D10).
 
 This page says where every part of hostkeeper goes when hostkeeper is written in Mojo on top of komira. It uses the rule of

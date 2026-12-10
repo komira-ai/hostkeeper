@@ -47,13 +47,13 @@ def test_platform_names_round_trip() raises:
     # Catches a name that does not read back as its platform, a platform listed
     # twice or missing from `all`, and a written form that differs from the
     # name.
-    var all = Platform.all()
-    assert_equal(len(all), 3)
-    assert_equal(String(all[0].as_str()), "linux-x86_64")
-    assert_equal(String(all[1].as_str()), "linux-arm64")
-    assert_equal(String(all[2].as_str()), "darwin-arm64")
-    for i in range(len(all)):
-        var platform = all[i]
+    var platforms = Platform.all()
+    assert_equal(len(platforms), 3)
+    assert_equal(String(platforms[0].as_str()), "linux-x86_64")
+    assert_equal(String(platforms[1].as_str()), "linux-arm64")
+    assert_equal(String(platforms[2].as_str()), "darwin-arm64")
+    for i in range(len(platforms)):
+        var platform = platforms[i]
         assert_true(_same(Platform.parse(String(platform.as_str())), Optional[Platform](platform)))
         assert_equal(String(platform), String(platform.as_str()))
 
@@ -76,12 +76,15 @@ def test_text_that_is_not_exactly_a_name_is_no_platform() raises:
 def test_platforms_order_as_declared() raises:
     # `all` is in the order of the Rust enum's declaration, which its derived
     # order follows. Catches an order by name or a platform equal to another.
-    var all = Platform.all()
-    for i in range(len(all)):
-        for j in range(len(all)):
-            assert_equal(all[i] < all[j], i < j)
-            assert_equal(all[i] == all[j], i == j)
-            assert_equal(all[i] != all[j], i != j)
+    var platforms = Platform.all()
+    for i in range(len(platforms)):
+        for j in range(len(platforms)):
+            assert_equal(platforms[i] < platforms[j], i < j)
+            assert_equal(platforms[i] <= platforms[j], i <= j)
+            assert_equal(platforms[i] > platforms[j], i > j)
+            assert_equal(platforms[i] >= platforms[j], i >= j)
+            assert_equal(platforms[i] == platforms[j], i == j)
+            assert_equal(platforms[i] != platforms[j], i != j)
 
 
 def main() raises:

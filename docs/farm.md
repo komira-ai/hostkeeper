@@ -3,7 +3,8 @@
 Cargo is hostkeeper's build of record. CI's gate (`ci.yml`), the coverage gate and every release
 use it, on GitHub-hosted runners, and that does not change. The farm lane builds the same
 workspace a second way: with Buck2, through [buildrules](https://github.com/komira-ai/buildrules)'
-Rust rules, every action on a remote-execution build farm or taken from its cache. It is
+Rust rules, and builds the Mojo packages of `src/` with komira's Mojo rules, every action on a
+remote-execution build farm or taken from its cache. It is
 additive and advisory: `.github/workflows/farm.yml` runs it on every push to `main` and every pull
 request from a branch of this repository, and no check of it is required.
 

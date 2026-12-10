@@ -115,6 +115,9 @@ def test_the_refusal_says_what_a_role_name_is() raises:
         message = String(e)
     assert_equal(message, String(ROLE_REFUSAL))
     assert_equal(String(RoleNameError()), String(ROLE_REFUSAL))
+    # One refusal: any two compare equal, as the Rust unit error does.
+    assert_true(RoleNameError() == RoleNameError())
+    assert_false(RoleNameError() != RoleNameError())
 
 
 def test_a_role_name_is_a_validated_string_in_json() raises:

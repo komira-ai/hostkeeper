@@ -17,6 +17,7 @@ ziglang.org
 # by URL, SHA-256 and size; the farm's workers fetch them, not this repository's code.
 =conda.anaconda.org
 =conda.modular.com
+
 # The page of a RustSec advisory, which the advisories issue links each advisory to.
 rustsec.org
 

@@ -8,10 +8,11 @@ and opens no socket.
 Today it holds one module, `names.mojo`, the port of `crates/hostkeeper-wire/src/names.rs`:
 
 - `RoleName`: what a host runs. A name is 1 to 32 bytes of `a-z`, `0-9` and `-`, starting with a letter, with no
-  trailing or doubled `-`; any such name is a role. `RoleName.parse` is the one way to make one from text, and
+  trailing or doubled `-`; any such name is a role. `RoleName.parse` is the checked way to make one from text, and
   `RoleNameError` is its refusal. In JSON a role name is a string, validated on read (`RoleName.from_json`, with
   komira's `json`), and written as a plain string (`RoleName.to_json`), as the Rust crate's serde form.
-- `HostId`: a host's id, a DNS label (`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`), the certificate's one DNS name.
+- `HostId`: a host's id, a DNS label (1 to 63 bytes of `a-z`, `0-9` and `-`, not starting or ending with `-`), the
+  certificate's one DNS name.
   `HostId.parse` refuses with the first rule broken: `HostIdError.EMPTY`, `TOO_LONG`, `CHARACTER` or `EDGE`.
 - `Platform`: `linux-x86_64`, `linux-arm64` or `darwin-arm64`, from a node's `os` and `arch`
   (`Platform.from_report`) or from its name (`Platform.parse`, an exact match).
@@ -33,9 +34,10 @@ var role = RoleName.from_json(parse_json_value('"gpu-builder"'))
 assert_equal(role.as_str(), "gpu-builder")
 assert_equal(role.to_json().serialize(), '"gpu-builder"')
 
+var bad = parse_json_value('"Frontend"')
 var refusal = String()
 try:
-    _ = RoleName.from_json(parse_json_value('"Frontend"'))
+    _ = RoleName.from_json(bad)
 except e:
     refusal = String(e)
 assert_equal(refusal, "not a role name: 1 to 32 bytes of a-z, 0-9 and -, starting with a letter")
