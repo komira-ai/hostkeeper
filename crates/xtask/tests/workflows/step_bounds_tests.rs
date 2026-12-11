@@ -185,7 +185,11 @@ fn the_lint_holds_the_workflows_that_reach_the_farm_to_the_rule() {
         )]
     );
     let farm = committed("farm.yml");
-    let build = step_number(&farm, "build", "buck2 build //:ci on the farm, local 0");
+    let build = step_number(
+        &farm,
+        "build",
+        "buck2 build //:ci //:mojo on the farm, local 0",
+    );
     assert_eq!(
         lint(
             "farm.yml",
@@ -196,7 +200,7 @@ fn the_lint_holds_the_workflows_that_reach_the_farm_to_the_rule() {
             )
         ),
         [format!(
-            "job build: step {build} (`buck2 build //:ci on the farm, local 0`): `timeout-minutes: 180` is not under the job's 180"
+            "job build: step {build} (`buck2 build //:ci //:mojo on the farm, local 0`): `timeout-minutes: 180` is not under the job's 180"
         )]
     );
     let mac = committed("mac-farm.yml");

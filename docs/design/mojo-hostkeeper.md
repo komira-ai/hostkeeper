@@ -1,8 +1,9 @@
 # hostkeeper in Mojo: the package map, the threads, the build and the switch
 
-Status: **proposal, for review. Nothing on this page is built.** No komira package work and no port work starts before the
-owner approves this page. The Rust daemon keeps running every host, and the Rust coordinator keeps serving, until each
-host and each coordinator deployment switches. Until then the Rust tree gets its normal work, and the Mojo port follows
+Status: **step H0 of section 6.2 is in this repository (`src/hostkeeper_wire`, section 4); nothing else on this page is
+built.** The owner approved this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
+daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
+switches. Until then the Rust tree gets its normal work, and the Mojo port follows
 main (Decision D10).
 
 This page says where every part of hostkeeper goes when hostkeeper is written in Mojo on top of komira. It uses the rule of
@@ -481,11 +482,22 @@ The same answer as tierstore's page, section 4, which its step T0 proved. This p
 1. komira is a git external cell, pinned by commit (`[external_cell_komira] commit_hash`), named `komira`.
 2. hostkeeper's Mojo packages load komira's rules (`@komira//tools/build/mojo:defs.bzl`: `mojo_library`, `mojo_binary`,
    `mojo_test`) and name komira packages in `deps`.
-3. hostkeeper pins buildrules at the same commit as komira.
+3. hostkeeper pins buildrules at a commit whose Mojo and mopm rules are the ones komira builds with (below).
 4. `toolchains/BUCK` calls `komira_toolchains(omit = ["proto", "rust"])` beside buildrules' `rust_toolchains`, as
    tierstore's does; one target platform is also the one execution platform, so the Rust and the Mojo targets run on the
    same workers.
 5. Step H0 proves it with one package that depends on `komira//src/json:json`.
+
+**What step H0 settled.** komira is pinned at the commit tierstore pins, and `toolchains/mojo_pins.bzl` and
+`mopm_pins.bzl` are komira's files of `tools/build/cells/toolchains/` at that commit, byte for byte. buildrules stays at
+this repository's pin: komira's own `.buckconfig` pins an ancestor of it, only the root's pin is read, and it is the
+pin tierstore builds the same komira commit with as far as `rules/mojo`, `rules/mopm` and `rules/platforms.bzl` go
+(`git diff` of the two pins over those paths is empty). Every cell is configured for `hostkeeper//platforms:linux_x86_64`,
+which carries buildrules' constraints and the prelude's and is the configuration of the one execution platform. The first
+package is `src/hostkeeper_wire`, seeded with the port of `crates/hostkeeper-wire/src/names.rs` (the role name's JSON form
+is read and written with komira's `json`); step H2 ports the rest of the crate into it. The root `BUCK`'s `//:mojo` lists
+every Mojo package, and the farm lane (`farm.yml`) builds it beside `//:ci` on every pull request from a branch of this
+repository.
 
 The Cargo workspace and the Mojo packages build side by side until the last Rust crate is deleted. Cargo stays the build of
 record for the Rust crates (`docs/farm.md`); the Mojo packages build only through Buck2. A pull request builds and tests on

@@ -1,8 +1,8 @@
 //! The two checks of the farm lane (`.github/workflows/farm.yml`, docs/farm.md) that are not
-//! builds. The builds themselves, of the `buildrules` command line and of `//:ci`, are steps of
-//! komira's buck2-farm action, which runs buck2, ends and runs again a run that hangs on a dead
-//! connection to the farm or fails on a cut one, and fails a run whose summary does not say
-//! `local: 0`.
+//! builds. The builds themselves, of the `buildrules` command line and of `//:ci //:mojo`, are
+//! steps of komira's buck2-farm action, which runs buck2, ends and runs again a run that hangs on
+//! a dead connection to the farm or fails on a cut one, and fails a run whose summary does not
+//! say `local: 0`.
 //!
 //! - `farm-workers --buck2 <path>` ([`workers`]): `buck2 audit config
 //!   buildrules_re.linux_x86_64_properties --style json` must give the key a value that is not
