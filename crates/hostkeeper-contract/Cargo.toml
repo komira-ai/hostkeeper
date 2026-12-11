@@ -6,12 +6,14 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Black-box contract tests of the coordinator's wire (the real serve loop, over loopback TCP with mTLS, against stand-in hosts, an operator and CI) and of the daemon's heartbeat (its real link, against a stand-in coordinator). Tests only; not shipped."
+description = "Black-box contract tests of the coordinator's wire (its test build, a process taken by path, over loopback TCP with mTLS, against stand-in hosts and an operator) and of the daemon's heartbeat (its test build, a process taken by path, its real link against a stand-in coordinator), and those two test builds. Tests only; not shipped."
 
-# No crate of the workspace depends on this one. Its library is what the two test binaries share
-# (the certificates they make at run time); each test binary under tests/ exercises one of our components through its
-# external interface, with stand-ins for every other of ours, never the coordinator and the
-# daemon together.
+# No crate of the workspace depends on this one. Its library is what the test binaries and the
+# test builds of the programs share (the certificates the tests make at run time, the entry of the
+# coordinator's test build, the lines of the daemon's); each test binary under tests/ exercises
+# one of our components through its external interface, a program taken by path and started as a
+# process of its own, with stand-ins for every other of ours, never the coordinator and the daemon
+# together.
 
 [dependencies]
 # `pki`: the certificate authority and the server and client certificates the tests make at run
@@ -20,38 +22,46 @@ rcgen.workspace = true
 # `pki`: the SHA-256 of a CA's certificate, which a daemon's config pins.
 sha2.workspace = true
 thiserror.workspace = true
+# `coordinator_build`: the coordinator's binary on the clock its test build reads from a file,
+# trusting a root of the test build's own to fetch the issuers' keys (`Roots`), so it reads no
+# store of the host's.
+hostkeeper-coordinator = { path = "../hostkeeper-coordinator" }
+hostkeeper-oidc = { path = "../hostkeeper-oidc" }
+# The program `hostkeeper-contract-daemon` (tests/bin/daemon.rs): the daemon's heartbeat loop and
+# real coordinator link, with the fakes of its privileged ports (`testing`), the fakes of the
+# services, processes and health URLs its observer looks at, the placement roots and the fakes of
+# the unit control and of the filesystem, the platform its links are made for, and the config
+# they are built from.
+hostkeeper-config = { path = "../hostkeeper-config" }
+hostkeeper-daemon = { path = "../hostkeeper-daemon", features = ["testing"] }
+hostkeeper-launchd = { path = "../hostkeeper-launchd" }
+hostkeeper-link = { path = "../hostkeeper-link", features = ["testing"] }
+hostkeeper-observe = { path = "../hostkeeper-observe" }
+hostkeeper-placed = { path = "../hostkeeper-placed" }
+
+# The coordinator's test build, which tests/coordinator_wire starts by path: the coordinator's
+# binary with `--clock-file`. It only forwards to `coordinator_build::main`.
+[[bin]]
+name = "hostkeeper-contract-coordinator"
+path = "tests/bin/coordinator.rs"
+
+# The daemon's test build, which tests/daemon_heartbeat starts by path (`daemon_build` says what
+# it takes and says). A program of the tests, outside the measured set like every file under
+# `tests/`.
+[[bin]]
+name = "hostkeeper-contract-daemon"
+path = "tests/bin/daemon.rs"
 
 [dev-dependencies]
-# The tests of `tests/coordinator_wire`: the real coordinator's serve loop, built as `serve`
-# builds it with the file store and bound to loopback TCP, with the certificates, tokens and
-# clock the test hands it.
-hostkeeper-coordinator = { path = "../hostkeeper-coordinator" }
-# The generated gRPC clients the stand-in hosts, the operator and CI call the coordinator with,
-# and the messages of the daemon test's stand-in coordinator.
+# The generated gRPC clients the stand-in hosts and the operator call the coordinator with, and
+# the messages of the daemon test's stand-in coordinator and of the entries of its packages.
 hostkeeper-proto = { path = "../hostkeeper-proto" }
-# The fake issuer of the CI token the coordinator accepts (`testkit` feature).
+# The allow-list of CI's tokens the coordinator under test is started with (`testkit`).
 hostkeeper-oidc = { path = "../hostkeeper-oidc", features = ["testkit"] }
-# The scratch directories of the tests.
+# The scratch directories of the tests, and the path of each program under test.
 hostkeeper-testkit = { path = "../hostkeeper-testkit" }
-# The listener's TLS configuration of the coordinator under test and of the stand-in coordinator.
-hostkeeper-tls = { path = "../hostkeeper-tls" }
-# The coordinator's certificate authority, which signs the stand-in hosts' certificates.
+# The coordinator's certificate authority's poll message, which a stand-in host signs.
 hostkeeper-enrollment = { path = "../hostkeeper-enrollment" }
-# `tests/daemon_heartbeat`: the daemon's heartbeat loop over ports, with its fakes (`testing`).
-hostkeeper-link = { path = "../hostkeeper-link", features = ["testing"] }
-# `tests/daemon_heartbeat`: the daemon's real coordinator link, with the fakes of its privileged
-# ports (`testing`).
-hostkeeper-daemon = { path = "../hostkeeper-daemon", features = ["testing"] }
-# `tests/daemon_heartbeat`: the platform the daemon's links are made for.
-hostkeeper-launchd = { path = "../hostkeeper-launchd" }
-# `tests/daemon_heartbeat`: the fakes of the services, processes and health URLs the daemon's
-# observer looks at.
-hostkeeper-observe = { path = "../hostkeeper-observe" }
-# `tests/daemon_heartbeat`: the placement roots and the fakes of the unit control and of the
-# filesystem the daemon's ports are given.
-hostkeeper-placed = { path = "../hostkeeper-placed" }
-# The daemon's config the link is built from.
-hostkeeper-config = { path = "../hostkeeper-config" }
 # The byte buffers of HTTP bodies and of gRPC messages.
 bytes.workspace = true
 # The bodies of the stand-in coordinator's HTTP/2 responses.
@@ -64,7 +74,7 @@ rustls.workspace = true
 # The loopback listeners (127.0.0.1, port 0) and the runtime the tests run on.
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "io-util", "sync", "time"] }
 tokio-rustls.workspace = true
-# The gRPC channels of the stand-in hosts, the operator and CI, over TLS.
+# The gRPC channels of the stand-in hosts and the operator, over TLS.
 tonic = { workspace = true, features = ["channel", "tls-ring"] }
 # The canonical JSON of a reply the tests compare.
 serde_json.workspace = true
@@ -75,4 +85,5 @@ workspace = true
 [package.metadata.buildrules]
 # The Buck2 build's policy for this package (docs/farm.md): none of its own; it takes
 # [workspace.metadata.buildrules] of the root Cargo.toml. Its tests run on the farm in //:ci
-# (the coordinator under test uses its file store, so no Postgres).
+# (the coordinator under test uses its file store, so no Postgres), each suite starting its
+# program under test, a test build of this package, by the path cargo gives it.

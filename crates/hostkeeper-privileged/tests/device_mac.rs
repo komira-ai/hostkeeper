@@ -39,8 +39,9 @@ use hostkeeper_steps::{
 };
 use hostkeeper_testkit::Scratch;
 
+#[path = "shared/programs.rs"]
+mod programs;
 const FIXTURE: &str = env!("CARGO_BIN_EXE_hostkeeper-fixture-hook");
-const DAEMON: &str = env!("CARGO_BIN_EXE_hostkeeper-device-daemon");
 /// How many times a wait reads a state before it gives up, and the pause between two reads.
 const READS: u32 = 300;
 const PAUSE: Duration = Duration::from_millis(200);
@@ -489,9 +490,8 @@ fn a_fixture_hook_runs_as_a_launchd_job_and_is_stopped_at_its_timeout() {
     assert_eq!(status, JobStatus::NotLoaded, "the job is gone");
 }
 
-/// Catches a boot id of a Mac that is empty, not the kernel's or not stable within a boot: the
-/// real reader gives `kern.bootsessionuuid` as a UUID, and two reads in this process give the
-/// same id.
+/// Catches a boot id of a Mac that is empty, not the kernel's or not stable within a boot: the real
+/// reader gives `kern.bootsessionuuid` as a UUID; two reads in this process give the same id.
 #[test]
 fn the_boot_id_of_a_mac_is_a_uuid_the_same_on_two_reads() {
     let first = SysctlBootId.read().expect("kern.bootsessionuuid");
@@ -588,7 +588,7 @@ hosted_runner = true
     let text = |path: &Path| path.display().to_string();
     let daemon = label("daemon");
     let argv = [
-        DAEMON.to_owned(),
+        programs::under_test("daemon"),
         "daemon".to_owned(),
         "--config".to_owned(),
         text(&config),

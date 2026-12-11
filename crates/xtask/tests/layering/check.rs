@@ -92,7 +92,11 @@ pub type Layer = (
 /// `hostkeeper-console`, and its tests script that crate's BMC tool port with the double of its
 /// feature `testing`.
 /// The contract crate's tests use the coordinator, the daemon and the crates of their wire, each
-/// test binary running one of the two against stand-ins for the rest.
+/// test binary running one of the two against stand-ins for the rest; the two are its programs,
+/// test builds the suites start by path (`hostkeeper-contract-coordinator`, the coordinator's
+/// binary on a clock the suite sets, trusting a root of its own (`hostkeeper-oidc`'s `Roots`), and `hostkeeper-contract-daemon`, the daemon's heartbeat loop
+/// over the fakes of its ports, with the config, the launchd crate's platform, the link, the
+/// observer and the placement roots), so it needs both as normal dependencies.
 pub const LAYERS: [Layer; 31] = [
     (BINARY, &[DAEMON], &[LAUNCHD]),
     (
@@ -104,20 +108,17 @@ pub const LAYERS: [Layer; 31] = [
     (CONSOLE, &[ENROLLMENT, WIRE], &[]),
     (
         CONTRACT,
-        &[],
         &[
             CONFIG,
             COORDINATOR,
             DAEMON,
-            ENROLLMENT,
             LAUNCHD,
             LINK,
             OBSERVE,
             OIDC,
             PLACED,
-            PROTO,
-            TLS,
         ],
+        &[ENROLLMENT, OIDC, PROTO],
     ),
     (
         COORDINATOR,

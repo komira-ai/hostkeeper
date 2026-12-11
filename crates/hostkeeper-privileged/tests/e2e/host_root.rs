@@ -34,8 +34,6 @@ use super::SERVICE;
 use super::aptrepo::AptRepo;
 use super::aptrepo::REGISTRY_NAME;
 
-/// The daemon program: `hostkeeper`, built with these tests (it holds `daemon`).
-pub const DAEMON: &str = env!("CARGO_BIN_EXE_hostkeeper-device-daemon");
 /// Where `journalctl` is.
 const JOURNALCTL: &str = "/usr/bin/journalctl";
 /// The directory of the programs a released daemon trusts: `gh` and the Sigstore trusted root.
@@ -303,10 +301,11 @@ impl HostRoot {
              [Service]\n\
              Type=notify\n\
              NotifyAccess=main\n\
-             ExecStart={DAEMON} daemon --config {config} --state-dir {state} \
+             ExecStart={daemon} daemon --config {config} --state-dir {state} \
              --packages-dir {packages} --notify-systemd \
              --heartbeat-secs 1\n",
             tag = self.tag,
+            daemon = super::programs::under_test("daemon"),
             config = self.config_path().display(),
             state = self.state().display(),
             packages = self.packages().display(),

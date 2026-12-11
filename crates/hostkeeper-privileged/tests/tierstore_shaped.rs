@@ -33,7 +33,7 @@ use std::process::Command;
 
 use e2e::host_root::is_active;
 use e2e::scenario::{COORDINATED, LOCAL, Scenario, V1, V2, V3, V4};
-use e2e::{FIXTURE_BINARY, HOST_ID, HOSTKEEPER, SERVICE, instance, served_version, wait_for};
+use e2e::{FIXTURE_BINARY, HOST_ID, SERVICE, hostkeeper, instance, served_version, wait_for};
 use hostkeeper_steps::selfupdate::Layout;
 use serde_json::{Value, json};
 
@@ -727,7 +727,7 @@ fn a_renewal_asked_on_the_host_replaces_the_certificate_and_keeps_the_key() {
     let old_key = fs::read(gen1.join("key")).expect("the key of generation 1");
     let old_cert = fs::read(gen1.join("cert.pem")).expect("the certificate of generation 1");
 
-    let out = Command::new(HOSTKEEPER)
+    let out = Command::new(hostkeeper())
         .arg("renew")
         .output()
         .expect("run hostkeeper renew");

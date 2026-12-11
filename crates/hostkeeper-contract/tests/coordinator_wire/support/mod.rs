@@ -1,7 +1,7 @@
-//! The harness of the coordinator's wire tests: a real coordinator ([`Coordinator`]) on loopback
-//! TCP with mutual TLS, the stand-in hosts that enroll with it and heartbeat to it ([`Host`],
-//! [`Daemon`], [`Runs`]), the operator and CI that call its private listener ([`Api`]), and the
-//! releases and reports they send.
+//! The harness of the coordinator's wire tests: the coordinator under test ([`Coordinator`]), a
+//! process of its own on loopback TCP with mutual TLS, the stand-in hosts that enroll with it and
+//! heartbeat to it ([`Host`], [`Daemon`], [`Runs`]), the operator that calls its private listener
+//! ([`Api`]), and the releases and reports they send.
 //!
 //! A scenario puts its host groups first ([`Coordinator::put_group`]): the coordinator places
 //! hosts by host group once it holds one, and a host is approved into a group that exists. Then
@@ -28,8 +28,6 @@ pub use releases::{config_release, service_release};
 pub use reports::mac_report;
 
 use std::time::Duration;
-
-use hostkeeper_oidc::testkit::{STATIC_ISSUER, good_claims, keys, mint};
 
 /// How long a call or a connection is given before it is given up on. A bound on liveness: no
 /// test asserts on how long anything took.
@@ -60,9 +58,3 @@ pub const SILENT_UPDATE_AFTER: u64 = 3_600;
 
 /// The operator's bearer token.
 pub const OPERATOR: &str = "operator-token-0123456789abcdef0123456789";
-
-/// A token CI would send: valid for the allow-list the coordinator is started with, with an id no
-/// other token has (the coordinator accepts each id once).
-pub fn ci_token() -> String {
-    mint(&keys()[0], &good_claims(STATIC_ISSUER))
-}
