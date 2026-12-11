@@ -105,11 +105,12 @@ fn a_reload_that_changes_something_logs_its_outcome_and_its_listener() {
 
 /// The lines the log test counts do not depend on the other tests of this binary: another
 /// thread of this process that reached the `warn!` and the `info!` of `reload` first takes no
-/// line from it. That thread registers both callsites while it has no subscriber, so they
-/// cache the interest "never" in this process; the lines are read where they were not.
+/// line from it. A thread of this process reloads first, reaching both callsites, and the
+/// child then still writes exactly the warning and the information line, each naming the
+/// listener.
 ///
-/// Catches: log lines read in the test process again, through a subscriber of its own
-/// (with or without `rebuild_interest_cache()`): this test then counts no line at all.
+/// Catches: a log test whose lines depend on which thread of the test process reached
+/// `reload`'s log lines first.
 #[test]
 fn another_thread_reaching_the_reload_logs_first_takes_no_line_from_the_log_test() {
     assert_two_lines(&logged(another_tests_reloads));
