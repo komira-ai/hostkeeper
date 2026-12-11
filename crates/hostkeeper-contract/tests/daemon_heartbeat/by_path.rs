@@ -4,6 +4,7 @@
 
 use std::fs;
 use std::net::{IpAddr, Ipv4Addr};
+use std::process::{Command, Stdio};
 
 use crate::host::{Beat, Host};
 use crate::pki;
@@ -53,4 +54,37 @@ fn a_daemon_program_that_is_missing_is_refused_by_name() {
             missing.display()
         )
     );
+}
+
+/// Proves: the daemon's test build refuses a command line it cannot run, with exit 2 and the
+/// words that name the flag: a required flag left out, a flag with no value, and a flag it does
+/// not have. Each is checked against its full message.
+///
+/// Catches: a test build that starts with a flag missing and beats on a path it was never given,
+/// or one that exits 0 or 1, so a suite cannot tell a mistaken start from a run of the program.
+#[test]
+fn the_daemon_test_build_refuses_a_command_line_it_cannot_run_naming_the_flag() {
+    let program = programs::under_test("daemon");
+    let cases: [(&[&str], &str); 3] = [
+        (
+            &["--root", "r", "--config", "c", "--lookup", "l"],
+            "--asked is required",
+        ),
+        (&["--root"], "--root takes a value"),
+        (&["--bogus", "x"], "no flag --bogus"),
+    ];
+    for (args, why) in cases {
+        let out = Command::new(&program)
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .expect("the daemon's test build runs");
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            format!("hostkeeper-contract-daemon: {why}\n"),
+            "{args:?}"
+        );
+    }
 }
