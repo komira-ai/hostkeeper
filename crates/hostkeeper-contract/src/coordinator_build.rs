@@ -133,9 +133,13 @@ pub fn file_clock(file: PathBuf, first: u64) -> Clock {
 /// # Errors
 /// [`ClockError::NoRoot`]: the certificate could not be made.
 pub fn own_roots() -> Result<Roots, ClockError> {
-    let made = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()])
-        .map_err(|why| ClockError::NoRoot(why.to_string()))?;
+    let made = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).map_err(no_root)?;
     Ok(Roots::Given(vec![made.cert.der().clone()]))
+}
+
+/// Why the test build's root could not be made, in rcgen's words.
+fn no_root(why: rcgen::Error) -> ClockError {
+    ClockError::NoRoot(why.to_string())
 }
 
 /// The test build's binary: the clock file split out of `args` and read once, then the

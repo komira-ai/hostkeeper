@@ -8,7 +8,7 @@ use std::time::Duration;
 use hostkeeper_oidc::Roots;
 use hostkeeper_testkit::Scratch;
 
-use super::{ClockError, file_clock, main, own_roots, read, set, split};
+use super::{ClockError, file_clock, main, no_root, own_roots, read, set, split};
 
 fn words(args: &[&str]) -> Vec<OsString> {
     args.iter().map(OsString::from).collect()
@@ -204,7 +204,10 @@ fn the_test_build_trusts_one_root_of_its_own() {
         ),
     }
     assert_eq!(
-        ClockError::NoRoot("no key".to_owned()).to_string(),
-        "cannot make the test build's root certificate: no key"
+        no_root(rcgen::Error::CouldNotParseCertificate).to_string(),
+        format!(
+            "cannot make the test build's root certificate: {}",
+            rcgen::Error::CouldNotParseCertificate
+        )
     );
 }
