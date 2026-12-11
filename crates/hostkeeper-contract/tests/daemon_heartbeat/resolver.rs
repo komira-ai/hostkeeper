@@ -95,7 +95,7 @@ impl Resolver {
     /// Writes `lookup` to the lookup file: beside it, then renamed over it, so that a lookup
     /// never reads half a line.
     fn set(&self, lookup: Lookup) {
-        let next = self.dir.path().join("lookup.next");
+        let next = self.dir.path().join("lookup-next");
         fs::write(&next, format!("{lookup}\n")).expect("the lookup file");
         fs::rename(&next, self.lookup_file()).expect("the lookup file");
     }

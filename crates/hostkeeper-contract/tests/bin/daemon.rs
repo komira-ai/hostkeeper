@@ -48,7 +48,7 @@ use hostkeeper_daemon::testing::{
 use hostkeeper_daemon::{Daemon, Dirs, NoWatchdog, Placement, Ports as DaemonPorts};
 use hostkeeper_launchd::PlatformKind;
 use hostkeeper_link::testing::RecordingLog;
-use hostkeeper_link::{BackgroundLookup, BeatOutcome, LOOKUP_SECS, Lookup as _};
+use hostkeeper_link::{BackgroundLookup, BeatOutcome, LOOKUP_SECS};
 use hostkeeper_observe::fake::{
     FakeExpectedExe, FakeHealthClient, FakeProcessProbe, FakeServiceManager,
 };
