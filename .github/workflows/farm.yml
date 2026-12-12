@@ -1,10 +1,11 @@
-# The farm lane: `buck2 build //:ci //:mojo`, the Cargo workspace through buildrules (BUCK,
+# The farm lane: `buck2 build //:ci //:docs //:mojo`, the Cargo workspace through buildrules (BUCK,
 # buildrules.bzl, .buckconfig) and the Mojo packages of src/ through komira's rules, with every
 # action run on the build farm or taken from its cache. `//:ci` is every member's `:lint` (clippy
 # with `-D warnings`) and its `:test` (each test target run as a build action), but for the members
 # whose `[package.metadata.buildrules]` keeps their tests in ci.yml (docs/farm.md says which and
-# why). `//:mojo` is every Mojo package, each built only once its tests and its README's examples
-# passed.
+# why). `//:docs` is the documentation site (docs/docs.toml), written only once its manifest, its
+# links, every page's blocks (README.md runs `hk --help`) and its example files passed. `//:mojo`
+# is every Mojo package, each built only once its tests and its README's examples passed.
 #
 # It is additive and advisory. ci.yml stays the pull-request gate: its tests run under coverage, the
 # 99% gate is there, and so are the tests the farm cannot run (the tests that read the git checkout,
@@ -199,13 +200,13 @@ jobs:
       - name: The generated build table is fresh
         timeout-minutes: 30
         run: cargo xtask farm-table --buck2 "$RUNNER_TEMP/bin/buck2" --buildrules "$RUNNER_TEMP/buildrules-cli" --patch "$RUNNER_TEMP/buildrules-sync/buildrules-sync.patch" --summary "$GITHUB_STEP_SUMMARY" --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
-      - name: buck2 build //:ci //:mojo on the farm, local 0
+      - name: buck2 build //:ci //:docs //:mojo on the farm, local 0
         timeout-minutes: 150
         uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
-          args: build //:ci //:mojo
+          args: build //:ci //:docs //:mojo
       # The daemon outlives the steps that started it: stop it however the job went.
       - name: Stop buck2's daemon
         if: ${{ always() && steps.buck2-check.outcome == 'success' }}

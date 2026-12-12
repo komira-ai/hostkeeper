@@ -29,7 +29,7 @@ takes a repeated edge once and still refuses two different units under one name;
 
 ## What it builds
 
-`buck2 build //:ci //:mojo`. `//:ci` is, for every member of the workspace, its `:fmt` (the pinned
+`buck2 build //:ci //:docs //:mojo`. `//:ci` is, for every member of the workspace, its `:fmt` (the pinned
 `rustfmt --check` over the files `cargo fmt` reads, with `rustfmt.toml`), its `:lint` (clippy over
 the library, the binaries and every test target, with `[workspace.lints]` and `clippy.toml`,
 warnings as errors) and, for the members listed below as farm-tested, its `:test`. A test target
@@ -38,7 +38,11 @@ cached marker means the tests passed on byte-identical inputs. `//:mojo` (the ro
 Mojo package under `src/`, built with komira's Mojo rules (komira is the git external cell `komira`,
 pinned by commit in `.buckconfig`; `docs/design/mojo-hostkeeper.md`, section 4): a package is made
 only once each of its tests and its README's examples passed, each run as a build action, like a
-test target above. The summary line must read
+test target above. `//:docs` (the root `BUCK`, buildrules' `docs_site`) is the documentation site of
+`docs/docs.toml`: it is written into `buck-out` only once the manifest, every link and anchor, the
+blocks of every page (README.md's `sh` block runs this commit's `hk --help` under busybox and is
+compared with its output fence byte for byte) and the example files under `docs/examples/`
+(`//:config_examples`) passed, each a build action; nothing is published. The summary line must read
 `Commands: N (cached: N, remote: N, local: 0)`: no action ran on the runner. `farm.yml`, after
 farm-connect, runs in this order:
 
@@ -49,7 +53,7 @@ farm-connect, runs in this order:
    through komira's buck2-farm action (below).
 3. `cargo xtask farm-table` (`crates/xtask/src/farm/table.rs`): the generated table is fresh by
    that command line, or the job hands it over as a patch and stops (below).
-4. `buck2 build //:ci //:mojo` through the buck2-farm action.
+4. `buck2 build //:ci //:docs //:mojo` through the buck2-farm action.
 5. `buck2 kill`, however the job went, so no daemon outlives it.
 
 ## The black-box suites a release waits for
@@ -187,7 +191,8 @@ The files of the build, all generated or written once by `buildrules`:
 |---|---|---|
 | `.buckconfig` | the cells, buildrules and komira pinned by commit, the target and execution platforms | `buildrules init`, then by hand (the worker passthrough below, the komira cell) |
 | `toolchains/`, `platforms/` | the pinned Rust toolchain, komira's Mojo and C/C++ toolchains with the Mojo and mopm pins of komira's `tools/build/cells/toolchains/` (`mojo_pins.bzl`, `mopm_pins.bzl`, copied at the commit `.buckconfig` pins), one linux x86_64 platform in both buildrules' and the prelude's constraints, and the remote execution platform | `buildrules init`, then by hand (the Mojo toolchains and the platform) |
-| `BUCK`, `crates/*/BUCK`, `examples/hello/BUCK` | `cargo_workspace` and one `cargo_package` per member | `buildrules init` and `buildrules cargo adopt`, once; then by hand (`//:mojo`) |
+| `BUCK`, `crates/*/BUCK`, `examples/hello/BUCK` | `cargo_workspace` and one `cargo_package` per member | `buildrules init` and `buildrules cargo adopt`, once; then by hand (`//:mojo`, the docs site `//:docs` and its examples `//:config_examples`) |
+| `docs/tests/BUCK` | the docs site `wrong_flag`, a page red by design that `crates/hostkeeper-hk/tests/readme_help.rs` holds to README.md | by hand |
 | `src/*/BUCK` | one komira `mojo_library` per Mojo package | by hand |
 | `buildrules.lock.bzl`, `buildrules.bzl`, `third_party/buildrules/` | Cargo's unit graph of every member, and every crates.io crate as a unit pinned by SHA-256 and size | `buildrules sync`; never edited by hand |
 
@@ -207,7 +212,7 @@ removed), the job runs `buildrules sync` itself, checks again, and fails before 
 - the patch uploaded as the run's artifact `buildrules-sync` (kept 30 days);
 - the one command that applies it, with the run filled in:
 
-```sh
+```text
 gh run download <run> -R komira-ai/hostkeeper -n buildrules-sync -D buck-out/buildrules-sync-<run> && git apply buck-out/buildrules-sync-<run>/buildrules-sync.patch
 ```
 
@@ -249,8 +254,8 @@ output; it asks the child for `--test-threads=2`, and the farm runs of main pass
 ## What stays in ci.yml, and why
 
 `//:ci` runs the tests of every member but the five below, that is of `coverage-gate`,
-`hostkeeper`, `hostkeeper-bootstrap`, `-config`, `-console`, `-contract`, `-daemon`, `-enroll`,
-`-enrollment`, `-install`, `-launchd`, `-link`, `-measure`, `-observe`, `-oidc`, `-openrc`,
+`hostkeeper`, `hostkeeper-bootstrap`, `-config`, `-console`, `-contract`, `-daemon`,
+`-doc-examples`, `-enroll`, `-enrollment`, `-install`, `-launchd`, `-link`, `-measure`, `-observe`, `-oidc`, `-openrc`,
 `-package`, `-placed`, `-proto`, `-pxe`, `-pxe-packets`, `-pxe-seed`, `-release`, `-steps`,
 `-testkit`, `-tls`, `-ui-tests`, `-wire` and `examples/hello`. A farm action has its declared
 inputs and nothing else: no network, no `PATH` but buildrules' busybox, no git checkout, not root.
@@ -302,10 +307,10 @@ that names the farm: `[buck2_re_client]` with its endpoints and instance, and
 `[buildrules_re] linux_x86_64_properties` with its worker property set. This repository holds
 neither. Then:
 
-```sh
+```sh no_run
 buck2 build //crates/hostkeeper-wire:test     # one crate's tests
 buck2 build //src/hostkeeper_wire:hostkeeper_wire   # one Mojo package, its tests and README examples
-buck2 build //:ci //:mojo                     # what farm.yml builds
+buck2 build //:ci //:docs //:mojo                     # what farm.yml builds
 buck2 log what-failed                         # the failing actions and their commands
 ```
 
@@ -327,7 +332,7 @@ workflow that may (AGENTS.md, B10 of this repository). The workflow lint
 (`crates/xtask/tests/workflows/farm.rs`) holds it to: exactly that scope and `contents: read`;
 the exact `if:` that skips a fork's pull request (which gets no OIDC token) and Dependabot's; farm-connect's inputs exactly
 the variables above; every buck2 build on the farm through komira's buck2-farm action (the build of
-the `buildrules` command line and of `//:ci //:mojo`), no other buck2 command but `farm-workers`,
+the `buildrules` command line and of `//:ci //:docs //:mojo`), no other buck2 command but `farm-workers`,
 `farm-table` and `buck2 kill`, and those steps in their order after farm-connect's; farm-connect,
 buck2-farm and the checkout of assert_remote's sources at one komira commit; and the triggers, one
 job and one runner. It does not fix the job's other steps, each of which could ask for the token:
