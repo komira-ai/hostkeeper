@@ -1,0 +1,12 @@
+# The coordinator's operator keys file (--operator-keys-file, or operator-keys-file in serve.toml): for each host group, the SSH public
+# keys its hosts' daemons write into the managed block of the login account's authorized_keys. Each key as ssh-keygen prints it, with a
+# comment that says whose it is. A group the file does not list gets no keys.
+[host-groups."build"]
+keys = [
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g ops laptop",
+]
+
+[host-groups."mac-build"]
+keys = [
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g ops laptop",
+]
