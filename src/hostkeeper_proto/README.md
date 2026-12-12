@@ -10,8 +10,8 @@ languages read one schema, by komira's `mojo_proto_library`, and conform to komi
 One module per `.proto` file, named for the file (`agent`, `host_health`, `operator`, `release`, ...), but the two
 `maintenance.proto` files: `hostkeeper/agent/v1/maintenance.proto` is `agent_maintenance` and
 `hostkeeper/operator/v1/maintenance.proto` is `operator_maintenance`, because the package is flat. Not generated:
-`hostkeeper/options.proto` and `buildrules/mcp/options.proto`, which declare options and no message, and `hostkeeper/local/v1/admin.proto`, the
-frozen file no code is generated from in Rust either. Nor are the services: the Mojo coordinator and daemon write
+`hostkeeper/options.proto` and `buildrules/mcp/options.proto`, which declare options and no message, and
+`hostkeeper/local/v1/admin.proto`, the frozen file no code is generated from in Rust either. Nor are the services: the Mojo coordinator and daemon write
 them over komira's gRPC runtime in the steps that port them.
 
 A message is a struct with one field per proto field, in the order the `.proto` declares them, made with every

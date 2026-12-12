@@ -489,7 +489,7 @@ The same answer as tierstore's page, section 4, which its step T0 proved. This p
    and the Mojo targets run on the same workers.
 5. Step H0 proves it with one package that depends on `komira//src/json:json`.
 
-**What step H0 settled.** komira is pinned at the commit tierstore pins, and `toolchains/mojo_pins.bzl` and
+**What step H0 settled.** komira was pinned at the commit tierstore pins (step H1 moved it: below), and `toolchains/mojo_pins.bzl` and
 `mopm_pins.bzl` are komira's files of `tools/build/cells/toolchains/` at that commit, byte for byte. buildrules stays at
 this repository's pin: komira's own `.buckconfig` pins an ancestor of it, only the root's pin is read, and it is the
 pin tierstore builds the same komira commit with as far as `rules/mojo`, `rules/mopm` and `rules/platforms.bzl` go
