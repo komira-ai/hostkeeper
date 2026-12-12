@@ -1,5 +1,5 @@
 //! The two checks of the farm lane (`.github/workflows/farm.yml`, docs/farm.md) that are not
-//! builds. The builds themselves, of the `buildrules` command line and of `//:ci //:mojo`, are
+//! builds. The builds themselves, of the `buildrules` command line and of `//:ci //:docs //:mojo`, are
 //! steps of komira's buck2-farm action, which runs buck2, ends and runs again a run that hangs on
 //! a dead connection to the farm or fails on a cut one, and fails a run whose summary does not
 //! say `local: 0`.

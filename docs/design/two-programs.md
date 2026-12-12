@@ -27,7 +27,7 @@ hostkeeper-mdm.md (hostkeeper-mdm.md, removed) section 3 (its row "`hostkeeper-m
 the row after the gate), which section 6.2 makes a service package. It does not change
 [coordinator-storage.md](coordinator-storage.md); section 7 ties `backup` and `restore` to its items C5, C7 and C9.
 
-![The two programs, the protobuf API and its generated clients](diagrams/two-programs.svg)
+![The two programs, the protobuf API and its generated clients](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/two-programs.svg)
 
 ## 1. What changes for the operator
 
@@ -739,13 +739,9 @@ command:
    step's `env:` values (`{"desired":{"version":...}}`, with the one package digest, or the release index and its
    digest). It refuses neither way, both, or half of one, before any token, as `hostkeeper ci` does today. No
    `${{ inputs.* }}` is written into a script, as today.
-6. `set-desired`, `continue-on-error: true`: `hkctl --endpoint ... --ca-file ... --github-oidc-audience "$AUDIENCE"
-   --response-file "$RUNNER_TEMP/hkctl-set.json" releases set-desired --service "$SERVICE" [--package-digest ...]
-   --request <file> 2> >(tee "$RUNNER_TEMP/hkctl-set.err" >&2)`: the diagnostics go to that file and to the
+6. `set-desired`, `continue-on-error: true`: `hkctl --endpoint ... --ca-file ... --github-oidc-audience "$AUDIENCE" --response-file "$RUNNER_TEMP/hkctl-set.json" releases set-desired --service "$SERVICE" [--package-digest ...] --request <file> 2> >(tee "$RUNNER_TEMP/hkctl-set.err" >&2)`: the diagnostics go to that file and to the
    step's own log, which so names the cause of a failed set; the step ends with hkctl's exit code.
-7. `wait`, only when `wait` is true and step 6 succeeded, `continue-on-error: true`: `hkctl ... --response-file
-   "$RUNNER_TEMP/hkctl-wait.json" releases wait-converged --service ... --version ... --wait-secs <max_polls times 10>
-   2> "$RUNNER_TEMP/hkctl-wait.err"`.
+7. `wait`, only when `wait` is true and step 6 succeeded, `continue-on-error: true`: `hkctl ... --response-file "$RUNNER_TEMP/hkctl-wait.json" releases wait-converged --service ... --version ... --wait-secs <max_polls times 10> 2> "$RUNNER_TEMP/hkctl-wait.err"`.
 8. `outputs`, `if: always()`: one `jq` program, held in the step's `env` (a reusable workflow runs
    in the caller's repository, where no file beside the workflow is checked out), reads those four
    files and the steps' outcomes and writes the three outputs, then exits 1 unless the reason is

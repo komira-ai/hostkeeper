@@ -4,7 +4,7 @@ How a new Linux server gets Ubuntu 24.04 and the hostkeeper daemon from the farm
 manual step of its own: enter its record, which is also its approval
 ([enrollment.md](enrollment.md#the-record-is-the-approval)). A second step, once, is needed on a
 board that does not try network boot before its disk. The design, and the
-reason for every rule below, is [network-install.md](../design/network-install.md) (cited here as
+reason for every rule below, is [network-install.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/network-install.md) (cited here as
 "the design"). Enrolling the machine once it has posted its request is
 [enrollment.md](enrollment.md), and every `hk` command and flag is
 [operator-cli.md](../operator-cli.md).
@@ -68,7 +68,7 @@ missing from it after a restart, though its record is held. A retired host's rec
 can stay in the inventory: its `hostHeld` keeps the machine from being installed again. To see
 what `serve` will see:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment list-records --enrolled false
 ```
@@ -79,8 +79,7 @@ names its host id as `record_host_id` or among `candidate_host_ids`.
 
 **A failed read installs nothing.** When either read fails (the private listener does not answer,
 the token is refused, an answer does not parse), the answer set of that answer is empty: no proxy
-offer in proxy mode, the local-disk menu in router mode. `serve` logs `the coordinator could not
-be read (<why>): this answer is made from the empty answer set`, and the machine's next network
+offer in proxy mode, the local-disk menu in router mode. `serve` logs `the coordinator could not be read (<why>): this answer is made from the empty answer set`, and the machine's next network
 boot reads again.
 
 ## Once per farm
@@ -137,7 +136,7 @@ exactly `Types: deb`, one `URIs:` of `https://` or `file:/`, one `Suites:`, `Com
 the path in `<dir>`. For the project's channels, `komira-testing.sources` and
 `komira-stable.sources` read:
 
-```
+```text
 Types: deb
 URIs: https://packages.komira.ai/apt
 Suites: testing
@@ -150,7 +149,7 @@ Signed-By: /etc/hostkeeper/repositories/komira.gpg
 [hello.md](../hello.md) step 4), the bytes the registry's repository `komira` is written as, and
 the keyring `komira.gpg` is fetched from
 `https://packages.komira.ai/apt/komira-archive-keyring.gpg` (see
-[package-repositories.md](../deploy/package-repositories.md)). Make the directory and its files
+[package-repositories.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/package-repositories.md)). Make the directory and its files
 root's, with no write for group or others (`chown -R root:root`, `chmod 0755` the directory,
 `chmod 0644` the files); each keyring is at most 1 MiB. `serve` checks the directory at its start
 with the daemon's own loader, as if it were at `/etc/hostkeeper/repositories/`, and refuses to
@@ -175,7 +174,7 @@ repository entry for the suite that holds the release (`/etc/hostkeeper/reposito
 which the daemon writes from the coordinator's registry entry `komira`:
 [repository-keys.md](repository-keys.md#put-the-repository-in-the-registry)). The release's `pxe`
 `.deb` is published to that suite with the release's other packages
-([package-repositories.md](../deploy/package-repositories.md)).
+([package-repositories.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/package-repositories.md)).
 
 Put an operator token in a file of root's with mode 0600 or 0400, such as `/etc/pxe/token`.
 `serve` opens it as root, drops to `user-id` and `group-id` once its sockets are bound, and only
@@ -257,10 +256,9 @@ key or a value the flag refuses stops `serve` and `prepare` with one line naming
   kernel reports as not rotational). Only that disk is written. See the disks of the board check.
 - `serial-console`: `ttyS<n>` or `ttyAMA<n>`: the installed system's kernel console and a getty
   on that port at 115200 baud, so the BMC's serial console shows the key hash; on a `ttyS<n>`
-  port GRUB's output too (`GRUB_TERMINAL="console serial"`, `GRUB_SERIAL_COMMAND="serial --unit=<n>
-  --speed=115200"`). Set `"ttyS1"` on every farm: the BMC's serial console (Serial over LAN) is
+  port GRUB's output too (`GRUB_TERMINAL="console serial"`, `GRUB_SERIAL_COMMAND="serial --unit=<n> --speed=115200"`). Set `"ttyS1"` on every farm: the BMC's serial console (Serial over LAN) is
   the board's second serial port, COM2, which Linux names `ttyS1`, on every Linux server, a fleet
-  rule and not a value per board model ([console-broker.md](../design/console-broker.md),
+  rule and not a value per board model ([console-broker.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/console-broker.md),
   section 5.2). Every example in this runbook sets it. The board check confirms it (item 8). An
   Arm board's port is a `ttyAMA<n>`, which gets the kernel's console and the getty but no GRUB
   serial terminal. On either kind of port the getty stays at 115200 baud: the seed writes a
@@ -269,8 +267,7 @@ key or a value the flag refuses stops `serve` and `prepare` with one line naming
   `--keep-baud 115200,57600,38400,9600`, which drops the port to 9600 at the first Enter over
   Serial over LAN, after which the BMC's serial console shows NUL bytes.
 - `extra-partition`: partitions the installer makes on the install disk beside root, an array,
-  in their order on the disk; each `"<GPT label>:<size>:<file system>:<mount point>[:<mount
-  options>]"`. The size is `<n>MiB` or `<n>GiB`, the file system `xfs` or `ext4`, the mount point
+  in their order on the disk; each `"<GPT label>:<size>:<file system>:<mount point>[:<mount options>]"`. The size is `<n>MiB` or `<n>GiB`, the file system `xfs` or `ext4`, the mount point
   an absolute path that is not `/boot` or below it, and the options a comma-separated list such as
   `noatime`. With any, the disk gets a GPT table, a 1 GiB EFI system partition, these partitions,
   and root (ext4) over the rest; without, the installer's `direct` layout, root over the whole
@@ -379,7 +376,7 @@ one of its own leaves the firmware a choice between two boot files, and what it 
 on the firmware. Capture the router's answer to a network-boot client on the `pxe`
 host, as root, while a machine boots from the network:
 
-```
+```text
 tcpdump -n -vvv -i <farm-lan-nic> -w <router-check.pcap> udp port 67 or udp port 68
 ```
 
@@ -412,7 +409,7 @@ what the new group does not list) and `pxe` after them, in the order they instal
 { "hostGroup": { "name": "pxe-boot", "packages": ["hostkeeper", "pxe"] } }
 ```
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     host-groups put --request pxe-boot.json --reason "the boot server's host"
 ```
@@ -425,7 +422,7 @@ same release). `cargo xtask release targets --service pxe`, run in a checkout of
 directory of the release's assets, writes the targets, as for hello
 ([hello.md](../hello.md) step 2):
 
-```sh
+```text
 cargo xtask release targets --service pxe --version <version> --dir <assets> \
   --repo komira-ai/hostkeeper \
   | sed -n 's/^targets=//p' > targets.json
@@ -445,7 +442,7 @@ that is not is ordered nothing.
 Move the boot host into `pxe-boot`. The daemon installs the package at its next heartbeat
 after the move has admitted it ([hostgroups.md](hostgroups.md#moving-a-host)):
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     host-groups move --node-id <boot-host> --host-group pxe-boot --reason "install window"
 ```
@@ -490,9 +487,7 @@ holds `/var/lib/pxe`). Fix the cause, then wait for the daemon's next try, or mo
 `pxe serve: <unix seconds> <text>` (the journal adds its own time and host first; `--output cat`
 leaves it out). A start logs:
 
-- `started in proxy mode as uid 65534 gid 65534, answering as 192.0.2.10: the boot sets of
-  hostkeeper <version> for linux-x86_64 and linux-arm64; DHCP 0.0.0.0:67, proxyDHCP
-  0.0.0.0:4011, TFTP 0.0.0.0:69, HTTP 0.0.0.0:80` (`proxyDHCP not bound` in router mode);
+- `started in proxy mode as uid 65534 gid 65534, answering as 192.0.2.10: the boot sets of hostkeeper <version> for linux-x86_64 and linux-arm64; DHCP 0.0.0.0:67, proxyDHCP 0.0.0.0:4011, TFTP 0.0.0.0:69, HTTP 0.0.0.0:80` (`proxyDHCP not bound` in router mode);
 - `the coordinator holds <n> records and <n> pending requests; <n> MACs are in the answer set`.
 
 Check that number before a machine boots: it counts the data MACs `serve` would install now. In
@@ -511,7 +506,7 @@ measurement of a first machine, keep the journal:
 group, which does not list `pxe`: the move orders the uninstall of `pxe` (an uninstall intent,
 [hostgroups.md](hostgroups.md#uninstalls)):
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     host-groups move --node-id <boot-host> --host-group <its-own-group> --reason "window over"
 ```
@@ -561,8 +556,7 @@ keep the packets with the result. Power the machine on and read `serve`'s log fo
    REQUEST line appears in router mode as `it takes <address>`). In router mode a client whose
    packets carry no option 93 is served the shim of the platform of its record.
 2. **Network boot comes first.** A DISCOVER at power-on, before the disk boots, says it does.
-3. **No answer, next boot device.** In proxy mode the log says `no answer: not in the answer set:
-   no record holds it`, and the machine must go on to its disk (or its next boot option) by
+3. **No answer, next boot device.** In proxy mode the log says `no answer: not in the answer set: no record holds it`, and the machine must go on to its disk (or its next boot option) by
    itself. Record how long it waits.
 4. **The local-disk menu (router mode).** The log shows `hostkeeper/boot.efi is ...`, the GRUB of
    the same directory, `grub/grub.cfg`, and `menu grub/hostkeeper/<cpu>/<mac>: local disk: ...`.
@@ -611,7 +605,7 @@ with no further step ([enrollment.md](enrollment.md#the-record-is-the-approval))
 24 hours unless you give `--approve-for-secs` or `--approve-until-unix`; enter the record shortly
 before the machine boots.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment add-record --host-id web-17 --host-group web \
     --data-macs 00:00:5e:00:53:01 --data-macs 00:00:5e:00:53:02 \
@@ -627,15 +621,13 @@ another host id, or, to rebuild that host, see [Reinstall](#reinstall-a-known-ho
 Then rack the machine and power it on, as every machine is. With `serve` running, its log shows,
 in proxy mode:
 
-- `dhcp: DHCPDISCOVER from 00:00:5e:00:53:01, architecture 7, PXEClient, on the DHCP port: proxy
-  offer sent, boot file hostkeeper/shimx64.efi (linux-x86_64)`, then the proxy ACK on the
+- `dhcp: DHCPDISCOVER from 00:00:5e:00:53:01, architecture 7, PXEClient, on the DHCP port: proxy offer sent, boot file hostkeeper/shimx64.efi (linux-x86_64)`, then the proxy ACK on the
   proxyDHCP port;
 - `tftp <address>:<port>: sent hostkeeper/shimx64.efi (<n> bytes)`, the GRUB beside it, and
   `grub/grub.cfg`;
 - `menu grub/hostkeeper/x86_64/00:00:5e:00:53:01: install linux-x86_64 as host web-17`;
 - the kernel, initrd and ISO by HTTP (`http <peer>: GET /vmlinuz-linux-x86_64: 200`, ...);
-- `seed seed/00:00:5e:00:53:01/user-data: fetched by 00:00:5e:00:53:01, host web-17: its install
-  started, and it leaves the answer set for the rest of the run`;
+- `seed seed/00:00:5e:00:53:01/user-data: fetched by 00:00:5e:00:53:01, host web-17: its install started, and it leaves the answer set for the rest of the run`;
 - the deb, `http <peer>: GET /deb/hostkeeper_amd64.deb: 200`.
 
 The installer writes the disk, installs the deb and the daemon config, and reboots. The reboot
@@ -648,7 +640,7 @@ the record's host group, and the daemon takes its certificate at its next poll. 
 daemon logs `enrolled as host:web-17`, and the record is used: `list-records` shows it
 `RECORD_STATE_USED`, with the request that used it.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment list-records --limit 50
 ```
@@ -662,12 +654,12 @@ record again with `enrollment open-record`), matches a used record, claims no BM
 than the record's, or is contested by another request. Approve those by hand, by the key hash on
 the console, as in [enrollment.md](enrollment.md#approve):
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment list --limit 50
 ```
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment approve --request-id <request-id> --key-sha256 <key-sha256> \
     --host-group web --reason "network install, key checked on the console"
@@ -697,7 +689,7 @@ components record; nothing is timed by hand. Keep three files of that machine:
 - Before you approve, in step 2: the answer of `enrollment list`, saved as
   `pending.json`. The request leaves the list at its approval, and its `firstSeenUnix` with it.
 
-  ```
+  ```text
   hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
       enrollment list --limit 50
   ```
@@ -707,7 +699,7 @@ components record; nothing is timed by hand. Keep three files of that machine:
   service the coordinator manages for the host (not hostkeeper itself) healthy, with no update of
   it under way; until then take it again.
 
-  ```
+  ```text
   hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
       hosts get --node-id web-17
   ```
@@ -715,7 +707,7 @@ components record; nothing is timed by hand. Keep three files of that machine:
 Then, in a checkout of hostkeeper, name the machine as its record does and the mode `serve` ran
 in:
 
-```
+```sh no_run
 cargo xtask netinstall-report --mac 00:00:5e:00:53:01 --host-id web-17 --mode proxy \
     --pxe-log serve.log --pending pending.json --host host.json
 ```
@@ -773,7 +765,7 @@ to set one on a record, remove the record and add it again.
    console's key hash and approve with `--replace true` and the host's group again (another group
    is refused `host_group_differs`):
 
-   ```
+   ```text
    hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
        enrollment approve --request-id <request-id> --key-sha256 <key-sha256> \
        --host-id web-17 --host-group web --replace true \

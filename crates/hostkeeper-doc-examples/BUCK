@@ -1,0 +1,18 @@
+load("//:buildrules.bzl", "cargo_package")
+load("//crates/hostkeeper-proto:program.bzl", "program")
+
+# The checker of the documentation's example files. Its tests read docs/examples/; the doc_examples
+# target `config_examples` of the root BUCK runs its one binary, as the program `:checker`.
+cargo_package(
+    path = ".",
+    extra_srcs = [
+        "//:docs/examples",
+    ],
+)
+
+# `hostkeeper-doc-examples` (src/main.rs, the package's one binary) as a program.
+program(
+    name = "checker",
+    bin = ":bin",
+    visibility = ["//:"],
+)

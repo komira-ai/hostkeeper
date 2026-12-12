@@ -1,7 +1,7 @@
 # The tree digest and the seal
 
 The formats of a version directory of a service under `/var/lib/hostkeeper/packages/<service>/`: the tree digest of its contents, the seal that
-holds it, and the names around them. A package is a native `.deb` or `.pkg` (see [packages-native.md](design/packages-native.md)); these
+holds it, and the names around them. A package is a native `.deb` or `.pkg` (see [packages-native.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/packages-native.md)); these
 formats are what the host keeps of a version that was placed.
 
 ## The tree digest

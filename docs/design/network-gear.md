@@ -24,7 +24,7 @@ switch's state. A click opens a small switch page: its fields and its placement.
 
 A network device is part of the lab's layout model, not of the enrollment inventory:
 
-```
+```text
 NetworkDevice {
   id            net.<n>          made by the coordinator, never changed; n counts up from 1
   name          1 to 32 of letters, digits, space . _ -   (the cluster-name rule); no two devices share a name

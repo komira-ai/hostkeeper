@@ -6,6 +6,8 @@
 # Where the code and its dependencies live.
 github.com
 crates.io
+# The domain of the documentation site docs/docs.toml describes (its key `domain`).
+=hostkeeper.dev
 # The Rust release's toolchain tarballs `cargo xtask mac-farm` sends to a farm Mac
 # (static.rust-lang.org, pinned in crates/xtask/src/mac_farm/toolchain.toml).
 rust-lang.org

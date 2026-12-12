@@ -90,7 +90,7 @@ with `dscl`. A Mac with none or with several is refused (`no local administrator
 
 **The block.** `<home>/.ssh/authorized_keys` holds, once:
 
-```
+```text
 # BEGIN hostkeeper operator keys: hostkeeper replaces this block; add keys by hand outside it
 ssh-ed25519 AAAA... ops laptop
 # END hostkeeper operator keys

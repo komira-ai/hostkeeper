@@ -13,7 +13,7 @@ up and restored as [coordinator-state.md](coordinator-state.md) says.
 | The control-plane SSH user CA | `ssh_user_ca` as above, one key, in a directory of its own (the file of `--ssh-cp-ca-secret-file`, when the coordinator holds it) | each control-plane host's `/etc/ssh/hostkeeper/user_ca.pub`, and the file of `--ssh-cp-ca-public-file` | the same, on the control-plane hosts |
 
 What each file is and how it is made: [enrollment-coordinator.md](../enrollment-coordinator.md) and
-the deploy layout in [docs/deploy/coordinator](../deploy/coordinator/README.md) for the enrollment
+the deploy layout in [docs/deploy/coordinator](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/coordinator/README.md) for the enrollment
 CA; [ssh-ca.md](ssh-ca.md) for the two SSH CAs.
 
 ## When
@@ -44,7 +44,7 @@ leaves the machine only encrypted: no clear byte of a key is written to the medi
 
 1. Name the places, and make an empty directory in memory that only root can open:
 
-   ```sh
+   ```text
    umask 077
    ca_dir=<the directory of --ca-key-file>
    fleet_dir=<the directory of the fleet CA's ssh_user_ca>
@@ -62,7 +62,7 @@ leaves the machine only encrypted: no clear byte of a key is written to the medi
    `user_ca.pub` of a host of its class (`<a fleet host>`, `<a control-plane host>`; any way of
    reading that file will do, `ssh` is one):
 
-   ```sh
+   ```text
    install -m 0600 "$ca_dir/ca.key" "$stage/enrollment/ca.key"
    install -m 0644 "$ca_dir/ca.key.cert" "$stage/enrollment/ca.key.cert"
    install -m 0600 "$fleet_dir/ssh_user_ca" "$stage/fleet/ssh_user_ca"
@@ -75,7 +75,7 @@ leaves the machine only encrypted: no clear byte of a key is written to the medi
 3. Check that each copy is the CA the fleet pins. `<ca_sha256>` is the 64 hex digits of a daemon
    config's `ca_sha256`:
 
-   ```sh
+   ```text
    hostkeeper-coordinator check-ca enrollment --key-file "$stage/enrollment/ca.key" \
        --certificate-file "$stage/enrollment/ca.key.cert" --ca-sha256 <ca_sha256>
    hostkeeper-coordinator check-ca ssh --key-file "$stage/fleet/ssh_user_ca" \
@@ -92,7 +92,7 @@ leaves the machine only encrypted: no clear byte of a key is written to the medi
 4. Encrypt each CA's directory to the offline key, straight onto the medium, and take the SHA-256
    of each encrypted file for the label:
 
-   ```sh
+   ```sh no_run
    for ca in enrollment fleet control-plane; do
        tar -C "$stage/$ca" -cf - . | age -R "$recipients" -o "$media/$ca-ca.tar.age"
    done
@@ -101,7 +101,7 @@ leaves the machine only encrypted: no clear byte of a key is written to the medi
 
 5. Remove the stage, and unmount the medium:
 
-   ```sh
+   ```sh no_run
    rm "$stage"/enrollment/ca.key "$stage"/enrollment/ca.key.cert \
        "$stage"/fleet/ssh_user_ca "$stage"/fleet/user_ca.pub \
        "$stage"/control-plane/ssh_user_ca "$stage"/control-plane/user_ca.pub
@@ -130,7 +130,7 @@ fleet pins today, and removes what it decrypted; it changes nothing of the fleet
 1. Mount the medium (`<medium>`), check the encrypted file is the one on the label, then decrypt
    it into an empty directory in memory (`<ca>` is `enrollment`, `fleet` or `control-plane`):
 
-   ```sh
+   ```text
    umask 077
    sha256sum <medium>/<ca>-ca.tar.age
    drill=$(mktemp -d /dev/shm/ca-drill.XXXXXX)
@@ -141,7 +141,7 @@ fleet pins today, and removes what it decrypted; it changes nothing of the fleet
    `user_ca.pub`: take `ca_sha256` from a daemon config and `user_ca.pub` from a host again,
    as in step 2 above, into `<pin file>`:
 
-   ```sh
+   ```text
    hostkeeper-coordinator check-ca enrollment --key-file "$drill/ca.key" \
        --certificate-file "$drill/ca.key.cert" --ca-sha256 <ca_sha256>
    hostkeeper-coordinator check-ca ssh --key-file "$drill/ssh_user_ca" --public-file <pin file>
@@ -151,7 +151,7 @@ fleet pins today, and removes what it decrypted; it changes nothing of the fleet
 
 3. Remove what was decrypted:
 
-   ```sh
+   ```sh no_run
    rm "$drill"/ca.key "$drill"/ca.key.cert    # the enrollment CA
    rm "$drill"/ssh_user_ca "$drill"/user_ca.pub    # an SSH CA
    rmdir "$drill"
@@ -167,7 +167,7 @@ instead of step 3 of the drill:
 
 - The enrollment CA: install `ca.key` (0600) and `ca.key.cert` (0644), owned by the user the
   coordinator runs as, at the path `--ca-key-file` names and that path with `.cert`; in the compose
-  deployment, as [the deploy README](../deploy/coordinator/README.md) places them in a new volume.
+  deployment, as [the deploy README](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/coordinator/README.md) places them in a new volume.
   Start without `--ca-init`. Then restore the rest of the state as
   [coordinator-state.md](coordinator-state.md) says.
 - An SSH CA: load `ssh_user_ca` as the secret the coordinator reads (`--ssh-ca-secret-file` or

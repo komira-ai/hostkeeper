@@ -7,9 +7,9 @@ needs to, checks it and puts it back, one batch of each host group at a time. A 
 run in that group and leaves the failed host out of service until an operator acts. On a Linux
 host with hostkeeper's deb or rpm, OS updates come only from this maintenance: apt's unattended
 upgrades and needrestart's service restarts are off
-([why](../../packaging/linux/README.md#os-updates-hostkeepers-maintenance-alone)). This page is
+([why](https://github.com/komira-ai/hostkeeper/blob/main/packaging/linux/README.md#os-updates-hostkeepers-maintenance-alone)). This page is
 how to do each of those things, and what to do when one goes wrong. The design is
-[maintenance-updates.md](../design/maintenance-updates.md) (sections 3, 4.2 and 5); the group's
+[maintenance-updates.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/maintenance-updates.md) (sections 3, 4.2 and 5); the group's
 settings are also in [hostgroups.md](hostgroups.md#maintenance); `hk` is [operator-cli.md](../operator-cli.md). What
 differs on a Mac (a new Xcode pushed from an operator's Mac, the update account, FileVault, what
 device management must not set, major upgrades, a Mac that halts) is in
@@ -37,8 +37,7 @@ in a row, then every hour again; a look that succeeds starts that count again. I
 finds (`apt-get`, else `dnf`, else `apk`) what it would upgrade. Two kinds can be due on Linux:
 
 - `linux`: a package update. With the daemon's `--maintenance-linux-scope security` (its default),
-  only security updates (apt: an origin ending `-security`; dnf: listed by `dnf updateinfo list
-  --security`) and new kernels (apk names no security origin, so there only kernels); with `all`,
+  only security updates (apt: an origin ending `-security`; dnf: listed by `dnf updateinfo list --security`) and new kernels (apk names no security origin, so there only kernels); with `all`,
   every update. A new kernel package also needs a restart. Under `security`, apt reports only
   packages the host already has: a package the upgrade would install new (a `linux-image-<version>`,
   a library a newer version of another package needs) is not due, because that scope's apply
@@ -91,7 +90,7 @@ package manager's own line, which names the lock and its holder. A host that sho
 `maintenance-v1`, or has not sent a heartbeat since the coordinator started; it is never ordered.
 The same report, read with `hk`:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     hosts get --node-id build-03
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
@@ -139,7 +138,7 @@ names any host it left out, with why.
 It is one `Maintenance.Schedule` with no kinds, no window, no batch and no drain deadline. The same
 from the command line, for a group and for one host:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     maintenance schedule --host-group build --confirm true --reason "kernel security update"
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
@@ -177,12 +176,12 @@ From the command line, a run without `--confirm true` is the Check: nothing is s
 ordered, the answer has no run id, and it is refused exactly as the stored run would be. A window
 is in Unix seconds:
 
-```
+```sh no_run
 date -u -d '2026-12-05 22:00' +%s
 date -u -d '2026-12-06 04:00' +%s
 ```
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     maintenance schedule --host-group build --kinds linux \
     --window-start-unix 1796508000 --window-end-unix 1796529600 \
@@ -264,12 +263,12 @@ window end keeps offering a deferred host; Cancel it to stop.
 
 A **probe** is a run of the kind `probe`: it takes a Mac out of service the way any turn does, runs
 a fixed list of read-only programs on it, keeps what they wrote, and puts the Mac back. It installs,
-removes and restarts nothing. It is how the steps of [mac-proof.md](mac-proof.md) that need the Mac
+removes and restarts nothing. It is how the steps of [mac-proof.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/mac-proof.md) that need the Mac
 out of builds and a launchd job as root are run: one command from the operator's side, and the drain
 and the put back are hostkeeper's (js-agent's `drain` cordons the Mac and waits for its jobs, its
 `resume` uncordons it), so no one cordons the Mac by hand and no one runs a harness on it.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     maintenance schedule --kinds probe --host-ids mac-studio-01 --confirm true \
     --reason "Mac proof: launchd probes"
@@ -278,7 +277,7 @@ hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-
 For a Mac that is the only host of its group, add `--take-last-host true` (otherwise `last_host`). It
 prints the run, one host waiting (the audit entry shortened here):
 
-```
+```text
 {"run":{"id":"run-1796000000-1","state":"MAINTENANCE_STATE_RUNNING","kinds":["MAINTENANCE_KIND_PROBE"],"hostIds":["mac-studio-01"],"reason":"Mac proof: launchd probes","byName":"<operator>","scheduledUnix":"1796000000","hostCount":1},"hosts":[{"hostId":"mac-studio-01","hostGroup":"mac-build","step":"MAINTENANCE_HOST_STEP_WAITING","kinds":["MAINTENANCE_KIND_PROBE"]}],"entry":{"action":"maintenance_schedule","reason":"Mac proof: launchd probes run run-1796000000-1",...}}
 ```
 
@@ -303,7 +302,7 @@ with an empty environment and no standard input, exactly as the Mac's update ste
 Read the run until the Mac is done, then the probe, which the Mac's next heartbeat carries in its
 maintenance report and keeps there until its next probe:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     maintenance get --run-id run-1796000000-1
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
@@ -311,7 +310,7 @@ hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-
 jq '(.host // .).maintenance.probe' probe-host.json
 ```
 
-```
+```text
 {"runId":"run-1796000000-1","probedUnix":"1796000300","steps":[{"name":"console","exitCode":0,"output":"root"},{"name":"who","exitCode":0},{"name":"id","exitCode":0,"output":"uid=0(root) gid=0(wheel) groups=0(wheel),..."},{"name":"managername","exitCode":0,"output":"System"},{"name":"env","exitCode":0},{"name":"sw_vers","exitCode":0,"output":"ProductName:\t\tmacOS; ProductVersion:\t\t27.2.1; BuildVersion:\t\t26B131"},{"name":"fdesetup_status","exitCode":0,"output":"FileVault is Off."},{"name":"fdesetup_supportsauthrestart","exitCode":0,"output":"true"}]}
 ```
 
@@ -320,8 +319,7 @@ was killed after 60 seconds), and its output: the non-empty lines of its standar
 its standard error, trimmed and joined by `; `, at most 128 bytes (`cut` is true when it was
 longer). An empty output is left out of the JSON. A program that fails is a result, not a failure:
 the probe goes on to the next. The turn halts only when the probe could not be kept
-(`apply probe: exit 1, probe_unwritten: ...`) or the check does not find it (`check: exit 1,
-probe_missing: ...`); the Mac then stays cordoned until **Put back**, as any halted host does.
+(`apply probe: exit 1, probe_unwritten: ...`) or the check does not find it (`check: exit 1, probe_missing: ...`); the Mac then stays cordoned until **Put back**, as any halted host does.
 
 The rules of a probe run:
 
@@ -337,11 +335,10 @@ The rules of a probe run:
 
 ## Probe: check an Xcode archive
 
-A probe run can check an archive of the Xcode store on a Mac, in place of its reads: what `hk
-xcode add` and `hk xcode verify` do from a box that is not a Mac
+A probe run can check an archive of the Xcode store on a Mac, in place of its reads: what `hk xcode add` and `hk xcode verify` do from a box that is not a Mac
 ([Bringing in a new Xcode](#bringing-in-a-new-xcode)). The run names the archive by its SHA-256:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     maintenance schedule --kinds probe --host-ids mac-studio-01 --xcode-sha256 <sha256> \
     --take-last-host true --confirm true --reason "check Xcode 27.2"
@@ -391,7 +388,7 @@ The Maintenance page's **Runs** lists the last ten runs, read again every 10 sec
 id, state, where, window, batch, reason and who scheduled it, "halted in: build" when a group of it
 is halted, and a row per host with its group, step and since when. From the command line:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     maintenance list --states running --states halted
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
@@ -401,8 +398,7 @@ hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-
 `List` answers the newest runs first, without their hosts; `Get` one run with each host's `step`,
 `sinceUnix`, the kinds of its turn (`kinds`), the kinds applied so far (`applied`), why it was
 skipped (`skippedBecause`) and, for a halted or deferred host, its daemon's `reason`. The
-coordinator keeps the newest 256 runs; the audit log keeps every entry (`hk audit list --action
-maintenance_step` and the run's `maintenance_schedule`, `maintenance_start`, `maintenance_cancel`,
+coordinator keeps the newest 256 runs; the audit log keeps every entry (`hk audit list --action maintenance_step` and the run's `maintenance_schedule`, `maintenance_start`, `maintenance_cancel`,
 `maintenance_retry_host` and `maintenance_put_back`).
 
 ### A run's states
@@ -435,9 +431,7 @@ maintenance_step` and the run's `maintenance_schedule`, `maintenance_start`, `ma
 | `skipped` | left out of the run, with why; never ordered |
 
 A halted or deferred host's reason is its daemon's: the step, the exit, and the hook's reason when
-it gave one, such as `check: exit 1, kernel_not_newest: the host runs kernel 6.8.0-45-generic, and
-6.8.0-49-generic is installed` or `stage: exit 75, free_space_short: /var/cache/apt/archives has
-41943040 bytes free; the download of 73400320 bytes needs 146800640`. The step is `stage`,
+it gave one, such as `check: exit 1, kernel_not_newest: the host runs kernel 6.8.0-45-generic, and 6.8.0-49-generic is installed` or `stage: exit 75, free_space_short: /var/cache/apt/archives has 41943040 bytes free; the download of 73400320 bytes needs 146800640`. The step is `stage`,
 `drain <service>`, `apply <kind>`, `check` or `resume <service>`. The hook's reasons:
 
 - stage (always deferred): `free_space_short`, `package_manager_busy` (the package manager's lock
@@ -475,7 +469,7 @@ same resume, then on to the end. In the UI, type the run's Reason and press **Re
 row ("Retry build-03 from the step that failed? It is drained again if needed and the update goes
 on.").
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     maintenance retry-host --run-id run-1796529600-1 --host-id build-03 \
     --reason "freed /var, the install can go on"
@@ -494,7 +488,7 @@ leaving the update as far as it got (the run's `applied` says which kinds were).
 the group. In the UI, **Put back** ("Put build-03 back? Its drained services' resume runs, the
 update stays as far as it got, and the run goes on."):
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     maintenance put-back --run-id run-1796529600-1 --host-id build-03 \
     --reason "back to work; the kernel update waits for next week"
@@ -526,7 +520,7 @@ not started end as not reached. A halted host stays halted, and out of service, 
 back; Cancel does not release it. In the UI, **Cancel** on the run ("Cancel run run-1796529600-1?
 No new host starts; a host in its turn finishes.").
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     maintenance cancel --run-id run-1796529600-1 --reason "change freeze until Monday"
 ```
@@ -549,7 +543,7 @@ it.
 ### A host cordoned for repair
 
 A host with bad hardware is taken out of service by the coordinator itself, with no person in the
-loop ([host-health-alerts.md](../design/host-health-alerts.md) section 6). Its alert cordons when it
+loop ([host-health-alerts.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/host-health-alerts.md) section 6). Its alert cordons when it
 is a critical `hardware_fault`, a `capacity_regressed` of memory, CPUs or disks, or a critical
 `storage_failing` of a disk. The coordinator then stores a run of its own: the one kind `repair` on
 the one host, by `coordinator`, its reason `repair: <alert kind> <finding>` (audited
@@ -571,8 +565,7 @@ host is ordered again. A repair run is neither retried nor cancelled: both are r
 wrong; say so in the notes): that alert does not cordon it again, and a new fault does.
 
 On the console ([ui-serving.md](../ui-serving.md)): Home's banner names the host while its alert is
-critical and not acknowledged, and its server carries the badges `critical` and `cordoned for
-repair`. Open its page's **Hardware** tab: it shows the repair run, its reason and where the turn
+critical and not acknowledged, and its server carries the badges `critical` and `cordoned for repair`. Open its page's **Hardware** tab: it shows the repair run, its reason and where the turn
 stands, the open hardware alerts with the records of the host's log they come from, and the log
 itself (filter it by part and severity; unfold a record for the line its source printed). While the
 host is being repaired, **Acknowledge** its alert with notes on what is being done ("DIMM D1 ordered,
@@ -588,12 +581,12 @@ A Mac takes the same run as a Linux host: the same Update and Schedule, batch, `
 window, drain, halt, Retry, Put back and Cancel. What differs is what is due, who authorises the
 install, and what an operator does by hand: push each new Xcode from their own Mac, give each Mac
 an update account, keep FileVault off, and keep device management away from software updates.
-The design is [maintenance-updates.md](../design/maintenance-updates.md), sections 2, 5.5 and 5.8;
+The design is [maintenance-updates.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/maintenance-updates.md), sections 2, 5.5 and 5.8;
 the daemon's side is in [macos.md](../macos.md) (Maintenance facts). None of the Mac path has run on
-a farm Mac yet: its proof is [mac-proof.md](mac-proof.md), and its results go into the design's
+a farm Mac yet: its proof is [mac-proof.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/mac-proof.md), and its results go into the design's
 section 10. Read [Not built yet](#not-built-yet) before the first Mac run. The farm Macs' standing
 policy, their schedule and their first macOS update through a run are
-[maintenance-first-mac-run.md](maintenance-first-mac-run.md).
+[maintenance-first-mac-run.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/maintenance-first-mac-run.md).
 
 ### What is due on a Mac
 
@@ -645,14 +638,14 @@ not here). On that Mac, with `xcodes` installed and the settings file written on
 (`hk settings init --endpoint <private-listener> --ca-file <ca.pem> --token-file <token-file>`, an
 operator token in a private file):
 
-```
+```sh no_run
 hk xcode add 27.2
 ```
 
 or, with an archive downloaded in a browser from Apple's developer site, `hk xcode add` alone takes
 the newest `Xcode_*.xip` in `~/Downloads`, and a path names one:
 
-```
+```sh no_run
 hk xcode add ~/Downloads/Xcode_27.2.xip
 ```
 
@@ -663,8 +656,7 @@ hk xcode add ~/Downloads/Xcode_27.2.xip
   everything a farm Mac does with the archive runs as root with no Apple sign-in. This is why
   `hk xcode add` takes `--token-file` only: standard input is the terminal `xcodes` prompts on.
 - **What it checks before it uploads**: the archive's kind (an `.xip`), what the store holds (an
-  archive it holds already ends the run with exit 0), Apple's own signature on the archive (`pkgutil
-  --check-signature`, status `signed Apple Software`, a chain ending at Apple Root CA), then the
+  archive it holds already ends the run with exit 0), Apple's own signature on the archive (`pkgutil --check-signature`, status `signed Apple Software`, a chain ending at Apple Root CA), then the
   version and build inside it (for a version given, they must be it) and `codesign` on the expanded
   app. A failed check uploads nothing. The expansion that reads them needs three times the archive's
   size free beside it, and is skipped when a record of an earlier run of the same bytes says what
@@ -683,7 +675,7 @@ a browser into `~/Downloads`, the same command brings it in. Linux has no `pkgut
 `codesign`, so the checks run on a farm Mac instead, which `hk` names with `--mac <node-id>`, or
 `xcode_mac` in the settings file:
 
-```
+```sh no_run
 hk xcode add --mac mac-studio-01
 ```
 
@@ -708,11 +700,11 @@ hk xcode add --mac mac-studio-01
   as they were. Every Mac still checks the archive in its stage before it installs it (below).
 
 This is how the Mac proof's owner session brings its archive in
-([mac-proof-owner-session.md](mac-proof-owner-session.md), step 1).
+([mac-proof-owner-session.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/mac-proof-owner-session.md), step 1).
 
 The alert clears when the store holds the release. Check with:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> xcode list
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> alerts list
 ```
@@ -729,10 +721,10 @@ store's directory cannot be read, no Mac is shown due an Xcode and a turn with `
 `hk xcode add` ends with this list for the release it stored, and the `hk maintenance schedule`
 line that stores the run for each group no run takes yet ([xcode-releases.md](xcode-releases.md)).
 To take the farm Macs one at a time, each in a run of its own that is followed to its end, the
-owner runs the held script [held/xcode-install.sh](held/xcode-install.sh) ([held/](held/README.md)).
+owner runs the held script [held/xcode-install.sh](https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/held/xcode-install.sh) ([held/](https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/held/README.md)).
 While builds do not name their Xcode ([Not built yet](#not-built-yet)), a group that keeps Xcode
 without moving its builds sets `xcode_default` to a version the store keeps no release of (`0`,
-[held/xcode-keep.sh](held/xcode-keep.sh)): each turn then installs `Xcode-<version>.app` and leaves
+[held/xcode-keep.sh](https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/held/xcode-keep.sh)): each turn then installs `Xcode-<version>.app` and leaves
 `xcode-select`, and so the toolchain of every build that names no Xcode, as it is (the first launch
 still installs the packages every Xcode shares). Such a group cannot yet remove an
 older release: a turn that would is refused in its apply (`xcode_order_invalid`), so the held script
@@ -746,7 +738,7 @@ public, read only by a Mac of a group whose `xcode_keep` is at least 1, over its
 `xcode_keep` of any group (at least one) and removes older ones once a day and after each upload,
 each removal audited `xcode_remove`. To remove one by hand (a wrong build, or to switch builds):
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     xcode remove --sha256 <sha256> --reason "switch Xcode 27.2 to the other build"
 ```
@@ -838,7 +830,7 @@ but not all four is refused, naming the first missing, and nothing is installed.
    was already there, which it never replaces).
 3. After the daemon's first start, read the Mac's report:
 
-   ```
+   ```text
    hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
        hosts get --node-id mac-03
    ```
@@ -852,7 +844,7 @@ but not all four is refused, naming the first missing, and nothing is installed.
 file is written by hand, as the Mac's administrator with `sudo` (log in with `hk ssh`, or at the
 Mac), and the four keys still go in the Mac's settings, for the administrator's part:
 
-```
+```sh no_run
 sudo sh -c 'umask 077; stty -echo; printf "password: "; read -r pw; stty echo; echo; printf "name=hkupdate\npassword=%s\n" "$pw" > "/Library/Application Support/hostkeeper/update-account"'
 ```
 
@@ -860,8 +852,7 @@ The password is typed without echo and goes in no command line or shell history.
 (`sudo launchctl kickstart -k system/dev.hostkeeper.hostkeeper`), and read the report as in step 3.
 
 **A Mac whose account holds no Secure Token** (`secureToken` false): the daemon grants one at each
-start once the settings name the administrator, and logs `the update account holds no Secure
-Token, and the bootstrap's settings name no administrator to give it one` until they do. Add the
+start once the settings name the administrator, and logs `the update account holds no Secure Token, and the bootstrap's settings name no administrator to give it one` until they do. Add the
 keys and restart the daemon. The administrator must itself hold a Secure Token, and the file's
 password must be the account's own.
 
@@ -944,7 +935,7 @@ none, `hk hosts get` shows none in `maintenance.due[]` and the alert `updates_du
 A major upgrade cannot be undone. Turn `macos_major` on in a group of its own first, for one Mac,
 and back off once the group is upgraded. It is never installed with FileVault on.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     host-groups get --host-group mac-canary
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
@@ -956,7 +947,7 @@ with `mac-canary.json` the group as `get` answered it and `"macosMajor": true` a
 `maintenance` table, every other key kept (a `Put` replaces the table whole). Then schedule the Mac's
 `macos` alone, with "Take the group's last host" for a group of one:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     maintenance schedule --host-group mac-canary --kinds macos --take-last-host true \
     --confirm true --reason "macOS 27 on one Mac first"
@@ -982,7 +973,7 @@ Its reason names the step and the hook's reason, never a password:
 **Reach the Mac.** A Mac has no serial console. Open a shell with `hk ssh` (its group must be in
 the coordinator's operator-keys files, [operator-keys.md](operator-keys.md)):
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     ssh mac-03 --reason "maintenance halted: macos_install_failed"
 ```
@@ -1054,7 +1045,7 @@ group, its packages and the rest of its policy included, and one that leaves `ma
 every key back to its default. A value out of range is refused `invalid_policy`, and the log names
 the key.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     host-groups get --host-group build
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
@@ -1101,7 +1092,7 @@ with `build.json` the group as `get` answered it, its `maintenance` changed:
   library) as due. Under `security` the apply installs only packages already installed, so such a
   package arrives only when a meta-package the apply names depends on it. When none does, the check
   finds it still due and the host halts `update_due`; put it back. The Ubuntu 24.04 hosts of
-  [maintenance-first-linux-run.md](maintenance-first-linux-run.md) each report two such packages.
+  [maintenance-first-linux-run.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/maintenance-first-linux-run.md) each report two such packages.
 - **The Console link of the runs view.** The **Console** button on a rebooting or not-back host's
   row does not open the Console page in this release; open it from the server's row in Home's List
   view.
@@ -1130,8 +1121,7 @@ On a Mac:
 - **Installs by device management.** The coordinator's `--macos-update-via` takes only `daemon`:
   `apple-business` is refused at its start, since Apple Business offers no call that installs an
   update on one Mac.
-- **The Maintenance page shows no Xcode store.** The waiting release is the alert, and `hk xcode
-  list`.
+- **The Maintenance page shows no Xcode store.** The waiting release is the alert, and `hk xcode list`.
 
 ## Example: a kernel update on a group of three
 

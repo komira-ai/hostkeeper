@@ -1,7 +1,7 @@
 # Operator SSH keys on every host
 
 How the operators' SSH public keys get onto every host hostkeeper runs on, and stay there
-([design/operator-keys.md](../design/operator-keys.md)). The coordinator holds one file of public
+([design/operator-keys.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/operator-keys.md)). The coordinator holds one file of public
 keys per host group; each host's daemon writes its group's keys into a marked block of the login
 account's `authorized_keys`. Nobody types a password, and no account name or password is stored.
 
@@ -9,7 +9,8 @@ account's `authorized_keys`. Nobody types a password, and no account name or pas
 
 Write the file, one table per host group, the keys as `ssh-keygen` prints them
 (`cat ~/.ssh/id_ed25519.pub`). Give each key a comment that says whose it is; an e-mail address
-works but is not needed.
+works but is not needed. [The example file](../examples/operator-keys.toml), with a key of its own,
+is one the coordinator's own reader of the file accepts.
 
 ```toml
 [host-groups."build"]
@@ -52,7 +53,7 @@ host's group like any other.
 
 ## Check a host
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     hosts get --node-id <id>
 ```
@@ -66,8 +67,7 @@ hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-
 | `refused` | the daemon will not take this set: `reason` names the key's place and the rule, or says the Mac has no single local administrator account (none, or several); fix the file or the Mac, and the next set (or a restart of the daemon) tries again |
 | no `operatorKeys` | the daemon predates the feature, or the heartbeat came over the JSON route |
 
-The daemon's log says each step: `operator keys <digest>: <n> keys in force ...`, `Remote Login
-turned on`, `the login account added to com.apple.access_ssh`, and every refusal and failure.
+The daemon's log says each step: `operator keys <digest>: <n> keys in force ...`, `Remote Login turned on`, `the login account added to com.apple.access_ssh`, and every refusal and failure.
 
 ## A reinstalled Mac
 
@@ -75,6 +75,5 @@ A Mac erased and set up again gets hostkeeper from its Blueprint ([mac-bootstrap
 enrolls, and needs one approval with `--replace true` because its old key still holds its host id
 ([enrollment.md](enrollment.md), "The Mac path"). That approval is the only step, and it is done on
 the operator's machine. At the Mac's first heartbeat after it, its daemon writes the keys of the
-Mac's group, turns Remote Login on and lets the administrator account use SSH: `ssh
-<account>@<mac>` then logs in with an operator key. A new Mac with an open inventory record for its
+Mac's group, turns Remote Login on and lets the administrator account use SSH: `ssh <account>@<mac>` then logs in with an operator key. A new Mac with an open inventory record for its
 serial needs no step at all.

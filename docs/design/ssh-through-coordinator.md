@@ -53,7 +53,7 @@ The record is applied only when its `generation` differs from the one the daemon
 Files (**Designed**):
 
 - `/etc/ssh/sshd_config.d/10-hostkeeper.conf`:
-  ```
+  ```text
   TrustedUserCAKeys /etc/ssh/hostkeeper/user_ca.pub
   AuthorizedPrincipalsFile /etc/ssh/hostkeeper/principals.%u
   RevokedKeys /etc/ssh/hostkeeper/revoked
@@ -98,7 +98,7 @@ An earlier version of this design planned for a privacy (PPPC) profile, pushed b
 
 **Who may sign, for which host.** The operators file (`--ssh-operators-file`, required; without it the coordinator signs and tunnels nothing) is TOML:
 
-```
+```toml
 [[operator]]
 name = "<operator name as the token or user shows it>"
 classes = ["fleet"]            # host classes (below), host groups ("mac-build") or host ids; any of the three

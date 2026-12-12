@@ -1946,6 +1946,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "hostkeeper-doc-examples"
+version = "0.1.0"
+dependencies = [
+ "hostkeeper-config",
+ "hostkeeper-coordinator",
+ "hostkeeper-testkit",
+ "thiserror",
+]
+
+[[package]]
 name = "hostkeeper-enroll"
 version = "0.1.0"
 dependencies = [

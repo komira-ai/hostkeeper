@@ -4,6 +4,12 @@
 //! fixtures and goldens whose links are relative to where a test writes them. A link to a path of
 //! the docs site's reference output (`/reference/...`), which the build makes and the repository
 //! never holds, is not a file of the repository; any other absolute path is refused.
+//!
+//! A page of the docs site (docs/docs.toml) links to a file the site does not publish (a source
+//! file, a directory, a design note) by its address on GitHub, as the site's build requires:
+//! `https://github.com/komira-ai/hostkeeper/blob/main/<file>` or `.../tree/main/<directory>`. Such
+//! a link is held like a relative one: a `blob` link names a tracked file, and a `tree` link a
+//! directory of tracked files.
 
 use std::collections::BTreeSet;
 
@@ -16,6 +22,14 @@ const NAMED: [&str; 4] = [
     "docs/gateway.md",
     "docs/operator-cli.md",
 ];
+
+/// The address on GitHub of a file of this repository on `main`: a link to one names a tracked
+/// file after it.
+const BLOB: &str = "https://github.com/komira-ai/hostkeeper/blob/main/";
+
+/// The address on GitHub of a directory of this repository on `main`: a link to one names a
+/// directory of tracked files after it.
+const TREE: &str = "https://github.com/komira-ai/hostkeeper/tree/main/";
 
 /// The URL path under which the docs site serves the reference the build writes: the command
 /// line's (`/reference/cli/`) and the API's (`/reference/api/`).
@@ -67,15 +81,37 @@ fn link_targets(text: &str) -> Vec<&str> {
         .collect()
 }
 
+/// Whether `path` is a directory holding a tracked file.
+fn is_tracked_dir(path: &str, tracked: &BTreeSet<String>) -> bool {
+    let below = format!("{path}/");
+    tracked.iter().any(|t| t.starts_with(&below))
+}
+
 /// `<path>: the link <target> leads to no tracked file` for each relative link of `text` (the
 /// document at `path`) whose target, its `#fragment` left out, is neither a tracked file nor a
-/// directory holding one, and for each absolute path outside [`SITE_OUTPUT`]. A link with a
-/// scheme (`https:`), to an anchor of the same document, or to the site's reference output is not
-/// checked.
+/// directory holding one, and for each absolute path outside [`SITE_OUTPUT`]; `<path>: the link
+/// <target> names no tracked file` for each [`BLOB`] link whose path is not a tracked file, and
+/// `names no directory of tracked files` for each [`TREE`] link whose path is not one. Any other
+/// link with a scheme (`https:`), a link to an anchor of the same document, and one to the site's
+/// reference output are not checked.
 fn broken_links(path: &str, text: &str, tracked: &BTreeSet<String>) -> Vec<String> {
     let mut found = Vec::new();
     for target in link_targets(text) {
         let file = target.split('#').next().unwrap_or_default();
+        if let Some(blob) = file.strip_prefix(BLOB) {
+            if !tracked.contains(blob) {
+                found.push(format!("{path}: the link {target} names no tracked file"));
+            }
+            continue;
+        }
+        if let Some(tree) = file.strip_prefix(TREE) {
+            if !is_tracked_dir(tree.trim_end_matches('/'), tracked) {
+                found.push(format!(
+                    "{path}: the link {target} names no directory of tracked files"
+                ));
+            }
+            continue;
+        }
         if file.is_empty() || file.contains(':') || file.starts_with(SITE_OUTPUT) {
             continue;
         }
@@ -86,8 +122,7 @@ fn broken_links(path: &str, text: &str, tracked: &BTreeSet<String>) -> Vec<Strin
             continue;
         }
         let leads = resolve(path, file).is_some_and(|resolved| {
-            let below = format!("{resolved}/");
-            tracked.contains(&resolved) || tracked.iter().any(|t| t.starts_with(&below))
+            tracked.contains(&resolved) || is_tracked_dir(&resolved, tracked)
         });
         if !leads {
             found.push(format!(
@@ -107,7 +142,10 @@ fn broken_links(path: &str, text: &str, tracked: &BTreeSet<String>) -> Vec<Strin
 /// a path that climbs out of the repository and another absolute path are refused, each by name.
 /// A Markdown file under a `tests` directory is no document, and a file that is not Markdown is
 /// none either. Code in a fenced block (`decode_proto[T](bytes^)`) is no link, and a link after
-/// the block's closing fence is read again.
+/// the block's closing fence is read again. A link by its address on GitHub to a tracked file
+/// (`blob`) or a directory of tracked files (`tree`), with a fragment or not, passes; one to a file
+/// or directory that is not tracked, a `blob` link to a directory and a `tree` link to a file are
+/// refused, each by name.
 #[test]
 fn docs_have_no_dead_links() {
     let root = repo_root();
@@ -176,6 +214,23 @@ fn docs_have_no_dead_links() {
             "README.md: the link docs/gone.md leads to no tracked file".to_string(),
             "README.md: the link docs/b.md leads to no tracked file".to_string(),
             "README.md: the link inline^ leads to no tracked file".to_string(),
+        ]
+    );
+    let github = format!(
+        "[f]({BLOB}crates/hostkeeper-hook/src/lib.rs#L3) [d]({TREE}crates/hostkeeper-hook) \
+         [s]({TREE}crates/hostkeeper-hook/) [n]({BLOB}docs/a.md#top) \
+         [gf]({BLOB}docs/gone.md) [gd]({TREE}crates/hostkeeper-rights) \
+         [bd]({BLOB}crates/hostkeeper-hook) [tf]({TREE}LICENSE)"
+    );
+    assert_eq!(
+        broken_links("docs/a.md", &github, &tracked),
+        vec![
+            format!("docs/a.md: the link {BLOB}docs/gone.md names no tracked file"),
+            format!(
+                "docs/a.md: the link {TREE}crates/hostkeeper-rights names no directory of tracked files"
+            ),
+            format!("docs/a.md: the link {BLOB}crates/hostkeeper-hook names no tracked file"),
+            format!("docs/a.md: the link {TREE}LICENSE names no directory of tracked files"),
         ]
     );
 }

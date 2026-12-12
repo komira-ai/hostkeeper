@@ -8,7 +8,7 @@ JSON bodies, the gateway. `hk` (which has no other transport) and the operator w
 the same checks; the gateway adds no rule of its own. How `hk` is organised is in
 [docs/operator-cli.md](operator-cli.md); every request and response message is in the protos
 (`crates/hostkeeper-proto/proto/hostkeeper/operator/v1`), from whose descriptor set the docs
-site's build is to publish the API reference at [`/reference/api/`](/reference/api/).
+site's build is to publish the API reference at `/reference/api/`.
 
 ## Route
 
@@ -16,12 +16,11 @@ One route per unary method of the `hostkeeper.operator.v1` services (`Hosts`, `R
 `Services`, `Enrollment`, `Audit`, `Alerts`, `Rollouts`, `Repositories`, `HostGroups`, `Users`,
 `ApiTokens`, `Layout`, `Ssh`, `Console`, `Xcode`, `Maintenance`, `Hardware`):
 
-```
+```text
 POST /<package>.<Service>/<Method>
 ```
 
-for example `POST /hostkeeper.operator.v1.Releases/Converge`. A client sends `Content-Type:
-application/json` (the gateway reads the body as JSON whatever the header says); the response has
+for example `POST /hostkeeper.operator.v1.Releases/Converge`. A client sends `Content-Type: application/json` (the gateway reads the body as JSON whatever the header says); the response has
 that type. Only the private listener (`--private-listen`)
 serves the gateway; the heartbeat listener never does. The `Maintenance` service
 (`maintenance.proto`) serves `Schedule`, `List`, `Get`, `Cancel`, `RetryHost` and `PutBack`.
@@ -58,8 +57,7 @@ as its reason the version, followed by `with package digest <digest>` when the c
 set with `targets` is one audit entry `set_desired` whoever made it, CI's under `ci`: its reason
 is the version, `with targets`, CI's workflow (`by workflow <job_workflow_ref>`) and the release
 index (`and release index <digest>`) when there are, then for each platform its entries in
-order, each as its installer, its artifact's digest and `manifest <SHA-256 of the manifest's
-encoding>` (docs/design/packages.md, section 3.4). A `SetDesired` whose targets hold a repository
+order, each as its installer, its artifact's digest and `manifest <SHA-256 of the manifest's encoding>` (docs/design/packages.md, section 3.4). A `SetDesired` whose targets hold a repository
 entry is refused `repository_unknown` (`FAILED_PRECONDITION`, HTTP 400) when the registry
 (`Repositories`) does not hold the repository the service names, or the entry's `repository` is not
 `<name>-<suite>` of that repository's name and one of its suites. `Repositories` takes an operator
@@ -110,8 +108,8 @@ leading numbers: a build suffix does not order), and `409` with
 is `400` `{"error":"bad_request"}`. A coordinator from before the route answers `404`
 `{"error":"not_found"}`, which says as much: it is older than the release that added it. A
 release's deploy waits on `at_least=<the release>` before it sets the hosts
-([github-actions.md](deploy/github-actions.md)), and the coordinator's machine updates the
-coordinator ([coordinator-update.md](deploy/coordinator-update.md)).
+([github-actions.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/github-actions.md)), and the coordinator's machine updates the
+coordinator ([coordinator-update.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/coordinator-update.md)).
 
 The gateway answers every call as soon as its handler does, and adds no deadline once the body
 is read. One method is held: `Releases.WaitConverged` answers when the service's hosts have
@@ -169,7 +167,6 @@ Only the HTTP status 200 is a success.
 - Only `POST`. Any other method on a gateway path, `OPTIONS` and `GET` included, answers 405.
 - No CORS: no answer carries an `Access-Control-*` header, so a page from another origin cannot
   call the gateway.
-- No gRPC-web, no streaming and no reflection. A gRPC call is HTTP/2 with `Content-Type:
-  application/grpc` and does not go through the gateway.
+- No gRPC-web, no streaming and no reflection. A gRPC call is HTTP/2 with `Content-Type: application/grpc` and does not go through the gateway.
   The UI's Remote SSH terminal (`GET /v1/ssh/terminal`, a WebSocket) is a route of its own on the
   private listener, not a gateway call: see `docs/operations/ssh-ca.md`.

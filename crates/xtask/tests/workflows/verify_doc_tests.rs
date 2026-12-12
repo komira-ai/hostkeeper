@@ -149,7 +149,7 @@ fn a_document_without_one_of_the_checks_refuses_the_workflow() {
         (
             with_in(
                 &doc,
-                "```sh\ngh attestation verify release/<asset> \\\n  --repo komira-ai/hostkeeper \\\n",
+                "```text\ngh attestation verify release/<asset> \\\n  --repo komira-ai/hostkeeper \\\n",
                 "```\ngh attestation verify release/<asset> \\\n  --repo komira-ai/hostkeeper \\\n",
             ),
             format!("{DOC} has no `gh attestation verify` command in step 3"),

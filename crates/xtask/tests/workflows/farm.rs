@@ -1,4 +1,4 @@
-//! The rules of `farm.yml` ([`FILE`]), the farm lane: `buck2 build //:ci //:mojo` on the build farm,
+//! The rules of `farm.yml` ([`FILE`]), the farm lane: `buck2 build //:ci //:docs //:mojo` on the build farm,
 //! additive and advisory beside ci.yml, which stays the pull-request gate.
 //!
 //! It is the one workflow that runs for a pull request with a job that holds a write scope: its
@@ -82,7 +82,7 @@ pub const BUCK2_FARM: &str = "komira-ai/komira/.github/actions/buck2-farm";
 pub const TOOL_ARGS: &str =
     "build buildrules//cli:buildrules --out ${{ runner.temp }}/buildrules-cli";
 /// The `args:` of the second: the farm lane's build.
-pub const CI_ARGS: &str = "build //:ci //:mojo";
+pub const CI_ARGS: &str = "build //:ci //:docs //:mojo";
 /// The worker check's `run:`.
 pub const WORKERS_RUN: &str = "cargo xtask farm-workers --buck2 \"$RUNNER_TEMP/bin/buck2\"";
 /// The table check's `run:`.
@@ -246,7 +246,7 @@ pub fn problems(doc: &Node) -> Vec<String> {
 }
 
 /// What a job whose steps after farm-connect are not in their order is refused with.
-pub const ORDER_PROBLEM: &str = "job build: the steps after farm-connect must be, in this order, the worker check, the buck2-farm build of the buildrules command line, the table check and the buck2-farm build of //:ci //:mojo";
+pub const ORDER_PROBLEM: &str = "job build: the steps after farm-connect must be, in this order, the worker check, the buck2-farm build of the buildrules command line, the table check and the buck2-farm build of //:ci //:docs //:mojo";
 /// What a job whose komira pins differ is refused with.
 pub const PINS_PROBLEM: &str = "job build: farm-connect, both buck2-farm steps and the checkout of assert_remote's sources must name one komira commit";
 

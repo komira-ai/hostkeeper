@@ -1,10 +1,10 @@
 # Serving the operator web app
 
-The operator web app in [`ui/`](../ui) is static files. The coordinator serves them from its
+The operator web app in [`ui/`](https://github.com/komira-ai/hostkeeper/tree/main/ui) is static files. The coordinator serves them from its
 private listener, the same listener as the operator API, so the app's calls are same-origin:
 there is no cross-origin access. The static files set no cookie and read none; a person's session
 is made by the sign-in routes of the operator API (see
-[the operator login design](design/operator-login.md)).
+[the operator login design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/operator-login.md)).
 
 ## The directory the coordinator serves
 
@@ -15,7 +15,7 @@ deploy of the image needs no flag for it.
 To serve another directory, give `serve` the directory that holds the app's files, beside its
 other flags:
 
-```sh
+```text
 hostkeeper-coordinator serve --private-listen <private-address> --ui-dir <path-to-ui> ...
 ```
 
@@ -76,7 +76,7 @@ typed in (`mount` in `ui/view.js`).
   Reason field of the notice, after one confirmation) and an **Open Maintenance** button that opens
   the Maintenance page; these alerts are not repeated in the alerts strip, and with none the notice is not shown.
   On top of every view of Home, the **banner** names the hosts that need attention now
-  ([host-health-alerts.md](design/host-health-alerts.md) section 7): a host with a critical alert of any kind, or a warning of
+  ([host-health-alerts.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/host-health-alerts.md) section 7): a host with a critical alert of any kind, or a warning of
   a host health kind (a hardware fault, a capacity regressed, a failing storage, an unexpected reboot, a missing BMC, a service
   unhealthy or crash looping, a host not monitored, a host the job server refuses every job), that no operator acknowledged. It says "2 hosts need attention", then one
   line per host, newest first: its name (a link to its page), the first line of its worst such alert (critical before warning)
@@ -151,7 +151,7 @@ typed in (`mount` in `ui/view.js`).
   has ended, a host no longer halted, and an audit entry that could not be written; any other refusal is shown as its code
   and token. In the Schedule form, a window field left empty is said to be "not set".
 - **Xcode** (`ui/pages/xcode.js`, beside Maintenance in the Manage menu; design: [adding an Xcode in one
-  action](design/xcode-one-action.md) section 4): what the Xcode store holds and what each Mac has. It reads `Xcode.List`,
+  action](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/xcode-one-action.md) section 4): what the Xcode store holds and what each Mac has. It reads `Xcode.List`,
   `Hosts.List` and `HostGroups.List` (every page of both) and `Maintenance.List` (the last 10 runs) when opened and again
   every 60 seconds; a read again that fails keeps the last answer and says so, and a run list that fails is said while the
   rest of the page stays. The sections are: the release that waits ("Xcode 27.3 (27C21) is out and not in the store; it
@@ -169,8 +169,7 @@ typed in (`mount` in `ui/view.js`).
   `Xcode-<version>.app` with the same build) are due, newest first ("due: 27.3, then 27.2"); when none is missing the
   default (`latest`, or the named version if kept) is due to be selected when `xcode-select` does not name it; a group that
   keeps 0, or a Mac in no group, is left out. **Add Xcode** opens a panel with the command to run on the operator's Mac
-  (`hk xcode add <waiting version>`, or `hk xcode add` with none waiting) and the first-time line (`hk settings init
-  --endpoint <this page's origin> --ca-file <ca.pem> --token-file <token-file>`), each with a **Copy** button that writes
+  (`hk xcode add <waiting version>`, or `hk xcode add` with none waiting) and the first-time line (`hk settings init --endpoint <this page's origin> --ca-file <ca.pem> --token-file <token-file>`), each with a **Copy** button that writes
   the line to the clipboard (`ctx.copy`, which `main.js` gives the pages from `navigator.clipboard`); where the browser
   refuses, the line is selected and the panel says to copy it by hand. While the panel is open the page reads `Xcode.List`
   every 10 seconds, shows the upload's progress, then "Stored. Due on 3 Macs of mac-build." with a link to the Maintenance
@@ -198,7 +197,7 @@ typed in (`mount` in `ui/view.js`).
   entries in the order set (installer, digest, size, locations, attestation digest, package and
   oldest daemon). An installer name is shown as it is, whatever it is. Below them, each host of
   the service with the entry it is picked by the coordinator's rule
-  ([packages design](design/packages.md), section 3.3), worked out from `Hosts.List`: the entry of
+  ([packages design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/packages.md), section 3.3), worked out from `Hosts.List`: the entry of
   the installer it runs the service with, else the first entry whose installer its daemon lists;
   or why none, in words (`no_target` as "No build for this platform", `no_build_for_host` as "No build for this
   host", `installer_dropped` as "Installer missing", `unheard` as "Installer not reported", while the
@@ -258,7 +257,7 @@ typed in (`mount` in `ui/view.js`).
   baseline from the last heartbeat (`heartbeat.serialConsole`; no row when the heartbeat carries none), and a warning while the state
   is reboot pending (the kernel's console moves to the port at the host's next reboot; hostkeeper does not reboot the host) or failed.
 - **Remote SSH** (a tab of the Host page, `ui/sshpanel.js`; design:
-  [SSH through the coordinator](design/ssh-through-coordinator.md) section 13): the tab says whether the host's SSH host keys are
+  [SSH through the coordinator](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/ssh-through-coordinator.md) section 13): the tab says whether the host's SSH host keys are
   pinned (`Ssh.HostKeys`, read with the page) and lists them. When none is pinned, or the host reports others than the pinned ones, and
   its last heartbeat reported its keys, it lists the reported keys and **Pin these host keys** asks first, then sends
   `Ssh.PinHostKeys` with exactly those keys. **Open a terminal** opens one socket to `/v1/ssh/terminal?host=<host id>` of the page's own
@@ -271,7 +270,7 @@ typed in (`mount` in `ui/view.js`).
   **Close** closes the socket. The terminal has no resize (it is always 120 by 36) and keeps the last 200 lines that scrolled off.
   A proxy in front of the private listener must pass WebSocket upgrades on that path.
 - **Console** (`ui/pages/serialconsole.js`, reached from the Console link of Home's list of servers on the row of each host whose
-  last heartbeat says Linux; design: [console design](design/console-broker.md)): a Linux server's serial port (COM2, `ttyS1`)
+  last heartbeat says Linux; design: [console design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/console-broker.md)): a Linux server's serial port (COM2, `ttyS1`)
   through its BMC's Serial over LAN. **Open the console** calls `Console.Open` with the host and the operator's reason (required,
   1 to 256 bytes, no control character), then opens one socket to `/console/v1/stream/<session>`, offering the subprotocols
   `hostkeeper.console.v1` and `csrf.<the session's CSRF token>` (the browser sends its sign-in as for every call; the coordinator
@@ -284,7 +283,7 @@ typed in (`mount` in `ui/view.js`).
   section and every open session (`Console.List`), each with a **Close** that asks first and calls `Console.Close`. A session
   that is not serial (a Mac's screen) is closed at once.
 - **Desktop** (`ui/pages/desktop.js`, reached from the Desktop link of Home's list of servers on the row of each host whose last
-  heartbeat says `PLATFORM_DARWIN_ARM64`; design: [console design](design/console-broker.md) sections 3 and 11.2): a Mac's screen
+  heartbeat says `PLATFORM_DARWIN_ARM64`; design: [console design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/console-broker.md) sections 3 and 11.2): a Mac's screen
   through the coordinator. The page names who holds the Mac's console (`Console.List`), with a **Close it** that asks first and
   calls `Console.Close`. **Open the desktop** calls `Console.Open` with the host and a reason (as the Console page; a refusal is said
   in the Console page's words, but `no_address`, which for a Mac names the console targets file and the data MACs of the Mac's
@@ -328,11 +327,10 @@ typed in (`mount` in `ui/view.js`).
   Script comes only from the app's own origin: no inline script and no `eval`. `connect-src 'self'` lets the page reach its own
   origin, a `wss:` socket to its own host and port included. Inline style and `data:` images are for the console's vendored
   libraries (the Console page's terminal, xterm.js, draws its cells with inline style, the remote desktop its cursor and JPEG rectangles as `data:`
-  images; [console design](design/console-broker.md), section 8.2); the app's own files still use neither inline style nor
+  images; [console design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/console-broker.md), section 8.2); the app's own files still use neither inline style nor
   inline script. No answer of the coordinator carries an `Access-Control-*` header.
 - The one socket: the app opens one kind of WebSocket, to its own origin, in exactly one place, `ui/main.js`, which builds
-  `ctx.openSocket(path, handlers, protocols)` and hands it to the pages as it hands them `fetch`; `ctx.openTerminal(element,
-  opened)` (`ui/terminal_port.js`, handed over there too) hands the opened socket to the vendored terminal's attach addon, so no
+  `ctx.openSocket(path, handlers, protocols)` and hands it to the pages as it hands them `fetch`; `ctx.openTerminal(element, opened)` (`ui/terminal_port.js`, handed over there too) hands the opened socket to the vendored terminal's attach addon, so no
   library is given an address. Its address comes from
   `socketAddress` (`ui/socket_address.js`): the page's own host, over TLS when the page is, and a path of one of two fixed shapes, the
   Remote SSH terminal's (`/v1/ssh/terminal?host=<host id>`) and a console session's stream

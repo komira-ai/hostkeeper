@@ -8,17 +8,17 @@ commits, building and testing, and what CI checks on a pull request.
 
 Every commit must carry a `Signed-off-by` line. By adding it you certify the
 [Developer Certificate of Origin](https://developercertificate.org): that you wrote the change,
-or otherwise have the right to submit it under the project's licence ([Apache-2.0](LICENSE)).
+or otherwise have the right to submit it under the project's licence ([Apache-2.0](https://github.com/komira-ai/hostkeeper/blob/main/LICENSE)).
 
 Git adds the line for you with `-s`:
 
-```sh
+```sh no_run
 git commit -s -m "coverage-gate: name the crate a stray source belongs to"
 ```
 
 which produces:
 
-```
+```text
 coverage-gate: name the crate a stray source belongs to
 
 Signed-off-by: Your Name <you@example.com>
@@ -32,7 +32,7 @@ automated DCO check is set up, reviewers check the trailer by hand.
 hostkeeper is a Cargo workspace; the crates live under `crates/`. Every build and test uses
 `cargo`, with the toolchain pinned in `rust-toolchain.toml`:
 
-```sh
+```sh no_run
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
@@ -74,7 +74,7 @@ only, and to the cargo-deny pin of `ci.yml`.
 To see the coverage table locally, with the nightly named in `ci.yml` and `cargo-llvm-cov`
 installed:
 
-```sh
+```sh no_run
 cargo +nightly-2026-10-01 llvm-cov --workspace --locked --branch --lcov --output-path target/lcov.info
 cargo run -p coverage-gate --locked -- --lcov target/lcov.info --root .
 ```
@@ -95,7 +95,7 @@ run the hostkeeper program. Besides `artifacts.yml`'s `attest`, which signs, and
 `build`, which joins the build farm's network (below), that job is the only one that may hold
 `id-token: write`.
 
-`.github/workflows/farm.yml` is the farm lane: `buck2 build //:ci //:mojo` of the workspace and
+`.github/workflows/farm.yml` is the farm lane: `buck2 build //:ci //:docs //:mojo` of the workspace and
 the Mojo packages of `src/` on the build farm, with `local: 0` asserted, on every push to `main`
 and every pull request from a branch of this repository. It is advisory, never required: `ci.yml` stays the gate. Its job holds
 `id-token: write` so that komira's farm-connect action can join the farm's private network with
@@ -394,7 +394,7 @@ To run one yourself, use a throwaway VM with systemd, never a workstation: the t
 and link units of the host's systemd. The workflow's two steps are the way: build as your own
 user, then run as root through the cargo runner (no `sudo -E`, no build as root):
 
-```sh
+```sh no_run
 cargo test -p hostkeeper-privileged --features privileged --locked --no-run --test transient_unit
 cargo test -p hostkeeper-privileged --features privileged --locked --config "target.'cfg(unix)'.runner = 'sudo'" --test transient_unit -- --test-threads=1 the_dead_man_stops_a_unit_by_name
 ```
@@ -513,8 +513,7 @@ enrollment-nonce validity, and the time stamp of the coordinator's audit file, w
 reads.
 
 A command an operator doc gives is an `hk` command ([docs/operator-cli.md](docs/operator-cli.md)), written out
-in full in a fenced block: `hk --endpoint https://<private-listener> --ca-file <ca.pem>
---token-file <token-file> <service> <method> [flags]`. `cargo test -p xtask --test enrollment_doc`
+in full in a fenced block: `hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> <service> <method> [flags]`. `cargo test -p xtask --test enrollment_doc`
 reads each such line of every Markdown file but the design documents (`docs/design/`) as `hk`
 reads it, against its command table and global flags, and the method and flags an inline
 `` `hk ...` `` span names; it refuses a fenced `hostkeeper ctl` line.

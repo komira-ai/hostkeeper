@@ -47,7 +47,7 @@ is the host's history for good. For the incident, in order:
 
 The host's page then reads:
 
-```
+```text
 CRITICAL host-a: uncorrectable memory error on DIMM D1 before the reboot at 03:01Z (BMC event log)
   Also: memory 16 GiB short since that reboot (MemTotal 251543660 kB, was 268320876 kB; D1 empty).
   Effect: js-agent-crun.service restarted 89 times; js-agent reports "not placeable: <reason>";

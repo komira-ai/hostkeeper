@@ -114,8 +114,7 @@ and the time of its next try has come.
    which makes `softwareupdate` offer the tools; `softwareupdate --list` names them in `* Label: `
    lines, as `Command Line Tools for Xcode-<version>` (older catalogs) or
    `Command Line Tools for Xcode <version>-<version>` (current ones, the last version being the
-   tools'), and the label of the highest version is installed with `softwareupdate --install
-   <label>`; the marker is removed whatever happened after it was made; then step 1 must find them.
+   tools'), and the label of the highest version is installed with `softwareupdate --install <label>`; the marker is removed whatever happened after it was made; then step 1 must find them.
    A listing that exits non-zero, or that names no label of the tools, fails with a reason that
    also names the macOS version and build (`sw_vers`), the first line of each of the listing's
    streams that is not blank, and every label that holds `Command Line Tools` in any case or, with

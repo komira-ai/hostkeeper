@@ -1,8 +1,9 @@
-"""`program`: a cargo binary of this package as a program another rule can run.
+"""`program`: a cargo binary of a member as a program another rule can run.
 
 buildrules' `cargo_package` gives a member's binaries as `:bin`, whose default outputs are the executables, with no `RunInfo`;
-buildrules' `proto_descriptors` takes its `dump` as a program (`RunInfo`) whose one default output is the executable. `program` is that
-executable, unchanged: its one default output, and `RunInfo` that runs it with no argument of its own.
+buildrules' `proto_descriptors` takes its `dump` as a program (`RunInfo`) whose one default output is the executable, and so do the
+`run` of a `doc_examples` (crates/hostkeeper-doc-examples/BUCK) and a tool of a `docs_site` (crates/hostkeeper-hk/BUCK). `program` is that executable, unchanged: its one default output, and
+`RunInfo` that runs it with no argument of its own.
 """
 
 def _program_impl(ctx):
