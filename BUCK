@@ -107,6 +107,7 @@ alias(
 filegroup(
     name = "mojo",
     srcs = [
+        "//src/hostkeeper_proto:hostkeeper_proto",
         "//src/hostkeeper_wire:hostkeeper_wire",
     ],
 )

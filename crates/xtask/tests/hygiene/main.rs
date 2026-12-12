@@ -18,6 +18,7 @@
 //! rule refuses build it from pieces at run time, so that this directory passes its own lint.
 
 mod links;
+mod mojo_text;
 mod retired;
 mod rules;
 mod rust_text;

@@ -1,0 +1,167 @@
+# The agent's wire, a heartbeat and its answer, as bytes: what prost writes, which the Rust crates use
+# (tests/agent_wire.rs holds prost to every entry), and what komira's proto_codec writes and reads, which the
+# Mojo package src/hostkeeper_proto uses (its tests read this file).
+#
+# An entry starts at a line `Name:`; the hex pairs after the colon and on the lines below it, up to the next
+# entry, are its bytes. What follows `#` on a line is a comment.
+#
+# proto_codec writes a field that has no presence of its own (no `optional`, not a message) even at its
+# default, which prost leaves out. So every such field of the entries below is set to a value other than its
+# default, and both encoders write the same bytes. No entry sets a repeated number, which prost writes packed
+# and proto_codec does not; each reader reads either form.
+
+# HeartbeatRequest: a heartbeat of a Linux host with one service whose last update failed.
+HeartbeatRequest:
+  08 01                                     # platform PLATFORM_LINUX_X86_64
+  12 13                                     # agent
+    0a 0a 68 6f 73 74 6b 65 65 70 65 72     #   name "hostkeeper"
+    12 05 31 2e 34 2e 30                    #   version "1.4.0"
+  1a 07 68 61 6c 74 2d 76 31                # features "halt-v1"
+  1a 09 66 6f 72 63 65 64 2d 76 31          # features "forced-v1"
+  22 60                                     # services
+    0a 05 68 65 6c 6c 6f                    #   name "hello"
+    12 03 32 2e 30                          #   version "2.0"
+    18 01                                   #   health HEALTH_HEALTHY
+    22 29                                   #   last_update
+      0a 03 32 2e 31                        #     target "2.1"
+      10 02                                 #     outcome OUTCOME_FAILED
+      18 01                                 #     phase FAILURE_PHASE_BEFORE_COMMIT
+      20 01                                 #     class FAILURE_CLASS_RELEASE
+      2a 0b 68 6f 6f 6b 5f 66 61 69 6c 65 64  #   reason "hook_failed"
+      38 02                                 #     order_try 2
+      42 03 6f 2d 31                        #     order_id "o-1"
+      48 01                                 #     forced true
+      5a 06 65 78 69 74 20 31               #     log_tail "exit 1"
+    2a 03 32 2e 31                          #   updating "2.1"
+    32 0a                                   #   step
+      0a 06 76 65 72 69 66 79               #     name "verify"
+      10 02                                 #     attempt 2
+    38 01                                   #   commit COMMIT_STATE_UNCOMMITTED
+    42 0b                                   #   step_secs, one entry
+      0a 07 70 72 65 70 61 72 65            #     key "prepare"
+      10 03                                 #     value 3
+    48 01                                   #   promotion_pending true
+    6a 03 64 65 62                          #   installer "deb"
+  28 80 a4 a7 da 06                         # sent_unix 1800000000
+  30 80 99 cc da 06                         # cert_not_after_unix 1800604800
+  40 1e                                     # trusted_root_age_secs 30
+  48 01                                     # trusted_root_reason TRUSTED_ROOT_REASON_NONE
+  52 03 64 65 62                            # installers "deb"
+  5a 0d                                     # repositories
+    08 03                                   #   generation 3
+    12 09 73 68 61 32 35 36 3a 61 62        #   digest "sha256:ab"
+  60 07                                     # facts_generation 7
+  6a 1f                                     # ssh
+    08 02                                   #   applied_generation 2
+    12 07 61 70 70 6c 69 65 64              #   state "applied"
+    1a 0e 53 48 41 32 35 36 3a 68 6f 73 74 6b 65 79  # host_key_fingerprints "SHA256:hostkey"
+    22 02 6f 6b                             #   detail "ok"
+  98 01 03                                  # full_disk_access FULL_DISK_ACCESS_NOT_APPLICABLE
+
+# HeartbeatRequestUnknownFields: HeartbeatRequest as a newer agent might write it, with fields this schema does
+# not have: 99 (a varint), 100 (length-delimited), 101 (64-bit) and 102 (32-bit), at the top (first after
+# `platform`, and last), in `agent` and in the service. A reader skips each and reads HeartbeatRequest.
+HeartbeatRequestUnknownFields:
+  08 01                                     # platform PLATFORM_LINUX_X86_64
+  98 06 05                                  # 99: 5
+  a2 06 03 6e 65 77                         # 100: "new"
+  a9 06 01 00 00 00 00 00 00 00             # 101: 1 (64-bit)
+  b5 06 02 00 00 00                         # 102: 2 (32-bit)
+  12 2c                                     # agent
+    0a 0a 68 6f 73 74 6b 65 65 70 65 72     #   name "hostkeeper"
+    98 06 05                                #   99: 5
+    a2 06 03 6e 65 77                       #   100: "new"
+    a9 06 01 00 00 00 00 00 00 00           #   101: 1 (64-bit)
+    b5 06 02 00 00 00                       #   102: 2 (32-bit)
+    12 05 31 2e 34 2e 30                    #   version "1.4.0"
+  1a 07 68 61 6c 74 2d 76 31                # features "halt-v1"
+  1a 09 66 6f 72 63 65 64 2d 76 31          # features "forced-v1"
+  22 79                                     # services
+    0a 05 68 65 6c 6c 6f                    #   name "hello"
+    12 03 32 2e 30                          #   version "2.0"
+    18 01                                   #   health HEALTH_HEALTHY
+    22 29                                   #   last_update
+      0a 03 32 2e 31                        #     target "2.1"
+      10 02                                 #     outcome OUTCOME_FAILED
+      18 01                                 #     phase FAILURE_PHASE_BEFORE_COMMIT
+      20 01                                 #     class FAILURE_CLASS_RELEASE
+      2a 0b 68 6f 6f 6b 5f 66 61 69 6c 65 64  #   reason "hook_failed"
+      38 02                                 #     order_try 2
+      42 03 6f 2d 31                        #     order_id "o-1"
+      48 01                                 #     forced true
+      5a 06 65 78 69 74 20 31               #     log_tail "exit 1"
+    2a 03 32 2e 31                          #   updating "2.1"
+    32 0a                                   #   step
+      0a 06 76 65 72 69 66 79               #     name "verify"
+      10 02                                 #     attempt 2
+    38 01                                   #   commit COMMIT_STATE_UNCOMMITTED
+    42 0b                                   #   step_secs, one entry
+      0a 07 70 72 65 70 61 72 65            #     key "prepare"
+      10 03                                 #     value 3
+    48 01                                   #   promotion_pending true
+    6a 03 64 65 62                          #   installer "deb"
+    98 06 05                                #   99: 5
+    a2 06 03 6e 65 77                       #   100: "new"
+    a9 06 01 00 00 00 00 00 00 00           #   101: 1 (64-bit)
+    b5 06 02 00 00 00                       #   102: 2 (32-bit)
+  28 80 a4 a7 da 06                         # sent_unix 1800000000
+  30 80 99 cc da 06                         # cert_not_after_unix 1800604800
+  40 1e                                     # trusted_root_age_secs 30
+  48 01                                     # trusted_root_reason TRUSTED_ROOT_REASON_NONE
+  52 03 64 65 62                            # installers "deb"
+  5a 0d                                     # repositories
+    08 03                                   #   generation 3
+    12 09 73 68 61 32 35 36 3a 61 62        #   digest "sha256:ab"
+  60 07                                     # facts_generation 7
+  6a 1f                                     # ssh
+    08 02                                   #   applied_generation 2
+    12 07 61 70 70 6c 69 65 64              #   state "applied"
+    1a 0e 53 48 41 32 35 36 3a 68 6f 73 74 6b 65 79  # host_key_fingerprints "SHA256:hostkey"
+    22 02 6f 6b                             #   detail "ok"
+  98 01 03                                  # full_disk_access FULL_DISK_ACCESS_NOT_APPLICABLE
+  98 06 05                                  # 99: 5
+  a2 06 03 6e 65 77                         # 100: "new"
+  a9 06 01 00 00 00 00 00 00 00             # 101: 1 (64-bit)
+  b5 06 02 00 00 00                         # 102: 2 (32-bit)
+
+# HeartbeatResponse: an answer with an update order, the clear generations, an acknowledged verdict, the
+# host's facts and the operator keys.
+HeartbeatResponse:
+  0a 2b                                     # order
+    0a 03 6f 2d 32                          #   order_id "o-2"
+    10 01                                   #   try 1
+    1a 22                                   #   update
+      0a 05 68 65 6c 6c 6f                  #     service "hello"
+      12 03 32 2e 31                        #     version "2.1"
+      1a 09 73 68 61 32 35 36 3a 61 61      #     package_digest "sha256:aa"
+      22 09 73 68 61 32 35 36 3a 62 62      #     index_digest "sha256:bb"
+  12 07 68 61 6c 74 2d 76 31                # features "halt-v1"
+  1a 09                                     # halt_generations, one entry
+    0a 05 68 65 6c 6c 6f                    #   key "hello"
+    10 04                                   #   value 4
+  22 0e                                     # acks
+    0a 05 68 65 6c 6c 6f                    #   service "hello"
+    12 03 6f 2d 31                          #   order_id "o-1"
+    18 02                                   #   order_try 2
+  32 1b                                     # facts
+    08 05                                   #   generation 5
+    12 06 68 6f 73 74 2d 31                 #   host_id "host-1"
+    1a 03 6c 61 62                          #   host_group "lab"
+    22 0a                                   #   labels, one entry
+      0a 04 72 61 63 6b                     #     key "rack"
+      12 02 72 31                           #     value "r1"
+  3a 2d                                     # operator_keys
+    0a 09 73 68 61 32 35 36 3a 63 63        #   digest "sha256:cc"
+    12 20 73 73 68 2d 65 64 32 35 35 31 39 20 41 41 41 41 43 33 4e 7a 61 43 31 6c 5a 44 49 31 4e 54 45 35
+                                            #   keys "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5"
+  52 05 68 65 6c 6c 6f                      # health_written "hello"
+
+# HeartbeatResponseUnknownVerb: an answer whose order carries a verb this schema does not have (field 12 of
+# `Order`, as a newer coordinator might add one). A reader skips it and reads an order with no verb.
+HeartbeatResponseUnknownVerb:
+  0a 10                                     # order
+    0a 03 6f 2d 33                          #   order_id "o-3"
+    10 01                                   #   try 1
+    62 07                                   #   12: a message
+      0a 05 68 65 6c 6c 6f                  #     its field 1 "hello"
+  12 07 68 61 6c 74 2d 76 31                # features "halt-v1"
