@@ -4,13 +4,13 @@ The messages and enums of hostkeeper's protos in Mojo ([the design page](../../d
 H1): the agent's wire (`hostkeeper.agent.v1`: the heartbeat, its answer, enrollment and renewal, the maintenance and
 health reports), the operator API (`hostkeeper.operator.v1`) and a release (`hostkeeper.release.v1`). They are
 generated from the `.proto` files the Rust crate hostkeeper-proto compiles (`crates/hostkeeper-proto/proto`), so both
-languages read one schema, by komira's protoc plugin, and conform to komira's `proto_codec`: `encode_proto` and
+languages read one schema, by komira's `mojo_proto_library`, and conform to komira's `proto_codec`: `encode_proto` and
 `decode_proto` give the protobuf binary form. It is a pure package: it reads no clock and opens no socket.
 
 One module per `.proto` file, named for the file (`agent`, `host_health`, `operator`, `release`, ...), but the two
 `maintenance.proto` files: `hostkeeper/agent/v1/maintenance.proto` is `agent_maintenance` and
 `hostkeeper/operator/v1/maintenance.proto` is `operator_maintenance`, because the package is flat. Not generated:
-`hostkeeper/options.proto`, which declares an option and no message, and `hostkeeper/local/v1/admin.proto`, the
+`hostkeeper/options.proto` and `buildrules/mcp/options.proto`, which declare options and no message, and `hostkeeper/local/v1/admin.proto`, the
 frozen file no code is generated from in Rust either. Nor are the services: the Mojo coordinator and daemon write
 them over komira's gRPC runtime in the steps that port them.
 
@@ -78,12 +78,12 @@ field-number order: `HeartbeatRequest` declares `ssh`, field 13, after fields 14
 
 ## Build files
 
-`BUCK` declares the package with `hostkeeper_proto_library` (`defs.bzl`), which runs komira's Mojo proto toolchain
-(`toolchains/BUCK`, whose plugin is the program of `crates/hostkeeper-mojo-protoc`) over
-`//crates/hostkeeper-proto:proto` with `messages_only=true`. The generated files are committed in
-`generated/hostkeeper_proto/` (not yet: they do not compile against komira at the pinned commit; the design page,
-section 4, "What step H1 settled", says why and what moves them in); `:hostkeeper_proto_fresh` holds them to the generator byte for byte, and the package
-is not built while they differ. After a change to a `.proto` file, regenerate them with
+`BUCK` declares the package with komira's `mojo_proto_library` (`messages_only = True`), whose `srcs` are labels of
+`crates/hostkeeper-proto`'s `.proto` files with `strip_import_prefix = "proto"`; the two files of options they import
+are staged for protoc by the `proto_srcs` `:options`, not generated. The generated files are committed in
+`generated/hostkeeper_proto/`; `:hostkeeper_proto_fresh` holds them to the generator byte for byte, and the package is
+not built while they differ. They do not compile yet: the design page, section 4, "What step H1 settled", says what
+komira lacks. After a change to a `.proto` file, regenerate them with
 
     buck2 run komira//tools/build/gen:regen -- hostkeeper//src/hostkeeper_proto:hostkeeper_proto
 

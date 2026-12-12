@@ -37,15 +37,16 @@
   git_origin = https://github.com/komira-ai/buildrules
   commit_hash = 575ab8da15941e49d5394962c69585394129f020
 
-# komira main at the commit below, which holds `json` (komira//src/json:json) and whose
-# tools/build/mojo/cxx.bzl loads under the buck2 release farm.yml installs; tierstore pins the same
-# commit, so both share the farm's cache for komira's actions.
+# komira main at the commit below, which holds `json` (komira//src/json:json), whose
+# tools/build/mojo/cxx.bzl loads under the buck2 release farm.yml installs, and whose
+# `mojo_proto_library` takes `.proto` files of another package, `module_names` and `messages_only`
+# and builds its plugin with its own `:komira_rust` beside buildrules' `:rust` (src/hostkeeper_proto).
 # komira's own .buckconfig pins buildrules at an ancestor of the commit above; only the pin above is
 # read (buildrules is one cell, and the root's pin wins). A bump is one change: this line, and
 # toolchains/mojo_pins.bzl and mopm_pins.bzl from komira's tools/build/cells/toolchains/ at the new commit.
 [external_cell_komira]
   git_origin = https://github.com/komira-ai/komira.git
-  commit_hash = f8ec3efe1b50f5ca5b21af72da7fe99e7394a46a
+  commit_hash = edbf056941bce3304faaa0f899cb2dc50bb0bfc7
 
 # The farm's linux x86_64 worker property set, for buildrules, which reads it from this (the root)
 # cell. In CI, komira's farm-connect action (.github/workflows/farm.yml) writes it under
