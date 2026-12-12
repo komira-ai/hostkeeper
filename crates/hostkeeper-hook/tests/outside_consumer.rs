@@ -81,13 +81,15 @@ fn fixture_copy(scratch: &Scratch) -> PathBuf {
 }
 
 /// The packages a `Cargo.lock` pins: each `[[package]]` entry's `name`, `version`, `source` and
-/// `checksum` lines (a path package has only the first two), as one string per entry.
+/// `checksum` lines (a path package has only the first two), as one string per entry. An entry
+/// ends at the next table header, so a trailing `[[patch.unused]]` is not folded into it.
 fn locked_packages(lock: &str) -> BTreeSet<String> {
     lock.split("[[package]]\n")
         .skip(1)
         .map(|entry| {
             entry
                 .lines()
+                .take_while(|line| !line.starts_with('['))
                 .filter(|line| {
                     ["name = ", "version = ", "source = ", "checksum = "]
                         .iter()
@@ -99,8 +101,8 @@ fn locked_packages(lock: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The entries of `consumer_lock` that `workspace_lock` does not pin exactly so, but the
-/// consumer's own: what cargo resolved afresh instead of keeping the workspace's version.
+/// The entries of `consumer_lock`, other than the consumer's own, that `workspace_lock` does not
+/// pin identically: what cargo resolved afresh instead of keeping the workspace's version.
 fn not_kept(consumer_lock: &str, workspace_lock: &str) -> Vec<String> {
     let kept = locked_packages(workspace_lock);
     locked_packages(consumer_lock)
@@ -219,18 +221,21 @@ fn the_consumer_copy_starts_from_the_workspace_lock() {
 
 /// Catches a lock comparison that cannot fail: an entry whose version, source or checksum differs
 /// from the workspace's, or a package the workspace does not lock, is reported, and the
-/// consumer's own entry and entries kept as locked are not.
+/// consumer's own entry, entries kept as locked and a trailing `[[patch.unused]]` table are not.
 #[test]
 fn a_package_resolved_afresh_is_reported() {
-    let workspace = "version = 4\n\n\
-        [[package]]\nname = \"hostkeeper-hook\"\nversion = \"0.1.0\"\ndependencies = [\n \"serde\",\n]\n\n\
+    let entries = "[[package]]\nname = \"hostkeeper-hook\"\nversion = \"0.1.0\"\n\
+        dependencies = [\n \"serde\",\n]\n\n\
         [[package]]\nname = \"serde\"\nversion = \"1.0.229\"\n\
         source = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"aa\"\n";
+    let workspace = format!("version = 4\n\n{entries}");
+    // The consumer's own entry first, and a `[[patch.unused]]` table right after the serde entry.
     let consumer = format!(
-        "{workspace}\n[[package]]\nname = \"consumer\"\nversion = \"0.0.0\"\n\
-         dependencies = [\n \"hostkeeper-hook\",\n]\n"
+        "version = 4\n\n[[package]]\nname = \"consumer\"\nversion = \"0.0.0\"\n\
+         dependencies = [\n \"hostkeeper-hook\",\n]\n\n{entries}\n\
+         [[patch.unused]]\nname = \"unused\"\nversion = \"9.9.9\"\n"
     );
-    assert_eq!(not_kept(&consumer, workspace), Vec::<String>::new());
+    assert_eq!(not_kept(&consumer, &workspace), Vec::<String>::new());
 
     let serde = "name = \"serde\"\nversion = \"1.0.229\"\n\
         source = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"aa\"";
@@ -242,7 +247,7 @@ fn a_package_resolved_afresh_is_reported() {
     ] {
         let fresh = consumer.replace(serde, &changed);
         assert_ne!(fresh, consumer);
-        assert_eq!(not_kept(&fresh, workspace), vec![changed]);
+        assert_eq!(not_kept(&fresh, &workspace), vec![changed]);
     }
 }
 
