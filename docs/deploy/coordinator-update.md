@@ -41,10 +41,7 @@ changes nothing.
    its redirects, `https://` only; a file already there is kept and checked again). The tarball
    must be the sum `SHA256SUMS` lists, and its attestation must verify offline from its bundle as
    made by `komira-ai/hostkeeper`'s `artifacts.yml` on `refs/heads/main` (GitHub-hosted) for the
-   release's commit: the pinned `gh` (`--gh`) runs `gh attestation verify <tarball> --bundle
-   <bundle> --custom-trusted-root <--trusted-root> --repo komira-ai/hostkeeper --signer-workflow
-   komira-ai/hostkeeper/.github/workflows/artifacts.yml --source-ref refs/heads/main
-   --source-digest <commit> --deny-self-hosted-runners` (with the issuer and predicate the
+   release's commit: the pinned `gh` (`--gh`) runs `gh attestation verify <tarball> --bundle <bundle> --custom-trusted-root <--trusted-root> --repo komira-ai/hostkeeper --signer-workflow komira-ai/hostkeeper/.github/workflows/artifacts.yml --source-ref refs/heads/main --source-digest <commit> --deny-self-hosted-runners` (with the issuer and predicate the
    daemon names), with no token, no environment of the program's and a proxy that refuses every
    connection, in `<download dir>/.gh`; and what it verified is checked again. `gh` and the
    trusted root must be owned by root (or by the unit's user) and writable by no one else, as
@@ -95,7 +92,7 @@ On the machine that runs the coordinator's container:
    pins at `<commit>` (`GH_VERSION`, and `gh-sha256` of the build matrix's row for `<P>`). In an
    empty directory:
 
-   ```sh
+   ```text
    get() { curl --proto =https --proto-redir =https --tlsv1.2 --fail --silent --show-error --location "$@"; }
    for f in hostkeeper-coordinator-update-<V>-<P>.tar.gz hostkeeper-coordinator-update-<V>-<P>.tar.gz.sigstore.json SHA256SUMS; do
      get --remote-name "https://github.com/komira-ai/hostkeeper/releases/download/v<V>/$f"
@@ -123,11 +120,10 @@ On the machine that runs the coordinator's container:
    The attestation is checked as the program checks the image: offline, from the bundle, made by
    `komira-ai/hostkeeper`'s `artifacts.yml` on `refs/heads/main`, on a GitHub-hosted runner, for
    the release's commit. The trusted root is the one the release's commit carries (the daemon's
-   packages carry the same file). The last line must print `hostkeeper-coordinator-update
-   <V>+<first 12 hex digits of the commit>`. Stop at the first command that fails.
+   packages carry the same file). The last line must print `hostkeeper-coordinator-update <V>+<first 12 hex digits of the commit>`. Stop at the first command that fails.
 2. Create the user and join the group `docker`:
 
-   ```sh
+   ```sh no_run
    useradd --system --home-dir /var/lib/hostkeeper-coordinator-update --shell /usr/sbin/nologin \
      --groups docker hostkeeper-coordinator-update
    ```
@@ -140,7 +136,7 @@ On the machine that runs the coordinator's container:
 
 Turn on:
 
-```sh
+```sh no_run
 systemctl daemon-reload
 systemctl enable --now hostkeeper-coordinator-update.timer
 ```
@@ -215,7 +211,7 @@ and fails. The failure has the new container's last 50 log lines. Later runs ref
 change nothing; a newer release is tried normally. To try `v<V>` again (after the cause is fixed,
 for example a config change the release needs), remove the marker:
 
-```sh
+```text
 rm /var/lib/hostkeeper-coordinator-update/failed-v<V>
 systemctl start hostkeeper-coordinator-update.service
 ```

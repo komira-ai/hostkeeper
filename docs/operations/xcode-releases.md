@@ -46,7 +46,7 @@ since nothing of it was ever stored. The same sweep removes `.upload-` files tha
 When the alert `xcode_release_waiting` names a release, an operator brings it in with one command on
 their own Mac, the one signed in to the organisation's Apple developer account:
 
-```
+```sh no_run
 hk xcode add 27.2
 hk xcode add ~/Downloads/Xcode_27.2.xip
 hk xcode add
@@ -65,14 +65,12 @@ does not wait; a lock whose process is gone is taken over. In order, and a step 
 nothing:
 
 1. **The archive.** A path: that file. A version: the newest file named for it in `~/Downloads` or in
-   `~/Downloads/hk-xcode-push/<version>`, else `xcodes download <version> --directory
-   ~/Downloads/hk-xcode-push/<version>` in your own session: `xcodes` uses the Apple sign-in kept in your
+   `~/Downloads/hk-xcode-push/<version>`, else `xcodes download <version> --directory ~/Downloads/hk-xcode-push/<version>` in your own session: `xcodes` uses the Apple sign-in kept in your
    Keychain, and asks for a two-factor code at the terminal only when Apple has ended that session. A
    missing `xcodes` is said with the two ways out: install it, or download the archive in a browser
    from Apple's developer downloads page and run `hk xcode add` again. Nothing given: the file directly
    in `~/Downloads` named for the highest version, then the newest; with none, the release the store
-   waits for (as if its version were given), and when none waits, `the store holds the newest release
-   (27.2, 27B52); nothing to add` and exit 0. `hk` picks a file up on its own only when its name is
+   waits for (as if its version were given), and when none waits, `the store holds the newest release (27.2, 27B52); nothing to add` and exit 0. `hk` picks a file up on its own only when its name is
    `Xcode`, `_` or `-`, a version and `.xip` (`Xcode_27.2.xip`, `Xcode-26.1.1.xip`); a trailing `.0` of
    a version does not count (`27.2` is `Xcode_27.2.0.xip`). Any other name is taken only as a path.
 2. **The kind**, from the first four bytes: `xar!` (a `.xip`) goes on; `AA01` (Apple Archive) and
@@ -80,8 +78,7 @@ nothing:
    farm Macs defer them; anything else is `not_an_xip` (exit 2).
 3. **The SHA-256 and size**, read once in 8 MiB blocks; on a terminal the progress is one line
    rewritten in place.
-4. **The store is asked** (`Xcode.List`). An archive of these bytes already held prints `already in the
-   store: Xcode 27.2 (27B52)` and ends with exit 0, running nothing else; with a version given and the
+4. **The store is asked** (`Xcode.List`). An archive of these bytes already held prints `already in the store: Xcode 27.2 (27B52)` and ends with exit 0, running nothing else; with a version given and the
    held archive another version, `version_mismatch` (exit 1). With nothing given, a newer release
    waiting is named with the line that adds it.
 5. `pkgutil --check-signature` on the archive must exit 0, give the status `signed Apple Software`
@@ -97,13 +94,11 @@ nothing:
    pass on the app, and the record `hk-xcode-add-v1` is written. A passing record of `hk xcode verify`
    is never replaced. Given a version, the archive's must be it (`version_mismatch`).
 7. **The store is asked again** with the release known. The same release from other bytes, or another
-   build of the version, stops the run naming the line `hk xcode remove --sha256 <sha256> --reason
-   <why>` that removes the held archive first, if the new bytes are the ones to keep.
+   build of the version, stops the run naming the line `hk xcode remove --sha256 <sha256> --reason <why>` that removes the held archive first, if the new bytes are the ones to keep.
 8. **The upload resumes.** `hk` asks the store what it holds of these bytes, `GET /v1/xcode/<sha256>/upload`
    (below), with your token as the bearer: `none` starts at byte 0, `partial` continues from the bytes the
    store keeps (an earlier run's, from this Mac or another, within 24 hours), `held` means the archive is
-   stored already and nothing is sent. The rest of the archive is sent in one `PUT` with `Content-Range:
-   bytes <first>-<last>/<size>` (below), unmodified and streamed from the file (the bytes that were hashed,
+   stored already and nothing is sent. The rest of the archive is sent in one `PUT` with `Content-Range: bytes <first>-<last>/<size>` (below), unmodified and streamed from the file (the bytes that were hashed,
    no more): one request and not parts, because a request that is cut off keeps what the store received
    of it, so a cut costs only the bytes in flight. The request says `Expect: 100-continue`, so a refusal
    the coordinator makes before the body comes back before the archive is sent. The token is never an
@@ -121,8 +116,7 @@ nothing:
    - Then `hk` stops with `the upload stopped at 7.31 of 11.92 GB; run hk xcode add again to continue`
      (exit 1), the offset being what the store held at the last query. The store keeps the partial
      upload for 24 hours: run `hk xcode add` again, from any Mac with the same archive, and it continues.
-   - Any other refusal of the `PUT` or of the query ends the run, said in words, then `refused:
-     <code>`, with the exit code of its status (3 for 401 and 403, 2 for other 4xx, among them
+   - Any other refusal of the `PUT` or of the query ends the run, said in words, then `refused: <code>`, with the exit code of its status (3 for 401 and 403, 2 for other 4xx, among them
      `partial_differs`, whose words say to remove the partial with `hk xcode remove`, 1 for the rest).
    - A coordinator without the query (it answers the `GET` `405 method_not_allowed`) cannot resume: `hk`
      says so and sends the whole archive in one `PUT` with no `Content-Range`, as before; a cut of that
@@ -137,25 +131,20 @@ nothing:
    group's default (`installed, not selected: due to be selected`). A Mac that lacks a newer release
    too is `due: 27.3, then 27.2 in the same turn`. A Mac of a group that keeps no Xcode or only newer
    releases is `left out` with that reason, and a Mac that has the release as the group wants is
-   `installed`. A Mac in an open run that takes `xcode` and has not started its turn is `in run <id>,
-   window <start> to <end>` (UTC) or `in run <id>, now`: the coordinator reads the store when the turn
-   starts. A Mac in a run that does not take `xcode` is `in run <id>, which does not take Xcode:
-   schedule after it ends`, because a run's kinds are fixed when it is scheduled. For each group with a
-   due Mac that no run takes, `Maintenance.Schedule` is asked with the kind `xcode`, the reason `Xcode
-   <version>` and no `confirm`, which stores nothing: `hk` prints the hosts a run would take and its
+   `installed`. A Mac in an open run that takes `xcode` and has not started its turn is `in run <id>, window <start> to <end>` (UTC) or `in run <id>, now`: the coordinator reads the store when the turn
+   starts. A Mac in a run that does not take `xcode` is `in run <id>, which does not take Xcode: schedule after it ends`, because a run's kinds are fixed when it is scheduled. For each group with a
+   due Mac that no run takes, `Maintenance.Schedule` is asked with the kind `xcode`, the reason `Xcode <version>` and no `confirm`, which stores nothing: `hk` prints the hosts a run would take and its
    batch, the hosts it would skip with the coordinator's reason, a refusal of the whole run with its
    reason (for `last_host`, the line with `--take-last-host true`), and, for a run it would take, the
    line `no run takes it yet. Press Update on the Maintenance page, or:` and then the line that
-   stores the run, `hk maintenance schedule --host-group <group> --kinds xcode --reason "Xcode
-   <version>" --confirm true`. `hk xcode add` never stores the run: an install drains a build Mac. A call of the summary that
+   stores the run, `hk maintenance schedule --host-group <group> --kinds xcode --reason "Xcode <version>" --confirm true`. `hk xcode add` never stores the run: an install drains a build Mac. A call of the summary that
    fails does not undo the upload: stderr says `summary unavailable: <why>; the archive is stored` and
    names `hk hosts list` and `hk maintenance list`, and the exit is 0. With no Mac known, stdout has
    nothing more and stderr says so.
 
 `--timeout-secs` bounds the connection and the wait for the coordinator's `100 Continue`; once the
 archive is sent, its answer is waited for 30 minutes at least, as long as the coordinator may take to
-sync, audit and store it. A refusal of the store is said in words with what to do, then `refused:
-<error>` (the table below); the exit code is 3 for `unauthorized` and `forbidden`, 2 for another 4xx
+sync, audit and store it. A refusal of the store is said in words with what to do, then `refused: <error>` (the table below); the exit code is 3 for `unauthorized` and `forbidden`, 2 for another 4xx
 (`not_listed`, `not_kept`, `already_held`, `xcode_version_taken`, `upload_in_progress`,
 `too_large`, `digest_mismatch`) and 1 otherwise. A coordinator with no store (no `--xcode-dir`) is exit
 1. An upload cut off before its answer keeps nothing in the store and is run again. `--token-stdin` is
@@ -169,7 +158,7 @@ the settings file as `xcode_mac = "<node-id>"`; with neither, `hk` says so and s
 it reads the archive. The Mac must be one whose hostkeeper lists `probe` on demand, in a group that
 keeps Xcode (`xcode_keep` 1 or more). The proof Mac is one.
 
-```
+```sh no_run
 hk xcode add --mac mac-studio-01
 hk xcode add --mac mac-studio-01 ~/Downloads/Xcode_27.2.xip
 hk xcode verify --mac mac-studio-01 ~/Downloads/Xcode_27.2.xip
@@ -281,8 +270,7 @@ that is not, or that comes twice, is `bad_request`; and `Content-Length` must be
 
 1. Under the partial upload's lock (below), a partial upload of this SHA-256 that was started with
    another size, version or build is `409 partial_differs`.
-2. `<first>` must be the number of bytes the partial upload holds, 0 when there is none: else `409
-   {"error":"offset_mismatch","received":<bytes held>}`, and the caller goes on from `received`. No partial
+2. `<first>` must be the number of bytes the partial upload holds, 0 when there is none: else `409 {"error":"offset_mismatch","received":<bytes held>}`, and the caller goes on from `received`. No partial
    upload is made for a first part that does not start at 0.
 3. The body is appended to `.partial-<sha256>` and synced. While bytes are still due the answer is `202`
    with `{"received":<bytes held>}`. A body that ends short of its range, fails, stalls for longer than the
@@ -294,8 +282,7 @@ that is not, or that comes twice, is `bad_request`; and `Content-Length` must be
    SHA-256 other than the path's is `400 digest_mismatch`, and the partial upload is removed, so the next
    try starts from byte 0. Else the archive is committed as a whole upload is: the checks again under the
    store's lock, the `xcode_put` audit entry first, the record, the rename, the prune, and `201` with the
-   same body, and the partial upload is removed. If the commit is refused or fails (`503
-   audit_unavailable`, `500 store_failed`, a check of the commit), the answer is that refusal and the
+   same body, and the partial upload is removed. If the commit is refused or fails (`503 audit_unavailable`, `500 store_failed`, a check of the commit), the answer is that refusal and the
    partial upload stays, with all its bytes.
 5. A partial upload that holds all `<size>` bytes takes no body: a request that names any part of it
    (`hk` sends the last byte again) skips step 2, and the file is hashed and committed as in step 4.
@@ -328,7 +315,7 @@ On the private listener, with the checks of the `PUT` in their order (`403 forbi
 certificate, `401 unauthorized` for no operator token or CI's, `400 bad_request` for a path that is not a
 SHA-256 and `/upload`). It reads and changes nothing. The answer is `200` with
 
-```
+```text
 {"state": "held" | "partial" | "none", "received": <bytes>, "size": <bytes>}
 ```
 
@@ -352,8 +339,7 @@ client certificate as for the repository routes.
 | 404 | `not_found` | the path is not a SHA-256, or the store does not hold it |
 | 500 | `store_failed` | the record or the file could not be read |
 
-The answer is the file, streamed in chunks and never read whole, with `Content-Type:
-application/octet-stream`, `Accept-Ranges: bytes`, `ETag: "<sha256>"` and the file's own size as
+The answer is the file, streamed in chunks and never read whole, with `Content-Type: application/octet-stream`, `Accept-Ranges: bytes`, `ETag: "<sha256>"` and the file's own size as
 `Content-Length`. A download that stops can be resumed with `Range`:
 
 - one range of `bytes=<first>-<last>`, `bytes=<first>-` or `bytes=-<count>` (decimal, no spaces) is
@@ -374,8 +360,7 @@ before it is stored, so the release just pushed always stays. A
 release a host reports installed is never removed, nor refused `not_kept`: the prune reads the Xcodes
 each Mac's last report names (by version and build, in `Xcode-<version>.app` or in another directory,
 such as `Xcode.app`), and keeps each of them however old. The prune runs after each stored upload and in the daily read of the list.
-Each archive it removes is audited first, as `xcode_remove` by `coordinator`, with the reason `pruned:
-Xcode <version> (<build>), sha256 <sha256>`.
+Each archive it removes is audited first, as `xcode_remove` by `coordinator`, with the reason `pruned: Xcode <version> (<build>), sha256 <sha256>`.
 
 ## When a Mac is due an Xcode
 
@@ -399,8 +384,7 @@ cannot be read, no Mac is shown due an Xcode and a turn with `xcode` waits.
 
 ## The audit entries
 
-- `xcode_put`: an upload was stored. The entry names the operator and carries the reason `Xcode
-  <version> (<build>), sha256 <sha256>, <size> bytes`.
+- `xcode_put`: an upload was stored. The entry names the operator and carries the reason `Xcode <version> (<build>), sha256 <sha256>, <size> bytes`.
 - `xcode_remove`: an archive was removed, by an operator's `Xcode.Remove` (the operator's reason) or by
   the prune (as above).
 - `xcode_partial_remove`: a partial upload was removed by an operator's `Xcode.Remove` of its SHA-256

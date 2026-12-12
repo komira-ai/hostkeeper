@@ -44,7 +44,7 @@ other rule of the flags holds too:
 - each value is checked as the flag's own value;
 - a flag in the file cannot also be given on the command line.
 
-```sh
+```sh no_run
 install --mode=0640 --owner=root --group=hostkeeper-coordinator \
   /usr/share/hostkeeper-coordinator/serve.toml.template /etc/hostkeeper-coordinator/serve.toml
 ```
@@ -75,8 +75,7 @@ place the files the flags name:
   keys = []
   ```
 
-  Each name is a host group name; a group holds at most 64 keys, each one line `<type> <base64>
-  [comment]` of at most 4096 bytes, none twice. A key that breaks a rule refuses the start, naming
+  Each name is a host group name; a group holds at most 64 keys, each one line `<type> <base64> [comment]` of at most 4096 bytes, none twice. A key that breaks a rule refuses the start, naming
   the group and the key's place, never its text.
 - **Root's, readable by the group, no secret:** the optional `host-prerequisites-file`, the host
   prerequisites of each host group (today only `xcode-command-line-tools`, which a Mac's daemon
@@ -184,7 +183,7 @@ installs an update on one Mac; any other value is refused too.
 
 ## Starting it
 
-```sh
+```sh no_run
 systemctl enable --now hostkeeper-coordinator.service
 journalctl --unit hostkeeper-coordinator.service
 ```

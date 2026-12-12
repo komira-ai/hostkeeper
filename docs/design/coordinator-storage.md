@@ -660,8 +660,7 @@ daemon-config key of option (a) would be additions to public interfaces, flagged
 ## 8. Connection configuration
 
 - **`--database-dsn-file <file>`.** The file holds one libpq connection string in keyword form, for example
-  `host=127.0.0.1 port=5432 dbname=hostkeeper user=hostkeeper password=<secret>
-  application_name=hostkeeper-coordinator`. It is read with `hostkeeper_wire::secret::read_secret` (**Built**): a
+  `host=127.0.0.1 port=5432 dbname=hostkeeper user=hostkeeper password=<secret> application_name=hostkeeper-coordinator`. It is read with `hostkeeper_wire::secret::read_secret` (**Built**): a
   regular file, not a link, owned by the coordinator's user (65532 in the image), mode 0600 or 0400 exactly, at most 4
   KiB. The password is never on argv and never in the environment (AGENTS.md rule S2). No error and no `Debug` shows the
   string or its path: an error names the flag, as the token file's do.

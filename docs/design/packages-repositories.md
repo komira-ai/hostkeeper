@@ -90,7 +90,7 @@ fetches it from the stores the entry names, checks its size, digest and Sigstore
   the repository. CI then calls `SetDesired` with, for each Linux platform, an entry that names the package, its
   version, the channel, and the SHA-256 of the `.deb`, which every repository entry must carry:
 
-  ```json
+  ```text
   "linux-x86_64": { "entries": [
     { "installer": "apt", "repository": "komira-testing", "package_version": "1.6.0-1",
       "digest": "<64 hex>", "manifest": { "package": "tierstore", "run": ["tierstore.service"], ... } },
@@ -211,14 +211,14 @@ same bytes, so a version's pin is the same in both channels.
 
 ### 3.1 The entries
 
-```
+```text
 /etc/hostkeeper/repositories/            root:root 0755
   komira-testing.sources                 root:root 0644, one deb822 stanza
   komira-stable.sources
   komira.gpg                             root:root 0644, the keyring the stanzas' Signed-By names
 ```
 
-```
+```text
 # komira-testing.sources
 Types: deb
 URIs: https://packages.example.com/apt
@@ -407,7 +407,7 @@ host without a repository never announces `apt` and keeps taking tarballs.
 
 ### 4.2 The version directory
 
-```
+```text
 /var/lib/hostkeeper/packages/<service>/<version>/    0700, sealed
   target.json            the order's entry, as canonical JSON
   apt/<repository>.sources   the host's entry as it was at stage
@@ -557,7 +557,7 @@ file the receipt lists, changed or not.
 **The entry.** Hostkeeper's release workflow sends, for `macos-arm64`, the named-version form (below), so a Mac needs no
 `stores.toml`:
 
-```json
+```text
 { "installer": "macos-pkg", "repository": "komira-testing", "packageVersion": "0.1.5",
   "digest": "<64 hex of the .pkg>", "bytes": "...",
   "manifest": { "package": "dev.hostkeeper.hostkeeper", ... } }
@@ -565,7 +565,7 @@ file the receipt lists, changed or not.
 
 The explicit form, which a release of another project may still send, names the file by a location in a store:
 
-```json
+```text
 { "installer": "macos-pkg",
   "locations": [ { "store": "komira-testing", "locator": "tierstore/1.6.0/tierstore-1.6.0.pkg" } ],
   "digest": "<64 hex of the .pkg>", "bytes": "...", "attestation": {...},

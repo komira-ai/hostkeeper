@@ -2,7 +2,7 @@
 
 The control plane runs the coordinator as the Docker Swarm service `hostkeeper-coordinator`, kept up
 to date by [docker-swarm-updater](https://github.com/komira-ai/docker-swarm-updater). Once the
-repository variables below are set, every run of [release.yml](../../.github/workflows/release.yml)
+repository variables below are set, every run of [release.yml](https://github.com/komira-ai/hostkeeper/blob/main/.github/workflows/release.yml)
 that publishes a release deploys the newest release of the run to that service. Until then the two
 jobs are skipped and a release run ends as it did without them.
 

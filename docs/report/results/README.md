@@ -23,11 +23,10 @@ each derived row is what the raw rows give, and that a derived row they do not g
 ## Measurement plans
 
 The measurements still to take on the farm are plans, one file each in
-[`crates/hostkeeper-measure/plans`](../../../crates/hostkeeper-measure/plans). A plan says what is
+[`crates/hostkeeper-measure/plans`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-measure/plans). A plan says what is
 measured, on which hosts, how many repetitions, what is recorded, the steps of a repetition, the
-measures computed from the records and what the report states from them; `hostkeeper-measure
-check --plan <file>` checks one, and the crate's documentation
-([`src/lib.rs`](../../../crates/hostkeeper-measure/src/lib.rs)) describes the commands.
+measures computed from the records and what the report states from them; `hostkeeper-measure check --plan <file>` checks one, and the crate's documentation
+([`src/lib.rs`](https://github.com/komira-ai/hostkeeper/blob/main/crates/hostkeeper-measure/src/lib.rs)) describes the commands.
 
 | Plan | What it measures | Hosts | Repetitions |
 |---|---|---|---|
@@ -40,14 +39,11 @@ check --plan <file>` checks one, and the crate's documentation
 
 No plan has been run yet. A run of a plan becomes a result in three steps:
 
-1. `hostkeeper-measure run --plan crates/hostkeeper-measure/plans/<plan>.toml --run-id <run>
-   --param ... --dry-run` prints every step of every repetition with its parameters, and calls
+1. `hostkeeper-measure run --plan crates/hostkeeper-measure/plans/<plan>.toml --run-id <run> --param ... --dry-run` prints every step of every repetition with its parameters, and calls
    nothing and writes nothing; it reads the parameters' files to check them.
-2. The same with `--run-dir <dir> --hk <hk> --endpoint <url> --ca-file <ca> --token-file
-   <token>` in place of `--dry-run` runs it with `hk` and the operator's token, writing into the
+2. The same with `--run-dir <dir> --hk <hk> --endpoint <url> --ca-file <ca> --token-file <token>` in place of `--dry-run` runs it with `hk` and the operator's token, writing into the
    run directory, outside the repository.
-3. `hostkeeper-measure analyze --plan crates/hostkeeper-measure/plans/<plan>.toml --run-dir <dir>
-   --out-dir docs/report/results` writes `<plan>-<run>.md`, the run's section of the results page,
+3. `hostkeeper-measure analyze --plan crates/hostkeeper-measure/plans/<plan>.toml --run-dir <dir> --out-dir docs/report/results` writes `<plan>-<run>.md`, the run's section of the results page,
    and `<plan>-<run>.tsv`, its result file.
 
 The run's `run.json` and `records.jsonl` are committed under `runs/<plan>-<run>/` beside the two

@@ -92,7 +92,7 @@ already ships a `.deb`, an `.rpm`, a macOS `.pkg` or an OCI image. This design r
   each of the three platforms, an ordered list of artifacts, one per installer, each with where it is, its digest and
   size, its attestation bundle and its manifest; or nothing.
 
-  ```json
+  ```text
   {
     "service": "tierstore",
     "desired": { "version": "1.6.0" },
@@ -539,9 +539,7 @@ the staging directory before the walk sees it: the bounds are checked after, the
 `stage_secs` bounds the time. The tree is a copy for the hook and the observer; the host's installed files are what the
 format's tool installs in `activate`.
 
-**The generated unit of `oci-image`** is hostkeeper's fixed text, `ExecStart=/usr/bin/podman run --rm --pull=never
---name <unit> [--publish <address>:<host>:<container>]… [--volume <host_path>:<container_path>[:ro]]… <image>@sha256:<hex>
-<args>…`. The `args` follow the image, so the runtime passes them to the image's entry point and never reads them as its
+**The generated unit of `oci-image`** is hostkeeper's fixed text, `ExecStart=/usr/bin/podman run --rm --pull=never --name <unit> [--publish <address>:<host>:<container>]… [--volume <host_path>:<container_path>[:ro]]… <image>@sha256:<hex> <args>…`. The `args` follow the image, so the runtime passes them to the image's entry point and never reads them as its
 own options. The address is `127.0.0.1` when `loopback_only` is set, otherwise every address. No option that grants the
 host's privileges (`--privileged`, a host network, a device, a capability) can be expressed.
 

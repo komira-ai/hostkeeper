@@ -8,8 +8,8 @@ It is made of two programs:
 
 - **one daemon per host**, `hostkeeper daemon`, a single root process. Its config,
   `/etc/hostkeeper/hostkeeper.toml`, is the only trust root of the host: the coordinator, the
-  release channel, the signers it trusts and its bounds. A service ships as a native package, a `.deb` or a `.pkg`,
-  whose hook is the command its manifest names ([packages-native](docs/design/packages-native.md)).
+  release channel, the signers it trusts and its bounds ([an example](docs/examples/hostkeeper.toml)). A service ships as a native package, a `.deb` or a `.pkg`,
+  whose hook is the command its manifest names ([packages-native](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/packages-native.md)).
   The daemon places each version read-only under `/var/lib/hostkeeper/packages`, keeps `current`
   and `previous`, and links the units and files itself ([tree digest and seal](docs/tree-digest.md)).
   It runs the hook (`prepare`, `cutover`,
@@ -23,12 +23,12 @@ It is made of two programs:
   the enrollment store and an append-only audit log, and takes the database's lock so that a second
   coordinator refuses to start; the plain files it kept before stay selectable as the way back
   until they are removed ([docs/operations/coordinator-state.md](docs/operations/coordinator-state.md),
-  [design](docs/design/coordinator-storage.md)). Operators use it through the operator API,
+  [design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/coordinator-storage.md)). Operators use it through the operator API,
   `hk`, the generated command line ([docs/operator-cli.md](docs/operator-cli.md)), and the web UI (`ui/`). A new
   host asks the coordinator to enroll it, and an operator approves the request. Macs enroll through
   the same approval, after a small bootstrap package that Apple Business device management installs
   puts the daemon and its config on them ([macOS](docs/macos.md)); the coordinator no longer runs an
-  MDM of its own ([coordinator-mdm.md](docs/design/coordinator-mdm.md), superseded). The operator
+  MDM of its own ([coordinator-mdm.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/coordinator-mdm.md), superseded). The operator
   API serves a `Maintenance` service whose runs the coordinator stores: `Maintenance.Schedule`,
   `Maintenance.List`, `Maintenance.Get` and `Maintenance.Cancel`; `Maintenance.RetryHost` and
   `Maintenance.PutBack` queue an operator's act for the daemon of a host whose turn halted.
@@ -48,37 +48,38 @@ update coordinator, `hostkeeper-coordinator serve`. The parts are being moved he
 
 | crate | what it holds |
 |---|---|
-| [`hostkeeper`](crates/hostkeeper) | the binary: `hostkeeper daemon`; it only forwards to `hostkeeper-daemon` |
-| [`hostkeeper-daemon`](crates/hostkeeper-daemon) | the daemon: start-up and its lock, the order executor with its locks and try rules, the held halts, and the enrollment and heartbeat loops (no socket: `hostkeeper admin` and the admin socket are gone) |
-| [`hostkeeper-console`](crates/hostkeeper-console) | the console's library (docs/design/console-broker.md, C1 and C2): the console operators file (who may open a console and who may also change power), the targets file (the address of each BMC and Mac by MAC) and the BMC credential (a secret file, printed redacted), the reason of a console audit line, the `ipmitool` port with a scripted double, a Linux server's power and boot-device calls over it (each after a check that the BMC has the host's BMC MAC), and the console sessions |
-| [`hostkeeper-config`](crates/hostkeeper-config) | the strict loader of `hostkeeper.toml`, the manifest of an installed version with its refusals, the owner and mode check of a trusted file, and the name and path grammars |
-| [`hostkeeper-hook`](crates/hostkeeper-hook) | the contract between the host and a service's update hook, and the conformance harness a service tests its hook with (feature `conformance`) |
-| [`hostkeeper-install`](crates/hostkeeper-install) | the installer contract (`stage`, `activate`, `retire`, `remove`), the registry of the installers the daemon is built with (`apt`), which installers a daemon announces from its platform and the host's `os-release`, and the repository installer with its `apt` backend (the host's repository entries under `/etc/hostkeeper/repositories/`, stage, activate, rollback, remove and drift), the sealed version directory published from a staging directory an installer filled, and the `macos-pkg` installer of a signed flat `.pkg` (signers file, signature, shape, stage, activate, remove, drift, receipts and record) over ports for the Mac's tools ([design](docs/design/packages-repositories.md) section 4.7) |
-| [`hostkeeper-steps`](crates/hostkeeper-steps) | the step runner: the step record and its resume, the dead-man, the layout of versions with `current` and `previous`, the seal of a version, and the transient systemd unit of one step |
-| [`hostkeeper-package`](crates/hostkeeper-package) | fetching an entry's artifact by its pin from the host's stores within bounds, the stores file, and the offline check that a trusted signer attested a release asset |
-| [`hostkeeper-placed`](crates/hostkeeper-placed) | linking a package's units and files from `current` into their system paths, with `placed.json` written ahead |
-| [`hostkeeper-observe`](crates/hostkeeper-observe) | the service observer: liveness from the service manager, the version confirmed by the running executable, and the health URL |
-| [`hostkeeper-link`](crates/hostkeeper-link) | the daemon's heartbeat loop over ports: facts out, orders to the executor, verdicts resent until acknowledged; gRPC over mutual TLS |
-| [`hostkeeper-enroll`](crates/hostkeeper-enroll) | how a daemon gets and keeps its host certificate: the P-256 key, the request, the signed poll, and renewal at half life |
-| [`hostkeeper-launchd`](crates/hostkeeper-launchd) | the macOS side behind existing ports: launchd labels and plists, the `launchctl` port, service manager, unit control, process probe and the step launcher (`LaunchdLauncher`) ([macOS](docs/macos.md)) |
-| [`hostkeeper-openrc`](crates/hostkeeper-openrc) | the OpenRC side of an Alpine host behind existing ports: unit control over `rc-service`, the observer's service manager over `rc-service status` and supervise-daemon's child pid, and the step launcher (`OpenrcLauncher`: each step a child process group of the daemon, bounded and killed by it) ([design](docs/design/two-programs.md) section 4.6) |
-| [`hostkeeper-pxe`](crates/hostkeeper-pxe) | the `pxe` program, shipped as the `pxe` `.deb` (`/usr/lib/pxe/pxe` and `pxe.service`, installed by the daemon when the host's group lists it; two-programs.md section 6.1): `pxe update-hook prepare`: the boot sets and debs of a release downloaded into a new directory, `netboot.json` and each deb attested by the daemon config's trusted signer through the daemon's verifier, the ISO and the kernel, initrd, shim and GRUB taken out of it each held to its pin, and a seal over all of it (item N8); `pxe serve`: that directory checked against its seal and served by proxyDHCP or behind the router, TFTP and HTTP, with the menus and seeds, only to the machines the coordinator's inventory may install, after a drop to an unprivileged user ([design](docs/design/network-install.md), item N9); the other hook steps cut over, verify, roll back and clean up the boot sets |
-| [`hostkeeper-pxe-packets`](crates/hostkeeper-pxe-packets) | the packets of network install, with no socket and no inventory: proxyDHCP offers and ACKs for architectures 7, 9, 11, 16 and 19, router-mode learning of each client's address and architecture, and TFTP read requests (only served names, `hostkeeper/boot.efi` as the shim of the learned architecture) and transfers ([design](docs/design/network-install.md), item N7) |
-| [`hostkeeper-pxe-seed`](crates/hostkeeper-pxe-seed) | what a network-installed machine boots into: the fixed `grub.cfg`, the install or local-disk menu of a MAC, and its autoinstall seed, each a pure function of the inventory record, the daemon config and the flags ([design](docs/design/network-install.md), item N6) |
-| [`hostkeeper-wire`](crates/hostkeeper-wire) | what the coordinator and a host exchange: the heartbeat and its reply, versions, host ids, role names and platforms, the certificate identity, the secret-file rule |
-| [`hostkeeper-proto`](crates/hostkeeper-proto) | the protobuf services of the coordinator (`hostkeeper.agent.v1`, `hostkeeper.operator.v1`) and the frozen file of the daemon's former admin socket (`hostkeeper.local.v1`, no code generated from it), the messages of a release (`hostkeeper.release.v1`), the command table `hk` and the UI's generated client are made from, and the compatibility test |
-| [`hostkeeper-hk`](crates/hostkeeper-hk) | `hk`, the operator's command line, one Rust binary generated at build time from the command table: every method of the operator API (`hk <service> <method>`), the SSH commands through the coordinator (`hk ssh`, `ssh-proxy`, `ssh-revoke`, `ssh-status`: the byte-stream proxy over `Ssh/Tunnel`, the one-host certificate and the pinned host keys), and `hk xcode add`, which uploads an Xcode archive Apple signed from the operator's Mac to the coordinator's store, [docs/operator-cli.md](docs/operator-cli.md) ([design](docs/design/hk.md)) |
-| [`hostkeeper-coordinator`](crates/hostkeeper-coordinator) | the update coordinator: the host groups (the packages, rollout policy and hosts of each), the desired version of each package per group, the repository of each package (`Services.SetRepository`), the heartbeat endpoint, the operator endpoint, the convergence of a fleet, and its state in Postgres (the migrations, the advisory lock and `export`) or in the file store kept as the way back |
-| [`hostkeeper-enrollment`](crates/hostkeeper-enrollment) | the coordinator's certificate authority (profile, certificates, key file, CA bundle) and its durable enrollment store |
-| [`hostkeeper-oidc`](crates/hostkeeper-oidc) | the verifier of OIDC tokens (CI tokens) against an allow-list, with its issuer keys fetched over HTTPS |
-| [`hostkeeper-release`](crates/hostkeeper-release) | the pure checks of a release, shared by the coordinator and the daemon: each platform's list of artifacts, one per installer, with digests, sizes, attestation and locations, and each entry's manifest, by the rules every manifest keeps and those of its installer, against the daemon's version and installers and against the staged tree ([design](docs/design/packages.md), item A1); nothing calls it yet |
-| [`hostkeeper-tls`](crates/hostkeeper-tls) | TLS server configuration reloaded from certificate files, with its reload metrics |
-| [`hostkeeper-contract`](crates/hostkeeper-contract) | the black-box contract tests of the coordinator's wire (its test build, a process taken by path, `serve` on loopback TCP with mTLS, against stand-in hosts and an operator) and of the daemon's heartbeat (its test build, a process taken by path, its real link against a stand-in coordinator); not shipped |
-| [`hostkeeper-ui-tests`](crates/hostkeeper-ui-tests) | the generator of the web app's API client ([`ui/gen/`](ui/gen), from the protos), and the tests of the operator web app in [`ui/`](ui), run in a JavaScript engine against a fake gateway, with each call of [`ui/calls.json`](ui/calls.json) sent to the real coordinator with an operator's token; not shipped |
-| [`hostkeeper-measure`](crates/hostkeeper-measure) | the measurements of the [technical report](docs/report/hostkeeper.html): the measurement plans ([`plans/`](crates/hostkeeper-measure/plans)), a runner that carries a plan out against a coordinator with `hk` alone and records each event (with a dry run), and the pure analysis that turns a run's records into a section of the [results page](docs/report/results/README.md) and a result file; an operator's tool, not shipped |
-| [`hello`](examples/hello) | the example service: an HTTP server on loopback and its update hook, packaged for each release, which proves an install, an update and a rollback on the farm ([docs/hello.md](docs/hello.md)) |
+| [`hostkeeper`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper) | the binary: `hostkeeper daemon`; it only forwards to `hostkeeper-daemon` |
+| [`hostkeeper-daemon`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-daemon) | the daemon: start-up and its lock, the order executor with its locks and try rules, the held halts, and the enrollment and heartbeat loops (no socket: `hostkeeper admin` and the admin socket are gone) |
+| [`hostkeeper-console`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-console) | the console's library (docs/design/console-broker.md, C1 and C2): the console operators file (who may open a console and who may also change power), the targets file (the address of each BMC and Mac by MAC) and the BMC credential (a secret file, printed redacted), the reason of a console audit line, the `ipmitool` port with a scripted double, a Linux server's power and boot-device calls over it (each after a check that the BMC has the host's BMC MAC), and the console sessions |
+| [`hostkeeper-config`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-config) | the strict loader of `hostkeeper.toml`, the manifest of an installed version with its refusals, the owner and mode check of a trusted file, and the name and path grammars |
+| [`hostkeeper-hook`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-hook) | the contract between the host and a service's update hook, and the conformance harness a service tests its hook with (feature `conformance`) |
+| [`hostkeeper-install`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-install) | the installer contract (`stage`, `activate`, `retire`, `remove`), the registry of the installers the daemon is built with (`apt`), which installers a daemon announces from its platform and the host's `os-release`, and the repository installer with its `apt` backend (the host's repository entries under `/etc/hostkeeper/repositories/`, stage, activate, rollback, remove and drift), the sealed version directory published from a staging directory an installer filled, and the `macos-pkg` installer of a signed flat `.pkg` (signers file, signature, shape, stage, activate, remove, drift, receipts and record) over ports for the Mac's tools ([design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/packages-repositories.md) section 4.7) |
+| [`hostkeeper-steps`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-steps) | the step runner: the step record and its resume, the dead-man, the layout of versions with `current` and `previous`, the seal of a version, and the transient systemd unit of one step |
+| [`hostkeeper-package`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-package) | fetching an entry's artifact by its pin from the host's stores within bounds, the stores file, and the offline check that a trusted signer attested a release asset |
+| [`hostkeeper-placed`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-placed) | linking a package's units and files from `current` into their system paths, with `placed.json` written ahead |
+| [`hostkeeper-observe`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-observe) | the service observer: liveness from the service manager, the version confirmed by the running executable, and the health URL |
+| [`hostkeeper-link`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-link) | the daemon's heartbeat loop over ports: facts out, orders to the executor, verdicts resent until acknowledged; gRPC over mutual TLS |
+| [`hostkeeper-enroll`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-enroll) | how a daemon gets and keeps its host certificate: the P-256 key, the request, the signed poll, and renewal at half life |
+| [`hostkeeper-launchd`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-launchd) | the macOS side behind existing ports: launchd labels and plists, the `launchctl` port, service manager, unit control, process probe and the step launcher (`LaunchdLauncher`) ([macOS](docs/macos.md)) |
+| [`hostkeeper-openrc`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-openrc) | the OpenRC side of an Alpine host behind existing ports: unit control over `rc-service`, the observer's service manager over `rc-service status` and supervise-daemon's child pid, and the step launcher (`OpenrcLauncher`: each step a child process group of the daemon, bounded and killed by it) ([design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/two-programs.md) section 4.6) |
+| [`hostkeeper-pxe`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-pxe) | the `pxe` program, shipped as the `pxe` `.deb` (`/usr/lib/pxe/pxe` and `pxe.service`, installed by the daemon when the host's group lists it; two-programs.md section 6.1): `pxe update-hook prepare`: the boot sets and debs of a release downloaded into a new directory, `netboot.json` and each deb attested by the daemon config's trusted signer through the daemon's verifier, the ISO and the kernel, initrd, shim and GRUB taken out of it each held to its pin, and a seal over all of it (item N8); `pxe serve`: that directory checked against its seal and served by proxyDHCP or behind the router, TFTP and HTTP, with the menus and seeds, only to the machines the coordinator's inventory may install, after a drop to an unprivileged user ([design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/network-install.md), item N9); the other hook steps cut over, verify, roll back and clean up the boot sets |
+| [`hostkeeper-pxe-packets`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-pxe-packets) | the packets of network install, with no socket and no inventory: proxyDHCP offers and ACKs for architectures 7, 9, 11, 16 and 19, router-mode learning of each client's address and architecture, and TFTP read requests (only served names, `hostkeeper/boot.efi` as the shim of the learned architecture) and transfers ([design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/network-install.md), item N7) |
+| [`hostkeeper-pxe-seed`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-pxe-seed) | what a network-installed machine boots into: the fixed `grub.cfg`, the install or local-disk menu of a MAC, and its autoinstall seed, each a pure function of the inventory record, the daemon config and the flags ([design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/network-install.md), item N6) |
+| [`hostkeeper-wire`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-wire) | what the coordinator and a host exchange: the heartbeat and its reply, versions, host ids, role names and platforms, the certificate identity, the secret-file rule |
+| [`hostkeeper-proto`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-proto) | the protobuf services of the coordinator (`hostkeeper.agent.v1`, `hostkeeper.operator.v1`) and the frozen file of the daemon's former admin socket (`hostkeeper.local.v1`, no code generated from it), the messages of a release (`hostkeeper.release.v1`), the command table `hk` and the UI's generated client are made from, and the compatibility test |
+| [`hostkeeper-hk`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-hk) | `hk`, the operator's command line, one Rust binary generated at build time from the command table: every method of the operator API (`hk <service> <method>`), the SSH commands through the coordinator (`hk ssh`, `ssh-proxy`, `ssh-revoke`, `ssh-status`: the byte-stream proxy over `Ssh/Tunnel`, the one-host certificate and the pinned host keys), and `hk xcode add`, which uploads an Xcode archive Apple signed from the operator's Mac to the coordinator's store, [docs/operator-cli.md](docs/operator-cli.md) ([design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/hk.md)) |
+| [`hostkeeper-coordinator`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-coordinator) | the update coordinator: the host groups (the packages, rollout policy and hosts of each), the desired version of each package per group, the repository of each package (`Services.SetRepository`), the heartbeat endpoint, the operator endpoint, the convergence of a fleet, and its state in Postgres (the migrations, the advisory lock and `export`) or in the file store kept as the way back |
+| [`hostkeeper-enrollment`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-enrollment) | the coordinator's certificate authority (profile, certificates, key file, CA bundle) and its durable enrollment store |
+| [`hostkeeper-oidc`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-oidc) | the verifier of OIDC tokens (CI tokens) against an allow-list, with its issuer keys fetched over HTTPS |
+| [`hostkeeper-release`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-release) | the pure checks of a release, shared by the coordinator and the daemon: each platform's list of artifacts, one per installer, with digests, sizes, attestation and locations, and each entry's manifest, by the rules every manifest keeps and those of its installer, against the daemon's version and installers and against the staged tree ([design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/packages.md), item A1); nothing calls it yet |
+| [`hostkeeper-tls`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-tls) | TLS server configuration reloaded from certificate files, with its reload metrics |
+| [`hostkeeper-contract`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-contract) | the black-box contract tests of the coordinator's wire (its test build, a process taken by path, `serve` on loopback TCP with mTLS, against stand-in hosts and an operator) and of the daemon's heartbeat (its test build, a process taken by path, its real link against a stand-in coordinator); not shipped |
+| [`hostkeeper-doc-examples`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-doc-examples) | the checker of the documentation's example files ([`docs/examples/`](https://github.com/komira-ai/hostkeeper/tree/main/docs/examples)): each read by the reader of the program that takes it, the daemon config by the daemon's and the coordinator's files by the coordinator's, run by the docs site's build; not shipped |
+| [`hostkeeper-ui-tests`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-ui-tests) | the generator of the web app's API client ([`ui/gen/`](https://github.com/komira-ai/hostkeeper/tree/main/ui/gen), from the protos), and the tests of the operator web app in [`ui/`](https://github.com/komira-ai/hostkeeper/tree/main/ui), run in a JavaScript engine against a fake gateway, with each call of [`ui/calls.json`](https://github.com/komira-ai/hostkeeper/blob/main/ui/calls.json) sent to the real coordinator with an operator's token; not shipped |
+| [`hostkeeper-measure`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-measure) | the measurements of the [technical report](https://github.com/komira-ai/hostkeeper/blob/main/docs/report/hostkeeper.html): the measurement plans ([`plans/`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-measure/plans)), a runner that carries a plan out against a coordinator with `hk` alone and records each event (with a dry run), and the pure analysis that turns a run's records into a section of the [results page](https://github.com/komira-ai/hostkeeper/blob/main/docs/report/results/README.md) and a result file; an operator's tool, not shipped |
+| [`hello`](https://github.com/komira-ai/hostkeeper/tree/main/examples/hello) | the example service: an HTTP server on loopback and its update hook, packaged for each release, which proves an install, an update and a rollback on the farm ([docs/hello.md](docs/hello.md)) |
 | `hostkeeper-testkit` | helpers the tests share |
-| [`hostkeeper-privileged`](crates/hostkeeper-privileged) | the tests that run as root against a host's real systemd (and, in the job `openrc-device`, OpenRC in an Alpine container), in `privileged.yml` after a merge to main and in `pr-device.yml` on every pull request, with the workload fixture `hostkeeper-fixture-hook` they drive, the end-to-end update of a tierstore-shaped package through the real coordinator and daemon, and network install end to end (in `net-install.yml` only, which no release waits for): a QEMU guest installed by the real `pxe`, enrolled and given a service, reinstalled and retired (x86-64), and booted to its seed fetch (arm64) ([design](docs/design/network-install.md) section 11, item N10); not shipped |
+| [`hostkeeper-privileged`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-privileged) | the tests that run as root against a host's real systemd (and, in the job `openrc-device`, OpenRC in an Alpine container), in `privileged.yml` after a merge to main and in `pr-device.yml` on every pull request, with the workload fixture `hostkeeper-fixture-hook` they drive, the end-to-end update of a tierstore-shaped package through the real coordinator and daemon, and network install end to end (in `net-install.yml` only, which no release waits for): a QEMU guest installed by the real `pxe`, enrolled and given a service, reinstalled and retired (x86-64), and booted to its seed fetch (arm64) ([design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/network-install.md) section 11, item N10); not shipped |
 | `coverage-gate`, `xtask` | the 99% coverage gate, and the CI steps and release verbs |
 
 The operator web app (`ui/`) is static files: HTML, one stylesheet and JavaScript modules, with
@@ -93,15 +94,113 @@ holds it at `/usr/share/hostkeeper-coordinator/ui`, which the coordinator serves
 without `--ui-dir`, and `--ui-dir` names another directory
 ([docs/ui-serving.md](docs/ui-serving.md)).
 
-The design is [docs/design/hostkeeper-design.md](docs/design/hostkeeper-design.md).
-[docs/design/host-updates.md](docs/design/host-updates.md) remains the long-form reference for
+The design is [docs/design/hostkeeper-design.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/hostkeeper-design.md).
+[docs/design/host-updates.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/host-updates.md) remains the long-form reference for
 the hook contract and the step record.
 
 How the commands of `hk` are organised, its global flags and its exit codes are in
 [docs/operator-cli.md](docs/operator-cli.md). The reference of every command and flag is built
 from the protos and never checked in: `hk --help` prints it, at each level; the docs site's
 build is to publish it at `/reference/cli/`.
-`hkctl` and `hkssh` are gone; use `hk`, with the same flags.
+`hkctl` and `hkssh` are gone; use `hk`, with the same flags. Its top level, as this commit's `hk`
+prints it (the docs site's build runs the block and compares the output with it, byte for byte):
+
+```sh
+hk --help
+```
+
+```output
+hk 0.1.0: call one method of hostkeeper's coordinator through its JSON gateway.
+
+Usage: hk [global flags] <service> <method> [flags]
+
+Every command is one method: `hk <service> <method>`, both in kebab case as the protos name them (`Releases.SetDesired` is `releases set-desired`), called as one POST of JSON to the coordinator's gateway over HTTPS. hk is one program: it needs no bash, no curl and no jq, and runs no other program for a gateway call. It puts `hk:` before its diagnostics, whatever file name it is run as.
+
+A request field is a flag named after it (`node_id` is `--node-id`): a scalar takes one value; a bool takes `true` or `false`, so that an absent flag and `false` differ; an enum takes a value's name without its prefix, in lower case, never `unspecified`; a repeated field repeats its flag; a `map<string, string>` repeats `--<field> key=value`. A flag takes its value as `--flag value` or `--flag=value`; a value that starts with `--` only as `--flag=value`.
+
+A message, a oneof, `bytes` and any other map come only through `--request <file|->`: a JSON object, `-` for stdin, which the flags add to. A field named both by a flag and by the request file is a usage error.
+
+A secret field (`(hostkeeper.secret)`) is never a flag: it is read with `--<field>-file <path>` (one trailing newline dropped) or `--<field>-stdin`, and never printed. At most one input reads stdin. No token or secret is ever written to a file or put in an argument list or in the environment of a program hk runs: it is read into memory and sent in the request.
+
+The answer, the gateway's JSON, goes to stdout or to `--response-file`; diagnostics go to stderr. A refusal prints `refused: <reason>` when its reason is a token of `[a-z0-9_]{1,64}`. A call refused `invalid_request` makes one more call, with no token, to the coordinator's `GET /v1/version?at_least=<this hk's release>`: when that says the coordinator is older (`409`, or `404` from a coordinator before the route), hk says so on stderr, with the coordinator's version when it gave one, and the reason it prints is `coordinator_older`; any other answer, or none, leaves `invalid_request`.
+
+Four commands are not gateway calls: the SSH tunnel is built into hk. `hk ssh <host-id> [--identity FILE] [--reason TEXT] [-- ssh args]` gets a one-host SSH certificate and runs ssh to the host through the coordinator's tunnel (a word after `ssh` that is not a method of the service `ssh` is a host id). `hk ssh-proxy <host-id>` is the byte stream for `ProxyCommand hk --endpoint URL --ca-file PATH --token-file PATH ssh-proxy %h` in `~/.ssh/config`. `hk ssh-revoke --operator NAME | --serial N | --host <host-id>` revokes certificates. `hk ssh-status <host-id>` shows the host keys pinned for a host and the certificate held. They need --endpoint, --ca-file and --token-file, take no other credential, keep the key, the certificates and the pins in `$HOME/.hostkeeper/ssh`, and read the token from its file. `hk ssh-known-host` is run by ssh itself, as the `KnownHostsCommand` of `hk ssh`, and not by hand.
+
+`hk xcode add [--mac NODE-ID] [<version> | <archive.xip>]` is a method of the service `xcode` that is not a gateway call: on macOS, or with `--mac` on a system without macOS's programs, it brings an Xcode release into the coordinator's Xcode store. With no argument it takes the newest `Xcode_<version>.xip` in `$HOME/Downloads` (or the release waiting in the store, downloaded); given a version it takes that release's archive from `$HOME/Downloads` or downloads it with `xcodes download <version>` in the operator's own session (a two-factor prompt is answered at the terminal); given a file, it takes the file. An archive the store holds ends the run with exit 0; Apple's signature must be on it (`pkgutil --check-signature`: exit 0, `signed Apple Software`, a chain ending at Apple Root CA), its version and build are read from the app `xip --expand` makes (or from the record an earlier run kept), and it is uploaded unmodified and streamed with its progress on stderr: `GET /v1/xcode/<sha256>/upload` says how much of it the store holds, and the rest goes in one `PUT /v1/xcode/<sha256>?version=<version>&build=<build>` with a `Content-Range`, so that a broken connection, an `offset_mismatch` or a `partial_locked` is tried again from the offset the store reports (five tries in all, after waits of 2, 4, 8 and 16 seconds), and a run that stops (`the upload stopped at 7.31 of 11.92 GB; run hk xcode add again to continue`, exit 1) is continued by the next run; a coordinator that cannot resume (its query answers 405) gets the whole archive in one request; a step that fails uploads nothing. Off macOS there is no `pkgutil`, `xip` or `codesign` to run, and `--mac NODE-ID` (or `xcode_mac` of the settings file) names a farm Mac that checks the archive in their place, as a maintenance run of the kind `probe` that names the archive in the store (`hk` waits for the Mac's turn, saying each step, and an archive that fails is removed from the store); on macOS `--mac` is a usage error. It needs --endpoint, --ca-file and --token-file (or the settings file), and takes no other credential; `hk xcode add --help` says each step. `hk xcode-push <version> | <archive.xip>` is a second name for it for one release.
+
+`hk xcode verify [--apple-root FILE | --mac NODE-ID] <archive.xip>` is a method of the service `xcode` that is not a gateway call: on macOS it runs every check of the Mac proof's operator steps on an Xcode archive (the programs, the archive's kind, Apple's signature and published root, a damaged copy and a file that is no archive, the table of contents, and the expansion with its version and build), writes the record of what it found to `$HOME/.hostkeeper/xcode/<sha256>.json` and to stdout, and exits 0 when its verdict is pass and 1 otherwise, asking no coordinator. Off macOS, `--mac NODE-ID` (or `xcode_mac` of the settings file) has a farm Mac check an archive the coordinator's store holds, as a maintenance run of the kind `probe`, and the record is of the same kind with the key `farm`; it needs --endpoint, --ca-file and --token-file. `hk xcode verify --help` says each check.
+
+`hk settings init --endpoint URL --ca-file PATH --token-file PATH` writes the settings file `$HOME/.hostkeeper/hk.toml`, which gives `--endpoint`, `--ca-file` and `--token-file` their default for every command that takes them (a call, the ssh commands and `xcode add`; not `tailnet-wait`, which takes no token). A flag on the command line wins over the file; a flag that neither gives is missing, as without a file. The file is a TOML table of the strings `endpoint`, `ca_file` and `token_file`: an address and two paths, never a token; and, only when written by hand (`settings init` does not write it), `xcode_mac`, the node id of the farm Mac that `xcode add` and `xcode verify` check archives on off macOS, which `--mac` overrides and macOS ignores. A key of another name is ignored, with `hk: <path>: unknown key <name> ignored` on stderr. hk refuses a file, or a `$HOME/.hostkeeper`, that is a link, that another user owns or that its group or others may write, naming the path; `--token-stdin` and `--github-oidc-audience` leave the file's token file unused. `hk settings --help` says what init does.
+
+`hk tailnet-wait [--attempts N] [--interval-secs S]` is not a gateway call either: run by a CI job right after it joined the tailnet, it asks the coordinator's `GET /v1/version`, with no token, up to N times (6 by default) with S seconds between two tries (10 by default), until any HTTP answer comes; when none does, it runs `tailscale down`, then `tailscale up`, and asks as many times again. It ends 0 at the first answer, with one line saying which try it was, and 1 when neither round had one, saying how each ended. It needs --endpoint and --ca-file, takes --timeout-secs for each try, and takes no token; `hk tailnet-wait --help` says each step.
+
+Global flags:
+  --endpoint URL
+      The coordinator's private listener, as https://<host>[:<port>]. Needed for a call, unless the settings file gives it.
+  --ca-file PATH
+      PEM certificates of the CA the coordinator's certificate must chain to; no other root is trusted for the coordinator. Needed for a call, unless the settings file gives it.
+  --token-file PATH
+      Read the bearer token (an operator token) from this file, which only its owner may read; one trailing newline is dropped. The token is never an argument, an environment variable or a line of output. The settings file's `token_file` is the default when no other credential is given.
+  --token-stdin
+      Read the bearer token from stdin instead.
+  --github-oidc-audience AUDIENCE
+      In a GitHub Actions job with id-token: write: ask the runner for a fresh ID token for this audience and call with it; `::add-mask::<token>` is printed on stdout first.
+  --response-file PATH
+      Write the answer to this file instead of stdout.
+  --timeout-secs SECONDS
+      How long to wait to connect, and for the answer, 1 to 999999; a method that holds the call (a `wait_secs` field) adds its hold.
+  --help
+      Print the help of hk, a service or a method.
+  --version
+      Print `hk <version>+<commit>`; only before the service, so a method's own `--version` is its field.
+
+Exit codes:
+  0  the call succeeded
+  1  anything else: no answer, an answer that is not the gateway's, or any other code
+  2  a usage error, or the coordinator refused the request: INVALID_ARGUMENT or FAILED_PRECONDITION
+  3  the coordinator refused the caller: UNAUTHENTICATED or PERMISSION_DENIED
+
+Services:
+  alerts
+      The conditions that need a person.
+  api-tokens
+      The tokens a script calls with. A token made here belongs to a user, its owner, and acts as that user: every check of who may do what (the console's operators file among them) reads the owner's name, and the audit records the owner as `by` and the token as `api_token`. A token cannot sign in. Revoking it, or disabling or deleting its owner, refuses it from the next call; deleting the owner also removes their tokens. A token of the tokens file has no owner and acts as the operator it is named for. Each mutating call is audited under the caller's name, with the token as the entry's subject: `api_token_create` and `api_token_revoke`.
+  audit
+      The coordinator's audit log.
+  console
+      A host's console. One session per host: a second `Open` of a host that has one is refused `console_busy`, and `List` names who holds it. Each call that acts is audited under the caller's name with the host as the entry's node: `console_open`, `console_close`, `power_action` and `boot_device_set`; a refusal of an operator named in the console operators file is audited as `console_denied` with its cause.
+  enrollment
+      The hosts waiting for an operator to approve their enrollment.
+  hardware
+      The hosts' hardware event logs. Reading writes no audit entry.
+  host-groups
+      The host groups: what each group's hosts run, and by which rollout policy. A host is in one group or in none; a host in none is ordered no package (it keeps what it runs). Every group lists `hostkeeper`. There is no built-in group: `all` is a name like any other. Each mutating call takes a reason and answers the audit entry it wrote.
+  hosts
+      The hosts the coordinator has heard from or enrolled, and what an operator decides about them.
+  layout
+      The lab's layout. Every write is audited under the caller's name: `layout_name_put`, `layout_row_add`, `layout_row_remove`, `layout_rack_put`, `layout_rack_remove`, `layout_place`, `layout_unplace`, `layout_device_put` and `layout_device_remove`. A write takes an optional reason; without one the audit says "layout edit".
+  maintenance
+      The maintenance runs. Each call that changes something takes a reason and answers the audit entry it wrote, under the caller's name, with the caller's reason followed by `run <id>`: `maintenance_schedule` (with the host group as the entry's `host_group` when the run names one), `maintenance_cancel`, `maintenance_retry_host` and `maintenance_put_back` (each with the host as the entry's `node_id`). `List`, `Get` and a `Schedule` without `confirm` change nothing and write no audit entry.
+  mdm
+      No longer served: every method answers UNIMPLEMENTED, the coordinator's MDM having been removed (2026-11-14). The devices of the MDM policy gate, as it was.
+  releases
+      The desired version of each service, how far the hosts are, and the operator's overrides.
+  repositories
+      The coordinator's registry of package repositories.
+  rollouts
+      The update plans of the services: an operator moves a plan on, pauses it and resumes it. Each call is an audit entry under the operator token's name.
+  services
+      The services the coordinator manages, which hosts run them, and the operator's holds.
+  ssh
+      Access to the hosts' sshd through the coordinator. Each call is audited under the caller's name; `SignUserCert` as `ssh_cert_signed`, `Revoke` as `ssh_revoke`, `PinHostKeys` as `ssh_hostkey_pinned`, and `Tunnel` as `ssh_tunnel_open` and `ssh_tunnel_close`.
+  users
+      The people who sign in with a name and a password. A user is an operator, as a token is: there are no roles. Each mutating call is audited under the caller's name, with the user it concerned as the entry's subject: `user_create`, `user_disable`, `user_enable`, `user_delete` and `password_reset`.
+  xcode
+      The Xcode store. `Remove` is audited as `xcode_remove` (as `xcode_partial_remove` for a partial upload) under the caller's name, with the caller's reason, and the version, build and SHA-256 as its subject; `List` changes nothing and writes no audit entry.
+
+Run 'hk <service> --help' for its methods, and 'hk <service> <method> --help' for a method's flags.
+```
+
 Enrolling a node, from its inventory record to its first heartbeat, with every refusal on the way,
 is [docs/operations/enrollment.md](docs/operations/enrollment.md). Putting the operators' SSH public keys
 on every host, Linux and Mac, from one coordinator file is
@@ -130,7 +229,7 @@ flag or a value hk does not take.
 The items B1 to B28 of section 12.2 of the design, by theme. "Built" means the code is on `main`.
 
 - **Host daemon.** Built: B2 (the config and manifest loaders), B4 (the daemon; its admin
-  socket was deleted by K3 of [two-programs](docs/design/two-programs.md)), B8 (the service observer), B9 (the heartbeat loop), B13 (pruning to the kept versions),
+  socket was deleted by K3 of [two-programs](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/two-programs.md)), B8 (the service observer), B9 (the heartbeat loop), B13 (pruning to the kept versions),
   B22 (self-update of hostkeeper), B3 (`SystemdLauncher`, in `hostkeeper-steps`, which the daemon
   runs each hook step through), B20 (the verbs `abort`, `clear_halt` and `clear_record`, see
   [Operator verbs on the host](#operator-verbs-on-the-host)).
@@ -138,7 +237,7 @@ The items B1 to B28 of section 12.2 of the design, by theme. "Built" means the c
   linking), B28 (hookless force), B23 (the `install` and `uninstall` orders in the daemon, and
   the placement of services by the coordinator, which since HG8 is by host group alone:
   `Services.Assign` and `Services.Unassign` are refused `placed_by_host_group`), and host groups
-  (HG1 to HG8 of [hostgroups.md](docs/design/hostgroups.md), all built: the coordinator holds
+  (HG1 to HG8 of [hostgroups.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/hostgroups.md), all built: the coordinator holds
   groups, places each host by its group, decides and rolls out by group, moves a host between
   groups, takes a package's repository from `Services.SetRepository`, moves an older fleet to groups
   through the operator API and refuses `serve --rollout-file`; the Rollout
@@ -148,14 +247,14 @@ The items B1 to B28 of section 12.2 of the design, by theme. "Built" means the c
 - **Coordinator and rollout.** Built: B6 (the coordinator and operator tokens; its rollout file is retired by HG8),
   B7 (holds, halts, abort, exclude, force with targets, set-desired refusals), and the
   coordinator's state in Postgres (items C1 to C6 of
-  [coordinator-storage.md](docs/design/coordinator-storage.md); the lab's coordinator runs on it).
+  [coordinator-storage.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/coordinator-storage.md); the lab's coordinator runs on it).
 - **Enrollment.** Built: B16 (certificate authority, enrollment and renewal), B17 (approval).
   Planned: B21 (adopting hosts that run kbf's agent).
 - **Operator surfaces.** Built: B1 (the protobuf services, every method of which has a handler),
   B10 (the generated command line: `hk`, over the gateway),
   B24 (the CI client), B25 (the UI).
   Designed: operator login with a username, a password and a browser session, and API tokens
-  managed in the UI ([operator-login.md](docs/design/operator-login.md)).
+  managed in the UI ([operator-login.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/operator-login.md)).
 - **Platforms and packaging.** Built: B11 (deb, rpm, unit, boot-image overlay). Partly built:
   B18 (macOS: `hostkeeper-launchd`, the daemon's Mac adapters, package check and claims, and a
   device run of the daemon under launchd after each merge; no update has run through it on a
@@ -177,7 +276,7 @@ only, never from the environment:
 | `--config` | `/etc/hostkeeper/hostkeeper.toml` | the daemon config, owned by root and not writable by group or others |
 | `--state-dir` | `/var/lib/updater/state` | a directory per service with its step record, params file and held halt generation, and the daemon's lock file `lock`; the directory of the service `hostkeeper` also holds its binaries (`bin/`) and its list of bad versions (`bad-versions`), see [Updating hostkeeper itself](#updating-hostkeeper-itself) |
 | `--packages-dir` | `/var/lib/hostkeeper/packages` | a directory per service with its version directories and the links `current` and `previous` |
-| `--facts-file` | `/var/lib/hostkeeper/facts.json` | the host's facts file, on Linux and on a Mac: the host id, host group, platform and labels the coordinator sends (`facts-v1`), written whole, mode 0644, only when they change, before the daemon acts on the order of the same answer, for the services that read them; changing a fact restarts nothing (see [docs/design/hostgroups.md](docs/design/hostgroups.md) section 6.4) |
+| `--facts-file` | `/var/lib/hostkeeper/facts.json` | the host's facts file, on Linux and on a Mac: the host id, host group, platform and labels the coordinator sends (`facts-v1`), written whole, mode 0644, only when they change, before the daemon acts on the order of the same answer, for the services that read them; changing a fact restarts nothing (see [docs/design/hostgroups.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/hostgroups.md) section 6.4) |
 | `--notify-systemd` | off | once the boot work is over, send `READY=1` to the notify socket systemd sets for a `Type=notify` unit; without that socket the daemon exits 1 |
 | `--ready-file <file>` | none | once the boot work is over, write the file with the daemon's pid: the readiness notice the OpenRC init script removes before a start and waits for after; not with `--notify-systemd` |
 | `--package-lock-wait-secs` | `300` | seconds a step of the repository installer (`apt`) waits at most for the host's package manager's lock, from 1 to 3600: apt's own wait (`DPkg::Lock::Timeout`) for an install, a try every 2 seconds for `dpkg --purge` and `apt-mark`, whose wait is logged (`alert=lock_wait`) at its start and every 30 seconds (apt's own wait is not); a lock still held then defers the order (`package_manager_busy`), which halts nothing. The same bound is the maintenance look's: each run of `apt-get update`, a dnf listing or `apk update` that finds the lock held is tried again every 2 seconds for at most this long, and a lock still held then fails the look (`look_failed`, naming the lock) |
@@ -185,7 +284,7 @@ only, never from the environment:
 | `--launchd-unload-secs` | `300` | on a Mac, seconds a stop of a service's launchd job waits at most, after `launchctl bootout` exits, for launchd to unload the job, from 1 to 3600: the job is printed every second until it is not loaded, so the start that follows (a force, a hook's restart, a reload) bootstraps it again instead of finding it still draining; a job still loaded then fails the stop with its last printed state. A Linux host does not read it |
 | `--maintenance-linux-scope` | `security` | which Linux updates the host reports due in its heartbeat (`maintenance-v1`): `security`, security updates and newer kernels; `all`, every update. A package of hostkeeper's own is never reported; the flag applies to a Linux host alone |
 | `--heartbeat-secs` | `15` | seconds between two heartbeats, at least 1; the end of a running order is reported within a second, without waiting for the period |
-| `--trusted-root-max-age-days` | `90` | days after which the Sigstore trusted root that package attestations are checked against is reported `trusted_root_stale` and stale in every gRPC heartbeat (`hk hosts get`, the `trusted_root` alert), at least 1; a signal only, package checks go on (see [docs/deploy/verify-a-release.md](docs/deploy/verify-a-release.md#the-trusted-root-on-a-host)) |
+| `--trusted-root-max-age-days` | `90` | days after which the Sigstore trusted root that package attestations are checked against is reported `trusted_root_stale` and stale in every gRPC heartbeat (`hk hosts get`, the `trusted_root` alert), at least 1; a signal only, package checks go on (see [docs/deploy/verify-a-release.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/verify-a-release.md#the-trusted-root-on-a-host)) |
 
 At start it loads the config first: a config that does not load stops the daemon with an error
 naming the key, and nothing on the host changes. It then takes the lock on the state directory
@@ -204,7 +303,7 @@ and while there is none it says once what it waits for and sends nothing. After 
 enrollment loop also keeps a copy of the current certificate and key at
 `/var/lib/hostkeeper/identity/` (`host.crt`, `host.key`) for the services of the host, readable by
 the group `hostkeeper-identity`, which the daemon makes when the host has none (see
-[docs/design/host-identity.md](docs/design/host-identity.md) and the "Host identity" section of
+[docs/design/host-identity.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/host-identity.md) and the "Host identity" section of
 [docs/operations/enrollment.md](docs/operations/enrollment.md)). It then runs the
 loops, until an update of hostkeeper itself asks it to exit so that its unit starts the
 new binary. This build fetches, verifies and unpacks packages, runs each step of a hook in a
@@ -228,7 +327,7 @@ advertises it), and the coordinator's orders come back in the replies.
 ### Checking a repositories directory
 
 The daemon's start loads `/etc/hostkeeper/repositories/` with its strict loader
-([packages-repositories.md](docs/design/packages-repositories.md) section 3.1), and judges a set
+([packages-repositories.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/packages-repositories.md) section 3.1), and judges a set
 the coordinator sends with the same code before it switches to it (section 3.2). A defective
 directory stops the start, and the error names the file. Every file must be root's and not writable
 by group or others. A directory that is missing or holds no entry is taken: the daemon announces
@@ -379,7 +478,7 @@ removes a version from it; a list that cannot be read refuses every update of ho
 reported it failed.
 
 Before anything is staged, the daemon judges the release by its floor alone ([two
-programs](docs/design/two-programs.md), section 4.2), and asks nothing of the new binary. A daemon
+programs](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/two-programs.md), section 4.2), and asks nothing of the new binary. A daemon
 older than the floor the release's package declares (`min_hostkeeper`) defers it
 (`daemon_too_old`), and a daemon refuses a release older than its own oldest reader
 (`OLDEST_READER` in `hostkeeper-steps`, 0.1.194, release R2, the floor the release builder
@@ -397,7 +496,7 @@ A release whose package declares a floor above 0.1.53 (`LEGACY_FLOOR`,
 succeeds at once, no command of the release runs, and the step record is the one a hook whose
 steps do nothing would give.
 
-hostkeeper is licensed under [Apache-2.0](LICENSE). How to contribute is in
-[CONTRIBUTING.md](CONTRIBUTING.md), and how to report a vulnerability is in
+hostkeeper is licensed under [Apache-2.0](https://github.com/komira-ai/hostkeeper/blob/main/LICENSE). How to contribute is in
+[CONTRIBUTING.md](https://github.com/komira-ai/hostkeeper/blob/main/CONTRIBUTING.md), and how to report a vulnerability is in
 [SECURITY.md](SECURITY.md). The rules every change to this repository is written and reviewed
-against are in [AGENTS.md](AGENTS.md).
+against are in [AGENTS.md](https://github.com/komira-ai/hostkeeper/blob/main/AGENTS.md).

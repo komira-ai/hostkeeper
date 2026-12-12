@@ -20,7 +20,7 @@ host itself: [Roll a service back on the host](#roll-a-service-back-on-the-host)
 
 ## Status
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     hosts get --node-id <id>
 ```
@@ -28,7 +28,7 @@ hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-
 The answer is the coordinator's view of the host: whether it is live, when its last heartbeat
 arrived, that heartbeat as the host sent it (its agent version, the trusted root's age and reason in
 `trusted_root_age_secs` and `trusted_root_reason`, see
-[The trusted root on a host](deploy/verify-a-release.md#the-trusted-root-on-a-host), and each
+[The trusted root on a host](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/verify-a-release.md#the-trusted-root-on-a-host), and each
 service's lifecycle, health and step records), the host's Full Disk Access state in
 `full_disk_access` (a Mac's grant: `GRANTED`, `NOT_GRANTED`, `UNDETERMINED`; `NOT_APPLICABLE` for a
 Linux host, `UNSPECIFIED` when the host has not said, see [Full Disk Access](macos.md#full-disk-access)), and how each service the coordinator manages sees it
@@ -50,7 +50,7 @@ console checks against the SHA-256 of the host's pending key
 
 ## Abort
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     hosts abort --node-id <id> --service <service> --reason <why>
 ```
@@ -65,7 +65,7 @@ takes no other order until its halt is lifted.
 
 ## A step record that does not read
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     hosts clear-record --node-id <id> --service <service>
 ```
@@ -99,15 +99,14 @@ When the link is down, root works on the host itself.
   daemon as above, then rename the record in the service's state directory (the daemon's
   `--state-dir`, `/var/lib/updater/state` by default, holds one directory per service):
 
-  ```
+  ```text
   mv /var/lib/updater/state/<service>/step-record.json \
      /var/lib/updater/state/<service>/step-record.json.corrupt
   ```
 
   That rename is the whole of what `clear-record` does. Do it only for a record that does not
   read: a record that reads is an update in progress. Then start the daemon again
-  (`systemctl start hostkeeper`; on a Mac `launchctl bootstrap system
-  /Library/LaunchDaemons/dev.hostkeeper.hostkeeper.plist`).
+  (`systemctl start hostkeeper`; on a Mac `launchctl bootstrap system /Library/LaunchDaemons/dev.hostkeeper.hostkeeper.plist`).
 
 ## Roll a service back on the host
 
@@ -121,7 +120,7 @@ otherwise. A host keeps `current`, `previous`, the pinned version and the newest
    daemon's lock and refuses to run beside it, naming its pid (exit status 4).
 2. Switch, and pin:
 
-   ```
+   ```text
    hostkeeper activate --service <service> --version <version> --pin
    ```
 
@@ -161,6 +160,6 @@ A daemon from before this change still binds its admin socket (`/run/hostkeeper/
 `/var/run/hostkeeper/admin.sock` on a Mac) and still serves `hostkeeper.local.v1.Admin` to root. An
 older `hostkeeper admin status|abort|clear-record` keeps working against it until the host updates.
 The current daemon binds nothing and has no `--admin-socket` flag: the flag is a usage error
-(exit 2). See [the design](design/two-programs.md#4-the-staged-path-for-the-daemon). The file
+(exit 2). See [the design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/two-programs.md#4-the-staged-path-for-the-daemon). The file
 `crates/hostkeeper-proto/proto/hostkeeper/local/v1/admin.proto` stays, frozen, because the older
 binary speaks it; no program serves it and no code is generated from it.

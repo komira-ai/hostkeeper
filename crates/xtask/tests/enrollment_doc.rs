@@ -12,7 +12,9 @@
 //!   one line; words are split as a shell splits them, by white space, with `'...'` and `"..."`
 //!   quoting.
 //! - This holds in every operator doc: each Markdown file of the repository but the design
-//!   documents (`docs/design/`, which also describe methods not built yet). There, an inline
+//!   documents (`docs/design/`, which also describe methods not built yet) and the fixtures of
+//!   the docs build's own checks (`docs/tests/`, whose pages are red by design and published by
+//!   no site: `wrong_flag/index.md` calls `hk` with a misspelt flag). There, an inline
 //!   code span that begins `hk` names a service and a method hk has, and flags that method
 //!   or hk has; and no fenced line begins `hostkeeper ctl`.
 //! - The enrollment runbook uses the calls of the procedure: `add-record`, `list-records`,
@@ -70,6 +72,10 @@ const NETWORK_INSTALL_DOC: &str = "docs/operations/network-install.md";
 /// The design documents, from the repository root: not operator docs.
 const DESIGN_DIR: &str = "docs/design/";
 
+/// The fixtures of the docs build's own checks (docs/tests/BUCK), from the repository root: not
+/// operator docs, and red by design.
+const DOCS_TESTS_DIR: &str = "docs/tests/";
+
 /// The calls the network-install runbook's steps need, as `service rpc`.
 const NETWORK_INSTALL_REQUIRED: &[&str] = &[
     "enrollment add-record",
@@ -101,10 +107,13 @@ const REQUIRED: &[&str] = &[
 
 /// The lines inside fenced blocks, with each line ending in `\` joined to the next. A line still
 /// continued where its block or the document ends is kept with its `\`, which [`words`]
-/// refuses, so that a block never runs on into the next one.
+/// refuses, so that a block never runs on into the next one. An `output` fence is left out: it
+/// holds what a block printed (README.md's holds `hk --help`'s, whose first line starts `hk`),
+/// not a command line.
 fn fenced_lines(doc: &str) -> Vec<String> {
     let mut lines = Vec::new();
     let mut fenced = false;
+    let mut output = false;
     let mut pending = String::new();
     let cut = |pending: &mut String, lines: &mut Vec<String>| {
         if !pending.is_empty() {
@@ -112,12 +121,13 @@ fn fenced_lines(doc: &str) -> Vec<String> {
         }
     };
     for line in doc.lines() {
-        if line.trim_start().starts_with("```") {
+        if let Some(info) = line.trim_start().strip_prefix("```") {
             cut(&mut pending, &mut lines);
             fenced = !fenced;
+            output = fenced && info.trim() == "output";
             continue;
         }
-        if !fenced {
+        if !fenced || output {
             continue;
         }
         let line = line.trim();
@@ -326,7 +336,8 @@ fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The operator docs: every `.md` file under `root` but those of [`DESIGN_DIR`], as paths from
+/// The operator docs: every `.md` file under `root` but those of [`DESIGN_DIR`] and
+/// [`DOCS_TESTS_DIR`], as paths from
 /// `root` with `/`, in order. A directory whose name starts with `.` (git's, an editor's) and the
 /// build's `target` are not walked.
 fn operator_docs(root: &Path) -> Vec<String> {
@@ -350,7 +361,7 @@ fn operator_docs(root: &Path) -> Vec<String> {
                     .map(|c| c.as_os_str().to_string_lossy().into_owned())
                     .collect();
                 let rel = rel.join("/");
-                if !rel.starts_with(DESIGN_DIR) {
+                if !rel.starts_with(DESIGN_DIR) && !rel.starts_with(DOCS_TESTS_DIR) {
                     out.push(rel);
                 }
             }
@@ -557,6 +568,7 @@ fn every_operator_doc_names_hk() {
         );
     }
     assert!(!docs.iter().any(|d| d.starts_with(DESIGN_DIR)));
+    assert!(!docs.iter().any(|d| d.starts_with(DOCS_TESTS_DIR)));
     let mut problems = Vec::new();
     let mut lines = 0;
     for path in &docs {
@@ -653,8 +665,9 @@ fn the_doc_check_refuses_each_defect() {
     );
 }
 
-/// Catches the walk of the operator docs reading a design document, a file that is not
-/// Markdown, or a hidden or `target` directory, and listing them out of order.
+/// Catches the walk of the operator docs reading a design document, a fixture of the docs
+/// build's checks, a file that is not Markdown, or a hidden or `target` directory, and listing
+/// them out of order.
 #[test]
 fn the_operator_docs_are_every_markdown_file_but_the_design() {
     let root = testdir::TestDir::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "enrollment-doc");
@@ -665,6 +678,8 @@ fn the_operator_docs_are_every_markdown_file_but_the_design() {
         "docs/design/d.md",
         "docs/designs.md",
         "docs/notes.txt",
+        "docs/tests/wrong_flag/index.md",
+        "docs/tests.md",
         ".git/x.md",
         "target/x.md",
         "crates/c/README.md",
@@ -680,7 +695,8 @@ fn the_operator_docs_are_every_markdown_file_but_the_design() {
             "crates/c/README.md",
             "docs/a.md",
             "docs/b.md",
-            "docs/designs.md"
+            "docs/designs.md",
+            "docs/tests.md"
         ]
     );
 }
@@ -764,6 +780,15 @@ fn fenced(line: &str) -> String {
 /// Every required call, in a fenced block each.
 fn required_calls() -> String {
     REQUIRED.iter().map(|r| fenced_call(r)).collect()
+}
+
+/// Catches an `output` fence (what a block printed, such as `hk --help`'s first line) read as
+/// command lines, and a fence of another kind after it left unread.
+#[test]
+fn an_output_fence_is_not_read_as_command_lines() {
+    let doc = "```sh\nhk --help\n```\n\n```output\nhk 0.1.0: call one method.\n  hk x\n```\n\n\
+               ```sh no_run\nhk hosts list\n```\n";
+    assert_eq!(hk_lines(doc), ["hk --help", "hk hosts list"]);
 }
 
 /// Catches the parser accepting a misspelled service, RPC or flag, a bad value, a flag of

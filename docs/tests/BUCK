@@ -9,7 +9,7 @@ load("@buildrules//rules/docs:defs.bzl", "docs_site")
 docs_site(
     name = "wrong_flag",
     manifest = "wrong_flag/docs.toml",
-    tools = {"hk": "//crates/hostkeeper-hk:bin"},
+    tools = {"hk": "//crates/hostkeeper-hk:hk"},
     interpreters = {"sh": "buildrules//rules/pins:busybox"},
     pages = ["wrong_flag/index.md"],
 )

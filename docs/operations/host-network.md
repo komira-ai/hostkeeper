@@ -3,7 +3,7 @@
 How a Linux farm node keeps its LAN address and its default route when systemd-networkd fails
 the link, what the hostkeeper packages ship for it, what they leave to an operator, and how to
 check a node. The memory protection that makes such a failure less likely is
-[packaging/linux/README.md](../../packaging/linux/README.md#memory-protection).
+[packaging/linux/README.md](https://github.com/komira-ai/hostkeeper/blob/main/packaging/linux/README.md#memory-protection).
 
 ## What fails
 
@@ -18,8 +18,7 @@ DHCP as a lease with a lifetime.
 In a host-wide memory stall networkd runs late. systemd's netlink library gives up on a request
 after 25 seconds, and when networkd wakes after that it looks at the timeout before the reply
 that is waiting, so a request the kernel carried out is still reported as timed out. A route
-request that times out this way makes networkd log `<link>: Could not set route: Connection
-timed out` and then `<link>: Failed`. In the failed state networkd 255 stops the link's DHCP
+request that times out this way makes networkd log `<link>: Could not set route: Connection timed out` and then `<link>: Failed`. In the failed state networkd 255 stops the link's DHCP
 client, ignores the client's events and never configures the link again by itself. The address
 keeps the lifetime of its lease. When the lease runs out the kernel removes the address, and
 with it the default route. The node is then off the network, though it runs and its memory is
@@ -42,8 +41,7 @@ name in any of its directories, `/run/systemd/network` among them. With it, netw
   routes that use it (the default route among them) stay too. A link networkd fails keeps the
   node reachable at its address and through its router.
 - keeps the address and its routes when a lease expires while the DHCP client runs (a router
-  that does not answer for longer than a lease), logging `DHCPv4 connection considered critical,
-  ignoring request to reconfigure it.` instead of dropping them.
+  that does not answer for longer than a lease), logging `DHCPv4 connection considered critical, ignoring request to reconfigure it.` instead of dropping them.
 - also ignores a DHCP server that hands the node another address; that is why each node's
   address is reserved for it (below).
 

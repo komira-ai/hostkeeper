@@ -1,4 +1,5 @@
 load("//:buildrules.bzl", "cargo_package")
+load("//crates/hostkeeper-proto:program.bzl", "program")
 
 # What this package reads beyond src/, tests/ and build.rs, which a Buck2 action sees only when
 # declared. The build script compiles the fixture protos with hostkeeper-proto's generator and protos (and
@@ -15,5 +16,16 @@ cargo_package(
         "//:README.md",
         "//:docs/operator-cli.md",
         "//docs/tests:wrong_flag/index.md",
+    ],
+)
+
+# `hk` (src/main.rs, the one binary `:bin` builds: the others need the feature `test-support`) as a
+# program: the tool `hk` of the docs sites (the root BUCK's `docs`, docs/tests/BUCK's `wrong_flag`).
+program(
+    name = "hk",
+    bin = ":bin",
+    visibility = [
+        "//:",
+        "//docs/tests:",
     ],
 )

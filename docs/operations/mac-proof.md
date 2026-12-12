@@ -49,7 +49,7 @@ in MP-M1) are functions of the root shell, and a launchd job's command is writte
 
 For each step, keep:
 
-```
+```text
 step:        MP-U3
 command:     the exact command (as run, the password file named, never its content)
 macOS:       sw_vers before (and after, for an update)
@@ -116,7 +116,7 @@ they are (MP-E9).
 
 ### MP-E1 Read what the coordinator holds for the Macs
 Settles: none; the baseline that MP-E5 and section 7 compare with (design 4.1). Runs: an operator on the coordinator side with hk. Needs: an operator token file (0600), the coordinator's private URL and CA file. Nothing on a Mac changes.
-```sh
+```text
 # the preamble of every operator-side shell (paste it; it writes no file):
 P=<the proof's scratch directory>; umask 077; mkdir -p "$P"
 # every hk call names the coordinator's private listener, its CA file and the operator token file (0600); <node-id> is the Mac
@@ -137,7 +137,7 @@ Decides:
 
 ### MP-E2 Give the coordinator the SSH CA, and name the new group in its group-keyed files
 Settles: none; makes `hk ssh` possible and avoids a lockout. Runs: the coordinator's deploy owner, on the coordinator's configuration (each flag's deploy form: `docs/deploy/coordinator/package.md`). Needs: MP-E1. Do this before MP-E3. The files do different things: `hk ssh` needs (a) and (b) only, with `--ssh-login-user-macos` naming the account it logs in as on a Mac (`docs/operations/ssh-ca.md`); (c) puts the operators' public keys in the Mac administrator's `authorized_keys` for a plain `ssh`, and a Mac in a group that file does not list is sent the empty key set (`crates/hostkeeper-coordinator/src/operator_keys.rs`, doc lines 28-40); (d) keeps the Command Line Tools check (`docs/operations/host-prerequisites.md`).
-```sh
+```text
 # P set as in MP-E1; not_configured here means (a) is not in force
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> ssh host-keys --host-id <node-id>
 # (a) only when not_configured: on the owner's machine, hostkeeper-coordinator ssh-ca init --out <ca-dir> (keep the offline copy as ca-backup.md says);
@@ -163,7 +163,7 @@ Decides:
 
 ### MP-E3 Move the Mac into a group of its own
 Settles: none. Runs: an operator on the coordinator side with hk. Needs: MP-E2 in force (wait one `--tls-reload-secs`); MP-E6's cordon placed and the Mac idle; the Mac in no maintenance turn (the `run` of its `maintenance` report absent; the move is refused `host_in_maintenance` otherwise). The new group lists the same packages, in the same order, with the same policy (its `maintenance` table included) and the same desired versions, so the move is not also an update (`docs/operations/hostgroups.md`: a package the new group omits is uninstalled). js-agent is one of those packages on the Macs: the move keeps it running and taking jobs, so it does not take the Mac out of builds; MP-E6's cordon does.
-```sh
+```text
 # P set as in MP-E1. `host-groups get` answers the group at .hostGroup.group and each package's version at .hostGroup.packages[].desiredVersion
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> --response-file $P/get-premove.json hosts get --node-id <node-id>
 jq '(.host // .) | .maintenance | .run' $P/get-premove.json   # must print null: the Mac holds no maintenance run
@@ -187,7 +187,7 @@ Decides:
 
 ### MP-E4 Get a root shell
 Settles: none. Runs: an operator on the coordinator side with hk, then in a root shell on the proof Mac. Needs: MP-E3; the operator listed for the Mac (MP-E2 (b)); the Mac's `ssh.state` `applied`. The administrator's password is typed at sudo's own prompt by the owner. `hk ssh` refuses a host whose keys no operator has pinned, so the keys the Mac reports are pinned first (`docs/operations/ssh-ca.md`); compare them with what the owner reads at the Mac (`ssh-keygen -l -f` of each `/etc/ssh/ssh_host_*_key.pub`) before pinning.
-```sh
+```text
 # P set as in MP-E1
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> --response-file $P/get-ssh.json hosts get --node-id <node-id>
 jq '(.host // .) | {operatorKeys: .heartbeat.operatorKeys, ssh: .heartbeat.ssh}' $P/get-ssh.json
@@ -211,7 +211,7 @@ Decides:
 
 ### MP-E5 Read the Mac as root and compare
 Settles: none; checks that the collectors read the Mac as it is (design 5.8). Runs: a root shell on the proof Mac. Needs: MP-E4. Read-only. The listing argvs are the daemon's: `maintenance_macos.rs:31,34` (`softwareupdate --list`, `--list-full-installers`), `maintenance_mac.rs:41,44` (`fdesetup status`, `supportsauthrestart`), `maintenance_account.rs` `secure_token` (`sysadminctl -secureTokenStatus <name>`), all in `crates/hostkeeper-daemon/src/`.
-```sh
+```sh no_run
 cd /var/root/hk-proof
 { date -u; sw_vers; /usr/sbin/sysctl -n hw.model kern.bootsessionuuid kern.boottime; /usr/bin/xcode-select -p; } > base-1.txt 2>&1
 { /usr/bin/fdesetup status; /usr/bin/fdesetup supportsauthrestart; /usr/bin/fdesetup list -extended; /usr/sbin/diskutil apfs listUsers /; } > base-2.txt 2>&1
@@ -229,7 +229,7 @@ Decides:
 ### MP-E6 Take the Mac out of builds and check it is idle
 Settles: none; prepares the owner's steps and section 6a (design 5.3). MP-E13 needs no cordon: its run drains the Mac and puts it back
 ("Which steps need the Mac out of builds", above). Runs: an operator with the job service's operator token, from the operator's side (no shell on the Mac is needed); the process list in a root shell on the proof Mac once MP-E4 has given one. Needs: MP-E1; the farm owner agrees. Moving the group does not stop builds: js-agent is a package of both groups and goes on taking jobs. An operator's cordon in the job scheduler does (komira-ai/jobscheduler `docs/runbooks/cordon-a-node.md`): it holds for the length asked for, at most seven days a call, with nothing on the Mac renewing it, over restarts of the Mac, of its agent and of the lease server; the jobs already on the Mac go on, so the proof waits until none is booked. `<js-host-id>` is the id the Mac's agent registers with, as `js host list` shows it.
-```sh
+```text
 # P set as in MP-E1
 js --server https://<job-service> --token-file <js-operator-token> host cordon --host-id <js-host-id> --cordon-secs 48h
 js --server https://<job-service> --token-file <js-operator-token> --json host list > $P/js-cordoned.json
@@ -245,7 +245,7 @@ Decides:
 
 ### MP-E7 Log the console user out
 Settles: none; the "nobody logged in" state for design 5.5. Runs: a root shell on the proof Mac. Needs: MP-E6 idle; the owner agrees to end a standing session. Do not touch `/etc/kcpassword` or `autoLoginUser`.
-```sh
+```sh no_run
 cd /var/root/hk-proof
 { /usr/bin/stat -f %Su /dev/console; /usr/bin/who; echo "show State:$U/ConsoleUser" | /usr/sbin/scutil; /usr/bin/defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser; ls -l /etc/kcpassword; } > session-1.txt 2>&1
 CU=$(/usr/bin/stat -f %Su /dev/console); [ "$CU" != root ] && [ "$CU" != _mbsetupuser ] && launchctl bootout "gui/$(/usr/bin/id -u "$CU")"
@@ -259,7 +259,7 @@ Decides:
 
 ### MP-E8 The launchd harness every later step reuses
 Settles: none; the context of every "as root from launchd, nobody logged in" proof (design 5.5). Runs: a root shell on the proof Mac. Needs: MP-E7. Shape follows the daemon's step job, `crates/hostkeeper-launchd/src/plist.rs:133-141` (`RunAtLoad` true, `AbandonProcessGroup` false, no `KeepAlive`, no `UserName`, no environment) and `docs/macos.md`; `StandardInPath` stands in for the pipe of the design's new runner (design argv, not built). One job per step, labelled `hk-proof-<name>`: a plist in `/var/root/hk-proof/<name>.plist`, `ProgramArguments` = `/bin/sh -c '<command>'`, the three Standard*Path files in the same directory, `<command>` starting with `/usr/bin/stat -f %Su /dev/console; /usr/bin/sw_vers;` so every run records both. A password goes only to `<name>.in` (0600, written from a root file or by `read -rs`), never an argument or environment; `rm -P` it when the step ends. A job that reboots the Mac is bootout'ed and its plist removed before the reboot, so a boot never runs it twice.
-```sh
+```text
 cd /var/root/hk-proof; N=probe; L=hk-proof-$N; : > $N.in; chmod 600 $N.in
 # write $N.plist: Label $L; ProgramArguments /bin/sh -c '<command>'; RunAtLoad; AbandonProcessGroup false; StandardInPath /var/root/hk-proof/$N.in; StandardOutPath /var/root/hk-proof/$N.out; StandardErrorPath /var/root/hk-proof/$N.err (absolute paths)
 chown root:wheel $N.plist; chmod 600 $N.plist
@@ -284,7 +284,7 @@ This is the list as it was first written. What is left of it, in order, is the o
 [mac-proof-owner-session.md](mac-proof-owner-session.md): steps 1 and 2 are not needed (no run orders `macos` on a Mac with FileVault
 not off), step 3 is not needed (a Mac that stops on a screen raises `maintenance_not_back`), step 4 is a browser download on an
 operator's box, and step 5 is that page's steps 2 and 3 (design 10.1.3).
-```sh
+```text
 # 1. FileVault on: after a restart, type the volume owner's password at the pre-boot screen; note the three times (restart, screen, first heartbeat)
 # 2. FileVault on or off: System Settings, or in the owner's root shell: fdesetup enable | fdesetup disable (prompts; no password in an argument)
 # 3. During each install, watch the screen; note any dialog, spinner or prompt, its exact text and time
@@ -300,7 +300,7 @@ Irreversible only in effect: FileVault on or off is slow and changes the Mac's s
 
 ### MP-E10 What the release workflow's macOS jobs already show
 Settles: none; says which [V] has a recorded run. Runs: an operator on the coordinator side with hk (gh read access). Read-only. Expected (recalled, not checked): only the launchd root context on a hosted macOS 15 image (`macos-device`, `AGENTS.md` section 3); nothing on macOS 26, Secure Token, FileVault, softwareupdate, sysadminctl, xip or nobody logged in.
-```sh
+```text
 gh run list --repo <owner>/hostkeeper --workflow release.yml --limit 15
 gh run view <run id> --repo <owner>/hostkeeper --json jobs --jq '.jobs[] | select(.name=="macos-test" or .name=="macos-device") | [.name,.conclusion,.url] | @tsv'
 ```
@@ -310,7 +310,7 @@ Decides:
 
 ### MP-E12 Hide the proof account in the step that creates it
 Settles: none; the order of the account steps in design 5.5. Runs: a root shell on the proof Mac. Needs: MP-E4 with the root shell kept open. The login rule is "the one local administrator: uid >= 501, a name not starting with `_`, in admin, not hidden" (`crates/hostkeeper-daemon/src/login_account.rs`); two visible administrators make `ssh.state` `no_login_user` and a daemon restart can cut the proof's access. The account is `hkproof`, never the production name; check `base-3.txt` first and stop if `hkproof` exists.
-```sh
+```sh no_run
 /usr/bin/dscl . -list /Users UniqueID | awk '$2>=501'
 # MP-A2 creates hkproof and hides it in the same job; right after it, check:
 /usr/bin/dscl . -read "$U/hkproof" RecordName IsHidden
@@ -327,7 +327,7 @@ half ([V] of section 5.5 line 481, FileVault off). Runs: an operator on the coor
 announces `maintenance-v1` and its `maintenance` lists `MAINTENANCE_KIND_PROBE` in `onDemand`: a coordinator and a daemon of a release
 that has the probe); not MP-E2 to MP-E8: no shell, no cordon, no group of its own. Changes nothing on the Mac but the probe file beside its
 run record (`docs/operations/maintenance.md`, "Probe: drain, read, put back").
-```sh
+```text
 # P set as in MP-E1; this is the whole of the operator's part: the run drains the Mac (js-agent cordons it and waits for its jobs),
 # probes it, checks the probe was kept and puts it back (js-agent uncordons it)
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> --response-file $P/probe-run.json maintenance schedule --kinds probe --host-ids <node-id> --confirm true --reason "Mac proof: launchd probes"
@@ -361,7 +361,7 @@ This section is one command, run as the operator's normal user in Terminal on th
 runs as root, and nothing needs a farm host), on the newest Xcode `.xip` and on one older release if one is to hand, one archive per
 run. Both records are attached to the pull request that records the proof results.
 
-```sh
+```text
 hk xcode verify ~/Downloads/Xcode_NEW.xip
 hk xcode verify ~/Downloads/Xcode_OLDER.xip
 ```
@@ -431,7 +431,7 @@ Copy it there from the operator's Mac (section 2), for example `scp $P/Xcode_NEW
 Settles [V] of section 2.4 step 1 ("xip --expand, which checks Apple's signature"). Runs: a root shell, then launchd jobs.
 Precondition: MP-E8 done; staging is on the volume of `/Applications`, so the later move is a rename.
 
-```sh
+```text
 cd /var/root/hk-proof
 /usr/sbin/pkgutil --check-signature Xcode_VER.xip > i1-pkgutil.txt 2>&1; echo "exit=$?" >> i1-pkgutil.txt
 mkdir -p /Applications/.hostkeeper-staging/good /Applications/.hostkeeper-staging/bad
@@ -470,7 +470,7 @@ Reversible: delete the tampered copy and staging directories by hand. Nothing is
 Settles [V] of section 2.4 step 1 ("for an encrypted archive, archiveutil as xcodes does"). Runs: a root shell, then launchd jobs.
 Precondition: MP-I1 done; an Xcode in the encrypted form. If none exists, run only the first two commands and record "no .aea available".
 
-```sh
+```sh no_run
 ls -l /usr/bin/archiveutil; /usr/bin/archiveutil extractXcodeAEA 2>&1 | head -10    # usage text
 head -c 4 /var/root/hk-proof/Xcode_AEA.aea | xxd     # expected (recalled, not checked): xip "xar!", aea "AA01"
 mkdir -p /Applications/.hostkeeper-staging/aea
@@ -502,7 +502,7 @@ the host is drained"). Runs: a root shell, then a launchd job. Precondition: MP-
 localsnapshot` taken before the `mv` (required). **Irreversible**, expected (recalled, not checked): `-runFirstLaunch` installs system packages that deleting
 the Xcode does not remove (`pkgutil --forget` drops only the receipt); a macOS reinstall undoes it, and the snapshot is for reading what changed, not a rollback.
 
-```sh
+```text
 cd /var/root/hk-proof && tmutil localsnapshot
 pkgutil --pkgs | sort > i3-pkgs-before.txt
 find /Library/Developer /Library/Apple /Library/Frameworks /Library/PrivilegedHelperTools /Library/LaunchDaemons -maxdepth 2 2>/dev/null | sort > i3-find-before.txt
@@ -542,7 +542,7 @@ Settles [V] of section 2.4 step 2 (`-exportPlatform`, `-importPlatform`, "xcode-
 shell, then a launchd job. Precondition: MP-I3 done. The export needs Apple and about 10 GB: run it on a Mac with Apple
 reachable, never in a drained turn. Not built: `hk xcode add` uploads only the `.xip` (`crates/hostkeeper-hk/src/xcode_push/mod.rs`).
 
-```sh
+```text
 DEV=/Applications/Xcode-VER.app/Contents/Developer
 $DEV/usr/bin/xcodebuild -help 2>&1 | grep -i -n 'platform\|export\|import'
 $DEV/usr/bin/xcodebuild -exportPlatform 2>&1 | head -5; $DEV/usr/bin/xcodebuild -importPlatform 2>&1 | head -5
@@ -580,7 +580,7 @@ reads what the built code reads: `xcode-select -p` (`maintenance_xcode.rs:94-103
 `version.plist` (:123-127), plus `xcodebuild -version` as js-mac-probe does. If the Mac runs js-agent, also record its log
 lines and the builds in its next hello after each step.
 
-```sh
+```text
 cd /var/root/hk-proof
 # the probe: a function of this root shell, written to no file
 probe() {
@@ -645,7 +645,7 @@ again (FileVault on), A8, A9. Copy `sw_vers`, `fdesetup status` and `fdesetup li
 
 Settles section 5.5 (the built reads: the exit of `dscl` for a missing user and the Secure Token stream; shown on macOS 27.2.1, design 10.1.2, and run again on a new macOS). Run by a root shell on the proof Mac. Needs MP-E4 (the reads need no launchd job). `hkproof` must not exist (a `dscl` exit other than 56 for it: stop).
 
-```sh
+```sh no_run
 umask 077; cd /var/root/hk-proof
 printf 'admin name: '; IFS= read -r A; printf '%s\n' "$A" > admin-name; unset A
 printf 'hkproof password (throwaway): '; IFS= read -rs PW; echo; printf '%s\n' "$PW" > pw-proof; unset PW
@@ -670,7 +670,7 @@ Decides:
 
 Settles section 5.5 line 468-470 ([V]: `-password -` read from standard input without a terminal; else the daemon needs a pty it owns). Root shell on the proof Mac. Needs A1. The hide is in the creating job, so the Mac holds two visible administrators only between the two calls (the daemon's one-administrator rule would fail); the daemon hides right after `-addUser`, before any other change. Built as the daemon's account-making start (`crates/hostkeeper-daemon/src/update_account_make.rs`: `-addUser <name> -password - -admin`, the password and a newline on a pipe, no terminal, an empty environment; then `IsHidden 1` and `UserShell /usr/bin/false`); this step shows whether that pipe is enough.
 
-```sh
+```sh no_run
 # variant A, harness of MP-E8, stdin /var/root/hk-proof/pw-proof
 CMD='U=/Users; stat -f %Su /dev/console; sw_vers; /usr/sbin/sysadminctl -addUser hkproof -password - -admin; echo rc=$?; tty; /usr/bin/dscl . -create "$U/hkproof" IsHidden 1; /usr/bin/dscl . -create "$U/hkproof" UserShell /usr/bin/false'
 # variant B (only if A failed): stdin /dev/null, a pipe
@@ -695,7 +695,7 @@ Decides:
 
 Settles section 5.5 line 469 ([V]: `-secureTokenOn ... -password - -adminUser <admin> -adminPassword -`, both passwords on stdin, which order). Root shell. Needs A2 (account has no token; `-secureTokenStatus hkproof` says DISABLED). Built as order 1 on a pipe (`update_account_make.rs`: `<account pw>\n<admin pw>\n`, the order of the arguments, then `-secureTokenStatus` read again). Use the variant that worked in A2.
 
-```sh
+```sh no_run
 # order 1 (hkproof, then admin): harness of MP-E8, stdin /var/root/hk-proof/in-proof-admin
 CMD='stat -f %Su /dev/console; sw_vers; A=$(cat /var/root/hk-proof/admin-name); /usr/sbin/sysadminctl -secureTokenOn hkproof -password - -adminUser "$A" -adminPassword -; echo rc=$?; /usr/sbin/sysadminctl -secureTokenStatus hkproof 2>&1'
 # order 2, only if order 1 did not grant: same CMD, stdin in-admin-proof
@@ -717,7 +717,7 @@ Decides:
 
 Settles section 5.5 ([V]: the token also shows in `diskutil apfs listCryptoUsers /` and `fdesetup list`, only when FileVault is on). Root shell. Needs A3. Run once with FileVault off and again after A7. Only `sysadminctl -secureTokenStatus` is built (`maintenance_account.rs` `secure_token`, which the account-making start also uses); the other reads are design argv, not built.
 
-```sh
+```sh no_run
 A=$(cat /var/root/hk-proof/admin-name)
 for who in hkproof "$A"; do /usr/sbin/sysadminctl -secureTokenStatus "$who" 2>&1; echo "exit=$?"; done
 /usr/sbin/diskutil apfs listCryptoUsers /; echo "exit=$?"
@@ -736,7 +736,7 @@ Decides:
 
 Settles section 5.5 line 470-471 (hidden, no login shell, not in `com.apple.access_ssh`). Root shell. Needs A2 (the hide was done there). Built reads: `login_account.rs` `is_hidden` (with `dscl_value`), `maintenance_account.rs` `collect()`; the account-making start (`update_account_make.rs`) writes `IsHidden 1` and `UserShell /usr/bin/false` with `dscl . -create` and takes the account out of `com.apple.access_ssh` with `dseditgroup -o edit -d`, each only when it is not so already.
 
-```sh
+```sh no_run
 /usr/bin/dscl . -read "$U/hkproof" RecordName IsHidden; echo "exit=$?"
 /usr/sbin/dseditgroup -o checkmember -m hkproof com.apple.access_ssh; echo "ssh-group exit=$?"
 /usr/bin/defaults read /Library/Preferences/com.apple.loginwindow HiddenUsersList 2>&1
@@ -754,7 +754,7 @@ Decides:
 
 Settles section 5.5 line 481 ([V]: FileVault on needs a FileVault-user update account and `supportsauthrestart` true). Root shell. Needs MP-E8. Run with FileVault off, and again after A7. The launchd half with FileVault off is MP-E13's steps `fdesetup_status` and `fdesetup_supportsauthrestart`, run by the maintenance hook as the update path runs them; the harness below is for the run after A7. Merged: `maintenance_mac.rs:35` (`/usr/bin/fdesetup`), `:41` (`status`), `:44` (`supportsauthrestart`), `:171-179`, parsers `:199-231` (only `true`/`false`, exit 0).
 
-```sh
+```sh no_run
 # harness of MP-E8, stdin /dev/null
 CMD='stat -f %Su /dev/console; sw_vers; /usr/bin/fdesetup status; echo "status rc=$?"; /usr/bin/fdesetup supportsauthrestart; echo "supportsauthrestart rc=$?"'
 /usr/bin/fdesetup supportsauthrestart; echo "shell rc=$?"   # the same from the root shell
@@ -771,7 +771,7 @@ Decides:
 
 Settles section 5.5 line 478 ([V]: the account must be a FileVault user; what `fdesetup add` needs). Root shell, owner at the Mac for a long conversion. Needs A3; FileVault off; admin is a volume owner. The enable prints a recovery key: it goes to a 0600 file, is deleted at the end of the step and is never recorded. Design argv, not built (`fdesetup enable -inputplist`, `fdesetup add -usertoadd <name> -inputplist`). The plists hold passwords and are written with the `printf` builtin, so no password is in any argv.
 
-```sh
+```sh no_run
 cd /var/root/hk-proof; umask 077; A=$(cat admin-name); PA=$(cat pw-admin); PU=$(cat pw-proof)
 H='<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>'
 printf "$H<key>Username</key><string>%s</string><key>Password</key><string>%s</string></dict></plist>\n" "$A" "$PA" > fv-enable.plist
@@ -797,7 +797,7 @@ Decides:
 
 Settles section 5.5 line 477-478 ([V]: `fdesetup authrestart -inputplist` with the plist on stdin restarts with no pre-boot login). Root shell, the owner watching the console or KVM. Needs A7 (FileVault on, `hkproof` listed) and A6 true. The Mac must be reachable over the network after boot with nobody typing. **Irreversible**: the real run and the control run reboot the Mac. The daemon's argv (`fdesetup authrestart -inputplist`, `crates/hostkeeper-daemon/src/maintenance_hook/macos/filevault.rs`, the plist of `Username` and `Password` on standard input). Each launchd plist stays in `/var/root/hk-proof`, never `/Library/LaunchDaemons`, so the job does not run again after the reboot.
 
-```sh
+```text
 cd /var/root/hk-proof; umask 077; PU=$(cat pw-proof)
 printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>Username</key><string>hkproof</string><key>Password</key><string>%s</string></dict></plist>\n' "$PU" > fv-auth.plist; unset PU
 printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>Username</key><string>hkproof</string><key>Password</key><string>not-the-password</string></dict></plist>\n' > fv-auth-bad.plist
@@ -827,7 +827,7 @@ Decides:
 
 Settles nothing; undoes A2 to A8. Root shell. Needs the results copied off the Mac. **Irreversible**: deleting the account and its home, and the secret files, cannot be undone; it is the cleanup of the proof Mac only. Turn FileVault off only if A1 found it off. Design argv, not built.
 
-```sh
+```sh no_run
 cd /var/root/hk-proof; umask 077; A=$(cat admin-name); PW=$(cat pw-admin)
 /usr/bin/fdesetup remove -user hkproof; echo "remove rc=$?"
 printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>Username</key><string>%s</string><key>Password</key><string>%s</string></dict></plist>\n' "$A" "$PW" > fv-off.plist; unset PW
@@ -867,7 +867,7 @@ Every job below uses the harness of MP-E8 (one job per step, label `hk-proof-<st
 Settles: 5.5 (the update account, the Secure Token, "nobody logged in"). Who: a root shell on the proof Mac.
 Preconditions: the hidden administrator `hkproof` holds a Secure Token (MP-A2, MP-A3); the account file exists, root 0600, naming it (the bootstrap writes it only when given the keys; if it is missing, write it as the first command below does); the harness of MP-E8 exists. Use one root shell; in every new one (after each restart too) paste the preamble first: `D=/var/root/hk-proof; U=/Users; F='/Library/Application Support/hostkeeper/update-account'; ACCT=$(sed -n 's/^name=//p' "$F")`.
 
-```sh
+```sh no_run
 D=/var/root/hk-proof; mkdir -p "$D"; chmod 700 "$D"
 [ -e '/Library/Application Support/hostkeeper/update-account' ] || ( umask 077; mkdir -p '/Library/Application Support/hostkeeper'; { printf 'name=hkproof\npassword='; cat "$D/pw-proof"; } > '/Library/Application Support/hostkeeper/update-account' )   # pw-proof from MP-A1; the file is removed in section 7 if the proof wrote it
 ACCT=$(sed -n 's/^name=//p' '/Library/Application Support/hostkeeper/update-account')
@@ -892,7 +892,7 @@ Decides:
 
 Each later step that needs the password builds `$D/pw.stdin` first and removes it last:
 
-```sh
+```sh no_run
 ( umask 077; sed -n 's/^password=//p' "$F" > "$D/pw.stdin" )   # password plus one newline, as the daemon sends
 rm -P "$D/pw.stdin"                                              # last line of the step
 ```
@@ -904,7 +904,7 @@ Reversible. Remove `baseline.txt` with `rm` when the proof ends (named files onl
 Settles: 5.5, step 1 stage (design sections 5.2 and 5.5). Who: a root shell on the proof Mac.
 Preconditions: MP-U1; `softwareupdate --list` names a minor update (same major, higher minor or patch); free space on the data volume at least twice the download.
 
-```sh
+```text
 LABEL=$(softwareupdate --list 2>&1 | sed -n 's/^\* Label: //p' | head -1); echo "[$LABEL]"   # the `* Label:` line maintenance_softwareupdate.rs reads (module doc, :9-13); set by hand if the first is not macOS
 # harness command, StandardInPath /dev/null (design argv, not built):
 /usr/sbin/softwareupdate --download "<LABEL>"
@@ -925,7 +925,7 @@ Reversible: a staged update can stay.
 Settles: 5.5 macOS bullet. Who: a root shell on the proof Mac, then the coordinator side for the heartbeat time (`hk`, host page, <node-id>).
 Preconditions: MP-U2; `fdesetup status` says `FileVault is Off.`; nobody logged in; someone can reach the Mac out of band.
 
-```sh
+```text
 ( umask 077; sed -n 's/^password=//p' "$F" > "$D/pw.stdin" )
 date -u +%FT%TZ | tee "$D/u3.start"; sysctl -n kern.boottime | tee "$D/boottime.before"
 # harness command, StandardInPath "$D/pw.stdin" (design argv, not built):
@@ -950,7 +950,7 @@ Decides:
 Settles: 5.5 FileVault bullet (design sections 5.5 and 5.2). Who: a root shell on the proof Mac.
 Preconditions: FileVault on (MP-A7) and `fdesetup list` names `hkproof`; `supportsauthrestart` true; a fresh minor update downloaded (MP-U2); nobody logged in; someone can type a volume owner's password at the pre-boot screen if this fails.
 
-```sh
+```text
 fdesetup status; fdesetup supportsauthrestart; fdesetup list | grep -q "^$ACCT," && echo fv-user || echo NOT-fv-user
 ( umask 077; sed -n 's/^password=//p' "$F" > "$D/pw.stdin"
   PW=$(cat "$D/pw.stdin")   # shell variable, not exported; printf is a builtin, so no argv
@@ -980,7 +980,7 @@ Decides:
 Settles: 5.5 FileVault bullet (design section 5.5 assume it stops at the pre-boot login). Who: a root shell on the proof Mac. Optional and risky: run last of the minors, and only with a person at the Mac, because a failing result strands it at the pre-boot screen.
 Preconditions: as MP-U4, and a second fresh minor update staged.
 
-```sh
+```text
 ( umask 077; sed -n 's/^password=//p' "$F" > "$D/pw.stdin" ); date -u +%FT%TZ | tee "$D/u5.start"
 # harness command, StandardInPath "$D/pw.stdin" (the MP-U3 argv with FileVault on; design argv, not built):
 /usr/sbin/softwareupdate --install "<LABEL>" --agree-to-license --restart --user <ACCT> --stdinpass
@@ -999,7 +999,7 @@ Expected (Apple's documentation): `man softwareupdate` does not say whether `--r
 Settles: 5.5, step 1 stage (design sections 5.5 and 5.2; a superseded version answers "Update not found", design section 1). Who: a root shell on the proof Mac.
 Preconditions: MP-U1; the Mac is on an older major than the newest (`softwareupdate --list-full-installers` shows a higher major than `sw_vers`; if not, there is no major to prove); free space at least twice the installer (expected: about 15 to 20 GB, recalled, not checked).
 
-```sh
+```text
 softwareupdate --list-full-installers 2>&1 | tee "$D/full-list.txt"
 VER=$(sed -n 's/.*Version: \([0-9][0-9.]*\).*/\1/p' "$D/full-list.txt" | head -1); echo "[$VER]"   # edit if not the next major
 # harness command, StandardInPath /dev/null (design argv, not built):
@@ -1023,7 +1023,7 @@ Decides:
 Settles: 5.5 macOS bullet (design section 5.5). Who: a root shell on the proof Mac, the coordinator side for the heartbeat. Alternative to MP-U8 on one Mac.
 Preconditions: MP-U6; FileVault off; nobody logged in; `baseline.txt`, `sw_vers` and `fdesetup list` already copied off the Mac; the owner agreed this Mac may be reinstalled; out-of-band access ready. Expected: 30 to 90 minutes with several restarts, silent to the coordinator for that long (recalled, not checked).
 
-```sh
+```text
 INST=$(ls -d /Applications/Install\ macOS*.app | head -1); ls -d /Applications/Install\ macOS*.app | wc -l
 ( umask 077; sed -n 's/^password=//p' "$F" > "$D/pw.stdin" ); sysctl -n kern.boottime | tee "$D/boottime.before"
 # harness command, StandardInPath "$D/pw.stdin" (design argv, not built):
@@ -1047,7 +1047,7 @@ Decides:
 Settles: 5.5 FileVault bullet (design section 5.5: "shown before a major upgrade runs on such a Mac"; until then a major on a FileVault-on Mac is not ordered). Who: as MP-U7. Alternative to MP-U7 on one Mac.
 Preconditions: MP-U7's, but FileVault on (MP-A7), `hkproof` a FileVault user, `supportsauthrestart` true; a person can type a FileVault user's password at the pre-boot screen. From another machine, ping or ssh the Mac every minute and note the time of each state.
 
-```sh
+```text
 fdesetup status; fdesetup list; fdesetup supportsauthrestart
 # same argv as MP-U7, no fdesetup call (design argv, not built); harness StandardInPath "$D/pw.stdin":
 "<INST>/Contents/Resources/startosinstall" --agreetolicense --nointeraction --user <ACCT> --stdinpass
@@ -1069,7 +1069,7 @@ Decides:
 Settles: 5.5 macOS bullet (design sections 5.2 and 5.5: the Mac returns to a heartbeating state with nobody at the screen). Who: a root shell on the proof Mac, the coordinator side for times, and a person or the display for the final screen.
 Preconditions: after each of MP-U3, MP-U4, MP-U7 or MP-U8, without touching the Mac. Note whether auto-login of the fetcher account is set (MP-U1): if so, post-update panes belong to its first login at boot.
 
-```sh
+```text
 D=/var/root/hk-proof; date -u +%FT%TZ; sw_vers; uptime; stat -f 'console: %Su' /dev/console
 scutil <<< "show State:$U/ConsoleUser"; launchctl managername; launchctl list | grep -i hostkeeper
 ps -axo user,pid,etime,command | grep -i -E 'Setup Assistant|SetupAssistant|loginwindow|softwareupdate' | grep -v grep
@@ -1105,7 +1105,7 @@ on the proof Mac only reads. Output goes to `/var/root/hk-proof/mdm` (root, 0700
   paths are `MANAGED_PREFERENCES` and `DDM_STATE` (`crates/hostkeeper-daemon/src/maintenance_mdm.rs:47,50`); the `profiles`,
   `plutil`, `defaults` and `log` calls are design argv, not built.
 
-```sh
+```text
 mkdir -p /var/root/hk-proof/mdm && chmod 700 /var/root/hk-proof/mdm && cd /var/root/hk-proof/mdm
 { sw_vers; softwareupdate --version 2>&1 | head -1; date -u; } > baseline-env.txt 2>&1
 # the snapshot: a function of this root shell, written to no file; `snap LABEL` reads only and writes /var/root/hk-proof/mdm/LABEL/*
@@ -1145,7 +1145,7 @@ snap 00-baseline
 - Settles: 5.8, that `forceDelayedSoftwareUpdates`, `forceDelayedMajorSoftwareUpdates`, `forceDelayedAppSoftwareUpdates` and the four `enforcedSoftwareUpdate*Delay` keys appear in `/Library/Managed Preferences/com.apple.applicationaccess.plist` (`RESTRICTION_KEYS`, `maintenance_mdm.rs:67-76`; read at `:131`).
 - Runs: the owner in the console, then a root shell. Precondition: MP-M1. The owner adds one setting at a time and removes it, waiting for the Mac to drop it before the next: A "force delayed software updates" with 7 days, B major updates, C app updates. The owner notes which console wording gives which key. If the console has no setting for a key, record that and use no custom profile unless the owner decides.
 
-```sh
+```sh no_run
 cd /var/root/hk-proof/mdm
 # wait for the Mac's own check-in (no `profiles renew`: the root shell only reads), then:
 snap 10-restrictions-A-set
@@ -1170,7 +1170,7 @@ softwareupdate --list 2>&1 | tee swu-list-under-deferral.txt   # argv as mainten
 - Settles: 5.8, that `CatalogURL`, `AllowPreReleaseInstallation`, `AutomaticallyInstallMacOSUpdates` and `restrict-software-update-require-admin-to-install` appear in `/Library/Managed Preferences/com.apple.SoftwareUpdate.plist` (`SOFTWARE_UPDATE_KEYS`, `maintenance_mdm.rs:78-84`; read at `:132`). The code does not read `/Library/Preferences/com.apple.SoftwareUpdate.plist`.
 - Runs: the owner, then a root shell. Precondition: MP-M1. The owner adds one at a time and removes it: A "automatically install macOS updates"; B "require administrator to install updates" if offered; C a custom profile with `CatalogURL` set to Apple's own catalog address, only if the owner agrees to upload one (no console setting is expected for `CatalogURL` or `AllowPreReleaseInstallation`). Step C changes what the Mac sees: remove it at once.
 
-```sh
+```sh no_run
 cd /var/root/hk-proof/mdm
 sleep 60; snap 20-swu-A-set
 PL="/Library/Managed Preferences/com.apple.SoftwareUpdate.plist"
@@ -1194,7 +1194,7 @@ softwareupdate --list 2>&1 | tee swu-list-now.txt
 - Settles: 5.8, the undocumented `SoftwareUpdateDDMStatePersistence.plist`: `TargetOSVersion` or `TargetBuildVersion` anywhere in it shows an enforced target; keys under `SUCorePersistedStatePolicyFields` -> `SUCoreDDMDeclarationGlobalSettings` show deferrals, automatic actions and a beta setting (`maintenance_mdm.rs:55-65,162-211`; every key is [V] in the file header, lines 7-9).
 - Runs: the owner, then a root shell. Precondition: MP-M1. One at a time, removing between: E "enforce a specific version", a version newer than installed with a deadline 14 days out (never a deadline in the past or within hours; the owner removes it within the hour); D deferral of minor, major and non-OS by N days; AA automatic download and install of OS and security updates; B beta updates, if the console shows it. The owner records the exact console label and the time of each write.
 
-```sh
+```sh no_run
 cd /var/root/hk-proof/mdm
 sleep 90; snap 30-ddm-E-set
 diff 00-baseline/ddm.txt 30-ddm-E-set/ddm.txt
@@ -1220,7 +1220,7 @@ ls -la /var/db/RemoteManagement* /var/db/softwareupdate 2>&1 | head -60
 - Settles: 5.8, that `profiles show -type configuration`, `profiles status`, `profiles show -output stdout-xml`, `/var/db/ConfigurationProfiles` and `log show` can show the same settings if the DDM file proves wrong. Design argv, not built: the daemon runs no `profiles` command.
 - Runs: a root shell. Precondition: MP-M2 to MP-M4 done; `snap` already ran these routes at every step. This step only reads.
 
-```sh
+```sh no_run
 cd /var/root/hk-proof/mdm
 for d in 00-baseline 10-restrictions-A-set 20-swu-A-set 30-ddm-E-set; do
   echo "== $d"; grep -c . "$d/profiles-show-xml.txt"
@@ -1245,7 +1245,7 @@ grep -rIl 'TargetOSVersion\|forceDelayedSoftwareUpdates' /var/db/ConfigurationPr
 The launchd view is the daemon's own: its Rust collector (`maintenance_mdm.rs`, root under launchd) reports what it read in the heartbeat
 once the Mac runs a release with `maintenance-v1`, so no proof job repeats the reads.
 
-```sh
+```text
 # in the root shell, with the setting still set:
 cd /var/root/hk-proof/mdm && snap 50-root-shell
 # on the operator side (P set as in MP-E1), after the daemon's next hourly look or a restart of the daemon:
@@ -1265,7 +1265,7 @@ jq '(.host // .) | .maintenance | {mdmConflicts: .mac.mdmConflicts, lookFailed: 
 - Settles: 5.5.1 (design section 5.5.1, "is not shown [V]"): whether Apple Business's SOFTWARE_UPDATE Configuration is `com.apple.configuration.softwareupdate.enforcement.specific`. Not built: the `apple-business` value of `--macos-update-via` is refused until the API call exists (5.5.2); the daemon reads only the trace (`maintenance_mdm.rs:55-56,127-130`).
 - Runs: the owner and a root shell, reusing MP-M4 step E (far-off deadline), then D, AA and B. The owner also saves a screenshot of the console form and, on the operator's own Mac, reads the Configuration by the API with a GET only; the API key sits in a 0600 file in `$P`, passed with `curl -H @file`, never on a command line, and removed with `rm -P` afterwards.
 
-```sh
+```sh no_run
 cd /var/root/hk-proof/mdm
 diff 00-baseline/ddm.txt 30-ddm-E-set/ddm.txt
 grep -n 'enforcement\|softwareupdate' 30-ddm-E-set/profiles-show-xml.txt 30-ddm-E-set/log.txt | head -40
@@ -1289,7 +1289,7 @@ The release check for this is in `release.yml`'s job `macos-device`: the tests o
 
 Run it on the proof Mac of section 1 (drained, in a group of its own), or on another farm Mac the owner has taken out of builds: MP-J3 and MP-J5 reboot the Mac and MP-J6 stops its daemon. Run it before section 7. "A farm Mac" is `<node-id>` below; the commands on the operator's side use the preamble that follows, the commands on the Mac a root shell (MP-E4).
 
-```sh
+```text
 # the preamble of every operator-side shell of this section (paste it; it writes no file):
 P=<the proof's scratch directory>; umask 077; mkdir -p "$P"
 hkc() { hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> "$@"; }
@@ -1301,14 +1301,14 @@ L=dev.hostkeeper.hostkeeper; PL=/Library/LaunchDaemons/dev.hostkeeper.hostkeeper
 
 ### MP-J1 Before: the job is enabled or has no mark, and is loaded
 Settles: none; the baseline MP-J2 and MP-J3 compare with. Runs: a root shell on the Mac, then an operator on the coordinator side with hk. Needs: the Mac enrolled, live and running a release of hostkeeper that carries this fix (an older release marks the job disabled at the update of MP-J2, which is the defect, not a result of this proof).
-```sh
+```sh no_run
 # on the Mac, as root:
 sw_vers; sysctl -n kern.boottime
 launchctl print-disabled system | grep "$L" || echo "no mark: $L is not listed"
 launchctl print system/$L | grep -E '^\s*(state|pid|program) ='
 ls -l "$PL"
 ```
-```sh
+```text
 # on the operator's side (P, hkc and beat set as in the preamble):
 hkc --response-file $P/get-j1.json hosts get --node-id <node-id>
 jq '(.host // .) | {live, lastHeartbeatUnix, agent: .heartbeat.agent, services: [.services[] | {service, health, installedVersion, up}]}' $P/get-j1.json
@@ -1321,7 +1321,7 @@ Decides:
 
 ### MP-J2 Two self-updates through the coordinator, with the override read after each
 Settles: that a self-update over a kept `macos-pkg` version leaves the job enabled (or unmarked) and loaded. Runs: an operator on the coordinator side with hk, and a root shell on the Mac. Needs: MP-J1; two releases of hostkeeper that the operator may set for the Mac's group: `<v1>`, then `<v2>`. The first update has no kept version before it; the second is the update over the kept `<v1>`, the activate that once disabled the job. When only one newer release exists, take `<v1>` as that release and `<v2>` as the version the Mac ran at MP-J1: it is an update over a kept version all the same. The group is `<group>` (`mac-proof` after MP-E3).
-```sh
+```text
 # on the operator's side: the request of each version, from the targets it was released with
 for V in <v1> <v2>; do
   hkc --response-file "$P/release-$V.json" releases get-release --service hostkeeper --version "$V"
@@ -1331,17 +1331,17 @@ done
 hkc releases set-desired --service hostkeeper --host-group <group> --request "$P/desired-hostkeeper-<v1>.json"
 hkc releases wait-converged --service hostkeeper --version <v1> --wait-secs 900 --host-group <group>
 ```
-```sh
+```sh no_run
 # on the Mac, as root, after the first update converged:
 launchctl print-disabled system | grep "$L" || echo "no mark: $L is not listed"
 launchctl print system/$L | grep -E '^\s*(state|pid|program) ='
 ```
-```sh
+```text
 # on the operator's side: the second update, over the kept <v1>
 hkc releases set-desired --service hostkeeper --host-group <group> --request "$P/desired-hostkeeper-<v2>.json"
 hkc releases wait-converged --service hostkeeper --version <v2> --wait-secs 900 --host-group <group>
 ```
-```sh
+```sh no_run
 # on the Mac, as root, after the second update converged:
 launchctl print-disabled system | grep "$L" || echo "no mark: $L is not listed"
 launchctl print system/$L | grep -E '^\s*(state|pid|program) ='
@@ -1354,18 +1354,18 @@ Decides:
 
 ### MP-J3 Reboot: the daemon comes back and heartbeats
 Settles: that the updated Mac loads its daemon at boot. Runs: a root shell on the Mac, then an operator on the coordinator side. Needs: MP-J2 with the label enabled or unmarked. With FileVault on, the restart stops at the pre-boot screen unless authenticated restart (MP-A8) was shown to work on this Mac; otherwise the owner types the volume password and the times are noted (MP-E9).
-```sh
+```sh no_run
 # on the Mac, as root:
 sysctl -n kern.boottime
 shutdown -r now
 ```
-```sh
+```sh no_run
 # after the Mac is back, in a new root shell on it (L set as in the preamble):
 sysctl -n kern.boottime
 launchctl print-disabled system | grep "$L" || echo "no mark: $L is not listed"
 launchctl print system/$L | grep -E '^\s*(state|pid|program) ='
 ```
-```sh
+```text
 # on the operator's side, once the Mac has heartbeated again:
 until [ "$(hkc hosts get --node-id <node-id> | jq -r '(.host // .).live')" = true ]; do sleep 10; done
 hkc --response-file $P/get-j3.json hosts get --node-id <node-id>
@@ -1381,13 +1381,13 @@ Decides:
 
 ### MP-J4 The daemon's own check: a disabled job is enabled again, and says so
 Settles: that the daemon finds its own job marked disabled, enables it, and reports the alert `own_job_disabled`. Runs: a root shell on the Mac, and an operator on the coordinator side. Needs: MP-J3, and a release that carries the daemon's own check of its job and its alert `own_job_disabled` (added beside the fix this section proves; on an older release this step cannot be shown, and the record says so). Where the alert shows in the host's answer is as that check documents; the commands below search the whole answer for the name.
-```sh
+```sh no_run
 # on the Mac, as root:
 launchctl disable system/$L
 launchctl print-disabled system | grep "$L"      # the label is listed => disabled
 launchctl print system/$L | grep -E '^\s*(state|pid) ='      # still loaded: disable does not unload
 ```
-```sh
+```text
 # on the operator's side: two heartbeats after the disable, each answer kept
 B=$(beat)
 for i in 1 2; do
@@ -1397,7 +1397,7 @@ for i in 1 2; do
   echo "heartbeat $i: own_job_disabled appears $(grep -c own_job_disabled "$P/get-j4-$i.json") time(s)"
 done
 ```
-```sh
+```sh no_run
 # on the Mac, as root:
 launchctl print-disabled system | grep "$L" || echo "no mark: $L is not listed"
 ```
@@ -1409,7 +1409,7 @@ Decides:
 
 ### MP-J5 A job disabled and booted out: the bootstrap loads it at boot
 Settles: that a Mac whose daemon job is marked disabled and not loaded is repaired at boot by `hostkeeper-bootstrap`, which enables and loads it. Runs: a root shell on the Mac, then an operator on the coordinator side. Needs: MP-J3. The disable and the bootout are one command, so that the daemon does not enable its job between them.
-```sh
+```sh no_run
 # on the Mac, as root:
 sh -c "launchctl disable system/$L && launchctl bootout system/$L"
 launchctl print-disabled system | grep "$L"      # => disabled
@@ -1417,14 +1417,14 @@ launchctl print system/$L 2>&1 | head -3          # the service could not be fou
 sysctl -n kern.boottime
 shutdown -r now
 ```
-```sh
+```sh no_run
 # after the Mac is back, in a new root shell on it (L set as in the preamble):
 sysctl -n kern.boottime
 grep -n 'job was not loaded\|is not loaded' /var/log/hostkeeper-bootstrap.log | tail -5
 launchctl print-disabled system | grep "$L" || echo "no mark: $L is not listed"
 launchctl print system/$L | grep -E '^\s*(state|pid|program) ='
 ```
-```sh
+```text
 # on the operator's side, once the Mac has heartbeated again:
 until [ "$(hkc hosts get --node-id <node-id> | jq -r '(.host // .).live')" = true ]; do sleep 10; done
 hkc --response-file $P/get-j5.json hosts get --node-id <node-id>
@@ -1439,24 +1439,24 @@ Decides:
 
 ### MP-J6 A silent daemon: the Mac's services are HEALTH_SILENT, then healthy again
 Settles: that the coordinator answers `HEALTH_SILENT` for each service of a Mac that is not live, in place of the health it last reported, and the services' own health again once the daemon heartbeats. Runs: a root shell on the Mac, and an operator on the coordinator side. Needs: MP-J3 and a coordinator that carries `HEALTH_SILENT` (`docs/service-observation.md`). The Mac counts as not live after 45 seconds without a heartbeat; the wait below is longer.
-```sh
+```sh no_run
 # on the Mac, as root: stop the daemon (the job is not marked; bootstrap loads it again)
 launchctl bootout system/$L
 sleep 60
 ```
-```sh
+```text
 # on the operator's side, now:
 hkc --response-file $P/get-j6-silent.json hosts get --node-id <node-id>
 jq '(.host // .) | {live, services: [.services[] | {service, health, up}]}' $P/get-j6-silent.json
 hkc --response-file $P/status-j6-silent.json releases status --service hostkeeper
 jq --arg n <node-id> '.services[] | .hosts[]? | select(.nodeId == $n) | {nodeId, live, health: .view.health}' $P/status-j6-silent.json
 ```
-```sh
+```sh no_run
 # on the Mac, as root: start the daemon again
 launchctl bootstrap system "$PL"
 launchctl print system/$L | grep -E '^\s*(state|pid) ='
 ```
-```sh
+```text
 # on the operator's side, once the Mac has heartbeated again:
 until [ "$(hkc hosts get --node-id <node-id> | jq -r '(.host // .).live')" = true ]; do sleep 5; done
 hkc --response-file $P/get-j6-back.json hosts get --node-id <node-id>
@@ -1473,7 +1473,7 @@ Decides:
 ## 7. Put the Mac back
 
 Settles: none. Runs: a root shell on the proof Mac, then an operator on the coordinator side with hk. Needs: every proof step done or abandoned; if one left the Mac mid-update or halted, read its state and decide with the owner first, and do not tear down.
-```sh
+```text
 # on the Mac, as root: remove every proof job (the count must be 0)
 for l in $(launchctl print system | grep -o 'hk-proof-[A-Za-z0-9-]*' | sort -u); do launchctl bootout "system/$l"; done
 rm -P /var/root/hk-proof/*.plist /var/root/hk-proof/*.in
