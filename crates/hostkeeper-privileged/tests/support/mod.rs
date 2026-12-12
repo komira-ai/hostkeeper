@@ -44,6 +44,12 @@ pub mod channel;
 #[path = "../shared/operator_api.rs"]
 pub mod operator_api;
 pub mod pair;
+#[allow(
+    clippy::duplicate_mod,
+    reason = "the programs under test are shared by the two harnesses, which a test file may use both of"
+)]
+#[path = "../shared/programs.rs"]
+pub mod programs;
 pub mod self_update;
 pub mod spawn;
 

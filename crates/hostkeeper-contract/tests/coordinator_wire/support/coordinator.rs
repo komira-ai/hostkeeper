@@ -1,90 +1,60 @@
-//! The coordinator under test: the real serve loop (`config::run`) over real loopback TCP with
-//! mutual TLS, with a clock the test sets.
+//! The coordinator under test: its test build, taken by path (role `coordinator`,
+//! [`crate::programs`]) and started as a process of its own, `serve` over real loopback TCP with
+//! mutual TLS and its file store, with a clock the test sets.
 //!
-//! `config::build_with` takes no clock, so this assembles the [`Parts`] that `run` serves by
-//! hand, from the same pieces `build_with` uses for `serve` with the file store. What is the
-//! coordinator's own: its stores (the state file, the operations file, the verdicts, the accounts
-//! and the layout, in a scratch directory), its enrollment (a CA made at the start, the server
-//! certificate of the heartbeat listener, the enrollment store), its quiet start and its
-//! `--live-rollouts`, the TLS of both listeners, and the listeners. What the test hands it: the
-//! clock, the operator's token, CI's allow-list with the testkit's static issuer and its static
-//! keys (where `serve` fetches the issuer's keys over HTTPS), and the `--client-ca` file (a CA no
-//! host uses, since every host's certificate is issued by the coordinator's enrollment).
+//! The test build is the coordinator's binary with `--clock-file`
+//! (`hostkeeper_contract::coordinator_build`): the test writes the seconds of the coordinator's
+//! clock to that file, and the coordinator reads it whenever it reads its clock. Every other
+//! flag is `serve`'s own, the files it reads in a scratch directory: its state file (the operations
+//! file, the verdicts, the accounts and the layout beside it), its enrollment (a CA made at the
+//! start with `--ca-init`, the server certificate of the heartbeat listener for `localhost`, the
+//! enrollment store), the operator's token file, the allow-list of CI's tokens (no scenario
+//! presents one), the `--client-ca` file (a CA no host uses, since every host's certificate is
+//! issued by the coordinator's enrollment), the private listener's certificate, `--live-rollouts`
+//! and `--quiet-secs`. Both listeners are bound to `127.0.0.1` port 0, and the start line the
+//! coordinator prints says where they are.
 //!
-//! What it does not carry over from `build_with`:
-//! - the state files are opened by their own stores and not as one backend, so the coordinator
-//!   places hosts by host group once it holds a group and not from its start;
-//! - the operations file keeps no facts, marker or record window, and enrollment has no cap on
-//!   pending requests, no request lifetime and the default host certificate lifetime; enrollment
-//!   dates its certificates by the system clock, not the test's;
-//! - none of the settings that have no use here is given, each at its default: the OIDC clock
-//!   skew and legacy service, the prefixes, the repository origin, discovery, the alert
-//!   thresholds, the operator keys, the host prerequisites, the SSH CA, the console, the web app,
-//!   the PROXY protocol, and the LAN and health listeners.
+//! What a test reads of it goes over its wire; nothing reads its memory or its files.
 
+use std::fs;
 use std::net::SocketAddr;
-use std::path::Path;
-use std::sync::Arc;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
+use hostkeeper_contract::coordinator_build::{CLOCK_FLAG, set};
 use hostkeeper_contract::pki::Ca;
-use hostkeeper_coordinator::accounts::{AccountStore, accounts_path};
-use hostkeeper_coordinator::backup::ops_path;
-use hostkeeper_coordinator::config::{Parts, bind_tcp, run};
-use hostkeeper_coordinator::desired::DesiredStore;
-use hostkeeper_coordinator::enrollment::{Setup, StoreAt, os_random, pem, setup};
-use hostkeeper_coordinator::layout::{LayoutStore, layout_path};
-use hostkeeper_coordinator::lock::LockGuard;
-use hostkeeper_coordinator::ops::OpsStore;
-use hostkeeper_coordinator::service::{Clock, Coordinator as Core};
-use hostkeeper_coordinator::services::Services;
-use hostkeeper_coordinator::verdict_file::{VerdictFile, verdicts_path};
+use hostkeeper_coordinator::enrollment::pem;
 use hostkeeper_enrollment::enroll::poll_message;
-use hostkeeper_enrollment::fs::RealFs;
 use hostkeeper_enrollment::names::KeyHash;
-use hostkeeper_enrollment::validity::SystemClock;
-use hostkeeper_oidc::testkit::{
-    STATIC_ISSUER, StaticKeys, clock as oidc_clock, config_text, jwks_of, keys, spent,
-};
-use hostkeeper_oidc::{AllowList, Verifier};
+use hostkeeper_oidc::testkit::{STATIC_ISSUER, config_text};
 use hostkeeper_proto::hostkeeper::agent::v1 as agent;
 use hostkeeper_proto::hostkeeper::agent::v1::coordinator_client::CoordinatorClient;
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use hostkeeper_testkit::Scratch;
-use hostkeeper_tls::{Alpn, ClientAuth, TlsFiles, TlsSource};
 use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair, SigningKey};
-use tokio::sync::oneshot;
-use tokio::task::JoinHandle;
 
 use super::api::{Api, Bearer, Group, REASON};
 use super::host::{Host, dial};
 use super::{OPERATOR, STARTED_AT};
+use crate::child::Child;
+use crate::programs;
 
 /// What `serve` is started with besides the files: the flags a scenario varies.
 #[derive(Clone, Debug)]
 pub struct Spec {
-    /// The text of a services definition (`Services::parse`) the coordinator also holds, as an
-    /// in-process coordinator can; `serve` defines none, so none by default.
-    pub services: Option<String>,
     /// `--live-rollouts`: how many packages may have a live rollout at once in the cluster.
     pub live_rollouts: usize,
     /// `--quiet-secs`: how long after its start the coordinator orders nothing, on its clock.
     pub quiet_secs: u64,
-    /// The packages CI's token may set the desired version of (the `services` of the allow-list
-    /// entry). The operator's token may set any.
-    pub ci_services: Vec<String>,
 }
 
 impl Default for Spec {
-    /// `--live-rollouts 1` and `--quiet-secs 30`, which `serve` defaults to, no services
-    /// definition, and CI allowed to set no package.
+    /// `--live-rollouts 1` and `--quiet-secs 30`, which `serve` defaults to.
     fn default() -> Self {
         Self {
-            services: None,
             live_rollouts: 1,
             quiet_secs: 30,
-            ci_services: Vec::new(),
         }
     }
 }
@@ -95,180 +65,141 @@ impl Spec {
         self.live_rollouts = n;
         self
     }
-
-    /// The same start also holding the services definition `text`.
-    pub fn services(mut self, text: &str) -> Self {
-        self.services = Some(text.to_owned());
-        self
-    }
-
-    /// The same start letting CI's token set the desired version of each of `names`.
-    pub fn ci_services(mut self, names: &[&str]) -> Self {
-        self.ci_services = names.iter().map(|name| (*name).to_owned()).collect();
-        self
-    }
-
-    /// The allow-list text of CI's token.
-    fn allow_list(&self) -> String {
-        let quoted: Vec<String> = self
-            .ci_services
-            .iter()
-            .map(|n| format!("\"{n}\""))
-            .collect();
-        format!(
-            "{}services = [{}]\n",
-            config_text(STATIC_ISSUER),
-            quoted.join(", ")
-        )
-    }
 }
 
-/// The clock of a coordinator that reads `seconds`, since the coordinator's start.
-fn clock_of(seconds: &Arc<AtomicU64>) -> Clock {
-    let seconds = Arc::clone(seconds);
-    Arc::new(move || Duration::from_secs(seconds.load(Ordering::SeqCst)))
-}
-
-/// A running coordinator: its listeners, on loopback ports it was given by the system, and its
-/// clock. It stops serving when it is dropped.
+/// A running coordinator: its process, its listeners, on loopback ports it was given by the
+/// system, and its clock. It is killed when it is dropped.
 pub struct Coordinator {
-    clock: Arc<AtomicU64>,
+    clock: AtomicU64,
+    clock_file: PathBuf,
     heartbeat: SocketAddr,
     control: SocketAddr,
     ca_pem: String,
     control_ca_pem: String,
+    program: PathBuf,
+    child: Child,
     dir: Scratch,
-    task: JoinHandle<()>,
+}
+
+/// Writes `text` to `path` with the mode `mode`.
+fn put(path: &Path, text: &str, mode: u32) {
+    fs::write(path, text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+}
+
+/// The address `key` (`heartbeat=` or `control=`) of the start line `line`.
+fn bound(line: &str, key: &str) -> SocketAddr {
+    line.split(' ')
+        .find_map(|word| word.strip_prefix(key))
+        .and_then(|addr| addr.parse().ok())
+        .unwrap_or_else(|| panic!("no {key} in the start line {line:?}"))
 }
 
 impl Coordinator {
-    /// Starts a coordinator whose files are in a new scratch directory called `name`, past its
-    /// start at the second [`STARTED_AT`] of its clock and within its quiet start: set the clock
-    /// ([`Coordinator::at`]) past `quiet_secs` for it to order.
+    /// Starts the coordinator under test, its files in a new scratch directory called `name`,
+    /// at the second [`STARTED_AT`] of its clock and within its quiet start: set the clock
+    /// ([`Coordinator::at`]) past `quiet_secs` for it to order. Returns once it has printed its
+    /// start line, its listeners bound.
     pub async fn start(name: &str, spec: Spec) -> Coordinator {
+        Coordinator::start_program(name, spec, &programs::under_test("coordinator"))
+    }
+
+    /// [`Coordinator::start`] of the program at `program`.
+    pub fn start_program(name: &str, spec: Spec, program: &Path) -> Coordinator {
         let dir = Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name)
             .expect("a scratch directory");
-        let clock = Arc::new(AtomicU64::new(STARTED_AT));
         let at = |file: &str| dir.path().join(file);
-        let write = |file: &str, text: &str| {
-            let path = at(file);
-            std::fs::write(&path, text).expect("a file written");
-            path
-        };
+        let text = |file: &str| at(file).display().to_string();
 
-        // The stores of `serve --state-file`: one file each, beside the state file.
-        let state = at("desired.json");
-        let allow = spec.allow_list();
-        let (oidc_now, _) = oidc_clock();
-        let verifier = Verifier::new(
-            AllowList::parse(&allow).expect("an allow-list"),
-            Arc::new(StaticKeys(jwks_of(&[&keys()[0]]))),
-            Duration::from_secs(30),
-            oidc_now,
-            spent(),
-        );
-        let mut coordinator = Core::new(
-            DesiredStore::open(&state, None).expect("the desired state"),
-            Arc::new(verifier),
-            OPERATOR.to_owned(),
-            clock_of(&clock),
-        )
-        .with_allow_list(&AllowList::parse(&allow).expect("an allow-list"), None)
-        .with_quiet(Duration::from_secs(spec.quiet_secs))
-        .with_live_rollouts(spec.live_rollouts)
-        .with_ops(OpsStore::open(&ops_path(&state, None)).expect("the ops store"))
-        .with_verdicts(VerdictFile::open(&verdicts_path(&state)).expect("the verdicts"))
-        .with_accounts(AccountStore::open(&accounts_path(&state)).expect("the accounts"))
-        .with_layout(LayoutStore::open(&layout_path(&state)).expect("the layout"));
-        if let Some(text) = &spec.services {
-            coordinator = coordinator.with_services(Services::parse(text).expect("services"));
+        let clock_file = at("clock");
+        set(&clock_file, STARTED_AT).expect("the clock file");
+        for sub in ["state", "ca", "enrollment"] {
+            fs::create_dir(at(sub)).expect("a directory of the coordinator");
+            fs::set_permissions(at(sub), fs::Permissions::from_mode(0o700)).expect("its mode");
         }
-
-        // Enrollment, as `serve --enrollment-dir --ca-key-file --ca-init --server-cert-file
-        // --server-name localhost` makes it.
-        let ca_key = at("ca.key");
-        let server_cert = at("server.pem");
-        let enrollment_dir = at("enrollment");
-        let names = vec!["localhost".to_owned()];
-        let enrollment = setup(
-            Arc::new(RealFs),
-            &Setup {
-                store: StoreAt::Dir(&enrollment_dir),
-                ca_key: &ca_key,
-                ca_init: true,
-                server_cert: &server_cert,
-                server_names: &names,
-                server_ips: &[],
-            },
-            Arc::new(SystemClock),
-            os_random(),
-        )
-        .expect("enrollment starts")
-        .with_host_role_uri_prefix(coordinator.prefixes().host_role());
-        let ca_der = enrollment.ca_bundle().certificate_der().to_vec();
-        let client = ClientAuth {
-            optional: true,
-            extra_roots: vec![ca_der.clone()],
-        };
-        coordinator = coordinator.with_enrollment(Arc::new(enrollment));
-        coordinator.record_unrecorded();
-
-        // The TLS of the two listeners.
-        let reload = Duration::from_secs(3_600);
-        let served = TlsFiles {
-            cert: server_cert.clone(),
-            key: server_cert,
-            client_ca: Some(write("farm-ca.pem", &Ca::new("farm CA").expect("a CA").pem)),
-        };
-        let heartbeat_tls =
-            TlsSource::files_with("heartbeat", served, reload, Alpn::H2AndHttp1, client)
-                .expect("the heartbeat listener's TLS");
+        put(&at("operator.token"), OPERATOR, 0o600);
+        // CI's allow-list, which `serve` requires: the testkit's issuer, allowed to set no
+        // package's desired version.
+        put(
+            &at("oidc.toml"),
+            &format!("{}services = []\n", config_text(STATIC_ISSUER)),
+            0o644,
+        );
+        put(
+            &at("farm-ca.pem"),
+            &Ca::new("farm CA").expect("a CA").pem,
+            0o644,
+        );
         let private = Ca::new("private listener CA").expect("a CA");
         let leaf = private.server("localhost").expect("a server certificate");
-        let control_tls = TlsSource::files(
-            "control",
-            TlsFiles {
-                cert: write("tls.pem", &leaf.cert_pem),
-                key: write("tls.key", &leaf.key_pem),
-                client_ca: None,
-            },
-            reload,
-        )
-        .expect("the private listener's TLS");
+        put(&at("tls.pem"), &leaf.cert_pem, 0o644);
+        put(&at("tls.key"), &leaf.key_pem, 0o600);
 
-        let parts = Parts {
-            coordinator: Arc::new(coordinator),
-            heartbeat_tls,
-            control_tls,
-            heartbeat_listen: "127.0.0.1:0".parse().expect("an address"),
-            heartbeat_proxies: Vec::new(),
-            control_listen: "127.0.0.1:0".parse().expect("an address"),
-            lan_listen: None,
-            health_listen: None,
-            reload,
-            lock: LockGuard::new(()),
+        let args: Vec<String> = [
+            "serve",
+            CLOCK_FLAG,
+            &text("clock"),
+            "--heartbeat-listen",
+            "127.0.0.1:0",
+            "--private-listen",
+            "127.0.0.1:0",
+            "--tls-cert",
+            &text("tls.pem"),
+            "--tls-key",
+            &text("tls.key"),
+            "--client-ca",
+            &text("farm-ca.pem"),
+            "--state-file",
+            &text("state/desired.json"),
+            "--oidc-config",
+            &text("oidc.toml"),
+            "--operator-token-file",
+            &text("operator.token"),
+            "--enrollment-dir",
+            &text("enrollment"),
+            "--ca-key-file",
+            &text("ca/ca.key"),
+            "--ca-init",
+            "--server-cert-file",
+            &text("ca/server.pem"),
+            "--server-name",
+            "localhost",
+            "--live-rollouts",
+            &spec.live_rollouts.to_string(),
+            "--quiet-secs",
+            &spec.quiet_secs.to_string(),
+            "--drain-delay-secs",
+            "0",
+        ]
+        .map(String::from)
+        .to_vec();
+        let mut child = Child::start("coordinator", program, &args, dir.path());
+        let line = loop {
+            let line = child.line();
+            if line.starts_with("hostkeeper-coordinator ") {
+                break line;
+            }
         };
-        let (bound_tx, bound_rx) = oneshot::channel();
-        let task = tokio::spawn(async move {
-            let _ = run(parts, bind_tcp, move |bound| {
-                let _ = bound_tx.send(bound);
-            })
-            .await;
-        });
-        let bound = bound_rx.await.expect("the coordinator bound its listeners");
+        // The enrollment CA's certificate, DER, beside its key: what a host trusts the
+        // heartbeat listener by.
+        let ca_der = fs::read(at("ca/ca.key.cert")).expect("the enrollment CA's certificate");
         Coordinator {
-            clock,
-            heartbeat: bound.heartbeat,
-            control: bound.control,
+            clock: AtomicU64::new(STARTED_AT),
+            heartbeat: bound(&line, "heartbeat="),
+            control: bound(&line, "control="),
             ca_pem: pem("CERTIFICATE", &ca_der),
             control_ca_pem: private.pem,
+            program: program.to_owned(),
+            clock_file,
+            child,
             dir,
-            task,
         }
     }
 
     /// Sets the coordinator's clock to `secs` seconds since its start.
     pub fn at(&self, secs: u64) {
+        set(&self.clock_file, secs).expect("the clock file");
         self.clock.store(secs, Ordering::SeqCst);
     }
 
@@ -292,14 +223,19 @@ impl Coordinator {
         self.dir.path()
     }
 
+    /// The program under test this coordinator runs.
+    pub fn program(&self) -> &Path {
+        &self.program
+    }
+
+    /// The process id of the coordinator.
+    pub fn pid(&self) -> u32 {
+        self.child.pid()
+    }
+
     /// The operator, calling the private listener with the operator's token.
     pub fn operator(&self) -> Api {
         Api::new(self.control, &self.control_ca_pem, Bearer::of(OPERATOR))
-    }
-
-    /// CI, calling the private listener with a token of the allow-list (a new one for each call).
-    pub fn ci(&self) -> Api {
-        Api::new(self.control, &self.control_ca_pem, Bearer::Ci)
     }
 
     /// The operator puts `group` (or replaces the group of its name).
@@ -396,11 +332,5 @@ impl Coordinator {
     /// [`Coordinator::enroll`] of a Mac on `darwin-arm64`.
     pub async fn enroll_mac(&self, host: &str, group: &str) -> Host {
         self.enroll(host, group, agent::Platform::DarwinArm64).await
-    }
-}
-
-impl Drop for Coordinator {
-    fn drop(&mut self) {
-        self.task.abort();
     }
 }

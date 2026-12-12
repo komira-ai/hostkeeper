@@ -1830,7 +1830,6 @@ dependencies = [
  "hostkeeper-placed",
  "hostkeeper-proto",
  "hostkeeper-testkit",
- "hostkeeper-tls",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -2387,6 +2386,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-stream",
+ "toml",
  "tonic",
 ]
 

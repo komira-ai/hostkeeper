@@ -481,7 +481,7 @@ fn an_assigned_pxe_package_prepares_serves_and_uninstalls() {
     // The release `prepare` fetches, on the channel, and the apt repository holding the .deb of
     // the same version, which the host's repository entry and the registry name.
     let version = pxe::release(&channel, &signer, platform);
-    let program = std::fs::read(pxe::PXE).expect("the program of the tests");
+    let program = std::fs::read(pxe::pxe()).expect("the program of the tests");
     let repo = AptRepo::new(&scratch, "pxe-ci");
     repo.install_registered(aptrepo::REGISTRY_NAME);
     let published = repo.publish(&Deb {

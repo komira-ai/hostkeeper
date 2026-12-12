@@ -18,10 +18,9 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 
-use hostkeeper_link::BeatOutcome;
 use hostkeeper_proto::hostkeeper::agent::v1::ServiceBeat;
 
-use crate::host::{HEALTH_URL, Host};
+use crate::host::{Beat, HEALTH_URL, Host};
 use crate::pki::{self, Ca};
 use crate::resolver::Resolver;
 use crate::stand_in::{Advertise, Heard, Route, Said, StandIn};
@@ -38,12 +37,9 @@ const SILENT_URL: &str = "http://127.0.0.1/silent";
 fn two_beats(host: &Host, ca: &Ca) -> [Heard; 2] {
     let stand_in = StandIn::start(ca, Advertise::Grpc);
     let resolver = Resolver::answering(LOOPBACK);
-    let mut daemon = host.start(
-        host.config(stand_in.addr().port(), None),
-        resolver.bounded(),
-    );
+    let mut daemon = host.start(&host.config(stand_in.addr().port(), None), &resolver);
     for beat in 1..=2 {
-        assert_eq!(daemon.beat(), BeatOutcome::Sent, "beat {beat}");
+        assert_eq!(daemon.beat(), Beat::Sent, "beat {beat}");
     }
     let heard = stand_in.heard();
     assert_eq!(

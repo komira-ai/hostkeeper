@@ -56,7 +56,9 @@ farm-connect, runs in this order:
 
 `//:blackbox` (the root `BUCK`) is the contract tests of `hostkeeper-contract`: the coordinator's
 wire (`tests/coordinator_wire`) and the daemon's heartbeat (`tests/daemon_heartbeat`), each the
-real component through its external interface beside stand-ins for the others. Building it runs
+real component through its external interface beside stand-ins for the others, started by path as
+a process of its own (the crate's test builds `hostkeeper-contract-coordinator` and
+`hostkeeper-contract-daemon`, unless its `programs.toml` names another build's). Building it runs
 them as build actions, as `//:ci` runs every test target. `.github/workflows/blackbox.yml` builds
 it on the farm after every push to `main`, with no pull-request trigger, no `paths` filter, no
 `if:` and no `continue-on-error` (the workflow lint, `crates/xtask/tests/workflows/blackbox.rs`,
@@ -265,8 +267,9 @@ The other five members are format-checked, built and linted there, and their tes
 | `xtask` | its tests read the git checkout (workflows, `AGENTS.md`, every `Cargo.toml`) and run git, cargo, bash and jq |
 
 `hostkeeper-contract` holds the black-box contract tests of the coordinator's wire and the
-daemon's heartbeat, and they run on the farm in `//:ci`. The coordinator under test uses its file
-store, so the Postgres limit of the coordinator's own tests, above, does not apply to them.
+daemon's heartbeat, and they run on the farm in `//:ci`. The coordinator under test, a process the
+suite starts by path, uses its file store, so the Postgres limit of the coordinator's own tests,
+above, does not apply to them.
 
 What else only ci.yml measures, for every member:
 
