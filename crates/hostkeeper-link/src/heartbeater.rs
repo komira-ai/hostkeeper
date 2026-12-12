@@ -52,7 +52,9 @@
 //!    coordinator sends the facts, and the order, again.
 //!
 //! **Verdicts.** A service may have several verdicts not yet acknowledged (an order's, then a
-//! `busy` answer, then another order's). A heartbeat carries one per service: the newest. Once
+//! `busy` answer, then another order's). A deferred one is the exception while the last reply
+//! advertised `deferred-v1`: it goes out as no verdict, beside the deferral that says it, so it
+//! is never acknowledged, and the next verdict of the service takes its place. A heartbeat carries one per service: the newest. Once
 //! it is acknowledged the one before it is sent, so every verdict is sent until counted. To a
 //! coordinator that advertises `verdict-acks-v1`, which reads the last verdict it acknowledged
 //! as the host's report from then on, they go oldest first instead, so the newest is the last
@@ -442,14 +444,21 @@ impl Heartbeater {
 
     /// Adds `result` to the verdicts to send for `service`, in place of one of the same order
     /// id and try; a service the step records do not list is listed absent at its target from
-    /// now on.
+    /// now on. To a coordinator that advertises `deferred-v1`, a deferred verdict is sent as no
+    /// verdict (its deferral says it), so that coordinator never acknowledges it: a newer
+    /// verdict takes its place, or, to one that advertises `verdict-acks-v1` too, it would stay
+    /// the oldest and hide every verdict after it.
     fn push(&mut self, service: &ServiceName, result: OrderResult) {
         if !self.installed.contains_key(service.as_str()) {
             self.absent
                 .insert(service.as_str().to_owned(), result.target.clone());
         }
+        let unacknowledged = self.advertised.has(Feature::DeferredV1);
         let queue = self.pending.entry(service.as_str().to_owned()).or_default();
-        queue.retain(|kept| kept.order != result.order);
+        queue.retain(|kept| {
+            let deferred = matches!(kept.outcome, Outcome::Deferred { .. });
+            (kept.order != result.order) & !(deferred & unacknowledged)
+        });
         queue.push(result);
     }
 
