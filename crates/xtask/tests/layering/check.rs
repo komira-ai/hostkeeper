@@ -195,8 +195,9 @@ pub const LAYERS: [Layer; 31] = [
 ];
 
 /// The crates of the workspace that have no row in [`LAYERS`]: the tooling, which no crate
-/// depends on, and the testkit, which has rules of its own.
-pub const NO_ROW: [&str; 3] = ["coverage-gate", "xtask", TESTKIT];
+/// depends on (the coverage gate, the protoc plugin of the Mojo proto toolchain and xtask), and
+/// the testkit, which has rules of its own.
+pub const NO_ROW: &[&str] = &["coverage-gate", "hostkeeper-mojo-protoc", TESTKIT, "xtask"];
 
 /// Pairs (crate, crate it must not reach): the first never depends on the second through the
 /// rows of [`LAYERS`], directly or through any chain of rows. Each row is exact, so a crate

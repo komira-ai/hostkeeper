@@ -1869,9 +1869,9 @@ dependencies = [
  "hyper-util",
  "libc",
  "postgres",
- "prost",
+ "prost 0.14.4",
  "prost-reflect",
- "prost-types",
+ "prost-types 0.14.4",
  "protox",
  "rcgen",
  "ring",
@@ -1929,7 +1929,7 @@ dependencies = [
  "ipmi-rs",
  "libc",
  "plist",
- "prost",
+ "prost 0.14.4",
  "prost-reflect",
  "rcgen",
  "rusqlite",
@@ -1978,7 +1978,7 @@ dependencies = [
  "hex",
  "hostkeeper-testkit",
  "libc",
- "prost",
+ "prost 0.14.4",
  "protox",
  "rcgen",
  "ring",
@@ -2095,7 +2095,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "p256",
- "prost",
+ "prost 0.14.4",
  "rcgen",
  "rustix",
  "rustls",
@@ -2124,6 +2124,15 @@ dependencies = [
  "sha2 0.11.0",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "hostkeeper-mojo-protoc"
+version = "0.1.0"
+dependencies = [
+ "komira-proto-codegen",
+ "prost 0.14.4",
+ "prost-types 0.14.4",
 ]
 
 [[package]]
@@ -2260,9 +2269,9 @@ name = "hostkeeper-proto"
 version = "0.1.0"
 dependencies = [
  "hostkeeper-testkit",
- "prost",
+ "prost 0.14.4",
  "prost-reflect",
- "prost-types",
+ "prost-types 0.14.4",
  "protox",
  "serde_json",
  "thiserror",
@@ -2340,9 +2349,9 @@ version = "0.1.0"
 dependencies = [
  "hostkeeper-config",
  "hostkeeper-proto",
- "prost",
+ "prost 0.14.4",
  "prost-reflect",
- "prost-types",
+ "prost-types 0.14.4",
  "serde_json",
  "sha1 0.11.0",
  "sha2 0.11.0",
@@ -2370,9 +2379,9 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "nix 0.30.1",
- "prost",
+ "prost 0.14.4",
  "prost-reflect",
- "prost-types",
+ "prost-types 0.14.4",
  "rcgen",
  "serde_json",
  "thiserror",
@@ -2410,9 +2419,9 @@ dependencies = [
  "hostkeeper-testkit",
  "http-body-util",
  "hyper",
- "prost",
+ "prost 0.14.4",
  "prost-reflect",
- "prost-types",
+ "prost-types 0.14.4",
  "protox",
  "rcgen",
  "rustls",
@@ -3006,6 +3015,15 @@ checksum = "01737161ba802849cfd486b5bd209d38ba4943494c249a8126005170c7621edd"
 dependencies = [
  "crypto-common 0.2.2",
  "rand_core 0.10.1",
+]
+
+[[package]]
+name = "komira-proto-codegen"
+version = "0.1.0"
+source = "git+https://github.com/komira-ai/komira?rev=f8ec3efe1b50f5ca5b21af72da7fe99e7394a46a#f8ec3efe1b50f5ca5b21af72da7fe99e7394a46a"
+dependencies = [
+ "prost 0.13.5",
+ "prost-types 0.13.5",
 ]
 
 [[package]]
@@ -4014,12 +4032,22 @@ dependencies = [
 
 [[package]]
 name = "prost"
+version = "0.13.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2796faa41db3ec313a31f7624d9286acf277b52de526150b7e69f3debf891ee5"
+dependencies = [
+ "bytes",
+ "prost-derive 0.13.5",
+]
+
+[[package]]
+name = "prost"
 version = "0.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "528ac67416ff8646872a3c02cad9cc4ee5dc9f9540c9b10771855c95cb2e5ae1"
 dependencies = [
  "bytes",
- "prost-derive",
+ "prost-derive 0.14.4",
 ]
 
 [[package]]
@@ -4034,13 +4062,26 @@ dependencies = [
  "multimap",
  "petgraph",
  "prettyplease",
- "prost",
- "prost-types",
+ "prost 0.14.4",
+ "prost-types 0.14.4",
  "pulldown-cmark",
  "pulldown-cmark-to-cmark",
  "regex",
  "syn 2.0.119",
  "tempfile",
+]
+
+[[package]]
+name = "prost-derive"
+version = "0.13.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8a56d757972c98b346a9b766e3f02746cde6dd1cd1d1d563472929fdd74bec4d"
+dependencies = [
+ "anyhow",
+ "itertools 0.13.0",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -4065,10 +4106,19 @@ dependencies = [
  "base64 0.22.1",
  "logos",
  "miette",
- "prost",
- "prost-types",
+ "prost 0.14.4",
+ "prost-types 0.14.4",
  "serde",
  "serde-value",
+]
+
+[[package]]
+name = "prost-types"
+version = "0.13.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "52c2c1bf36ddb1a1c396b3601a3cec27c2462e45f07c386894ec3ccf5332bd16"
+dependencies = [
+ "prost 0.13.5",
 ]
 
 [[package]]
@@ -4077,7 +4127,7 @@ version = "0.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f94967dc7688f3054c7fac87473ffae4cc4c3904800e2d9f5b857246d8963b0a"
 dependencies = [
- "prost",
+ "prost 0.14.4",
 ]
 
 [[package]]
@@ -4088,9 +4138,9 @@ checksum = "f43240d7f22cf77d1625885e547acf874dd63cd2790f29f4a38e86256f41996f"
 dependencies = [
  "bytes",
  "miette",
- "prost",
+ "prost 0.14.4",
  "prost-reflect",
- "prost-types",
+ "prost-types 0.14.4",
  "protox-parse",
  "thiserror",
 ]
@@ -4103,7 +4153,7 @@ checksum = "34efee6fad0cf6d71642d20a66bfe0c281919c9577e7c66d20360dfcb7549272"
 dependencies = [
  "logos",
  "miette",
- "prost-types",
+ "prost-types 0.14.4",
  "thiserror",
 ]
 
@@ -5566,7 +5616,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "50849f68853be452acf590cde0b146665b8d507b3b8af17261df47e02c209ea0"
 dependencies = [
  "bytes",
- "prost",
+ "prost 0.14.4",
  "tonic",
 ]
 
@@ -5579,7 +5629,7 @@ dependencies = [
  "prettyplease",
  "proc-macro2",
  "prost-build",
- "prost-types",
+ "prost-types 0.14.4",
  "quote",
  "syn 2.0.119",
  "tempfile",
@@ -6310,9 +6360,9 @@ dependencies = [
  "jaq-std",
  "lzma-rs",
  "plist",
- "prost",
+ "prost 0.14.4",
  "prost-reflect",
- "prost-types",
+ "prost-types 0.14.4",
  "protox",
  "rcgen",
  "rpm",

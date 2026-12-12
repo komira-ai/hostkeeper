@@ -24,6 +24,9 @@ cargo_package(
         "proto",
         "src/ctl_gen",
         "src/ctl_gen.rs",
+        # The golden of the agent's wire, which the Mojo package src/hostkeeper_proto reads in its tests (its
+        # `test_data`): the bytes prost writes, which komira's encoder is held to and its decoder reads.
+        "tests/fixtures/agent_wire.hex",
     ]
 ]
 

@@ -1,0 +1,2 @@
+# repository commit sha256 bytes top-directory; each archive was compared with cargo's checkout of the commit by `buildrules sync`
+github.com/komira-ai/komira f8ec3efe1b50f5ca5b21af72da7fe99e7394a46a 6ae2030a07656577ca232569a09405572c984eda616a054ecb69620afc1ed842 37539388 komira-f8ec3efe1b50f5ca5b21af72da7fe99e7394a46a
