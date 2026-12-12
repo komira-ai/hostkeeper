@@ -1,7 +1,7 @@
 //! A small lexical scan of a Mojo source: which bytes are in a comment or a string.
 //!
-//! A Mojo source names its fields and modules as dotted names (`self.name`, `read.services`),
-//! many of whose last label is a top-level domain, so the hygiene lint reads a bare dotted name
+//! A Mojo source names its fields and modules as dotted names (a field of `self`, say), many of
+//! whose last label is a top-level domain, so the hygiene lint reads a bare dotted name
 //! of a Mojo file only where it is text, as it does in a Rust file: a comment (`#` to the end of
 //! the line) or a string (`"..."` and `'...'`, which end at their line, with backslash escapes,
 //! and `"""..."""` and `'''...'''`, which may span lines, as a docstring does).
