@@ -228,11 +228,16 @@ impl Deferrals {
     /// left as it was.
     pub fn save(&self, service: &ServiceName, deferral: &Deferral) -> io::Result<()> {
         let path = self.dir.join(service.as_str());
-        match rustix::fs::mkdirat(CWD, &path, Mode::RWXU) {
-            Ok(()) | Err(Errno::EXIST) => {}
+        let made = match rustix::fs::mkdirat(CWD, &path, Mode::RWXU) {
+            Ok(()) => true,
+            Err(Errno::EXIST) => false,
             Err(e) => return Err(e.into()),
-        }
+        };
         let dir = self.directory(service)?;
+        if made {
+            // 0700 whatever the umask took from it, as the executor sets its directories.
+            rustix::fs::fchmod(&dir, Mode::RWXU)?;
+        }
         remove(&dir, TEMP_FILE)?;
         let body = serde_json::to_vec(&OnDisk {
             target: deferral.target.as_str().to_owned(),

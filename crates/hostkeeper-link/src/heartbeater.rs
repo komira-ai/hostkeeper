@@ -17,10 +17,11 @@
 //! 3. The facts are built from the step records and the observer: every installed service, its
 //!    version, health and running update, the try its step record holds (whether or not its
 //!    verdict is sent, so a coordinator that never heard the verdict numbers past it), its
-//!    newest verdict not yet acknowledged, and its deferral when the last reply advertised
-//!    `deferred-v1`; and the host's hardware health when the last reply advertised
-//!    `host-health-v1` and the host reads it. Step records that name a service
-//!    twice send nothing. A service listed again after it was not takes the verdict its step
+//!    newest verdict not yet acknowledged (a deferred one goes out as none while the last reply
+//!    advertised `deferred-v1`: its deferral says it), and its deferral when the last reply
+//!    advertised `deferred-v1`; and the host's hardware health when the last reply advertised
+//!    `host-health-v1` and the host reads it. Step records that name a service twice send
+//!    nothing. A service listed again after it was not takes the verdict its step
 //!    record kept, unless that verdict was acknowledged, so a restart resends it; a kept
 //!    deferred verdict with no deferral of its target on record starts one, and any other
 //!    hooked one ends a deferral of its target, as an order that ran here does. A service the
@@ -52,21 +53,21 @@
 //!    coordinator sends the facts, and the order, again.
 //!
 //! **Verdicts.** A service may have several verdicts not yet acknowledged (an order's, then a
-//! `busy` answer, then another order's). A deferred one is the exception while the last reply
-//! advertised `deferred-v1`: it goes out as no verdict, beside the deferral that says it, so it
-//! is never acknowledged, and the next verdict of the service takes its place. A heartbeat carries one per service: the newest. Once
-//! it is acknowledged the one before it is sent, so every verdict is sent until counted. To a
-//! coordinator that advertises `verdict-acks-v1`, which reads the last verdict it acknowledged
-//! as the host's report from then on, they go oldest first instead, so the newest is the last
-//! it hears, and an ack also ends every verdict of the service older than the one it names (the
-//! newest, sent before the reply that advertised the feature): an older one heard after it
-//! would stand in its place. Across
-//! a restart only the verdict the step records give back comes back (the last order's, or the
-//! settled update of the daemon itself, which the binary that ran it never sent): the coordinator
-//! orders a host only when it has no outstanding order (design 8.1), and after its own restart
-//! it rebuilds from heartbeats before it orders (8.2), so an order's verdict has reached it
-//! before the next order of the host is issued, and an earlier completed verdict of the
-//! service is no longer one the coordinator waits for.
+//! `busy` answer, then another order's). A heartbeat carries one per service: the newest. Once
+//! it is acknowledged the one before it is sent, so every verdict is sent until counted. A
+//! deferred one is the exception while the last reply advertised `deferred-v1`: it goes out as
+//! no verdict, beside the deferral that says it, so it is never acknowledged, and it ends once
+//! a newer verdict of the service is queued behind it. To a coordinator that advertises
+//! `verdict-acks-v1`, which reads the last verdict it acknowledged as the host's report from
+//! then on, they go oldest first instead, so the newest is the last it hears, and an ack also
+//! ends every verdict of the service older than the one it names (the newest, sent before the
+//! reply that advertised the feature): an older one heard after it would stand in its place.
+//! Across a restart only the verdict the step records give back comes back (the last order's,
+//! or the settled update of the daemon itself, which the binary that ran it never sent): the
+//! coordinator orders a host only when it has no outstanding order (design 8.1), and after its
+//! own restart it rebuilds from heartbeats before it orders (8.2), so an order's verdict has
+//! reached it before the next order of the host is issued, and an earlier completed verdict of
+//! the service is no longer one the coordinator waits for.
 //!
 //! **Orders.** One at a time, on a worker of the [`Dispatch`], so the loop keeps beating, and
 //! reports the running target as `updating`, while a step runs. An order equal in every field to
@@ -444,22 +445,36 @@ impl Heartbeater {
 
     /// Adds `result` to the verdicts to send for `service`, in place of one of the same order
     /// id and try; a service the step records do not list is listed absent at its target from
-    /// now on. To a coordinator that advertises `deferred-v1`, a deferred verdict is sent as no
-    /// verdict (its deferral says it), so that coordinator never acknowledges it: a newer
-    /// verdict takes its place, or, to one that advertises `verdict-acks-v1` too, it would stay
-    /// the oldest and hide every verdict after it.
+    /// now on.
     fn push(&mut self, service: &ServiceName, result: OrderResult) {
         if !self.installed.contains_key(service.as_str()) {
             self.absent
                 .insert(service.as_str().to_owned(), result.target.clone());
         }
-        let unacknowledged = self.advertised.has(Feature::DeferredV1);
         let queue = self.pending.entry(service.as_str().to_owned()).or_default();
-        queue.retain(|kept| {
-            let deferred = matches!(kept.outcome, Outcome::Deferred { .. });
-            (kept.order != result.order) & !(deferred & unacknowledged)
-        });
+        queue.retain(|kept| kept.order != result.order);
         queue.push(result);
+        self.drop_unacknowledged();
+    }
+
+    /// While the last reply advertised `deferred-v1`, ends every deferred verdict that has a
+    /// newer verdict of its service behind it. Such a coordinator receives a deferred verdict as
+    /// no verdict (its deferral says it), so it never acknowledges one: to one that advertises
+    /// `verdict-acks-v1` too, it would stay the oldest and hide every verdict after it. Run when
+    /// a verdict joins a queue and when a reply's features are read, so a queue built while the
+    /// coordinator did not read deferrals is ended the same way.
+    fn drop_unacknowledged(&mut self) {
+        if !self.advertised.has(Feature::DeferredV1) {
+            return;
+        }
+        for queue in self.pending.values_mut() {
+            let last = queue.len();
+            let mut at = 0;
+            queue.retain(|kept| {
+                at += 1;
+                !(matches!(kept.outcome, Outcome::Deferred { .. }) & (at < last))
+            });
+        }
     }
 
     /// The verdict a step record kept, for a service listed again: sent unless it was
@@ -701,6 +716,7 @@ impl Heartbeater {
             health_written,
         } = reply;
         self.advertised = Features::of(&features);
+        self.drop_unacknowledged();
         self.health_written(&health_written);
         let facts_held = self.write_facts(facts);
         self.set_ssh_up(ssh);
