@@ -93,6 +93,16 @@ pub fn coordinator_with(
 /// [`coordinator_with`] on whatever state `dir` holds: none is written, so nothing is desired
 /// until CI sets a version ([`super::typed::set_release`]).
 pub fn coordinator_over(dir: &Path, service: &str, rollout: &str) -> Arc<Coordinator> {
+    coordinator_on(
+        dir,
+        service,
+        rollout,
+        Arc::new(|| Duration::from_secs(1_000)),
+    )
+}
+
+/// [`coordinator_over`] on `clock` in place of one that stays at second 1000.
+pub fn coordinator_on(dir: &Path, service: &str, rollout: &str, clock: Clock) -> Arc<Coordinator> {
     let state = dir.join("desired.json");
     let verdicts = VerdictFile::open(&verdicts_path(&state)).expect("the verdicts file");
     let desired = DesiredStore::open(&dir.join("desired.json"), None).expect("the desired state");
@@ -107,7 +117,6 @@ pub fn coordinator_over(dir: &Path, service: &str, rollout: &str) -> Arc<Coordin
         oidc_now,
         spent(),
     );
-    let clock: Clock = Arc::new(|| Duration::from_secs(1_000));
     let rollout = format!("[[service]]\nname = \"{service}\"\nroles = [\"daemon\"]\n{rollout}\n");
     Arc::new(
         Coordinator::new(desired, Arc::new(verifier), OPERATOR.to_owned(), clock)
@@ -365,6 +374,8 @@ pub struct Host {
     pub ordered: Arc<Mutex<Vec<Option<Order>>>>,
     /// The request of each heartbeat the host sent, in order.
     pub sent: Arc<Mutex<Vec<pb::HeartbeatRequest>>>,
+    /// The loop's clock, which a scenario moves.
+    pub clock: Arc<FakeClock>,
     _started: Option<start::Started>,
 }
 
@@ -392,11 +403,12 @@ impl Host {
         let log = Arc::new(RecordingLog::default());
         let link = Arc::new(GrpcInProcess::new(coordinator, Arc::clone(&ordered)));
         let sent = Arc::clone(&link.sent);
+        let clock = Arc::new(FakeClock::new(2_000_000_000, 7));
         let links = Links {
             enroller: Box::new(|| Err("the scenario has no enrollment".to_owned())),
             link,
             certs: Arc::new(FakeCerts::new(CertState::Enrolled(identity("host-1")))),
-            clock: Arc::new(FakeClock::new(2_000_000_000, 7)),
+            clock: clock.clone(),
             log: log.clone(),
             sleeper: Box::new(ScriptedSleeper::new(0)),
             period: DEFAULT_HEARTBEAT_SECS,
@@ -422,6 +434,7 @@ impl Host {
             log,
             ordered,
             sent,
+            clock,
             _started: started,
         }
     }
