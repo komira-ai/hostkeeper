@@ -2,8 +2,10 @@
 //! (`docs/conformance.md`). The crate in `tests/consumer` is that repository in small: it is
 //! built here, offline, with the dependency line's source (`git` and `tag`) replaced by a path
 //! to this checkout and its features kept as documented, and its test runs the harness against
-//! the example hook.
+//! the example hook. It starts from the workspace's `Cargo.lock`, so it builds the versions the
+//! workspace locks, even one crates.io has since yanked, and never resolves afresh.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -12,6 +14,7 @@ use hostkeeper_testkit::Scratch;
 
 const CONSUMER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/consumer");
 const DOCS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/conformance.md");
+const WORKSPACE_LOCK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock");
 const REPOSITORY: &str = "https://github.com/komira-ai/hostkeeper";
 
 /// Everything a coverage or CI run puts in the environment that would change the child build.
@@ -67,12 +70,43 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-/// A fresh copy of the fixture in a scratch directory; the source tree is never written (cargo
-/// would leave a `Cargo.lock` in it).
+/// A fresh copy of the fixture in a scratch directory, with the workspace's `Cargo.lock` beside
+/// its manifest: cargo then keeps every version that lock pins (a yanked one too) and resolves
+/// nothing afresh. The source tree is never written (cargo would rewrite the lock in it).
 fn fixture_copy(scratch: &Scratch) -> PathBuf {
     let copy = scratch.path().join("consumer");
     copy_dir(Path::new(CONSUMER), &copy);
+    fs::copy(WORKSPACE_LOCK, copy.join("Cargo.lock")).expect("copy the workspace's Cargo.lock");
     copy
+}
+
+/// The packages a `Cargo.lock` pins: each `[[package]]` entry's `name`, `version`, `source` and
+/// `checksum` lines (a path package has only the first two), as one string per entry.
+fn locked_packages(lock: &str) -> BTreeSet<String> {
+    lock.split("[[package]]\n")
+        .skip(1)
+        .map(|entry| {
+            entry
+                .lines()
+                .filter(|line| {
+                    ["name = ", "version = ", "source = ", "checksum = "]
+                        .iter()
+                        .any(|key| line.starts_with(*key))
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .collect()
+}
+
+/// The entries of `consumer_lock` that `workspace_lock` does not pin exactly so, but the
+/// consumer's own: what cargo resolved afresh instead of keeping the workspace's version.
+fn not_kept(consumer_lock: &str, workspace_lock: &str) -> Vec<String> {
+    let kept = locked_packages(workspace_lock);
+    locked_packages(consumer_lock)
+        .into_iter()
+        .filter(|entry| !entry.starts_with("name = \"consumer\"\n") && !kept.contains(entry))
+        .collect()
 }
 
 /// A TOML basic string.
@@ -132,7 +166,9 @@ fn pointed_at_checkout(manifest: &str, checkout: &Path) -> Option<String> {
 /// service outside the workspace cannot use: the dependency line of `docs/conformance.md` is the
 /// fixture's line and names this crate's version as its tag, and a crate with that one line,
 /// its source pointed at this checkout and its features as documented, builds offline outside
-/// the workspace, and its test, which runs the harness against the example hook, passes.
+/// the workspace, and its test, which runs the harness against the example hook, passes. Also
+/// catches a build that resolves afresh (and fails on a version crates.io yanked after the
+/// workspace locked it): every package the built consumer locks is locked so by the workspace.
 #[test]
 fn a_consumer_crate_outside_the_workspace_compiles_against_the_harness() {
     let expected = documented_line();
@@ -160,6 +196,54 @@ fn a_consumer_crate_outside_the_workspace_compiles_against_the_harness() {
         .output()
         .expect("run cargo");
     assert!(output.status.success(), "{}", report(&output));
+    let consumer_lock = fs::read_to_string(copy.join("Cargo.lock")).expect("read the copy's lock");
+    let workspace_lock = fs::read_to_string(WORKSPACE_LOCK).expect("read the workspace's lock");
+    assert_eq!(
+        not_kept(&consumer_lock, &workspace_lock),
+        Vec::<String>::new()
+    );
+}
+
+/// Catches a copy that builds without the workspace's lock: the copy holds the workspace's
+/// `Cargo.lock` byte for byte before cargo runs.
+#[test]
+fn the_consumer_copy_starts_from_the_workspace_lock() {
+    let scratch = scratch("consumer-lock");
+    let copy = fixture_copy(&scratch);
+    let workspace_lock = fs::read(WORKSPACE_LOCK).expect("read the workspace's lock");
+    assert_eq!(
+        fs::read(copy.join("Cargo.lock")).expect("read the copy's lock"),
+        workspace_lock
+    );
+}
+
+/// Catches a lock comparison that cannot fail: an entry whose version, source or checksum differs
+/// from the workspace's, or a package the workspace does not lock, is reported, and the
+/// consumer's own entry and entries kept as locked are not.
+#[test]
+fn a_package_resolved_afresh_is_reported() {
+    let workspace = "version = 4\n\n\
+        [[package]]\nname = \"hostkeeper-hook\"\nversion = \"0.1.0\"\ndependencies = [\n \"serde\",\n]\n\n\
+        [[package]]\nname = \"serde\"\nversion = \"1.0.229\"\n\
+        source = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"aa\"\n";
+    let consumer = format!(
+        "{workspace}\n[[package]]\nname = \"consumer\"\nversion = \"0.0.0\"\n\
+         dependencies = [\n \"hostkeeper-hook\",\n]\n"
+    );
+    assert_eq!(not_kept(&consumer, workspace), Vec::<String>::new());
+
+    let serde = "name = \"serde\"\nversion = \"1.0.229\"\n\
+        source = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"aa\"";
+    for changed in [
+        serde.replace("1.0.229", "1.0.230"),
+        serde.replace("checksum = \"aa\"", "checksum = \"bb\""),
+        serde.replace("crates.io-index", "other-index"),
+        serde.replace("name = \"serde\"", "name = \"serde_json\""),
+    ] {
+        let fresh = consumer.replace(serde, &changed);
+        assert_ne!(fresh, consumer);
+        assert_eq!(not_kept(&fresh, workspace), vec![changed]);
+    }
 }
 
 /// Catches a check that cannot fail: a manifest whose line is not the documented one (another
