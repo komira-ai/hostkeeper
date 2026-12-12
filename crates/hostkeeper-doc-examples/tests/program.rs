@@ -1,5 +1,7 @@
 //! The program `hostkeeper-doc-examples` as the docs site's build runs it: the committed example
-//! files are accepted, exit 0 and nothing on stderr; no file at all is usage, exit 2.
+//! files are accepted, exit 0 and nothing on stderr; no file at all is usage, exit 2. The program
+//! reads no environment variable, so each run keeps the test's environment (and with it the
+//! profile file a coverage run names, which counts the lines of `main.rs`).
 
 use std::path::Path;
 use std::process::Command;
@@ -16,7 +18,6 @@ fn committed_examples_exit_0() {
             ]
             .map(|n| root.join(n)),
         )
-        .env_clear()
         .output()
         .expect("the program runs");
     assert_eq!(
@@ -31,7 +32,6 @@ fn committed_examples_exit_0() {
 #[test]
 fn no_file_is_usage_exit_2() {
     let out = Command::new(env!("CARGO_BIN_EXE_hostkeeper-doc-examples"))
-        .env_clear()
         .output()
         .expect("the program runs");
     assert_eq!(out.status.code(), Some(2));
