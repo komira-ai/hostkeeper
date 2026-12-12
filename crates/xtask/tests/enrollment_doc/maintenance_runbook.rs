@@ -114,7 +114,12 @@ fn tokens_under(doc: &str, heading: &str) -> Result<Vec<String>, String> {
 
 /// What is wrong with the table under `heading`, against the names `code` defines, each a
 /// `what` of the code.
-fn names_problems(doc: &str, heading: &str, what: &str, code: &BTreeSet<String>) -> Vec<String> {
+pub(super) fn names_problems(
+    doc: &str,
+    heading: &str,
+    what: &str,
+    code: &BTreeSet<String>,
+) -> Vec<String> {
     let tokens = match tokens_under(doc, heading) {
         Ok(tokens) => tokens,
         Err(e) => return vec![e],
@@ -161,7 +166,7 @@ fn order_problems(doc: &str, heading: &str, code: &[&str]) -> Vec<String> {
 
 /// The table under `heading` against `code`, the names in the order the code lists them: each
 /// name once, none missing, none extra, in that order.
-fn listed_problems(doc: &str, heading: &str, what: &str, code: &[&str]) -> Vec<String> {
+pub(super) fn listed_problems(doc: &str, heading: &str, what: &str, code: &[&str]) -> Vec<String> {
     let names: BTreeSet<String> = code.iter().map(|name| (*name).to_owned()).collect();
     let mut problems = names_problems(doc, heading, what, &names);
     if problems.is_empty() {
@@ -171,7 +176,7 @@ fn listed_problems(doc: &str, heading: &str, what: &str, code: &[&str]) -> Vec<S
 }
 
 /// Every token written after "alert" in `doc` that is no alert kind of `kinds`.
-fn alert_mention_problems(doc: &str, kinds: &BTreeSet<String>) -> Vec<String> {
+pub(super) fn alert_mention_problems(doc: &str, kinds: &BTreeSet<String>) -> Vec<String> {
     let marker = "alert `";
     doc.match_indices(marker)
         .filter_map(|(at, _)| {

@@ -300,3 +300,36 @@ fn the_reports_are_kept_by_host_and_forgotten() {
     reports.forget(&a);
     assert_eq!(reports.all(), BTreeMap::from([(b, second)]));
 }
+
+/// Proves: a health that lists no source keeps the sources of the health before it, with every
+/// other field its own; a health that lists sources replaces them whole; and the first health of a
+/// host that lists none keeps none.
+///
+/// Catches: a heartbeat that left its sources out to keep its bound (`fit`'s drop order) read as
+/// every source monitored, which would end the host's `host_not_monitored` alerts and raise them
+/// again at its next heartbeat; and sources of one host kept for another.
+#[test]
+fn a_health_with_no_sources_keeps_the_sources_before_it() {
+    let reports = HealthReports::default();
+    let (a, b) = (host("a-1"), host("b-1"));
+    let source = |name: &str, status: agent::SourceStatus| agent::SourceState {
+        source: name.to_owned(),
+        status: status.into(),
+        reason: String::new(),
+    };
+    let unsupported = vec![source("rasdaemon", agent::SourceStatus::Unsupported)];
+    let in_boot = |boot: &str, sources: Vec<agent::SourceState>| agent::HostHealth {
+        boot_id: boot.to_owned(),
+        sources,
+        ..agent::HostHealth::default()
+    };
+    reports.note(&b, in_boot("b0", Vec::new()));
+    assert_eq!(reports.last(&b), Some(in_boot("b0", Vec::new())));
+    reports.note(&a, in_boot("b1", unsupported.clone()));
+    reports.note(&a, in_boot("b2", Vec::new()));
+    assert_eq!(reports.last(&a), Some(in_boot("b2", unsupported)));
+    assert_eq!(reports.last(&b), Some(in_boot("b0", Vec::new())));
+    let read = vec![source("smart", agent::SourceStatus::Ok)];
+    reports.note(&a, in_boot("b2", read.clone()));
+    assert_eq!(reports.last(&a), Some(in_boot("b2", read)));
+}

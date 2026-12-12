@@ -67,6 +67,9 @@ pub enum Kind {
     /// A managed service's units on a host restarted more than `--alert-restarts` times in 10
     /// minutes.
     ServiceCrashLoop,
+    /// A source of hardware events the host is expected to have is unsupported or unreadable on
+    /// it, so its faults are not seen ([`crate::alerts::health::host_not_monitored`]).
+    HostNotMonitored,
     /// A Linux host's BMC is absent or does not answer.
     BmcMissing,
     /// A host whose last word of a service is an update running has been silent long enough that
@@ -110,6 +113,7 @@ impl Kind {
             Self::UnexpectedReboot => "unexpected_reboot",
             Self::ServiceUnhealthy => "service_unhealthy",
             Self::ServiceCrashLoop => "service_crash_loop",
+            Self::HostNotMonitored => "host_not_monitored",
             Self::BmcMissing => "bmc_missing",
             Self::SilentWhileUpdating => "silent_while_updating",
             Self::HostRefusesJobs => "host_refuses_jobs",
@@ -150,6 +154,7 @@ impl Kind {
             | Self::StorageFailing
             | Self::UnexpectedReboot
             | Self::ServiceUnhealthy
+            | Self::HostNotMonitored
             | Self::BmcMissing
             | Self::HostRefusesJobs => proto::AlertSeverity::Warning,
         }
@@ -173,6 +178,7 @@ impl Kind {
                 | Self::UnexpectedReboot
                 | Self::ServiceUnhealthy
                 | Self::ServiceCrashLoop
+                | Self::HostNotMonitored
                 | Self::BmcMissing
                 | Self::HostRefusesJobs
         )
@@ -208,6 +214,7 @@ impl Kind {
             Self::UnexpectedReboot => proto::AlertKind::UnexpectedReboot,
             Self::ServiceUnhealthy => proto::AlertKind::ServiceUnhealthy,
             Self::ServiceCrashLoop => proto::AlertKind::ServiceCrashLoop,
+            Self::HostNotMonitored => proto::AlertKind::HostNotMonitored,
             Self::BmcMissing => proto::AlertKind::BmcMissing,
             Self::SilentWhileUpdating => proto::AlertKind::SilentWhileUpdating,
             Self::HostRefusesJobs => proto::AlertKind::HostRefusesJobs,
