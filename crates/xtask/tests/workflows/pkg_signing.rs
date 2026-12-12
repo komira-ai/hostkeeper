@@ -61,7 +61,7 @@ pub const ALWAYS: &str = "${{ always() }}";
 pub const SUMS_IF: &str = "${{ !cancelled() && !failure() }}";
 
 /// How `build-macos` builds hostkeeper's pkg: into `pkg/`.
-pub const BUILD_PKG: &str = "cargo xtask release macos-pkg --version \"$RELEASE_VERSION\" --binary target/release/hostkeeper --gh \"$RUNNER_TEMP/gh-pinned/gh\" --trusted-root \"$RUNNER_TEMP/trusted_root.json\" --stage \"$RUNNER_TEMP/pkg-root\" --out pkg";
+pub const BUILD_PKG: &str = "cargo xtask release macos-pkg --version \"$RELEASE_VERSION\" --binary target/release/hostkeeper --gh \"$RUNNER_TEMP/gh-pinned/gh\" --trusted-root packaging/sigstore/trusted_root.json --stage \"$RUNNER_TEMP/pkg-root\" --out pkg";
 
 /// How `build-macos` builds hello's `.pkg`: into `pkg/`, beside the installer.
 pub const BUILD_HELLO_PKG: &str = "cargo xtask release macos-pkg --service hello --version \"$RELEASE_VERSION\" --binary target/release/hello --stage \"$RUNNER_TEMP/hello-pkg-root\" --out pkg";

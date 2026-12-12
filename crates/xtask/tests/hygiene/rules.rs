@@ -83,7 +83,7 @@ pub fn entries(text: &str) -> Vec<String> {
 pub const LICENCE_FILE: &str = "LICENSE";
 
 /// The Sigstore trusted root, verbatim as `gh attestation trusted-root` prints it, with the dates
-/// Sigstore's keys are valid from (trusted-root.yml compares it byte for byte with the live one):
+/// Sigstore's keys are valid from (`cargo xtask trusted-root` compares it byte for byte with the live one):
 /// the other file the date rule does not read. Every other rule reads it.
 pub const TRUSTED_ROOT_FILE: &str = "packaging/sigstore/trusted_root.json";
 
