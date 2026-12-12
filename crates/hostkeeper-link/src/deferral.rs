@@ -2,11 +2,14 @@
 //! before which the loop does not run that target again (design 5.2 step 6, 8.3).
 //!
 //! **On disk.** One file per service, [`DEFERRAL_FILE`] in the service's step-record directory
-//! (`<state-dir>/<service>/`), beside the step records. The time is in unix seconds, because a
-//! restart has no memory of the monotonic clock. The schema is the one kbf's agent gives its own
-//! deferral file (`defer-<unit>` in its state directory), `{"target", "reason",
-//! "retry_after_unix"}` and nothing else, so either program reads a file of the other's schema; a
-//! key added later is ignored by both (formats change additively).
+//! (`<state-dir>/<service>/`), beside the step records. A write makes that directory, mode 0700
+//! as the executor makes it, when it is not there: a first install that ends deferred before
+//! it placed anything (a fetch that failed) has none yet. The state directory itself is never
+//! made. The time is in unix seconds, because a restart has no memory of the monotonic clock.
+//! The schema is the one kbf's agent gives its own deferral file (`defer-<unit>` in its state
+//! directory), `{"target", "reason", "retry_after_unix"}` and nothing else, so either program
+//! reads a file of the other's schema; a key added later is ignored by both (formats change
+//! additively).
 //!
 //! Every access goes through a handle on the service's directory, opened without following a
 //! link and refused unless it is a directory owned by the daemon's user and closed to writes by
@@ -18,7 +21,9 @@
 //! **In memory.** [`Book`] is the loop's view: it reads a service's file once, keeps the
 //! deferral in memory from then on, caps it at [`MAX_RETRY_SECS`] from now at every read, and
 //! writes every change. A write that fails is kept in memory and tried again at every heartbeat,
-//! so a disk error never lets a target run before its retry time.
+//! so a disk error never lets a target run before its retry time, nor holds it after; the
+//! failure is logged once, and again only when it fails another way or after a write that
+//! succeeded.
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
@@ -214,14 +219,25 @@ impl Deferrals {
             .ok_or(DeferralError::Grammar { path })
     }
 
-    /// Records `deferral` for `service`, durably. A temporary file left by a crash is removed
-    /// first, never written through.
+    /// Records `deferral` for `service`, durably. The service's directory is made, mode 0700,
+    /// when it is not there. A temporary file left by a crash is removed first, never written
+    /// through.
     ///
     /// # Errors
-    /// The service's directory cannot be used or does not take it; the file it had is left as
-    /// it was.
+    /// The service's directory cannot be made or used, or does not take it; the file it had is
+    /// left as it was.
     pub fn save(&self, service: &ServiceName, deferral: &Deferral) -> io::Result<()> {
+        let path = self.dir.join(service.as_str());
+        let made = match rustix::fs::mkdirat(CWD, &path, Mode::RWXU) {
+            Ok(()) => true,
+            Err(Errno::EXIST) => false,
+            Err(e) => return Err(e.into()),
+        };
         let dir = self.directory(service)?;
+        if made {
+            // 0700 whatever the umask took from it, as the executor sets its directories.
+            rustix::fs::fchmod(&dir, Mode::RWXU)?;
+        }
         remove(&dir, TEMP_FILE)?;
         let body = serde_json::to_vec(&OnDisk {
             target: deferral.target.as_str().to_owned(),
@@ -272,12 +288,14 @@ struct Slot {
 }
 
 /// The loop's deferrals: each service's file read once, then kept in memory and written at
-/// every change; a write that failed is tried again by [`Book::flush`].
+/// every change; a write that failed is tried again by [`Book::flush`], and said once.
 pub(crate) struct Book {
     files: Deferrals,
     known: BTreeMap<String, Slot>,
     /// The services whose file does not yet hold what memory holds.
     unwritten: BTreeSet<String>,
+    /// The failure of the last write of each service whose last write failed, as it was logged.
+    failed: BTreeMap<String, String>,
 }
 
 impl Book {
@@ -286,6 +304,7 @@ impl Book {
             files: Deferrals::new(state_dir),
             known: BTreeMap::new(),
             unwritten: BTreeSet::new(),
+            failed: BTreeMap::new(),
         }
     }
 
@@ -351,8 +370,8 @@ impl Book {
         self.flush(log);
     }
 
-    /// Writes what memory holds and the files do not; a write that fails is logged and stays to
-    /// be tried again.
+    /// Writes what memory holds and the files do not; a write that fails stays to be tried
+    /// again, and is logged unless the last try of the service failed the same way.
     pub(crate) fn flush(&mut self, log: &dyn Log) {
         let mut written = Vec::new();
         for (key, slot) in &self.known {
@@ -365,14 +384,21 @@ impl Book {
             };
             match done {
                 Ok(()) => written.push(key.clone()),
-                Err(e) => log.line(&format!(
-                    "error: the deferral of {} is not written: {e}",
-                    slot.service
-                )),
+                Err(e) => {
+                    let line = format!(
+                        "error: the deferral of {} is not written: {e}",
+                        slot.service
+                    );
+                    if self.failed.get(key) != Some(&line) {
+                        log.line(&line);
+                        self.failed.insert(key.clone(), line);
+                    }
+                }
             }
         }
         for key in written {
             self.unwritten.remove(&key);
+            self.failed.remove(&key);
         }
     }
 }

@@ -3,7 +3,9 @@
 //! ran. It is sent at once under an entry of the service absent at the verdict's target, until
 //! the coordinator acknowledges it; nothing is listed for an unlisted service with no verdict.
 
-use hostkeeper_link::testing::{FakeSink, World};
+use std::os::unix::fs::MetadataExt;
+
+use hostkeeper_link::testing::{FakeSink, START_UNIX, World};
 use hostkeeper_link::{
     Acknowledged, Feature, Health, Liveness, Observed, Order, OrderResult, Outcome, Reason, Reply,
 };
@@ -218,5 +220,112 @@ fn the_verdicts_of_an_unlisted_service_go_oldest_first_with_verdict_acks() {
     assert_eq!(
         entry(&rig, 3, "web").and_then(|web| web.last_update),
         Some(verdict(&first, Outcome::Succeeded))
+    );
+}
+
+/// An executor that defers try 1 of every order `fetch_failed` for 60 seconds, as the daemon
+/// defers an install whose fetch failed, and lets every later try succeed.
+fn fetch_failing_once() -> FakeSink {
+    FakeSink::new(|order: &Order, target| {
+        if order.order_try > 1 {
+            return hostkeeper_link::testing::verdict(order, target, Outcome::Succeeded);
+        }
+        let mut result = hostkeeper_link::testing::verdict(
+            order,
+            target,
+            Outcome::Deferred {
+                retry_after_secs: 60,
+            },
+        );
+        result.reason = Some(Reason::new("fetch_failed").expect("a reason"));
+        result
+    })
+}
+
+/// Catches the deferral of a first install that cannot be written because the service has no
+/// step-record directory yet (it is made once an install gets past its fetch), said at every
+/// heartbeat, and a first install not tried again after its retry time: try 1 of the install of
+/// `web`, which the step records do not list and which has no directory, ends deferred; the
+/// heartbeat that sends the verdict writes the deferral in a new directory of `web`, owner only;
+/// try 2 is not run before the retry time and is run at it; once the records list `web`, the
+/// heartbeat carries try 2's verdict to a coordinator that advertises `verdict-acks-v1` (which
+/// never acknowledges a deferral: it is sent as no verdict), and the deferral is gone. The log
+/// holds the line of each try's verdict and the held try's line, and nothing else.
+#[test]
+fn a_first_install_deferred_before_it_has_a_directory_is_written_and_tried_again() {
+    let rig = Rig::with_world(
+        "unlisted-first-install-deferred",
+        World::with_orders(fetch_failing_once()),
+    );
+    rig.install(vec![recorded("x", "1.0")]);
+    let mut heartbeater = rig.heartbeater();
+    let features = [Feature::DeferredV1, Feature::VerdictAcksV1];
+    let first = install("install-1", 1, "web", "2.0");
+    let second = install("install-1", 2, "web", "2.0");
+    rig.world
+        .link
+        .answer(Ok(reply(Some(first.clone()), &features)));
+    heartbeater.beat_once();
+    assert!(rig.world.dispatch.run_next());
+    rig.world.link.answer(Ok(reply(None, &features)));
+    heartbeater.beat_once();
+
+    let dir = rig.service_dir("web");
+    let file = dir.join(hostkeeper_link::deferral::DEFERRAL_FILE);
+    let written: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&file).expect("the deferral is written"))
+            .expect("JSON");
+    assert_eq!(
+        written,
+        serde_json::json!({
+            "target": "2.0",
+            "reason": "fetch_failed",
+            "retry_after_unix": START_UNIX + 60,
+        })
+    );
+    let mode = std::fs::metadata(&dir).expect("the directory").mode();
+    assert_eq!(mode & 0o777, 0o700);
+    let web = entry(&rig, 1, "web").expect("web is listed");
+    assert_eq!(web.health, Health::Absent);
+    assert_eq!(web.deferred.map(|report| report.retry_after_secs), Some(60));
+
+    rig.world
+        .link
+        .answer(Ok(reply(Some(second.clone()), &features)));
+    heartbeater.beat_once();
+    assert_eq!(rig.world.dispatch.pending(), 0, "held until the retry time");
+    rig.world.clock.advance(60);
+    rig.world
+        .link
+        .answer(Ok(reply(Some(second.clone()), &features)));
+    heartbeater.beat_once();
+    assert!(
+        rig.world.dispatch.run_next(),
+        "try 2 runs at the retry time"
+    );
+    rig.install(vec![recorded("web", "2.0"), recorded("x", "1.0")]);
+    rig.world.link.answer(Ok(reply(None, &features)));
+    heartbeater.beat_once();
+
+    let web = entry(&rig, 4, "web").expect("web is listed");
+    assert_eq!(web.health, Health::Healthy);
+    assert_eq!(web.last_update, Some(verdict(&second, Outcome::Succeeded)));
+    assert_eq!(web.deferred, None);
+    assert!(!file.exists(), "try 2's verdict ends the deferral");
+    assert_eq!(
+        rig.world.log.lines(),
+        [
+            "order install-1 try 1 of web, which is not installed, ended deferred: fetch_failed: \
+             it is sent with web listed absent"
+                .to_owned(),
+            format!(
+                "order install-1 try 2 of web is not run: deferred until unix second {}",
+                START_UNIX + 60
+            ),
+            // Try 2's verdict is taken before the heartbeat reads the records that list `web`.
+            "order install-1 try 2 of web, which is not installed, ended succeeded: it is sent \
+             with web listed absent"
+                .to_owned(),
+        ]
     );
 }
