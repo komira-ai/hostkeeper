@@ -16,7 +16,8 @@ them over komira's gRPC runtime in the steps that port them.
 
 A message is a struct with one field per proto field, in the order the `.proto` declares them, made with every
 field given. A field with presence (`optional`, or a message) is an `Optional`, a repeated field a `List`, a map a
-`Dict`, and an enum its value's number. A `oneof` is the number of its set arm (`_oneof0_case`: 0 for none, then
+`Dict`, and an enum a struct over its value's number (`Platform(Platform.PLATFORM_LINUX_X86_64)`, read as
+`.value`). A `oneof` is the number of its set arm (`_oneof0_case`: 0 for none, then
 1, 2, ... in declaration order) and one `Optional` per arm. A proto field named like a Mojo keyword ends in `_`
 (`Order.try_`, `Order.abort_`, `UpdateResult.class_`).
 
@@ -80,7 +81,8 @@ field-number order: `HeartbeatRequest` declares `ssh`, field 13, after fields 14
 `BUCK` declares the package with `hostkeeper_proto_library` (`defs.bzl`), which runs komira's Mojo proto toolchain
 (`toolchains/BUCK`, whose plugin is the program of `crates/hostkeeper-mojo-protoc`) over
 `//crates/hostkeeper-proto:proto` with `messages_only=true`. The generated files are committed in
-`generated/hostkeeper_proto/`; `:hostkeeper_proto_fresh` holds them to the generator byte for byte, and the package
+`generated/hostkeeper_proto/` (not yet: they do not compile against komira at the pinned commit; the design page,
+section 4, "What step H1 settled", says why and what moves them in); `:hostkeeper_proto_fresh` holds them to the generator byte for byte, and the package
 is not built while they differ. After a change to a `.proto` file, regenerate them with
 
     buck2 run komira//tools/build/gen:regen -- hostkeeper//src/hostkeeper_proto:hostkeeper_proto

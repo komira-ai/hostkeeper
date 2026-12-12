@@ -20,8 +20,8 @@
 //!
 //! In a Rust file a bare dotted name counts only inside a comment or a string, as found by a small
 //! lexical scan of the whole file (`rust_text`), and so in a Mojo file (`mojo_text`), and a name
-//! followed by `(` never counts, so field and method access is not read as a host. A name whose last label is a top-level domain
-//! and also a common file extension (`FILE_SUFFIXES`) is a file name when it has two labels or
+//! followed by `(` never counts, so field and method access is not read as a host. A name whose
+//! last label is a top-level domain and also a common file extension (`FILE_SUFFIXES`) is a file name when it has two labels or
 //! is part of a path, and a host otherwise. In a TOML file a table header is not
 //! read for bare names.
 

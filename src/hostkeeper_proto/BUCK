@@ -8,7 +8,9 @@ load(":defs.bzl", "hostkeeper_proto_library")
 #   from hostkeeper_proto.agent import HeartbeatRequest, HeartbeatResponse
 #   from hostkeeper_proto.release import Target
 #
-# The generated files are committed in generated/hostkeeper_proto/; `:hostkeeper_proto_fresh` holds them to the
+# The generated files are committed in generated/hostkeeper_proto/ (not yet: they do not compile against komira at the
+# pinned commit, docs/design/mojo-hostkeeper.md section 4, "What step H1 settled"; until then this target says to
+# regenerate and fails); `:hostkeeper_proto_fresh` holds them to the
 # generator byte for byte and fails with the command that regenerates them:
 #   buck2 run komira//tools/build/gen:regen -- hostkeeper//src/hostkeeper_proto:hostkeeper_proto
 # The messages conform to komira's `proto_codec` (`encode_proto`, `decode_proto`, and the proto3 JSON forms).

@@ -98,6 +98,8 @@ mod tests {
             at(4)
         );
         assert_eq!(found(&format!("var s = '''\n{name}\n'''")), at(2));
+        // An unclosed docstring runs to the end of the file.
+        assert_eq!(found(&format!("var s = \"\"\"\nfirst\n{name}")), at(3));
 
         for text in [
             format!("var a = {code}"),

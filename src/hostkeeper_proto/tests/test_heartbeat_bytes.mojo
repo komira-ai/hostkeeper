@@ -5,8 +5,8 @@
 #
 # The fixture is crates/hostkeeper-proto/tests/fixtures/agent_wire.hex, which
 # the Rust tests of crates/hostkeeper-proto/tests/agent_wire.rs hold prost to:
-# so a heartbeat a Mojo daemon sends is the one a Rust daemon sends, byte for
-# byte, and a heartbeat a newer daemon sends is read by this one as the Rust
+# so this heartbeat, as a Mojo daemon sends it, is the one a Rust daemon sends,
+# byte for byte, and a heartbeat a newer daemon sends is read by this one as the Rust
 # coordinator reads it.
 # =============================================================================
 

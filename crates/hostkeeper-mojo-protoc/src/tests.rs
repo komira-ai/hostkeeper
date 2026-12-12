@@ -74,7 +74,7 @@ fn bytes_that_are_no_request_are_answered_with_an_error() {
     );
 }
 
-/// A reader or a writer that fails.
+/// A reader that fails.
 struct Broken;
 
 impl std::io::Read for Broken {
@@ -83,19 +83,29 @@ impl std::io::Read for Broken {
     }
 }
 
-impl std::io::Write for Broken {
-    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-        Err(std::io::Error::other("the output is gone"))
+/// A writer that fails: at its first write when `refuses_writes`, and otherwise at its flush,
+/// after taking every byte.
+struct Failing {
+    refuses_writes: bool,
+}
+
+impl std::io::Write for Failing {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if self.refuses_writes {
+            return Err(std::io::Error::other("the output is gone"));
+        }
+        Ok(bytes.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
+        Err(std::io::Error::other("the output is not flushed"))
     }
 }
 
 /// Asserts that `run` writes exactly the response to what it read, that an input it cannot read
-/// writes nothing and fails with the reader's error, and that an output it cannot write fails
-/// with the writer's error; and the exit status of each.
+/// writes nothing and fails with the reader's error, and that an output it cannot write, or
+/// cannot flush, fails with the writer's error; and the exit status of each. It catches a `run`
+/// that drops an I/O error or ends without flushing what it wrote.
 #[test]
 fn run_writes_the_response_or_fails_with_the_io_error() {
     let mut output = Vec::new();
@@ -113,9 +123,25 @@ fn run_writes_the_response_or_fails_with_the_io_error() {
     assert!(untouched.is_empty());
     assert_eq!(exit_code(unread), std::process::ExitCode::FAILURE);
 
-    let unwritten = run(request().as_slice(), Broken);
+    let unwritten = run(
+        request().as_slice(),
+        Failing {
+            refuses_writes: true,
+        },
+    );
     assert_eq!(
         unwritten.map_err(|error| error.to_string()),
         Err("the output is gone".to_owned())
+    );
+
+    let unflushed = run(
+        request().as_slice(),
+        Failing {
+            refuses_writes: false,
+        },
+    );
+    assert_eq!(
+        unflushed.map_err(|error| error.to_string()),
+        Err("the output is not flushed".to_owned())
     );
 }

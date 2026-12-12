@@ -5,8 +5,8 @@
 #
 # The fixture is crates/hostkeeper-proto/tests/fixtures/agent_wire.hex, which
 # the Rust tests of crates/hostkeeper-proto/tests/agent_wire.rs hold prost to:
-# so an answer a Mojo coordinator sends is the one a Rust coordinator sends,
-# byte for byte, and a Mojo daemon reads an answer of a newer coordinator as
+# so this answer, as a Mojo coordinator sends it, is the one a Rust coordinator
+# sends, byte for byte, and a Mojo daemon reads an answer of a newer coordinator as
 # the Rust daemon reads it.
 # =============================================================================
 
