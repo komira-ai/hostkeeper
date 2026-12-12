@@ -152,7 +152,7 @@ update after its verdict), which `tests/digest_change.rs` holds.
   through it on a device), B23 (`install` and `uninstall`, but no assignment of services).
 - Not yet: B12, B15, B20, B21.
 
-# The update coordinator
+## The update coordinator
 
 The same tag (`v0.0.64`) and commit (`8f90d0604794f3fee057e71647c7e1c1e034fa2e`) as above. The
 update coordinator moved here with the crates it stands on. It is imported with four cuts, listed
@@ -161,7 +161,7 @@ flag, and the desired-state file format stays kbf's; and the narrowing described
 rollout rules that ordered roles and services or counted hosts up are cut, operator tokens are
 named, and every change is audited to a file.
 
-## Crates of the coordinator import
+### Crates of the coordinator import
 
 | kbf | hostkeeper | what it holds |
 |---|---|---|
@@ -182,7 +182,7 @@ named, and every change is audited to a file.
 | certificate role prefix `urn:kbf:role:` | `urn:hostkeeper:role:` (flag `--role-uri-prefix`) |
 | certificate host-role prefix `urn:kbf:host-role:` | `urn:hostkeeper:host-role:` (flag `--host-role-uri-prefix`) |
 
-## What does not change
+### What does not change
 
 - The routes `/v1/heartbeat`, `/v1/desired`, `/v1/convergence`, `/v1/status` and `/v1/operator`,
   and their JSON, including the `node_id` key of the status and of the operations file.
@@ -195,7 +195,7 @@ named, and every change is audited to a file.
 - The error codes of the endpoints.
 - The platform strings `linux-x86_64`, `linux-arm64` and `darwin-arm64`.
 
-## What changed
+### What changed
 
 - **The rollout file is data** (superseded by HG8: `serve` now refuses `--rollout-file`; see
   [From roles to host groups](#from-roles-to-host-groups)). `--rollout-file` names the TOML file that defines every service
@@ -208,7 +208,7 @@ named, and every change is audited to a file.
   `false`; see the assignment below), `bake_beats`, `canary`, `stages` (the service's update plan:
   1 to 16 percents rising to 100, each a number or a table with `percent` and `advance`, `"auto"`
   or `"manual"`; by default `[1, 10, 50, 100]`; see
-  [rollout-update-plans.md](docs/design/rollout-update-plans.md)), `rollback`,
+  [rollout-update-plans.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/rollout-update-plans.md)), `rollback`,
   `rollback_after_failed`, `min_version` and `defer_backoff`. A table refuses a key it does not
   know, naming it.
 - **Removed from the rollout file.** Each of these is refused by name, none is ignored: the
@@ -283,8 +283,7 @@ named, and every change is audited to a file.
   [host groups](#from-roles-to-host-groups): `serve` reads no rollout file). It decides, and with no flag none of these applies:
   - the top-level version, health, last update and updating fields of a heartbeat belong to it;
     with no legacy service they belong to no service and only the `services` list counts;
-  - a heartbeat with no `services` list (absent, or dropped as bad) is refused with `400
-    bad_request` when no legacy service is set;
+  - a heartbeat with no `services` list (absent, or dropped as bad) is refused with `400 bad_request` when no legacy service is set;
   - a reserved name in the strict heartbeat reader is gone: with a legacy service, a `services`
     list naming it is dropped as a bad list is (it is the top level of a heartbeat, not a
     service); with none, no name is reserved;
@@ -331,7 +330,7 @@ named, and every change is audited to a file.
   - typed errors replace text in the issuer-key fetch (`FetchError`) and in `Selector::new`
     (`SelectorError`); their texts are kbf's.
 
-## Left behind
+### Left behind
 
 - `kbf-tls`: `incoming.rs`, `sni.rs`, the tonic integration and their tests.
 - The container unit test and the packaging of kbf's coordinator image.
@@ -340,7 +339,7 @@ named, and every change is audited to a file.
   `--rollout-file` (not read by `serve` since HG8), and the copies the tests use are recorded in
   `crates/hostkeeper-coordinator/tests/fixtures/recorded/`.
 
-## The back-out rule
+### The back-out rule
 
 Until kbf retires its agent, this coordinator never writes a key or a schema that the last kbf
 coordinator refuses to read, so a deployment can go back to kbf's coordinator on the files this one
@@ -353,7 +352,7 @@ and require, against which what this coordinator writes is checked. The audit fi
 `<ops-file>.audit` is a new file beside the operations file, which kbf's coordinator does not
 read; `by` in the ring is the token's name, and kbf reads any text there.
 
-## Starting this coordinator on kbf's files
+### Starting this coordinator on kbf's files
 
 Superseded by HG8: `serve` refuses `--rollout-file` now, so the command below no longer starts
 ([From roles to host groups](#from-roles-to-host-groups)).
@@ -361,7 +360,7 @@ Superseded by HG8: `serve` refuses `--rollout-file` now, so the command below no
 A kbf deployment starts `hostkeeper-coordinator serve` on its old files with its old certificates
 by adding four flags to the flags it already passes:
 
-```
+```text
 --rollout-file kbf.services.toml --legacy-service kbf \
   --role-uri-prefix urn:kbf:role: --host-role-uri-prefix urn:kbf:host-role:
 ```
@@ -369,7 +368,7 @@ by adding four flags to the flags it already passes:
 where `kbf.services.toml` holds `name = "kbf"` and its four roles (and the definition of any other
 service the deployment served). The old `--services-file` spelling still works.
 
-## Tests that hold the coordinator import
+### Tests that hold the coordinator import
 
 - `decisions_equal_kbf_except_where_a_cut_rule_decided`: the decisions and convergence answers of
   this coordinator on heartbeat sequences recorded from kbf are kbf's bytes, except the seven
@@ -405,7 +404,7 @@ service the deployment served). The old `--services-file` spelling still works.
 - `hygiene_lint_passes_the_tree` (`xtask`): the fixtures recorded from kbf name no internal host,
   date or address.
 
-# The MDM kit's core
+## The MDM kit's core
 
 The pure core of the MDM kit (docs/design/hostkeeper-mdm.md, section 8, task M2) was imported
 from kbf's `main` at commit `5d7a2c405f9e23949661ee1e2b34fc029a623cbd`, where it is the crate
@@ -423,7 +422,7 @@ M6a deletes it.
 | example user and directories `js-mdm`, `/var/lib/js-mdm`, `/etc/js-mdm`, `/opt/js-mdm/bin` | `hostkeeper-mdm`, `/var/lib/hostkeeper-mdm`, `/etc/hostkeeper-mdm`, `/opt/hostkeeper-mdm/bin` |
 | example profile identifier `com.example.mdm` | `com.example.hostkeeper.mdm` |
 
-## What changed
+### What changed
 
 The fixes of komira-ai/kbf#2248 that the design gives this task, each with a test that fails on
 the crate as it was copied (the first commit of the import):
@@ -451,19 +450,19 @@ the crate as it was copied (the first commit of the import):
 The other items of komira-ai/kbf#2248 belong to the ports of `host-step` and `mdm-host` (design
 section 12, tasks M3 and M4).
 
-## Left behind
+### Left behind
 
 - The ignored test `installed_host`, a manual hook that compared a render with the files of a host
   read by hand. `render::manifest` stays.
 
-## Tests that hold the MDM core import
+### Tests that hold the MDM core import
 
 `crates/hostkeeper-mdm-core/tests/kbf_port.rs`: rendered with kbf's names
 (`tests/kbf_f89ed5c/kbf_names.conf`), the units, the Caddyfile, the enrollment profile, the ADE
 profile, the pins and the SCEP and DEP arguments equal kbf-deploy's own files, except the three
 differences that file names (comment wording, the slice's `Description=`, `auto_advance_setup`).
 
-# The MDM kit's binary
+## The MDM kit's binary
 
 The binary of the MDM kit (docs/design/hostkeeper-mdm.md, section 8, task M4) was imported from
 kbf's `main` at the commit the core came from, `5d7a2c405f9e23949661ee1e2b34fc029a623cbd`, where it
@@ -481,7 +480,7 @@ with a test that fails on that first one.
 | the flag `--config` of `install`, `tls` and `verify` | `--settings` (design section 3) |
 | example user, unit prefix and directories `js-mdm`, `/var/lib/js-mdm`, `/etc/js-mdm`, `/opt/js-mdm/bin` | as the core: `hostkeeper-mdm`, `/var/lib/hostkeeper-mdm`, `/etc/hostkeeper-mdm`, `/opt/hostkeeper-mdm/bin` |
 
-## What changed
+### What changed
 
 What the move itself changed, without a change of behaviour:
 
@@ -572,12 +571,12 @@ crate as it was moved:
   `the_whole_output_of_a_dry_run_is_the_plan_and_shows_no_secret`,
   `the_whole_output_of_a_dry_run_and_an_apply_holds_no_dns_credential`).
 
-## Tests that hold the MDM binary import
+### Tests that hold the MDM binary import
 
 The tests kbf's crate had are kept, renamed to hostkeeper's names, in
 `crates/hostkeeper-mdm/tests/`; each fix above adds its own.
 
-# The MDM kit's push-cert and dep verbs
+## The MDM kit's push-cert and dep verbs
 
 The verbs `push-cert` and `dep` (`get-cert`, `upload-token`, `define-profile`, `assign`) of the
 MDM kit's binary (docs/design/hostkeeper-mdm.md, section 8, task M5) were ported from the `mdm`
@@ -591,7 +590,7 @@ M6a deletes it. Its `erase-request` verb is not ported: the design leaves erase 
 | `kbf-deploy mdm dep <verb> --config FILE` | `hostkeeper-mdm dep <verb> --settings FILE` |
 | the API calls on loopback over a raw socket | `crates/hostkeeper-mdm/src/api.rs`: the same calls through the injected `Loopback`, whose real client is ureq to `127.0.0.1` only |
 
-## What changed
+### What changed
 
 - **The enrollment profile is mode 0640, root's and the service group's.** kbf wrote it 0600 and
   the service user's, so the service could rewrite the file it serves. The proxy reads it through
@@ -611,7 +610,7 @@ M6a deletes it. Its `erase-request` verb is not ported: the design leaves erase 
 
 ## From roles to host groups
 
-Build item HG8 of [hostgroups.md](docs/design/hostgroups.md) (design sections 9.1 and 10) retires
+Build item HG8 of [hostgroups.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/hostgroups.md) (design sections 9.1 and 10) retires
 the rollout file, the roles and the operator's assignments as ways to place a service. The `serve`
 of this release is always in group mode, and a store that placed hosts by roles moves to groups
 through the operator API
@@ -665,8 +664,7 @@ Three verbs that an operator ran by hand once are gone. The coordinator's verbs 
   roles to groups goes through the operator API, in
   [hostgroups.md](docs/operations/hostgroups.md#moving-a-fleet-from-roles-to-host-groups). A
   `--apply` of release 0.1.253 that stopped partway left `<state-file>.migrate-unfinished`, and
-  `serve` and `backup` still refuse it: `<state-file>.migrate-unfinished: a host-groups migrate
-  --apply of release 0.1.253 stopped partway; restore the backup taken before it`; `restore` and
+  `serve` and `backup` still refuse it: `<state-file>.migrate-unfinished: a host-groups migrate --apply of release 0.1.253 stopped partway; restore the backup taken before it`; `restore` and
   `export` take it, in their targets, for state already there.
 - **`hostkeeper-coordinator import`**: there is no conversion from the file store to the database.
   A farm stays on the file store, or starts a database coordinator and enrolls its hosts again.

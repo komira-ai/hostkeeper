@@ -14,7 +14,7 @@ coordinator's side (its flags, its CA, its state files) is
 
 `hk` is the operator's command line. It is one program, in the release asset
 `hk-<version>-<platform>.tar.gz` (`linux-x86_64`, `linux-arm64` or `macos-arm64`), verified and
-unpacked as [verify-a-release.md](../deploy/verify-a-release.md) says; it needs nothing else
+unpacked as [verify-a-release.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/verify-a-release.md) says; it needs nothing else
 installed. Only its owner may read its `--token-file` (mode 0600): `hk` refuses a file its
 group or others may read.
 
@@ -34,7 +34,7 @@ data MAC, or a serial; it holds at most 16 data MACs, and none of them may be th
 are written as six pairs of hex digits separated all by `:` or all by `-`, or as twelve hex
 digits, in either case, and are kept as lower-case `aa:bb:cc:dd:ee:ff`.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment add-record --host-id web-17 --host-group web \
     --data-macs 00:00:5e:00:53:01 --data-macs 00:00:5e:00:53:02 \
@@ -71,12 +71,12 @@ A coordinator that holds no host group yet refuses every `--host-group`
 API ([hostgroups.md](hostgroups.md#moving-a-fleet-from-roles-to-host-groups)); `add-record` and
 `approve` name the group of each record and approval.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment list-records --limit 50
 ```
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment remove-record --host-id web-17 --reason "wrong BMC MAC"
 ```
@@ -93,7 +93,7 @@ heartbeat: `HOST_HELD_NONE` (no host by that id), `HOST_HELD_APPROVED` (approved
 `HOST_HELD_DENIED` (retired with `hosts retire`, an update still in flight) or
 `HOST_HELD_RETIRED` (retired, final). A coordinator without enrollment answers
 `HOST_HELD_UNSPECIFIED`. `pxe` offers a network install only for a record whose
-`hostHeld` is `HOST_HELD_NONE` ([network install](../design/network-install.md), section 3), so a
+`hostHeld` is `HOST_HELD_NONE` ([network install](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/network-install.md), section 3), so a
 retired host's record keeps its machine from being reinstalled by accident. There is no call that
 reads one record by host id: list the records and find it. The coordinator keeps at most 10000 records (`capacity` past them).
 
@@ -101,13 +101,12 @@ The console's Inventory page is one table with five fields per server: Server na
 Notes and Memory. It lists the records, adds a server in its last row, edits a row's MACs and notes (`update-record`) and
 removes a row (`remove-record`, after a confirmation). Memory is the memory installed in the server and how many
 modules hold it (`256 GiB in 16 modules`), which the host's hardware is judged against
-([host-health-alerts.md](../design/host-health-alerts.md) section 4.3): an edited row has a field for the size
+([host-health-alerts.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/host-health-alerts.md) section 4.3): an edited row has a field for the size
 (`256 GiB`, `1536 MiB`, `1 TiB`; a number alone is GiB, in whole bytes) and one for the count of modules; both are
 sent with the edit (`update-record`'s `installed_memory_bytes` and `memory_modules`) only when they change, both or
 neither, and emptying both clears the record's memory. A server added in the last row has no memory: set it with
 Edit. Beside a server's name it says `enrolled` when a host
-is enrolled against the record, `recorded at enrollment` for a record the coordinator wrote, and `no data
-MAC` for a record that holds none (a Mac's record written from its claims holds only its serial: add the
+is enrolled against the record, `recorded at enrollment` for a record the coordinator wrote, and `no data MAC` for a record that holds none (a Mac's record written from its claims holds only its serial: add the
 Mac's data MAC with Edit). On its first page it also lists every enrolled host no record matches, one row
 each, `enrolled, no record`, with nothing to edit: a host whose claims gave no record (below), or one
 that matches several. The page reads the hosts with `hosts list`; when that is refused it says so
@@ -125,9 +124,7 @@ the coordinator writes the host's record itself, right after the approval, from 
 claimed when it enrolled: its host id, a Mac's serial, the data MACs among its claimed addresses
 that are universally administered (a bridge's or a virtual machine's made-up MAC is left out), at
 most 16, and its BMC MAC. The record is added by `coordinator` (`added_by`, a name no token may
-take) with the notes `Recorded at enrollment from the host's claims.` (for a Mac, `...: a Mac
-(darwin-arm64).`), and is audited `record_add` by `coordinator`, its reason starting `at
-enrollment, from the host's claims`. It names no host group and has no window, so it approves
+take) with the notes `Recorded at enrollment from the host's claims.` (for a Mac, `...: a Mac (darwin-arm64).`), and is audited `record_add` by `coordinator`, its reason starting `at enrollment, from the host's claims`. It names no host group and has no window, so it approves
 nothing: a second key that claims the same serial or MAC waits for an operator, as one that
 matches a closed record does. Its platform is left unstated (a record states one only for a
 Linux server's network install). Edit it as any record (`update-record`), to add a Mac's data MAC
@@ -137,8 +134,7 @@ No record is written when a record already matches the host (one, or several), w
 holds its host id, one of its MACs or its serial (the approval stands; fix the records and add
 the host's own), when the inventory holds 10000 records, when the host claimed neither a Mac
 serial nor such a MAC, or when a Mac's claimed serial is not one a record may hold (1 to 64 of
-letters, digits, `.`, `_` and `-`). The Inventory page lists each such host as `enrolled, no
-record`, and a host the layout places as itself keeps that place.
+letters, digits, `.`, `_` and `-`). The Inventory page lists each such host as `enrolled, no record`, and a host the layout places as itself keeps that place.
 
 Each start of the coordinator does the same for every enrolled host no record matches, so a host
 approved before the coordinator wrote records at an approval is recorded at the next start, its
@@ -160,7 +156,7 @@ The flow for each server, from the operator's side:
 2. Name the host (its host id) and its host group.
 3. Enter the record:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment add-record --host-id web-17 --host-group web \
     --data-macs 00:00:5e:00:53:01 --bmc-mac 00:00:5e:00:53:a1 \
@@ -223,7 +219,7 @@ one whose window you want to move is opened again from now with `open-record`, w
 window fields; the end of the window is audited `record_open` with the reason. A pending request
 that matches it is approved then.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment open-record --host-id web-17 --approve-for-secs 86400 \
     --reason "rack delayed to Thursday"
@@ -245,9 +241,9 @@ is over, or whose record is used, is not installed from the network.
 
 A new Linux machine can instead be installed from the farm LAN, Ubuntu, the deb and the config
 together: [network-install.md](network-install.md). By hand, the deb and the rpm are
-[packaging/linux](../../packaging/linux/README.md). Install one as root:
+[packaging/linux](https://github.com/komira-ai/hostkeeper/blob/main/packaging/linux/README.md). Install one as root:
 
-```
+```text
 dpkg -i hostkeeper_<version>_amd64.deb
 rpm -i hostkeeper-<version>-1.x86_64.rpm
 ```
@@ -257,8 +253,7 @@ directories and enables `hostkeeper.service`. It does not start it, and it place
 
 Place the config:
 
-1. Copy the template: `cp /usr/share/hostkeeper/hostkeeper.toml.template
-   /etc/hostkeeper/hostkeeper.toml`.
+1. Copy the template: `cp /usr/share/hostkeeper/hostkeeper.toml.template /etc/hostkeeper/hostkeeper.toml`.
 2. Replace each of its seven quoted values that holds an `@@NAME@@` placeholder, the quotes and
    the hint included:
 
@@ -293,7 +288,7 @@ Place the config:
 
 The repository entries need no step here: once enrolled, the host's daemon writes
 `/etc/hostkeeper/repositories/` from the coordinator's registry at its first heartbeat, for the
-repositories its services name ([packages-repositories.md](../design/packages-repositories.md)
+repositories its services name ([packages-repositories.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/packages-repositories.md)
 section 3.2, [repository-keys.md](repository-keys.md#put-the-repository-in-the-registry)), and
 announces `apt` from the heartbeat after. Place them by hand only on a host that must install
 from the project's package repository before it reaches the coordinator; the registry's set then
@@ -302,7 +297,7 @@ adopts the files when they are the same bytes, and replaces them otherwise. As r
 1. Make the directory: `install -d -o root -g root -m 0755 /etc/hostkeeper/repositories`.
 2. Fetch the repository's keyring into it:
 
-   ```
+   ```sh no_run
    curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
      --output /etc/hostkeeper/repositories/komira.gpg \
      https://packages.komira.ai/apt/komira-archive-keyring.gpg
@@ -311,7 +306,7 @@ adopts the files when they are the same bytes, and replaces them otherwise. As r
 3. Write one entry per channel, `komira-testing.sources` and `komira-stable.sources`, each one
    stanza. The testing one:
 
-   ```
+   ```text
    Types: deb
    URIs: https://packages.komira.ai/apt
    Suites: testing
@@ -323,7 +318,7 @@ adopts the files when they are the same bytes, and replaces them otherwise. As r
    name a release's entry gives as its `repository`. A host that runs hello's failing-build
    proof ([hello.md](../hello.md), step 4) also gets `komira-testing-fail.sources`, the same with
    `Suites: testing-fail`: the suite that lists that build alone
-   ([package-repositories.md](../deploy/package-repositories.md)). These are the bytes the
+   ([package-repositories.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/package-repositories.md)). These are the bytes the
    registry's repository `komira` is written as (with the suite `testing-fail` listed when the
    proof runs), so the first set the coordinator sends keeps them.
 4. Make every file root's and closed to writes by others:
@@ -338,8 +333,7 @@ The directory holds those files and nothing else. The daemon checks it at its st
 start on any defect: another file, a `.sources` whose name is not 1 to 32 bytes of `[a-z0-9-]`,
 a stanza that is not exactly one `deb` stanza with one `https://` or `file:/` URI, one suite, a
 component and `Signed-By` a keyring of the directory, a key that turns off apt's checks
-(`Trusted`, `Allow-Insecure`, `Allow-Weak`, `Allow-Downgrade-To-Insecure`, `Check-Valid-Until:
-no`), a keyring over 1 MiB, empty, or not of its name's kind (armor is read only from a file
+(`Trusted`, `Allow-Insecure`, `Allow-Weak`, `Allow-Downgrade-To-Insecure`, `Check-Valid-Until: no`), a keyring over 1 MiB, empty, or not of its name's kind (armor is read only from a file
 named `.asc`, so fetch the `.gpg` for a `.gpg` name), or a file not root's or writable by group or others. A host installed by network gets the
 same files from the boot server's `repositories` setting ([network-install.md](network-install.md)).
 Rotating the key is [repository-keys.md](repository-keys.md).
@@ -359,8 +353,7 @@ to the journal (`journalctl -u hostkeeper.service`), each beginning `hostkeeper 
 - `/etc/hostkeeper/repositories: /etc/hostkeeper/repositories/<file>: <why>`: the repository
   entries break a rule of the list above (exit 3); fix or remove the file named, and the next start
   reads the directory again.
-- `the coordinator presents a CA whose SHA-256 is <hex>, not the pinned ca_sha256; nothing was
-  sent`: `ca_sha256` or `coordinator` is wrong.
+- `the coordinator presents a CA whose SHA-256 is <hex>, not the pinned ca_sha256; nothing was sent`: `ca_sha256` or `coordinator` is wrong.
 - `the coordinator could not be reached: Enroll was answered with the status <code>: "<token>"`:
   the coordinator refused the request; the token is in
   [Refusals of the host's calls](#refusals-of-the-hosts-calls).
@@ -370,7 +363,7 @@ shows the key hash ([Check the key hash](#check-the-key-hash)).
 
 ## The pending request and its match
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment list --limit 50
 ```
@@ -440,7 +433,7 @@ A Mac's daemon claims its serial and platform UUID (from `ioreg`) and no Linux c
 matches a Mac request when its serial equals the claimed serial, letters compared without case;
 MACs are not compared. Record a Mac with `--serial` and no MAC:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment add-record --host-id mac-03 --host-group build --serial C02XK1ABJG5J
 ```
@@ -474,7 +467,7 @@ posts to and the key hash to `/run/hostkeeper/enrollment.issue`, and asks the ge
 their prompt again (`agetty --reload`); the deb, the rpm and the boot-image overlay link
 `/etc/issue.d/hostkeeper.issue` to that file, and agetty shows it above the prompt:
 
-```
+```text
 hostkeeper enrollment: pending approval; approve only the request whose key_sha256 is the key sha256 below
   coordinator: https://coordinator.example
   key sha256:  4f2a9c0e8b7d6a5f4e3d2c1b0a99887766554433221100ffeeddccbbaa998877
@@ -489,7 +482,7 @@ printable ASCII only: any other character, and a backslash, is written as `?`.
 
 Without a console, on the node, as root:
 
-```
+```sh no_run
 openssl pkey -inform DER -in /etc/updater/pki/pending/key -pubout -outform DER | sha256sum
 ```
 
@@ -529,7 +522,7 @@ requires `--role`.
 
 A request that matches one record, approved as that record's host id (no `--host-id`):
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment approve --request-id <request-id> --key-sha256 <key-sha256> \
     --host-group web --reason "racked in row 4, key checked on the console"
@@ -537,7 +530,7 @@ hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-
 
 The same, with no group and no reason (the host is put in a group later):
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment approve --request-id <request-id> --key-sha256 <key-sha256>
 ```
@@ -545,7 +538,7 @@ hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-
 A request that matches no record or several, or a renewal, approved under a host id the operator
 names:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment approve --request-id <request-id> --key-sha256 <key-sha256> \
     --host-id web-17 --host-group web --reason "no record yet, key checked on the console"
@@ -567,7 +560,7 @@ naming another group is refused `host_group_differs`, and changes nothing. A hos
 retirement, so an approval that takes a denied host id puts the new key's host in the group it
 names; so does one that replaces a host approved before the coordinator held groups.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment approve --request-id <request-id> --key-sha256 <key-sha256> \
     --host-id web-17 --host-group web --replace true \
@@ -600,14 +593,14 @@ is answered `DENIED`, and a repost of the same key changes nothing. The rejectio
 `enroll_reject` with the request id, the claims and the reason; rejecting a request already
 rejected succeeds and audits nothing.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment reject --request-id <request-id> --reason "not one of ours"
 ```
 
 The same, with no reason (`--reason` may be left out):
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment reject --request-id <request-id>
 ```
@@ -624,11 +617,10 @@ by default) over mutual TLS, and writes nothing while heartbeats succeed; a fail
 beginning `error: `.
 
 On the coordinator, nothing is logged for a host's first heartbeat; a refused heartbeat is logged
-at warn level as `refused a heartbeat: <why>`. `releases status` lists the host, with `live:
-true`, under each service assigned to it once its heartbeat names that service, and keeps it
+at warn level as `refused a heartbeat: <why>`. `releases status` lists the host, with `live: true`, under each service assigned to it once its heartbeat names that service, and keeps it
 `live` while it heartbeats within 45 seconds:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     releases status --service api
 ```
@@ -654,8 +646,7 @@ and have not been heard since the coordinator started: not live, with no heartbe
 A host certificate lasts 7 days, or what the coordinator's `--host-cert-validity-secs` says (60
 seconds to 7 days). From half its life the daemon renews it with `Renew`, over
 mutual TLS with the certificate it holds, for the same key; no operator is involved. The node
-logs `renewed the certificate of host:<id> (generation <n>)` and the coordinator `renewed a host
-certificate`. A refused renewal is logged on the node as `renewal refused: <token>`.
+logs `renewed the certificate of host:<id> (generation <n>)` and the coordinator `renewed a host certificate`. A refused renewal is logged on the node as `renewal refused: <token>`.
 
 A certificate that is not what the CA issues now is renewed at the daemon's first step instead of
 at half its life, the same way: one whose DNS names are not exactly the host id (issued before
@@ -673,7 +664,7 @@ To have a host renew its certificate now rather than at half its life (for examp
 issuance profile changed and a service that reads the host identity copy, below, needs the new
 certificate), run on the host as root:
 
-```
+```sh no_run
 hostkeeper renew
 ```
 
@@ -691,14 +682,12 @@ or cannot authenticate `Renew`, returns with `renewal_of` as above and keeps `RE
 returned generation is stored. An ask made while a renewal is already in flight is answered by that
 renewal, whose certificate is issued within the same step.
 
-`hostkeeper renew` exits 1 and writes nothing on a host with no certificate (`hostkeeper renew:
-refused: not_enrolled: ...`: its enrollment gives it its first), and on a pki directory it cannot
+`hostkeeper renew` exits 1 and writes nothing on a host with no certificate (`hostkeeper renew: refused: not_enrolled: ...`: its enrollment gives it its first), and on a pki directory it cannot
 use (`refused: store_failed: ...`: missing, not root's own directory, or of a newer schema). A
 daemon of an earlier release ignores `RENEW`, and renews at half life as before.
 
 Every heartbeat also says when the host's certificate ends, why its last enrollment or renewal
-step failed (until a step succeeds), and the host's own clock. `hk hosts get
---node-id <id>` answers the first two as `cert_not_after_unix` and `last_renew_error`, and
+step failed (until a step succeeds), and the host's own clock. `hk hosts get --node-id <id>` answers the first two as `cert_not_after_unix` and `last_renew_error`, and
 `clock_skew_beats`: how many of the host's heartbeats since the coordinator started said a time
 more than `--clock-skew-secs` (120 by default) from the coordinator's clock, either way. The Host
 page of the operator web app shows the end and the error, warns while the end is less than 48
@@ -733,9 +722,7 @@ read it (docs/design/host-identity.md). The pki directory stays root's alone.
   `current` generation and replaces a file whose bytes, owner, group or mode differ; one that
   already matches is not written. The key is written before the certificate. On a host with no
   current generation (not enrolled yet, or its pki directory moved aside) both files are removed,
-  the key first, and `the host has no certificate and key, so none is kept in
-  /var/lib/hostkeeper/identity` is logged once (a failure to remove one: `error: the host identity
-  copy is not removed: <why>`).
+  the key first, and `the host has no certificate and key, so none is kept in /var/lib/hostkeeper/identity` is logged once (a failure to remove one: `error: the host identity copy is not removed: <why>`).
 - A renewal keeps the key, so only `host.crt` changes. Each file is replaced whole (a new file,
   `.host.key.tmp` or `.host.crt.tmp`, renamed over the old one), so a reader sees the old file or
   the new one; a temporary file a crash left is removed at the next step.
@@ -745,8 +732,7 @@ read it (docs/design/host-identity.md). The pki directory stays root's alone.
   `error: the host identity copy is for root alone, since its group is not there: <why>` (once,
   and again when the reason changes), writes the directory 0700 and the key 0600 with the group
   `root`, and tries to make the group again every 12 steps (a minute). A group that only a network
-  directory service knows, and `/etc/group` does not list, is not found on Linux. A failure to write the copy is logged as `error: the
-  host identity copy is not made: <why>`; it never stops enrollment or renewal. The line
+  directory service knows, and `/etc/group` does not list, is not found on Linux. A failure to write the copy is logged as `error: the host identity copy is not made: <why>`; it never stops enrollment or renewal. The line
   `the host identity is kept for the group in /var/lib/hostkeeper/identity` is logged when the copy
   is first made, and again after a line of either error.
 - **How a service uses it.** A service that presents the host's identity runs as root or as an
@@ -767,7 +753,7 @@ minimum version (`services set-min-version` of the host), and an uninstall it wa
 cancelled. Its group's list is not changed. It is sent no `uninstall`: what it runs stays as it
 is. The reason may be left out.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     hosts retire --node-id web-17 --reason "board failed, replaced by web-23"
 ```
@@ -860,8 +846,7 @@ FAILED_PRECONDITION, 3 on UNAUTHENTICATED and PERMISSION_DENIED, and 1 on the ot
 ## Refusals of the host's calls
 
 The daemon's `Enroll`, `Poll` and `Renew` are refused with one of these tokens. The node logs an
-`Enroll` or `Poll` refusal as `the coordinator could not be reached: <call> was answered with the
-status <code>: "<token>"` and a `Renew` refusal as `renewal refused: <token>`, and tries again
+`Enroll` or `Poll` refusal as `the coordinator could not be reached: <call> was answered with the status <code>: "<token>"` and a `Renew` refusal as `renewal refused: <token>`, and tries again
 every 5 seconds.
 
 | token | code | cause | fix |

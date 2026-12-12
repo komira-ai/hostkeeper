@@ -87,7 +87,7 @@ the package: the daemon stages the new version, restarts into its binary, and on
 has confirmed itself installs the package (`apt-get install` and the hold, or `installer`), so the
 unit always starts a binary that ran (section 10.4 of that design). A host whose daemon announces
 no such installer is ordered nothing (`installer_dropped`): set it up with the package's repository
-entry or store first ([move-to-native.md](move-to-native.md)).
+entry or store first ([move-to-native.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/move-to-native.md)).
 
 ## Daemons before this change
 
@@ -133,7 +133,7 @@ As root, stop the unit and run the packaged binary once by hand with the unit's 
 from `systemctl cat hostkeeper` and without `--notify-systemd`, which needs the notify socket of
 a unit:
 
-```
+```sh no_run
 systemctl stop hostkeeper
 /usr/bin/hostkeeper daemon --config /etc/hostkeeper/hostkeeper.toml \
     --state-dir /var/lib/updater/state --packages-dir /var/lib/hostkeeper/packages
@@ -147,8 +147,7 @@ needs nothing, since its job runs the installed binary, which does this at each 
 [macOS](../macos.md#self-update-hand-over)).
 
 An older packaged binary has no seed in `daemon`; it answers the old verb `self-update-seed`
-instead. Run that verb (`/usr/bin/hostkeeper self-update-seed --state-dir
-/var/lib/updater/state --binary /usr/bin/hostkeeper`), or install a newer deb or rpm.
+instead. Run that verb (`/usr/bin/hostkeeper self-update-seed --state-dir /var/lib/updater/state --binary /usr/bin/hostkeeper`), or install a newer deb or rpm.
 
 ## Macs
 
@@ -160,8 +159,7 @@ hold:
 - its launchd job is the plist of a pkg whose program starts the binary the self-update chose:
   `/usr/local/bin/hostkeeper daemon`, which seeds the binary directory and execs `current` at each
   start, or, in a pkg before that, `current` of the binary directory itself,
-  `/var/lib/updater/state/hostkeeper/bin/current` (`sudo launchctl print
-  system/dev.hostkeeper.hostkeeper` names the program). That job runs the binary the
+  `/var/lib/updater/state/hostkeeper/bin/current` (`sudo launchctl print system/dev.hostkeeper.hostkeeper` names the program). That job runs the binary the
   self-update switched to ([macOS](../macos.md#self-update-hand-over)). The plist of a
   still earlier pkg starts
   `/usr/local/bin/hostkeeper` with no `daemon` argument, which does not exec `current`, so after each self-update the Mac restarts into the binary
@@ -177,19 +175,19 @@ coordinator, the others on the Mac as root.
 
 1. Take the Mac out of hostkeeper, if it is not out already:
 
-   ```
+   ```text
    hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
        hosts exclude --service hostkeeper --node-id <node-id> \
        --reason "macOS: pkg installed by hand"
    ```
 
 2. Fetch the pkg of the release (`hostkeeper-<version>-macos-arm64.pkg`) and verify it as
-   [Verify a release](../deploy/verify-a-release.md) says.
+   [Verify a release](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/verify-a-release.md) says.
 
 3. Stop the daemon's job, so launchd drops the old plist and the daemon releases the state
    directory's lock, which the daemon's seed takes:
 
-   ```
+   ```sh no_run
    sudo launchctl bootout system/dev.hostkeeper.hostkeeper
    ```
 
@@ -197,7 +195,7 @@ coordinator, the others on the Mac as root.
    start into left it naming the version that update staged, which the Mac recorded bad; without
    it the daemon's first start seeds `current` with the binary the pkg installs:
 
-   ```
+   ```sh no_run
    sudo rm -f /var/lib/updater/state/hostkeeper/bin/current
    ```
 
@@ -207,7 +205,7 @@ coordinator, the others on the Mac as root.
    neither that file nor a managed config, the install succeeds and the daemon refuses each
    start, naming the missing file in `/var/log/hostkeeper/daemon.err.log`.
 
-   ```
+   ```text
    sudo installer -pkg hostkeeper-<version>-macos-arm64.pkg -target /
    ```
 
@@ -221,7 +219,7 @@ coordinator, the others on the Mac as root.
 
 7. Put the Mac back into hostkeeper; its next self-update starts the new binary:
 
-   ```
+   ```text
    hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
        hosts include --service hostkeeper --node-id <node-id>
    ```

@@ -136,7 +136,7 @@ Screen Sharing is RFB on TCP 5900. Auth runs inside the stream (Apple's types, i
 
 ## 8. Components
 
-![Components: what hostkeeper runs for the console](diagrams/console-broker-components.svg)
+![Components: what hostkeeper runs for the console](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/console-broker-components.svg)
 
 The dashed orange box is exactly what hostkeeper runs: the coordinator with its console module, the web UI it serves, and the MDM gate linked into it. Outside it: the operator's browser, `ipmitool` (a program the coordinator starts), the lab LAN, which the coordinator's host is directly on (section 9), the BMC, the Mac and NanoHUB. The hostkeeper daemon is on no console path.
 
@@ -226,7 +226,7 @@ Terms. **T**: a browser-to-coordinator round trip over the tailnet. **R**: a coo
 
 ### 11.1 Console open (serial)
 
-![Console open: sequence](diagrams/console-sol-sequence.svg)
+![Console open: sequence](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/console-sol-sequence.svg)
 
 (1) the Console link calls `Console/Open`, `T + F` (token, operators file, address, audit line; no device contact). (2) The WebSocket: `3T`. (3) One `ipmitool` session: `S` setup, `L` for the MAC check, `sol info` (1) to check the bit rate (a set is 2 more, on a miss only), `sol activate` (2): `(S + L + 3)(R + B)`. (4) The page sends a carriage return and the prompt is the first byte back: `T`.
 
@@ -234,13 +234,13 @@ Terms. **T**: a browser-to-coordinator round trip over the tailnet. **R**: a coo
 
 ### 11.2 Desktop open (Mac)
 
-![Desktop open: sequence](diagrams/console-mac-screen-sequence.svg)
+![Desktop open: sequence](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/console-mac-screen-sequence.svg)
 
 (1) `Console/Open`: `T + F`. (2) The WebSocket: `3T`. (3) The coordinator's TCP connect: `R`. (4) RFB runs end to end through the bridge: version exchange, the Mac's security type, Apple's DH exchange (two more round trips), `ServerInit`, first framebuffer update: about 5 round trips of `T + R`. **Total: `4T + F + R + 5(T + R)`** = 0.12 + 0.01 + 0.025 + 0.275 = **about 0.45 s** to the Mac's login prompt, plus the Mac's and the viewer's first-frame time (not measured in C0, section 17.6). Added latency per input event: one-way browser-to-coordinator plus coordinator-to-Mac. No MDM call, so no APNs term.
 
 ### 11.3 Power
 
-![Power: sequence](diagrams/console-power-sequence.svg)
+![Power: sequence](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/console-power-sequence.svg)
 
 No stream; the call answers when the command has its result. (1) `Console/Power`: `T`. (2) The audit line: `F`. (3) One `ipmitool shell` session (**Built**, C2): `S` for setup, the one-exchange MAC read (1), `status` (1) and the command (1): `(S + 3)(R + B)`. **Total: `T + F + (S + 3)(R + B)`** = 0.03 + 0.01 + 11 x 0.125 = **about 1.4 s** (the design's first figure, 3.8 s, was with `lan print`'s 20 exchanges). `cycle` on an off host is `on` instead; the answer is the BMC's acknowledgement, not the host's state: the operator watches `Hosts.Get` `live` come back.
 
@@ -248,13 +248,13 @@ For a Mac the budget is `T + F + G`, where **G** is the gate's loopback enqueue 
 
 ### 11.4 Boot device
 
-![Boot device: sequence](diagrams/console-bootdev-sequence.svg)
+![Boot device: sequence](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/console-bootdev-sequence.svg)
 
 (1) `Console/SetBootDevice`: `T`, (2) `F`, (3) one session: `S` setup, the MAC read (1), `chassis bootdev` (1), `bootparam get 5` to read the flags back (1). **Total: `T + F + (S + 3)(R + B)`**, the same 1.4 s. Read-back means the answer states what the BMC holds, so "set persistent" is not taken on faith.
 
 ### 11.5 Baseline at enrollment
 
-![Baseline at enrollment: sequence](diagrams/console-baseline-sequence.svg)
+![Baseline at enrollment: sequence](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/console-baseline-sequence.svg)
 
 Not on an operator's path. From the config profile's `Acknowledged`, the gate queues the pkg and the group's `k` entries together; NanoHUB delivers them over the Mac's check-in as one push and a chain of command and result round trips. **Time: `A + (k + 1) M + I`**, where **A** is the APNs push to check-in (seconds, unmeasured), **M** one command round trip from the Mac to NanoHUB (about 0.1 s, **Inferred**) and **I** the pkg's download and install (**Inferred** tens of seconds, the dominant term and already in enrollment today). The check adds one `ProfileList` round trip, `A + M`, every `--mdm-baseline-check-s` and on each `TokenUpdate`.
 

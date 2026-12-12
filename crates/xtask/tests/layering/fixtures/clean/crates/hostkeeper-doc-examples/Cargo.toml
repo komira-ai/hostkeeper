@@ -1,0 +1,8 @@
+[package]
+name = "hostkeeper-doc-examples"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+hostkeeper-config = { path = "../hostkeeper-config" }
+hostkeeper-coordinator = { path = "../hostkeeper-coordinator" }

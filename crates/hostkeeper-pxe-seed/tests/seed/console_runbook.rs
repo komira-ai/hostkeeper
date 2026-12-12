@@ -40,7 +40,8 @@ struct Steps {
     commands: Vec<String>,
 }
 
-/// The lines of every fenced `sh` block of `doc`, in order, each without the indentation of its
+/// The lines of every fenced `sh` block of `doc` (`sh` or `sh no_run`: the docs site parses a
+/// `sh no_run` block and never runs it), in order, each without the indentation of its
 /// block's opening fence (a block inside a list item) and nothing more; a line indented less (a
 /// blank line) loses all of its own. A block still open at the end of `doc` is an error.
 fn sh_lines(doc: &str) -> Result<Vec<&str>, String> {
@@ -50,7 +51,7 @@ fn sh_lines(doc: &str) -> Result<Vec<&str>, String> {
         let fence = line.trim();
         let indent = line.len() - line.trim_start().len();
         match (open, fence) {
-            (None, "```sh") => open = Some(indent),
+            (None, "```sh" | "```sh no_run") => open = Some(indent),
             (Some(_), "```") => open = None,
             (Some(at), _) => lines.push(line.get(at..).filter(|_| indent >= at).unwrap_or(fence)),
             (None, _) => {}
@@ -230,6 +231,17 @@ fn good() -> String {
 #[test]
 fn a_runbook_with_the_seeds_files_and_commands_passes() {
     assert_eq!(problems(&good(), &baseline()), Vec::<String>::new());
+}
+
+/// The same runbook with its block fenced `sh no_run`, as the docs site needs a block that runs
+/// `sudo`, has no problem either.
+///
+/// Catches a check that reads only a fence of `sh` alone, and so finds no file and no command.
+#[test]
+fn a_runbook_whose_block_is_sh_no_run_passes() {
+    let doc = good().replacen("   ```sh\n", "   ```sh no_run\n", 1);
+    assert!(doc.contains("```sh no_run\n"));
+    assert_eq!(problems(&doc, &baseline()), Vec::<String>::new());
 }
 
 /// A file written with one byte changed (a digit, a space at a line's end, a line indented more

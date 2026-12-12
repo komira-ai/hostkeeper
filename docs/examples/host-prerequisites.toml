@@ -1,0 +1,4 @@
+# The coordinator's host prerequisites file (--host-prerequisites-file, or host-prerequisites-file in serve.toml): for each host group,
+# what its hosts must have. Today the one prerequisite is Apple's Command Line Tools for Xcode on a Mac.
+[host-groups."mac-build"]
+prerequisites = ["xcode-command-line-tools"]

@@ -1,7 +1,7 @@
 # Rollout plans: stages, advance, pause and resume
 
 How a service rolls a new version out, and what an operator can do to it. The design is
-[rollout-update-plans.md](../design/rollout-update-plans.md). `hk` is [operator-cli.md](../operator-cli.md).
+[rollout-update-plans.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/rollout-update-plans.md). `hk` is [operator-cli.md](../operator-cli.md).
 The plan of a package is the policy of each host group that lists it ([hostgroups.md](hostgroups.md)),
 and each group rolls it over its own hosts: the section Host groups below says how.
 Every `hk rollouts` call takes the operator token only: a CI token is refused with
@@ -128,12 +128,12 @@ plan with no eligible host has no stage, and waits for nothing (`waiting` none, 
 the hosts' gate reasons say why. `no_build_for_host` there means that the desired version's
 release has no entry the host can install; for example, a release whose only entry per platform
 is `hostkeeper-archive`, which no host is ever picked
-([packages-native.md](../design/packages-native.md)). Set a version whose release lists a native
+([packages-native.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/packages-native.md)). Set a version whose release lists a native
 entry (`apt`, `macos-pkg`) for the host's platform.
 
 ## Advance
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     rollouts advance --service hello --reason "stage 1 looks healthy"
 ```
@@ -162,7 +162,7 @@ that lists the service. The entry names the group, and the answer is that group'
 
 ## Pause and Resume
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     rollouts pause --service hello --reason "waiting for the storage team"
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
@@ -217,8 +217,7 @@ A service of the rollout file (no host group) keeps `FAILED_HOSTS_STOP`, and get
 retry.
 
 Under either, a failure among the canary hosts, while the canary is the current stage, holds the
-plan as `FAILED_HOSTS_STOP` does: nothing past the canary is ordered (and with `rollback =
-"automatic"` the canary's release failure rolls the version back, as before).
+plan as `FAILED_HOSTS_STOP` does: nothing past the canary is ordered (and with `rollback = "automatic"` the canary's release failure rolls the version back, as before).
 
 **The ceiling.** Under `FAILED_HOSTS_CONTINUE`, `rollback_after_failed` is a ceiling: once as many
 of the plan's eligible hosts have failed as the larger of `min_hosts` and `percent` of those hosts
@@ -228,8 +227,7 @@ retries (below), is not counted: it says nothing of the release. Every host not 
 end. This is the one case where a healthy host is left at its version. With the defaults (25 percent, 2 hosts):
 
 - a group of six hosts: the ceiling is 2 (25 percent of 6 is 1.5, rounded up to 2). One host
-  fails, and the other five are updated. A second failure stops the plan: with `stages = [50,
-  100]` and `max_updating = 1`, if the first two hosts ordered both fail, the other four are not
+  fails, and the other five are updated. A second failure stops the plan: with `stages = [50, 100]` and `max_updating = 1`, if the first two hosts ordered both fail, the other four are not
   updated.
 - a group of four hosts: the ceiling is also 2 (25 percent of 4 is 1, and `min_hosts` is 2). One
   host fails, and the other three are updated; a second failure stops the plan.

@@ -29,8 +29,7 @@ the one step that reads it.
 4. Compare the commit every verified attestation names as the build's source with the pinned
    `hostkeeper_commit`.
 5. Unpack `hk` from the verified tarball.
-6. Check that `hk --version` prints `hk <hostkeeper_version>+<the first 12 hex digits of
-   hostkeeper_commit>`, exactly.
+6. Check that `hk --version` prints `hk <hostkeeper_version>+<the first 12 hex digits of hostkeeper_commit>`, exactly.
 7. Only when `join_tailnet` is true: join the tailnet, so that the runner can reach the
    coordinator's private listener ([Reaching the coordinator](#reaching-the-coordinator)). This is
    the first step that uses an action, and it runs after every check above.
@@ -340,9 +339,7 @@ hk: releases wait: tierstore 0.3.212 in mac-build: did not converge within 30m00
   the plan of mac-build waits: updating
 ```
 
-A host's line says its state: `updating to <version>` (with the step and its try), `failed
-(<reason>)` (with when the update started, by the host's clock), `excluded (<the operator's
-reason>)`, `silent since <its last heartbeat>`, `not ordered yet (<the rollout gate's reason>)`, or
+A host's line says its state: `updating to <version>` (with the step and its try), `failed (<reason>)` (with when the update started, by the host's clock), `excluded (<the operator's reason>)`, `silent since <its last heartbeat>`, `not ordered yet (<the rollout gate's reason>)`, or
 `settling (<promotion_pending or baking>)`; and since when, the coordinator's time when it keeps
 one, else `seen so since` the first answer of this wait that showed the host in that state. From a
 coordinator before the listing, the table is each role's counts.
@@ -527,7 +524,7 @@ and the step ends with hk's exit code, so a red set step names the cause: the co
 (`hk: the coordinator answered FAILED_PRECONDITION`) and the `refused: <token>` line, or `no
 answer`. The set:
 
-```sh
+```text
 hk --endpoint https://<coordinator> --ca-file "$RUNNER_TEMP/hk-coordinator-ca.pem" \
   --github-oidc-audience "$AUDIENCE" --response-file "$RUNNER_TEMP/hk-set.json" \
   releases set-desired --service "$SERVICE" --request "$RUNNER_TEMP/hk-request.json" \
@@ -540,7 +537,7 @@ JSON names of the request, the targets the object of the input as an object, not
 
 Then the wait, with `--wait-secs` ten times `max_polls`:
 
-```sh
+```text
 hk --endpoint https://<coordinator> --ca-file "$RUNNER_TEMP/hk-coordinator-ca.pem" \
   --github-oidc-audience "$AUDIENCE" --response-file "$RUNNER_TEMP/hk-wait.json" \
   releases wait --service "$SERVICE" --version "$VERSION" --wait-secs 1800 \
@@ -573,7 +570,7 @@ per installer in the order the service prefers (docs/design/packages.md, section
 host is ordered the entry of the installer it runs, else the first whose installer its daemon
 announces; a platform left out is ordered nothing. An entry, in the request's canonical JSON:
 
-```json
+```text
 {"installer": "apt", "digest": "<64 hex>",
  "repository": "komira-testing", "packageVersion": "0.1.5",
  "manifest": {"package": "hello", "run": ["hello@a.service", "hello@b.service"],
@@ -592,8 +589,7 @@ section 10.1), and a host that runs the service from `apt` is picked its list's 
 other ([packages.md](../design/packages.md), section 3.3). A list of `hostkeeper-archive` entries
 alone orders no host, but the coordinator still stores the set, and with `wait` false the job
 still ends `not_waited`: each host shows `installer_dropped` (it runs the service from an
-installer the list has no entry of) or `no_build_for_host` in `hk releases status --service
-<service>`, and the version does not converge. A service whose hosts install it from a package
+installer the list has no entry of) or `no_build_for_host` in `hk releases status --service <service>`, and the version does not converge. A service whose hosts install it from a package
 repository lists, for each Linux platform, the `apt` entry of its `.deb` as that repository
 publishes it: `repository` the hosts' entry (the stem of the file
 `/etc/hostkeeper/repositories/<entry>.sources`, such as `komira-testing`), `packageVersion` the
@@ -603,9 +599,7 @@ version keeps the targets it was first set with (`release_exists`), so a set who
 hosts out is put right by setting a new version with the right targets, or a version that was set
 with no targets, no package digest and no release index.
 
-This repository builds the targets of its own releases with `cargo xtask release targets
---service <hostkeeper|hello> [--fail-ready] --version <X.Y.Z> --dir <assets> --repo
-komira-ai/hostkeeper`,
+This repository builds the targets of its own releases with `cargo xtask release targets --service <hostkeeper|hello> [--fail-ready] --version <X.Y.Z> --dir <assets> --repo komira-ai/hostkeeper`,
 from the release's assets: its releases list native entries alone
 ([packages-native.md](../design/packages-native.md), section 10.5). For each Linux platform, the
 one native entry of the package's `.deb`, an `apt` entry of the repository entry `komira-testing`
@@ -614,8 +608,7 @@ hello) the one `macos-pkg` entry of the signed `.pkg`, in the store `komira-test
 `hostkeeper/<version>/<file>`, pinned by its SHA-256 and size. There are two forms of a Mac's
 entry, and a coordinator takes both: the **explicit** one above (a location in a store of the Mac's
 `stores.toml`, which each release sent before and which is unchanged), and the **named-version**
-one, `{"installer": "macos-pkg", "repository": "komira-testing", "packageVersion": "<X.Y.Z>",
-"digest": "<SHA-256>", "bytes": "<size>", "manifest": {...}}`, which names the channel, the version
+one, `{"installer": "macos-pkg", "repository": "komira-testing", "packageVersion": "<X.Y.Z>", "digest": "<SHA-256>", "bytes": "<size>", "manifest": {...}}`, which names the channel, the version
 and the file's size and leaves the location to the coordinator: it finds the `.pkg` in the repository
 that serves the channel ([package-repositories.md](package-repositories.md#hostkeeper-repository-format-version-1)),
 serves it to the Mac from the implicit `coordinator` store, and a Mac needs no `komira-testing` store.
@@ -637,8 +630,7 @@ whose bundle does not list it. `hello-desired.yml` passes it for its `fail-ready
 digest, size, location or manifest out of its bounds, or for the service `hostkeeper` a list that
 is not one native entry), and the same version set before with other targets
 (`release_exists`, do not retry: a release never changes; set a new version). A set with targets
-is at most 256 KiB. `hk releases get-release --service <service>
---version <version>` reads back what was set. A coordinator before targets refuses the set for
+is at most 256 KiB. `hk releases get-release --service <service> --version <version>` reads back what was set. A coordinator before targets refuses the set for
 its size or the unknown field, and nothing is set: send targets only once your coordinator takes
 them.
 

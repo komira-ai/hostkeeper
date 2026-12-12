@@ -1,7 +1,7 @@
 # Deploying hostkeeper from GitHub Actions
 
 A push to `main` that changes code becomes a hostkeeper release by itself
-([release.yml](../../.github/workflows/release.yml)). With the repository variable
+([release.yml](https://github.com/komira-ai/hostkeeper/blob/main/.github/workflows/release.yml)). With the repository variable
 `RELEASE_SETS_DESIRED` set to `true`, the same run then deploys that release to the fleet: it
 writes the release's targets, hostkeeper's native package for each Linux platform, and sets it as
 the desired version of the service `hostkeeper` on the coordinator, through one call with an OIDC
@@ -69,8 +69,8 @@ one credential is the OIDC token GitHub issues to the job.
    `id-token: write` for the tailnet join alone, reads no repository and runs none of our code
    (curl, jq and the pinned tailscale action). curl writes the last answer's HTTP status to the
    step's output. When the 30 minutes pass, the job fails, `set-desired` does not run (the hosts'
-   desired version is not set), and one error annotation says why: after a 409 or a 404, `No
-   coordinator updater reported this release (<X.Y.Z>) (is the timer installed?)`, which also
+   desired version is not set), and one error annotation says why: after a 409 or a 404, `No coordinator updater reported this release (<X.Y.Z>) (is the timer installed?)`,
+   which also
    says, for the control-plane deploy, to check that `HOSTKEEPER_COORDINATOR_URL` names the
    coordinator `cp-deploy` deploys; after anything
    else (000, no answer: the tailnet join, the CA or the URL variable), that the coordinator did
@@ -80,8 +80,8 @@ one credential is the OIDC token GitHub issues to the job.
    checked that once, but a re-run of an older release's failed jobs keeps `targets`' outputs:
    without this check it would set the older release after a newer one was set, and move every
    host back. The job lists the published releases again; when a higher version than the run's
-   is published it prints a warning annotation (`Not setting hostkeeper <X.Y.Z> as the desired
-   version on the coordinator: <newer> is published, ...`), ends green, and `set-desired` is
+   is published it prints a warning annotation (`Not setting hostkeeper <X.Y.Z> as the desired version on the coordinator: <newer> is published, ...`),
+   ends green, and `set-desired` is
    skipped. Its output `attempt` is the attempt of the run it ran in, and `set-desired` runs
    only in that same attempt. A move back is an operator's step on the coordinator
    ([Holds and force](../operations/holds-and-force.md)), never this workflow's.
@@ -106,7 +106,7 @@ one credential is the OIDC token GitHub issues to the job.
    The job does not wait for the fleet (`wait: false`); it ends when the coordinator has stored
    the version, with `reason` `not_waited`.
 8. **The coordinator checks the call.** The allow-list entry must admit the token and name the
-   service `hostkeeper` ([below](#the-allow-list-entry)). A version below the
+   service `hostkeeper` ([below](#set-up-once-outside-ci)). A version below the
    service's `min_version`, or marked bad, is refused. A coordinator that holds host groups
    makes one deployment to each group that lists `hostkeeper` and the entry may deploy to (an
    entry with `host_groups` limits them); a refusal for any group writes nothing for any, and no
@@ -138,7 +138,7 @@ Watch the roll on the UI's Packages page (open the package), or with `hk release
 
 The deploy runs only while the repository variable `RELEASE_SETS_DESIRED` is `true`, exactly:
 
-```sh
+```sh no_run
 gh variable set RELEASE_SETS_DESIRED --repo komira-ai/hostkeeper --body true    # on
 gh variable delete RELEASE_SETS_DESIRED --repo komira-ai/hostkeeper             # off
 ```

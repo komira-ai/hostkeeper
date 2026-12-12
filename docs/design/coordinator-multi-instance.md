@@ -255,8 +255,7 @@ Two paths:
      `Bake::after` (`bake.rs:42`) written as a `CASE`; the Rust function stays as the reference and a test runs both on the
      same beats (`bake_in_sql_matches_bake_after`). The health that matters is the one the agent sent in the beat, not a
      decision against the desired state, so nothing in it needs the deciding path;
-  3. the **release of slots**: `DELETE FROM fleet_orders WHERE host_id = $h AND service = $s AND target = <version the
-     applied beat reports>` (the host reached the target; today `Fleet` drops the order on that beat), also only when the
+  3. the **release of slots**: `DELETE FROM fleet_orders WHERE host_id = $h AND service = $s AND target = <version the applied beat reports>` (the host reached the target; today `Fleet` drops the order on that beat), also only when the
      beat was applied. A slot is also freed by age while the host still heartbeats: `ORDER_AGE` is read as a filter by
      every reader (the order of a host silent for `DOWN_AFTER` holds whatever its age), and the deciding transaction,
      under the gate, deletes the aged rows; an abandon (`Hosts.Exclude --abandon`) or a retirement ends the row at the
@@ -271,8 +270,7 @@ Two paths:
   the row is keyed by the host, so there is no per-instance ownership of a host to hand over.
 - **Ordered beat upsert.** An agent dials a new connection per beat and instances vary in latency, so beats of one host reach
   Postgres out of order (beat n stalls on a pool wait in B, beat n+1 is written by A, then B writes n: `running` goes back
-  and the bake and orders are wrong). The upsert is `INSERT ... ON CONFLICT (host_id) DO UPDATE ... WHERE
-  excluded.sent_unix >= fleet_hosts.sent_unix OR fleet_hosts.seen_unix < now() - $reorder`, and the bake and slot statements
+  and the bake and orders are wrong). The upsert is `INSERT ... ON CONFLICT (host_id) DO UPDATE ... WHERE excluded.sent_unix >= fleet_hosts.sent_unix OR fleet_hosts.seen_unix < now() - $reorder`, and the bake and slot statements
   above run only when it updated or inserted a row (a `RETURNING` CTE). `sent_unix` is the host's own clock in the heartbeat
   (`agent.proto:173`, optional, in seconds; beats are 15 s apart, so a tie means the same beat re-sent and applying it is
   idempotent). The second arm is for a host whose clock stepped back: a beat lower than the stored one is dropped, unless the stored row is
@@ -283,7 +281,7 @@ Two paths:
   (the fallback of section 7 stays a fallback). **Built** (M6, `fleet_rows.rs`).
 - **Deciding path** (an order, a halt, a plan step may follow). One transaction, READ COMMITTED:
 
-  ```
+  ```text
   BEGIN
     INSERT INTO tx_ledger(id, ...)                          -- first statement, section 4
     SELECT 1 FROM rollout_gate WHERE id = 1 FOR UPDATE SKIP LOCKED  -- a beat; no row back = the gate is busy, ROLLBACK, answer without a new order
@@ -512,7 +510,7 @@ sequenceDiagram
 
 **Edits (desired, ops, accounts, layout, verdicts)** (**Built**, M4: `store/postgres/edit.rs`). The in-memory copy becomes a read cache, and a write is:
 
-```
+```text
 BEGIN
   INSERT INTO tx_ledger(id, ...)                              -- first statement, section 4
   SELECT 1 FROM rollout_gate WHERE id = 1 FOR UPDATE          -- the gate, only for the parts a decision reads (desired, ops, layout, verdicts);
@@ -675,7 +673,7 @@ costs one period.
 last_instance text)`, one row per job, seeded by `INSERT ... ON CONFLICT DO NOTHING` at start. Every instance ticks (a short
 config key) and claims what is due in one statement:
 
-```
+```text
 WITH due AS (SELECT name FROM periodic_jobs WHERE next_run_unix <= extract(epoch FROM now())
              ORDER BY next_run_unix FOR UPDATE SKIP LOCKED)
 UPDATE periodic_jobs SET next_run_unix = extract(epoch FROM now()) + $period, last_run_unix = extract(epoch FROM now()),
@@ -683,8 +681,7 @@ UPDATE periodic_jobs SET next_run_unix = extract(epoch FROM now()) + $period, la
 WHERE name IN (SELECT name FROM due) RETURNING name
 ```
 
-`SKIP LOCKED` makes a second claimer skip a row the first holds, and a claimer that waits instead (a plain `UPDATE ... WHERE
-next_run_unix <= now()` on one row) re-checks the `WHERE` after the first commits and updates nothing: either way one instance
+`SKIP LOCKED` makes a second claimer skip a row the first holds, and a claimer that waits instead (a plain `UPDATE ... WHERE next_run_unix <= now()` on one row) re-checks the `WHERE` after the first commits and updates nothing: either way one instance
 gets the job for the period. This is not a lease: the row has no expiry and no holder to be replaced. An instance that dies
 after claiming loses that run, and the job runs again one period later from any instance; every job below is level-triggered
 (it derives its work from the rows) and idempotent, so a lost or repeated run changes nothing but timing. `last_instance` is

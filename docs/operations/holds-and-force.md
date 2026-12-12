@@ -73,7 +73,7 @@ host, as before.
 
 ## A release with targets: the entry each host is picked
 
-A version set with targets (`SetDesired` with `targets`, [packages.md](../design/packages.md)
+A version set with targets (`SetDesired` with `targets`, [packages.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/packages.md)
 section 3) is ordered to each host as one entry of its platform's list: the entry of the
 installer the host runs the service with, wherever it stands in the list, else the first entry
 whose installer the host's daemon lists. The daemon lists its installers in its heartbeats over
@@ -329,7 +329,7 @@ repair there is a second force.
 The `force`, `abort` and `clear_record` orders travel only on the typed heartbeat of
 `hostkeeper.agent.v1`; the JSON heartbeat route carries none of them. The coordinator's readiness
 restart and its repair update of a halted host are forces too, queued by the coordinator itself
-under the order ids `readiness-restart-<n>` and `repair-<n>` ([host-updates.md](../design/host-updates.md)
+under the order ids `readiness-restart-<n>` and `repair-<n>` ([host-updates.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/host-updates.md)
 section 3.9); a force the operator makes is `force-<generation>`, and only that one removes a pin
 on the host.
 

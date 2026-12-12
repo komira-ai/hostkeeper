@@ -1,4 +1,5 @@
 # Written once by `buildrules sync`; yours after that. The workspace's targets: :check, and one aggregate per step.
+load("@buildrules//rules/docs:defs.bzl", "doc_examples", "docs_site")
 load("//:buildrules.bzl", "cargo_workspace")
 
 cargo_workspace(path = ".")
@@ -16,6 +17,7 @@ _READ_BY_CRATES = [
     "docs/deploy/coordinator",
     "docs/deploy/verify-a-release.md",
     "docs/design/models/coordinator-multi-instance.md",
+    "docs/examples",
     "docs/gateway.md",
     "docs/macos.md",
     "docs/operations/console.md",
@@ -40,6 +42,48 @@ _READ_BY_CRATES = [
     )
     for path in _READ_BY_CRATES
 ]
+
+# The documentation site (buildrules' rules/docs/README.md, "docs_site"): README.md, the Markdown files beside it and every page under
+# docs/, the pages docs/docs.toml lists or excludes, and the checks of each. docs/ has no BUCK file of its own, so README.md and the pages
+# under docs/ are files of this package, the package of the call; docs/tests is a package of its own and none of its pages is given. `:docs`
+# is the site, written into buck-out only once every check passed (farm.yml builds it, with check-dist on it and its publish bundle, which
+# no build runs). The tool `hk` is the operator's command line of this commit, on the PATH of every block; README.md runs `hk --help`.
+# Blocks of sh run under the pinned busybox. The example files under docs/examples/ (docs.toml's `[examples] roots`), which the pages
+# link to, are each read by the parser of the program that takes it (`:config_examples`). Every action runs on the farm's linux x86_64
+# workers.
+docs_site(
+    name = "docs",
+    manifest = "docs/docs.toml",
+    tools = {"hk": "//crates/hostkeeper-hk:hk"},
+    interpreters = {"sh": "buildrules//rules/pins:busybox"},
+    pages = [
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "MIGRATION.md",
+        "README.md",
+        "SECURITY.md",
+    ] + glob(["docs/**/*.md"]),
+    examples = [":config_examples"],
+    example_roots = ["docs/examples"],
+    visibility = ["PUBLIC"],
+)
+
+# The example files of the documentation, each read by the reader of the program that takes it: the daemon config by the daemon's, the
+# operator keys and host prerequisites files by the coordinator's (crates/hostkeeper-doc-examples, which says which reads which).
+doc_examples(
+    name = "config_examples",
+    srcs = [
+        "docs/examples/host-prerequisites.toml",
+        "docs/examples/hostkeeper.toml",
+        "docs/examples/operator-keys.toml",
+    ],
+    run = "//crates/hostkeeper-doc-examples:checker",
+    args = [
+        "docs/examples/host-prerequisites.toml",
+        "docs/examples/hostkeeper.toml",
+        "docs/examples/operator-keys.toml",
+    ],
+)
 
 # The black-box suites a release waits for (blackbox.yml builds this on the farm after every push
 # to main; `release plan` releases no commit without a successful run of it). Building it runs, as

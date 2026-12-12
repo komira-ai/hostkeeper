@@ -1,7 +1,7 @@
 # Repository entries and keys: placing and rotating them
 
 A host's trust in the packages it installs is set in one place per kind of host
-([packages-repositories.md](../design/packages-repositories.md) sections 3.2 and 4.7). No order
+([packages-repositories.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/packages-repositories.md) sections 3.2 and 4.7). No order
 names a key:
 
 - **A Linux host** installs a service's `.deb` with `apt` from a channel of the project's package
@@ -19,7 +19,7 @@ names a key:
 
 No repository is built into the coordinator, the organisation's own `komira` included: every repository is added by
 its URL, and the operator confirms the fingerprints the coordinator computes from its key
-([package-repositories.md](../deploy/package-repositories.md#how-the-key-is-confirmed)). The fingerprints of `komira`
+([package-repositories.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/package-repositories.md#how-the-key-is-confirmed)). The fingerprints of `komira`
 (`CB09CF205649494A92DFC22C70D1F2A25906CB22`, the primary key, and `F767235D83B0410CFAF4779E8738AD1BE061EEDD`, its
 signing subkey) are the ones the operator compares when adding it. Rotating the `komira` key is a new keyring in the
 repository and its descriptor, then an `Add` of the name `komira` again, which replaces the entry once the operator
@@ -48,8 +48,7 @@ starting the daemon on it. `hostkeeper.toml` is written only when it is absent.
 The registry entry `komira` gives every Linux host its two entries, `komira-testing.sources` and
 `komira-stable.sources`, and the keyring `komira.gpg` they name. Write the request as JSON, the
 keyring as base64 of the binary keyring (`base64 -w0 komira-archive-keyring.gpg`), and every
-fingerprint the keyring holds that may sign the suites, primary key or subkey, as `gpg
---with-colons --show-keys --with-subkey-fingerprints` prints them on its `fpr` lines:
+fingerprint the keyring holds that may sign the suites, primary key or subkey, as `gpg --with-colons --show-keys --with-subkey-fingerprints` prints them on its `fpr` lines:
 
 ```json
 { "repository": { "name": "komira", "kind": "apt", "uri": "https://packages.komira.ai/apt",
@@ -74,13 +73,13 @@ any other entry in the directory goes. No step restarts a daemon.
 ## Put a private repository in the registry
 
 A private repository (`"access": "hosts"`) holds a site's configuration packages, one suite per
-host group ([package-repositories.md](../deploy/package-repositories.md#private-repositories-a-host-groups-configuration)).
+host group ([package-repositories.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/package-repositories.md#private-repositories-a-host-groups-configuration)).
 Put it the same way, with two more fields: `"access": "hosts"` and `"credential_file"`, the
 absolute path on the coordinator's machine of the file that holds the `Authorization` header value
 the coordinator sends the origin. Write that file first, as the coordinator's user, mode 0600, one
 line:
 
-```sh
+```sh no_run
 install -m 0600 /dev/null /etc/hostkeeper-coordinator/lab.credential
 printf 'Bearer %s\n' "$TOKEN" > /etc/hostkeeper-coordinator/lab.credential
 ```
@@ -98,7 +97,7 @@ shows the set as for any entry; a key rotation is the same as below.
 ## Rotate the repository's signing key (Linux)
 
 The repository's owner publishes the next key ahead of time and signs the suites with both keys
-during an overlap ([package-repositories.md](../deploy/package-repositories.md)).
+during an overlap ([package-repositories.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/package-repositories.md)).
 
 1. **Before the overlap ends**, make a keyring that holds both keys. A binary OpenPGP keyring is
    the keys concatenated:
@@ -120,8 +119,7 @@ too (and restart `pxe.service`) so a host installed from then on starts with the
 The release machinery signs each service's `.pkg` with one identity. Its leaf certificate's
 SHA-256 is the signer that a Mac checks.
 
-1. Read the new leaf's fingerprint from a `.pkg` signed with it: `pkgutil --check-signature
-   <file>.pkg`. The leaf is the first certificate of the printed chain, and its fingerprint is the
+1. Read the new leaf's fingerprint from a `.pkg` signed with it: `pkgutil --check-signature <file>.pkg`. The leaf is the first certificate of the printed chain, and its fingerprint is the
    lines after `SHA256 Fingerprint:`. Join those lines and drop all white space; the case does not
    matter.
 2. **Before the release machinery signs with it**, add it, so that the signers file holds the old

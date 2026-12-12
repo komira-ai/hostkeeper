@@ -35,7 +35,7 @@ read again. These facts are not known yet for the farm Macs: the first step is t
 
 `sh held/mac-policy.sh` (dry run), then `--apply --record <dir>`, sets these keys of `mac-build`'s
 maintenance table and leaves every other key as it is, among them `xcode_keep` and
-`xcode_default`, which [xcode-keep.sh](held/xcode-keep.sh) sets:
+`xcode_default`, which [xcode-keep.sh](https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/held/xcode-keep.sh) sets:
 
 | Key | Value | Why |
 |---|---|---|
@@ -81,8 +81,7 @@ before and after.
 
 A group's policy holds no window, and the coordinator repeats nothing: a window is one stored run
 (komira-ai/hostkeeper#603). So `mac-build`'s standing schedule is one window a week, **Saturday
-22:00 UTC for six hours**, stored the week before by `sh held/mac-schedule.sh --start
-<Saturday>T22:00:00Z` (dry run), then `--apply`. It is one `maintenance schedule --host-group
+22:00 UTC for six hours**, stored the week before by `sh held/mac-schedule.sh --start <Saturday>T22:00:00Z` (dry run), then `--apply`. It is one `maintenance schedule --host-group
 mac-build --kinds macos` with that window, which takes each Mac with a minor update due, one at
 a time, by the policy above. A Mac in its turn at the window's end finishes its turn, and the
 others wait for the next window. The script refuses while a run is open on the group, while
@@ -101,7 +100,7 @@ out is taken by the next window, or by `held/macos-update.sh`.
   [maintenance.md](maintenance.md#filevault) says.
 - **No standing window** in a group's policy (komira-ai/hostkeeper#603): the schedule is stored by
   hand, one window at a time.
-- **[xcode-install.sh](held/xcode-install.sh)** stops on a `not_back` Mac and prints two commands
+- **[xcode-install.sh](https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/held/xcode-install.sh)** stops on a `not_back` Mac and prints two commands
   the coordinator refuses for it (komira-ai/hostkeeper#605).
 - **[The group's settings](maintenance.md#the-groups-settings)** say `Get` answers every
   maintenance key; a zero or false one is left out (komira-ai/hostkeeper#606). The scripts read each

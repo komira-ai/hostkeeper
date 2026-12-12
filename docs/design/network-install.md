@@ -67,7 +67,7 @@ reinstall needs no one-time network boot (section 8).
 
 ## 2. The flow
 
-```
+```text
 operator          pxe          new machine                    coordinator (LAN listener)
    | add-record (MACs, platform) --------------------------------------------> inventory
    | start ------> reads records (host_held), pending
@@ -565,8 +565,7 @@ thing:
   that CA presents, so no second hash stands beside the key's), `denied: <reason>`, or `error: <why>` for a coordinator
   that cannot be reached or any other failure (**Built**: `crates/hostkeeper-daemon/src/console.rs`, the link in
   `packaging/linux/nfpm.yaml` and `packaging/linux/overlay/`; exact texts in `crates/hostkeeper-daemon/tests/console.rs`). Which consoles show it: the local console (tty1) always; the BMC's serial console only when the
-  seed sets the installed kernel's `console=` to that port and enables its serial getty, which `--serial-console
-  <ttyS port>` does. The operator doc's check with `openssl` (docs/operations/enrollment.md, "Check the key hash")
+  seed sets the installed kernel's `console=` to that port and enables its serial getty, which `--serial-console <ttyS port>` does. The operator doc's check with `openssl` (docs/operations/enrollment.md, "Check the key hash")
   stays as the way to read it over SSH, for a machine with neither.
 - **Refuse a contested record.** Two pending requests that match one record both show `matched`, with that record's
   host id, and `Enrollment.List` marks each of them contested, naming the others (`PendingEnrollment.contested_by`,

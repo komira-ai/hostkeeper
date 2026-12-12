@@ -5,8 +5,8 @@ built from the protobuf services of `hostkeeper-proto`: each command calls one m
 coordinator's JSON gateway ([gateway.md](gateway.md)), and the SSH tunnel to a host is built in.
 This page says how its commands are organised and what they share. The reference of every
 command, flag and help text is a build output, never checked in. The docs site's build is to
-publish it at [`/reference/cli/`](/reference/cli/), made from `hk --help`, and the request and
-response messages of each method at [`/reference/api/`](/reference/api/), made from the
+publish it at `/reference/cli/`, made from `hk --help`, and the request and
+response messages of each method at `/reference/api/`, made from the
 descriptor set; that build is not part of this repository yet. The text is always at hand from
 the program itself, and the messages in the protos (`crates/hostkeeper-proto/proto`):
 
@@ -18,7 +18,7 @@ the program itself, and the messages in the protos (`crates/hostkeeper-proto/pro
 
 `hk` is released as `hk-<version>-<platform>.tar.gz` for `linux-x86_64`, `linux-arm64` and
 `macos-arm64`, attested like every other asset of a release
-([deploy/verify-a-release.md](deploy/verify-a-release.md)). The archive holds the one file `hk`.
+([deploy/verify-a-release.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/verify-a-release.md)). The archive holds the one file `hk`.
 `hk --version` prints `hk <version>+<first 12 hex digits of the commit>`. The program puts `hk:`
 before its diagnostics whatever file name it is run as. It needs no bash, no curl and no jq, and
 runs no other program for a gateway call.
@@ -60,7 +60,7 @@ Some commands are written by hand rather than generated, and each has its own `-
 - `hk settings init`: writes `$HOME/.hostkeeper/hk.toml`, the defaults of `--endpoint`,
   `--ca-file` and `--token-file`.
 - `hk tailnet-wait`: run by a CI job right after it joined the tailnet, waits until the
-  coordinator answers ([deploy/ci-client.md](deploy/ci-client.md)).
+  coordinator answers ([deploy/ci-client.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/ci-client.md)).
 
 ## Global flags
 

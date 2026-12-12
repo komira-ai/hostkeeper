@@ -33,6 +33,7 @@ const PXE_PACKETS: &str = "hostkeeper-pxe-packets";
 const PROTO: &str = "hostkeeper-proto";
 const HK: &str = "hostkeeper-hk";
 const DAEMON: &str = "hostkeeper-daemon";
+const DOC_EXAMPLES: &str = "hostkeeper-doc-examples";
 const ENROLL: &str = "hostkeeper-enroll";
 const LINK: &str = "hostkeeper-link";
 const PACKAGE: &str = "hostkeeper-package";
@@ -97,7 +98,10 @@ pub type Layer = (
 /// binary on a clock the suite sets, trusting a root of its own (`hostkeeper-oidc`'s `Roots`), and `hostkeeper-contract-daemon`, the daemon's heartbeat loop
 /// over the fakes of its ports, with the config, the launchd crate's platform, the link, the
 /// observer and the placement roots), so it needs both as normal dependencies.
-pub const LAYERS: [Layer; 31] = [
+/// The checker of the documentation's example files (`hostkeeper-doc-examples`) reads each file
+/// with the reader of the program that takes it: the daemon config's (`hostkeeper-config`) and the
+/// coordinator's readers of its operator keys and host prerequisites files.
+pub const LAYERS: &[Layer] = &[
     (BINARY, &[DAEMON], &[LAUNCHD]),
     (
         BOOTSTRAP,
@@ -133,6 +137,7 @@ pub const LAYERS: [Layer; 31] = [
         ],
         &[COORDINATOR, HELLO, OIDC, TLS],
     ),
+    (DOC_EXAMPLES, &[CONFIG, COORDINATOR], &[]),
     (ENROLL, &[CONFIG, PROTO, STEPS], &[COORDINATOR, ENROLLMENT]),
     (ENROLLMENT, &[], &[]),
     (HELLO, &[], &[HOOK]),
@@ -486,7 +491,7 @@ fn violations(members: &Members, lock: &Edges) -> Vec<String> {
             chain.join(" -> ")
         ));
     }
-    for (name, exact, dev_allowed) in LAYERS {
+    for &(name, exact, dev_allowed) in LAYERS {
         if !members.contains_key(name) {
             out.push(format!("{name} is not a workspace member"));
             continue;

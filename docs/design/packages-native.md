@@ -54,7 +54,7 @@ section 3.4).
 
 **What a release's targets name.** One entry per platform, for every service, `hostkeeper` included:
 
-```json
+```text
 "targets": {
   "linux-x86_64": { "entries": [
     { "installer": "apt", "repository": "komira-stable", "package_version": "1.6.0-1", "digest": "<64 hex>",
@@ -85,8 +85,7 @@ distribution with no entry it can install shows `no_build_for_host`, as today; n
 
 **The hook is the manifest's command.** The entry's `hook.command` names the hook. Its first element is the absolute
 path (the grammar of `hostkeeper_config::names::check_path`) of a file the package installs; the elements after it are
-leading arguments. A tierstore entry with `["/usr/bin/tierstore", "update-hook"]` runs `/usr/bin/tierstore update-hook
-<step> [<version dir>] --params <file>`, in a transient unit under the step's bound: the contract of
+leading arguments. A tierstore entry with `["/usr/bin/tierstore", "update-hook"]` runs `/usr/bin/tierstore update-hook <step> [<version dir>] --params <file>`, in a transient unit under the step's bound: the contract of
 `crates/hostkeeper-hook` is unchanged (the steps `prepare`, `cutover`, `verify`, `rollback`, `cleanup`, `uninstall`,
 `boot`, `drain` and `resume`, the exit codes, the last line, the params file). A service ships no wrapper for it. An empty `command` gets the
 built-in steps (packages-lifecycle.md section 6.3), and `hook.boot`, `hook.drain` and `hook.resume` need a command, for every installer. The hook's

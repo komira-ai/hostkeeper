@@ -77,7 +77,7 @@ hostkeeper replaces all of that with one daemon per host, one coordinator per fa
 
 ## 3. The design in one picture
 
-![Components and trust boundaries: coordinator with service assignment, one root daemon per host with its daemon config, the signed package, hook, service, trusted signer, package repository, operator and CI, with the trust boundary drawn at each crossing](diagrams/components-and-trust.svg)
+![Components and trust boundaries: coordinator with service assignment, one root daemon per host with its daemon config, the signed package, hook, service, trusted signer, package repository, operator and CI, with the trust boundary drawn at each crossing](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/components-and-trust.svg)
 
 - **The coordinator** (`hostkeeper-coordinator serve`) holds which services each host or role runs, the desired version and `min_version` of each service, the farm's membership and the operator's marks (excluded hosts, holds, halts, bad versions). The rollout gate (section 5.4) decides, per heartbeat, whether to order a host to do something. An order is a verb and typed arguments. It also serves the operator API (section 4.8), which the generated CLI and the UI both call.
 - **The daemon** (`hostkeeper`) runs on every host as root. It connects out to the coordinator over mutual TLS, heartbeats, and executes orders. It listens on no network port. Its local interface is a root-only unix socket for three verbs (`status`, `abort`, `clear_record`, section 4.1). It executes only the verbs compiled into it (section 4.1).
@@ -247,7 +247,7 @@ CI or an operator token sets the desired version (Q6): the operator through the 
 
 ### 5.2 One update, end to end
 
-![Update sequence across CI, coordinator, daemon, hook and service, including release verification, each step as a transient unit, and the drain inside prepare](diagrams/update-sequence.svg)
+![Update sequence across CI, coordinator, daemon, hook and service, including release verification, each step as a transient unit, and the drain inside prepare](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/update-sequence.svg)
 
 1. CI publishes V of service S to the release channel (one attested archive per platform and the index of V, section 5.5), then sets the desired version of S to V. The coordinator refuses, as its own check, a V below the service's `min_version`, a V it cannot parse and a V marked bad. With `--release-channel` (opt-in per deployment) it first fetches `S/V/index.json` from that channel and refuses the set `not_in_channel` (retryable: nothing changed, set again once the channel holds V) when the channel does not hold it or it cannot be read, and `channel_digest_mismatch` when that index is of another service or version or lists no package with the package digest the set names, or, for a set over a release index, is not that index (its SHA-256 is not `release_index_digest`); without the flag it fetches nothing.
 2. At the next heartbeat of a host that is assigned S and is behind, the rollout gate (section 5.4) checks its rules and, if every one passes, the reply carries the order `update S V try`. `try` is assigned by the coordinator per host and service, as the daemon keys it (section 8.3): one more than the highest try the host's heartbeats carried for S, whatever order the verdict ended (an install, an earlier update, a force), and the try the service's step record holds, which the daemon sends in every heartbeat whether or not a verdict is sent (`ServiceBeat.record_try`), kept per host and service and never lowered by a later heartbeat (an acknowledged verdict is no longer sent; one may name no try). So the update after an install is try 2, a resend before the host reports keeps its try, and a restarted coordinator, which rebuilds the highest try from the heartbeats and the verdicts file (section 8.2), never re-issues a lower one, even to a host whose last order's verdict it never heard (the install of a self-update, which the daemon runs across its own restart). A refusal for the try alone (`try_conflict`, `stale_try`: failed, no phase, no class) is a disagreement on the try, not a release failure: the coordinator orders the host again past the refused try (and past the record's try, when sent), and it marks no version failed on the host, counts toward no rollback and fails no stage. An `abort` is always try 1: the daemon keys it by its own order id, not by the step record.
@@ -288,7 +288,7 @@ Why there is no filter. A root daemon that launches a root hook cannot meaningfu
 
 ### 5.4 The rollout gate: which hosts may update now
 
-![The earlier rule, one live update across services: three hosts, three services, the single in-flight token, which orders are held and why, and what frees the token](diagrams/one-live-update.svg) *Superseded figure: the farm-wide single in-flight token that this section described before the update plans (`rollout-update-plans.md`). It still shows how a host's slot is taken and freed, and what a service waits for when another service's rollout is the live one (`--live-rollouts 1`, the default); it does not show stages.*
+![The earlier rule, one live update across services: three hosts, three services, the single in-flight token, which orders are held and why, and what frees the token](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/one-live-update.svg) *Superseded figure: the farm-wide single in-flight token that this section described before the update plans (`rollout-update-plans.md`). It still shows how a host's slot is taken and freed, and what a service waits for when another service's rollout is the live one (`--live-rollouts 1`, the default); it does not show stages.*
 
 The rollout gate is the coordinator's pure function `decide()` (`crates/hostkeeper-coordinator/src/decide.rs`, open PR #5). Per host and service, the first failing rule wins and its name is the reason shown to the operator. The rules, cut to what the gate is for (the update plan, below, is the last of them; its design is `rollout-update-plans.md`, which replaces the single live update of earlier revisions):
 
@@ -317,7 +317,7 @@ Promotion-pending and failed-until-healthy extend the slot past the update itsel
 
 Holds show on the Home and Holds pages and in `Hosts.Get` and `Services.List`.
 
-![A hold on a coordinator: the operator holds a service on host A and on a role; the rollout gate skips the held pairs and orders the others; a Force skips a held pair unless the call sets include_held, and removes no hold](diagrams/hold.svg)
+![A hold on a coordinator: the operator holds a service on host A and on a role; the rollout gate skips the held pairs and orders the others; a Force skips a held pair unless the call sets include_held, and removes no hold](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/hold.svg)
 
 **Replayed verdicts.** The daemon resends its newest `last_update` per service until the coordinator acknowledges it; a service its step records do not list (an install refused before it placed anything writes no record) is listed `absent`, at the order's target, with that verdict until then and with none after, which the coordinator reads as still reporting it, until the records list the service; a verdict is counted once per (host, order id, try). The acknowledgement is the answer's list of acks, one per verdict, each naming the service, the order id and the try (`HeartbeatResponse.acks`; `acks` in the JSON answer). The service is named because an order id is the coordinator's per service: two services may each have a `force-1`. Acks go only to an agent that announced `verdict-acks-v1`: an older agent's strict reader refuses a field it does not know, so it gets the answer it always got, byte for byte, and resends each verdict until it reports another, as before. The coordinator acknowledges a verdict only once its write to `<state-file>.verdicts` (section 10) has returned: the verdict standing for that host and service, and the verdicts it counts toward a rollback, in one atomic write under the fleet's lock; when the write fails, nothing is acknowledged, the failure is logged, and the resend at the next heartbeat writes again. A verdict with no order id or no try is never acknowledged, and it ends the one standing. Once a verdict is acknowledged the daemon stops sending it, and the coordinator reads that agent's service entry with no `last_update` as still reporting the verdict it acknowledged last: the gate's `failed_here`, the halt, the bake and the end of an order read what they read while the daemon resent it, across a coordinator restart too, so the coordinator does not order the version the host failed again. The verdict heard last replaces the standing one, so the daemon sends a service's verdicts oldest first to a coordinator that advertises `verdict-acks-v1` (newest first otherwise, as before), and an ack also ends the verdicts of that service older than the one it names: an older one heard after a newer would stand in its place. Tests: `a_verdict_is_acknowledged_only_once_it_is_stored`, `a_restart_after_an_ack_does_not_order_the_version_again`, `a_duplicate_verdict_is_counted_once`, `without_the_feature_on_both_sides_nothing_is_acknowledged_or_kept`, `a_service_entry_is_acknowledged_by_its_service_and_still_read_as_failed`, and `the_json_and_grpc_answers_acknowledge_the_same_verdicts` over the golden cases of `crates/hostkeeper-coordinator/tests/fixtures/acks/answers.json`.
 
@@ -331,7 +331,7 @@ A package is fetched by the host's package tool from the project's repository or
 
 ### 5.6 Force: the fleet-wide fix
 
-![Force across the fleet: the operator's Releases.Force reaches the coordinator, which orders every targeted host at once; on each host the daemon fetches and verifies if needed, stops the units, switches current, links, runs the target's boot step, starts the units and reports, with no step of an update](diagrams/force-fleet-wide.svg)
+![Force across the fleet: the operator's Releases.Force reaches the coordinator, which orders every targeted host at once; on each host the daemon fetches and verifies if needed, stops the units, switches current, links, runs the target's boot step, starts the units and reports, with no step of an update](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/force-fleet-wide.svg)
 
 A broken version must be fixable on every host with one call, with no step of an update, because a broken hook is often the thing that is broken: a force runs no step of the version it leaves, and of its target only the boot step, its reconcile. `Releases.Force` names a service and a target version; every targeted host stops the service, switches to that version, starts it and reports. It passes the update plan (its stages, `max_updating` and `min_up`, a pause and the other services' rollouts) and may cut running work.
 
@@ -402,7 +402,7 @@ A broken version must be fixable on every host with one call, with no step of an
 
 ### 5.7 Enrollment and remote install
 
-![Enrollment and remote install: boot image with daemon and daemon config carrying the coordinator address and CA fingerprint and no secret; pending request; operator approval; certificate; the coordinator assigns services; install order through the update path](diagrams/enrollment-and-remote-install.svg)
+![Enrollment and remote install: boot image with daemon and daemon config carrying the coordinator address and CA fingerprint and no secret; pending request; operator approval; certificate; the coordinator assigns services; install order through the update path](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/enrollment-and-remote-install.svg)
 
 Designed. The boot image or package carries the daemon and `/etc/hostkeeper/hostkeeper.toml` with the coordinator address, the SHA-256 of the CA certificate, the release channel and the trusted signers. No secret.
 
@@ -438,7 +438,7 @@ Designed (B8); replaces kbf's registration socket (`/run/updater/register.sock`)
 
 ### 5.9 macOS
 
-![Mac path: MDM enrollment, package install by digest, per-device nonce, enrollment, auto-approval conditions, and the one launchd daemon](diagrams/mac-path.svg)
+![Mac path: MDM enrollment, package install by digest, per-device nonce, enrollment, auto-approval conditions, and the one launchd daemon](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/mac-path.svg)
 
 The figure is the order of hostkeeper-mdm.md (hostkeeper-mdm.md, removed): the nonce is pushed after the daemon's request is pending, and bound to it.
 
@@ -462,7 +462,7 @@ Mac enrollment auto-approval, designed: the gate installs a managed config profi
 
 Designed, not built. The UI is a front end for the operator API and nothing more: a static web app that runs in the operator's browser and calls the coordinator's HTTP/JSON gateway (section 4.8) with the operator's session, which a person gets by signing in with a user name and a password ([operator-login.md](operator-login.md)). The coordinator has no UI-specific handlers and renders no pages; its only cookie is the session cookie of the sign-in routes, which no static file sets or reads. The supported deployment serves the app's static files from the coordinator's private listener, so its calls are same-origin; the gateway allows no cross-origin access. Every page is a view over API calls and every button is one call. A test requires each call the app makes to be a method in the protobuf descriptors **(to build, B25)**.
 
-![UI, CLI and API: the generated CLI and the static web app both call the coordinator's HTTP/JSON gateway with the operator token; the coordinator has no UI-specific code and serves the static files from the same listener](diagrams/ui-api-cli.svg)
+![UI, CLI and API: the generated CLI and the static web app both call the coordinator's HTTP/JSON gateway with the operator token; the coordinator has no UI-specific code and serves the static files from the same listener](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/ui-api-cli.svg)
 
 Pages:
 
@@ -481,7 +481,7 @@ The fields on each page are the fields the API returns (`Hosts.Get`, section 4.8
 
 ### 6.1 The host lifecycle
 
-![Host lifecycle as two state diagrams: the host and a service on a host, every edge labelled by its event, with a legend of the coordinator marks that are not host states](diagrams/host-lifecycle.svg)
+![Host lifecycle as two state diagrams: the host and a service on a host, every edge labelled by its event, with a legend of the coordinator marks that are not host states](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/host-lifecycle.svg)
 
 **The host.**
 

@@ -4,7 +4,7 @@ A service that ships an update hook can prove, in its own tests, that the hook k
 contract. The harness is part of the `hostkeeper-hook` crate, behind the feature `conformance`. It
 starts your real hook as the updater would, against a fake of your service that you write, and
 refuses the hook when it breaks the contract. The contract itself is in
-[crates/hostkeeper-hook/README.md](../crates/hostkeeper-hook/README.md).
+[crates/hostkeeper-hook/README.md](https://github.com/komira-ai/hostkeeper/blob/main/crates/hostkeeper-hook/README.md).
 
 ## Use it from your repository
 

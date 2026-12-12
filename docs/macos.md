@@ -54,7 +54,7 @@ The token is `hostkeeper_hook::REASON_LEASES_LIVE`, beside `drain_bound`.
 ### Self-update hand-over
 
 hostkeeper updates itself by a hand-over (design section 4.3 of
-[two programs](design/two-programs.md)): the daemon stages the new binary as `versions/<N>`,
+[two programs](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/two-programs.md)): the daemon stages the new binary as `versions/<N>`,
 points the link `next` of the binary directory at it, writes the record as waiting for the
 restart into `N` with a start count of 0, and exits 0. `current` is not moved. launchd starts the
 job's program again (`KeepAlive`), and the binary `current` names, the old one, execs `next`
@@ -98,7 +98,7 @@ that stops enrollment before any request is posted. No placeholder is ever sent.
 
 ### launchd adapters, behind ports
 
-The crate [`hostkeeper-launchd`](../crates/hostkeeper-launchd) holds the launchd side of the
+The crate [`hostkeeper-launchd`](https://github.com/komira-ai/hostkeeper/tree/main/crates/hostkeeper-launchd) holds the launchd side of the
 ports the daemon already has: labels, the plists of the daemon, of a step job and of a service package's job, the
 `launchctl` port and its reader of `launchctl print`, the observer's service manager and
 process probe, the unit control of the linking side, and the step launcher. It is tested against
@@ -158,8 +158,7 @@ The Mac's daemon (`hostkeeper_daemon::own_job`) therefore checks its own job,
    writes one line to `daemon.err.log`:
    `hostkeeper daemon: level=error alert=own_job_disabled the launchd job ... was marked disabled, so it would not have started after a reboot; it was enabled again`.
    The job stays enabled, so the line is written once per mark and the next check says nothing. An
-   `enable` that fails writes the same alert with the failure (`... is marked disabled, ... and it
-   could not be enabled: <why>`), and the next check tries again.
+   `enable` that fails writes the same alert with the failure (`... is marked disabled, ... and it could not be enabled: <why>`), and the next check tries again.
 3. A `print-disabled` that fails (it did not start, did not end within its deadline, exited
    non-zero, or wrote text that is not UTF-8) writes
    `level=error alert=own_job_check ...` with the failure, at every check that fails.
@@ -351,8 +350,7 @@ no longer holds the job. `launchctl bootout` can exit 0 while launchd still drai
 sent `SIGTERM` and removes the job only when its cleanup runs, which a device showed 60 seconds
 later. A start in that time (a force's start of the new version, a built-in step's restart) finds
 the job still loaded, so it bootstraps nothing, and launchd then removes the job, leaving the
-service down. So after a bootout the unit control prints the job (`launchctl print
-system/<label>`) right away and then every second until it is not loaded, for at most
+service down. So after a bootout the unit control prints the job (`launchctl print system/<label>`) right away and then every second until it is not loaded, for at most
 `--launchd-unload-secs` seconds (default 300); a job still loaded then fails the stop with an
 error naming the bootout of its label and its last printed state. The stop never kickstarts or
 kills the job itself. The start that follows finds the job not loaded and bootstraps it from its
@@ -379,7 +377,7 @@ macOS keeps its own setting for installing macOS updates by itself, `Automatical
 in `/Library/Preferences/com.apple.SoftwareUpdate.plist` (System Settings, "Install macOS updates"),
 and sets it to 1 by default. On, macOS installs an update and restarts the Mac with no drain, in the
 middle of a build; a Mac's macOS updates are a maintenance run's alone
-([design/maintenance-updates.md](design/maintenance-updates.md) 5.8). So at each start the daemon
+([design/maintenance-updates.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/maintenance-updates.md) 5.8). So at each start the daemon
 (`crates/hostkeeper-daemon/src/auto_install.rs`), right after it keeps the Mac awake, reads the key
 with `defaults read` and, unless it reads `0`, sets it off with
 `defaults write /Library/Preferences/com.apple.SoftwareUpdate AutomaticallyInstallMacOSUpdates -bool false`.
@@ -537,7 +535,7 @@ on it; a restart of the daemon (an update included) runs it again.
 ### Operator SSH keys and Remote Login
 
 A Mac's daemon announces `operator-keys-v1` like every other host's
-([design/operator-keys.md](design/operator-keys.md)). When the coordinator sends the keys of the
+([design/operator-keys.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/operator-keys.md)). When the coordinator sends the keys of the
 Mac's host group, the daemon (`crates/hostkeeper-daemon/src/operator_keys.rs`) finds the one local
 administrator account with `dscl` (uid 501 or more, a member of `admin`, not hidden), writes the
 keys into the managed block of that account's `~/.ssh/authorized_keys` (mode 0600, owned by the
@@ -552,7 +550,7 @@ or a password, whether or not the Mac holds the grant ([Full Disk Access](#full-
 ### Command Line Tools
 
 A Mac's daemon announces `prerequisites-v1` like every other host's
-([design/host-prerequisites.md](design/host-prerequisites.md)). When the coordinator sends a set
+([design/host-prerequisites.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/host-prerequisites.md)). When the coordinator sends a set
 that lists `xcode-command-line-tools`, the daemon (`crates/hostkeeper-daemon/src/xcode_clt.rs`)
 looks with `pkgutil --pkg-info=com.apple.pkg.CLTools_Executables` and `xcode-select -p` (and, with
 no receipt, counts the tools present when their compiler is on disk, or when the selected
@@ -575,7 +573,7 @@ A Mac's daemon looks at its Mac for maintenance after every start and every hour
 look that failed: 5 minutes after it, doubled for each further failure in a row, at most the
 hour), on a worker that
 never holds up a heartbeat, and reports what it found to a coordinator that advertises
-`maintenance-v1` ([design/maintenance-updates.md](design/maintenance-updates.md) sections 1 and
+`maintenance-v1` ([design/maintenance-updates.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/maintenance-updates.md) sections 1 and
 4.1), as a Linux host does. Six collectors read it, in this order, each program as root with an
 empty environment, no standard input, a deadline and capped output:
 
@@ -631,7 +629,7 @@ is true, and the `maintain` order carries it, so the daemon stages a major only 
 ### The Xcode install
 
 A run's `xcode` kind (`crates/hostkeeper-daemon/src/maintenance_hook/xcode/`, design
-[maintenance-updates.md](design/maintenance-updates.md) sections 2.4 and 5.6) stages each Xcode of
+[maintenance-updates.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/maintenance-updates.md) sections 2.4 and 5.6) stages each Xcode of
 the order in `/Applications/.hostkeeper-staging/` while the Mac serves, and, on the drained Mac,
 moves each staged one to `/Applications/Xcode-<version>.app` beside the others, runs its own
 `xcodebuild -license accept` and then `xcodebuild -runFirstLaunch`, points `xcode-select -s` at the
@@ -649,11 +647,10 @@ At every start, once its config is loaded, a Mac's daemon makes the update accou
 root-only update-account file (`/Library/Application Support/hostkeeper/update-account`, written by
 the bootstrap) when it is missing, and leaves it a hidden administrator holding a Secure Token
 (`crates/hostkeeper-daemon/src/update_account_make.rs`, design
-[maintenance-updates.md](design/maintenance-updates.md) section 5.5). A Mac without the file runs
+[maintenance-updates.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/maintenance-updates.md) section 5.5). A Mac without the file runs
 nothing. Each step looks first and changes only what is not so:
 
-1. `dscl` reads the account's user record; when it is not there, `sysadminctl -addUser <name>
-   -password - -admin` makes it, the account's password on its standard input, and the record must
+1. `dscl` reads the account's user record; when it is not there, `sysadminctl -addUser <name> -password - -admin` makes it, the account's password on its standard input, and the record must
    then be there.
 2. Before anything else, the account is hidden (`dscl . -create` of `IsHidden 1`), so it is never
    the login account that takes the operator keys, and its login shell is set to `/usr/bin/false`.
@@ -670,7 +667,7 @@ is in an argument, a log line or an error, and the administrator's password is d
 call returns. Each change is written to the daemon's standard error as it is made; a step that fails
 is written once, naming the step and the exit code, and the start goes on: the next start tries
 again. Whether `sysadminctl` reads `-` from a pipe is for the Mac proof to show
-([operations/mac-proof.md](operations/mac-proof.md) MP-A2 and MP-A3).
+([operations/mac-proof.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/mac-proof.md) MP-A2 and MP-A3).
 
 ### Release and installer pkg
 
@@ -683,7 +680,7 @@ rendered by `hostkeeper_launchd::service_plist`. The artifacts workflow builds t
 GitHub-hosted Apple silicon runner, on each push to `main` and by hand, never on a pull request.
 The four Mach-O programs (`hostkeeper`, `hk`, `hello` and `hostkeeper-bootstrap`) are compiled by
 `compile-macos` (or, where the build farm is configured, on a farm Mac by `compile-macos-farm`:
-[design/mac-farm.md](design/mac-farm.md)) and, on a push to `main` or in a signing run
+[design/mac-farm.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/mac-farm.md)) and, on a push to `main` or in a signing run
 ([The signing run](#the-signing-run)), signed by `sign-code` before `build-macos` packages them;
 any other run by hand packages the linker's ad hoc signatures.
 
@@ -692,7 +689,7 @@ Business installs on a new Mac: the program `hostkeeper-bootstrap` at
 `/usr/local/lib/hostkeeper-bootstrap/`, its launchd plist and a postinstall that loads the job. It
 fetches hostkeeper's own pkg, checks it against its Team ID and installs it, and the daemon then
 enrolls; on a Mac that already has hostkeeper it installs nothing and only enables and loads the
-daemon's job when launchd does not have it loaded ([design/mac-bootstrap.md](design/mac-bootstrap.md),
+daemon's job when launchd does not have it loaded ([design/mac-bootstrap.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/mac-bootstrap.md),
 [operations/mac-bootstrap.md](operations/mac-bootstrap.md)). It is built, signed and checked in the
 same jobs as the other pkgs.
 
@@ -736,7 +733,7 @@ installer runs the component's one script, a `postinstall` of three command line
 files are in place. The bootstrap's status is the script's own, which fails the install when the
 job is not loaded and cannot be:
 
-```
+```sh no_run
 #!/bin/sh
 # The hostkeeper pkg's postinstall: load the daemon's launchd job when launchd does
 # not have it loaded, and leave it alone when it does. An installer the daemon
@@ -845,8 +842,7 @@ archive that `pkgutil --expand` expanded, layer by layer.
 Since no pull request runs the macOS build, the unit tests of the check read fixtures, not what
 `pkgbuild`, `productbuild` and `pkgutil` really make. A pull request that changes `crates/xtask/src/release/macos_pkg*`,
 `crates/hostkeeper-launchd/` or `.github/workflows/artifacts.yml` therefore links, before it
-merges, a green run of the artifacts workflow started by hand on its branch (`gh workflow run
-artifacts.yml --ref <branch>`), which builds, expands and checks the pkg on the macOS runner and
+merges, a green run of the artifacts workflow started by hand on its branch (`gh workflow run artifacts.yml --ref <branch>`), which builds, expands and checks the pkg on the macOS runner and
 signs and publishes nothing. A pull request that changes the signing (the jobs `sign-code`,
 `sign-pkg` or `check-pkg`, the signature checks of `build-macos`, or
 `crates/xtask/src/release/code_signature*`, `pkg_signature*` or `mac_programs*`) links a green
@@ -880,8 +876,7 @@ on a push to `main` and in a signing run ([The signing run](#the-signing-run)), 
    one, and runs `productsign --sign <identity> --keychain <it> --timestamp`; the trusted
    timestamp keeps the signature valid after the certificate expires. Then, whether the signing
    worked or not, it deletes the keychain and the PKCS#12 file.
-3. `check-pkg`, with no secret, runs `cargo xtask release check-pkg-signature <pkg> --identity
-   <identity>`, which refuses the pkg unless `pkgutil --check-signature` exits 0 and prints a
+3. `check-pkg`, with no secret, runs `cargo xtask release check-pkg-signature <pkg> --identity <identity>`, which refuses the pkg unless `pkgutil --check-signature` exits 0 and prints a
    trusted status, a trusted timestamp and the chain of exactly the identity, `Developer ID
    Certification Authority` and `Apple Root CA`, naming every difference; it then expands the
    signed and the unsigned pkg and refuses any file that differs, so the signing changed nothing
@@ -925,7 +920,7 @@ Disk Access ([operations/mac-full-disk-access.md](operations/mac-full-disk-acces
 program by it. For `hostkeeper` it is, as `codesign --display --requirements - <program>` prints
 it after `designated => `:
 
-```
+```text
 identifier "dev.hostkeeper.hostkeeper" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = U7RTX4XD3X
 ```
 
@@ -942,7 +937,7 @@ The signing is in `.github/workflows/artifacts.yml`, on a push to `main` and in 
    `macho-unsigned-macos-arm64`. Where the build farm is configured (the organisation's variable
    `FARM_ADDRESS` is set), `compile-macos-farm` compiles them on a farm Mac instead, through
    `mac-farm.yml`, and uploads the same artifact; exactly one of the two runs
-   ([design/mac-farm.md](design/mac-farm.md)).
+   ([design/mac-farm.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/mac-farm.md)).
 2. `sign-code`, in the environment `pkg-signing`, runs no repository code (no checkout, no cargo),
    so no build script or dependency runs where the key is. A secret that is not set stops it by
    its name (the organisation secrets `MACOS_APPLICATION_P12`, the PKCS#12 of the identity's key
@@ -956,8 +951,7 @@ The signing is in `.github/workflows/artifacts.yml`, on a push to `main` and in 
    said), stops (at the step named for it) unless `security find-identity -v -p codesigning`
    lists the identity as a valid code-signing identity of the job's keychain (its chain builds to
    Apple's root, wherever the intermediate is), stops by name when the identity expires within 30 days (it is valid until
-   2027-12-21), then runs `codesign --force --sign <identity> --keychain <it> --identifier
-   <identifier> --options runtime --timestamp` on a copy of each program, deletes the keychain and
+   2027-12-21), then runs `codesign --force --sign <identity> --keychain <it> --identifier <identifier> --options runtime --timestamp` on a copy of each program, deletes the keychain and
    the PKCS#12 file whether the signing worked or not, and uploads the copies as
    `macho-signed-macos-arm64`.
 3. `build-macos` downloads the unsigned programs, then (on a push to `main` or in a signing run)
@@ -994,7 +988,7 @@ signing step of its program.
 A run of the artifacts workflow started by hand with the input `sign` signs and checks exactly as
 a push to `main` does, so a change to the signing is proved on its branch before it merges:
 
-```
+```text
 gh workflow run artifacts.yml --ref <branch> -f sign=true
 ```
 
@@ -1143,7 +1137,7 @@ counted by the coverage gate; what they drive is measured against fakes on Linux
     list the job disabled and `launchctl print system/<label>` finds it loaded, and lists the
     daemon's own job, `dev.hostkeeper.hostkeeper`, enabled (the daemon's `activate` of its own
     package enables it). A reboot cannot be done on the runner; the proof with one on a farm
-    Mac is section 6a of [operations/mac-proof.md](operations/mac-proof.md).
+    Mac is section 6a of [operations/mac-proof.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/operations/mac-proof.md).
 - install and update a package of hostkeeper's own shape with the `macos-pkg` installer's real
   tools (`install_macos_pkg.rs`, `install_macos_pkg/own_shape.rs`): a package whose payload ships
   a job's plist and whose manifest names no `run` is installed, updated twice over the kept

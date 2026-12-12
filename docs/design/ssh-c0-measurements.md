@@ -19,7 +19,7 @@ Owner direction (2026-11-15): "we want hostkeeper to do this automatically. For 
 
 ### A1. Linux node (one per distro)
 
-```
+```sh no_run
 cat /etc/os-release
 systemctl list-unit-files 'ssh*' 'sshd*'
 systemctl is-enabled ssh.service sshd.service ssh.socket
@@ -44,7 +44,7 @@ What each line settles:
 
 ### A2. mac-studio-01
 
-```
+```sh no_run
 sw_vers
 uname -m
 systemsetup -getremotelogin

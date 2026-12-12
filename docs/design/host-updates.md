@@ -397,7 +397,7 @@ while both run; the build and mode gauges are new.
 
 One `inet` table per service for the redirect and one for the guard. The `inet` family handles IPv4 and IPv6 in one rule; NAT in an `inet` chain needs Linux 5.2 or later (nftables wiki, "Performing Network Address Translation (NAT)": stateful NAT in the inet family "since Linux kernel 5.2") **[V on the oldest supported kernel]**. For an older kernel the same rules are generated twice, once for `ip` and once for `ip6`. The families generated are those the hook's own configuration lists (a service that is IPv4 only gets no IPv6 rule).
 
-```
+```text
 table inet kbf_forward_tierstore {
     chain pre {
         type nat hook prerouting priority dstnat; policy accept;
@@ -432,7 +432,7 @@ The nft syntax above is the intended text; the first rule-generation test loads 
 
 The swap is one file given to one `nft -f`, containing
 
-```
+```text
 add table inet kbf_forward_tierstore
 flush table inet kbf_forward_tierstore
 add chain inet kbf_forward_tierstore pre { type nat hook prerouting priority dstnat; policy accept; }

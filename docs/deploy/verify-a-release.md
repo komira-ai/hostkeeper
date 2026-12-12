@@ -77,7 +77,7 @@ pushes the blobs and manifests of the two tarballs and the image index, byte for
 back by its digest and tries a failed attempt again), tagged `<version>`. Pull it by digest, the
 SHA-256 of the image index, which the release notes name:
 
-```sh
+```text
 docker pull ghcr.io/komira-ai/hostkeeper-coordinator@sha256:<digest>
 gh attestation verify oci://ghcr.io/komira-ai/hostkeeper-coordinator@sha256:<digest> \
   --repo komira-ai/hostkeeper --signer-workflow komira-ai/hostkeeper/.github/workflows/artifacts.yml --source-ref refs/heads/main
@@ -225,7 +225,7 @@ the consumer from using the release.
 
 ### 1. Download
 
-```sh
+```text
 gh release download v<X.Y.Z> --repo komira-ai/hostkeeper --dir release
 ```
 
@@ -237,7 +237,7 @@ Refuse when: the download fails or `SHA256SUMS` is absent.
 
 ### 2. Checksums
 
-```sh
+```sh no_run
 cd release && sha256sum --check --strict --ignore-missing SHA256SUMS
 ```
 
@@ -256,7 +256,7 @@ each file to this repository.
 Run once per asset you use: every asset `SHA256SUMS` lists is a subject of the release's
 provenance attestation.
 
-```sh
+```text
 gh attestation verify release/<asset> \
   --repo komira-ai/hostkeeper \
   --signer-workflow komira-ai/hostkeeper/.github/workflows/artifacts.yml \
@@ -282,7 +282,7 @@ differs; the runner is self-hosted.
 
 For a host without access to the GitHub API. Once, on a host that has it:
 
-```sh
+```sh no_run
 gh attestation trusted-root > trusted_root.jsonl
 ```
 
@@ -292,7 +292,7 @@ root ships in the packages (see [The trusted root on a host](#the-trusted-root-o
 Then, for each `.tar.gz`, `.deb`, `.rpm`, `.image.tar` and `.pkg`, and `netboot.json`,
 you use, with the bundle released next to it (the other assets have no bundle and are verified online, step 3):
 
-```sh
+```text
 gh attestation verify release/<asset> \
   --bundle release/<asset>.sigstore.json \
   --custom-trusted-root trusted_root.jsonl \
@@ -316,7 +316,7 @@ The SBOM is attested as well. Verify the binary tarball (the daemon's, the coord
 `hk-<version>-<platform>.tar.gz`) with the same identity flags as step 3 and
 with `--predicate-type` set to the CycloneDX predicate type that `attest-sbom` records:
 
-```sh
+```text
 gh attestation verify release/hostkeeper-<version>-<platform>.tar.gz \
   --predicate-type <the CycloneDX predicate type> \
   --repo komira-ai/hostkeeper \
@@ -332,7 +332,7 @@ Refuse when: as step 3.
 
 ### 6. The binary says its version and commit
 
-```sh
+```text
 tar -xzf release/hostkeeper-<version>-<platform>.tar.gz
 ./hostkeeper --version
 ```
@@ -354,7 +354,7 @@ and the release workflow runs it only in a release whose build made its tarball.
 
 For the command line, unpack `hk-<version>-<platform>.tar.gz`, which holds `hk`, and run `hk`:
 
-```sh
+```text
 tar -xzf release/hk-<version>-<platform>.tar.gz
 ./hk --version
 ```
@@ -374,7 +374,7 @@ Inc. (U7RTX4XD3X)`, under a stable identifier, with the hardened runtime and a t
 GitHub shipped it. On a Mac, after unpacking `hostkeeper` from its tarball (or from the pkg's
 payload, `pkgutil --expand-full <pkg> <dir>`):
 
-```sh
+```sh no_run
 codesign --verify --strict --verbose=2 ./hostkeeper
 codesign --display --verbose=2 ./hostkeeper
 codesign --display --requirements - ./hostkeeper
@@ -386,7 +386,7 @@ Expected: the first exits 0; the second shows `Identifier=dev.hostkeeper.hostkee
 `Timestamp=` line, and `flags=0x10000(runtime)` on the `CodeDirectory` line; the third prints,
 exactly, the line
 
-```
+```text
 designated => identifier "dev.hostkeeper.hostkeeper" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = U7RTX4XD3X
 ```
 

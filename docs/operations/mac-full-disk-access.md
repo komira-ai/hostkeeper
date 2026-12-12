@@ -27,7 +27,7 @@ Three pieces make the grant durable:
    `gh`, which the installer pkg carries, keeps GitHub's own signature.
 2. **The profile.** `packaging/macos-mdm/hostkeeper-full-disk-access.mobileconfig` grants
    `SystemPolicyAllFiles` to `dev.hostkeeper.hostkeeper` by that requirement
-   ([its README](../../packaging/macos-mdm/README.md)). Of this repository's programs only hostkeeper is
+   ([its README](https://github.com/komira-ai/hostkeeper/blob/main/packaging/macos-mdm/README.md)). Of this repository's programs only hostkeeper is
    named: the others need no grant. The job agent's grant joins the same profile (section 5).
 3. **Knowing.** hostkeeper checks at start, and again at the first heartbeat 60 seconds or more after its last check, whether the
    grant is in force, and reports it in every heartbeat; `hk hosts get --node-id <host>` shows it as
@@ -104,7 +104,7 @@ On a Mac, as an administrator, with the release signed by step 1 installed:
 2. The running program carries the requirement the profile names. The daemon runs from its
    self-update copy, not from `/usr/local/bin/hostkeeper`:
 
-   ```sh
+   ```sh no_run
    pid=$(pgrep -x hostkeeper | head -n 1)
    exe=$(ps -o comm= -p "$pid")
    codesign --display --verbose=2 "$exe"
@@ -133,7 +133,7 @@ program that carries the quarantine attribute, which a program `installer` lays 
 that device management delivered does not. This is an expectation, not a measurement: the release
 does not notarize, and the first host that runs a signed release settles it. On that host:
 
-```sh
+```sh no_run
 xattr -l /usr/local/bin/hostkeeper
 spctl --assess --verbose=4 --type execute /usr/local/bin/hostkeeper
 ```

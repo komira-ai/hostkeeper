@@ -40,7 +40,7 @@ series.
 Update on one host is one `Maintenance.Schedule` naming the host: the request the Update button on
 the host's Updates tab sends (`updateRequest` in `ui/schedule.js`).
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     maintenance schedule --host-ids <host-id> --confirm true --reason "<reason>"
 ```
