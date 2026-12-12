@@ -173,7 +173,7 @@ rpm carry the two files that check runs on, at the paths the daemon reads
 | path | mode | what |
 |---|---|---|
 | `/usr/lib/hostkeeper/gh` | 0755 | `gh` of the version of the workflow-level `GH_VERSION` of `.github/workflows/artifacts.yml` (the macOS job pins its own), for the package's architecture, taken from cli/cli's release archive `gh_<version>_linux_<deb-arch>.tar.gz` |
-| `/usr/lib/hostkeeper/trusted_root.json` | 0644 | the Sigstore trusted root, as `gh attestation trusted-root` printed it when the release was built: one JSON line for the Sigstore public-good instance and one for GitHub's |
+| `/usr/lib/hostkeeper/trusted_root.json` | 0644 | the Sigstore trusted root the release's commit holds at `packaging/sigstore/trusted_root.json`, as `gh attestation trusted-root` printed it: one JSON line for the Sigstore public-good instance and one for GitHub's |
 
 Both are owned by root. The distribution's own `gh` will not do: Ubuntu 24.04 ships gh 2.46.0,
 which has no `gh attestation`. A host without these two files cannot check any package, and every
@@ -181,9 +181,10 @@ check ends `attestation_unavailable`.
 
 Where they come from. The build job of `artifacts.yml` downloads the `gh` archive of each
 architecture and checks it against its pinned SHA-256 (`gh-sha256` in the job's matrix, the digest
-cli/cli publishes in `gh_<version>_checksums.txt`) before anything is unpacked. It then runs that
-`gh` as `gh attestation trusted-root`, which fetches both trusted roots through their TUF
-repositories and verifies them from the TUF root built into `gh`. `cargo xtask release
+cli/cli publishes in `gh_<version>_checksums.txt`) before anything is unpacked. The trusted root is the committed
+`packaging/sigstore/trusted_root.json` of the release's commit, the same bytes every package of
+the release carries, the Mac's installer included ([Refreshing the trusted
+root](#refreshing-the-trusted-root)). `cargo xtask release
 nfpm-stage` takes `gh` out of the same archive, checks the archive against the pin again, refuses a
 `gh` that is not a program of the package's architecture and a trusted root with a line that is
 not one, and writes both into `target/nfpm/`, where `packaging/linux/nfpm.yaml` takes them from.
@@ -209,8 +210,9 @@ Bumping the pin: set the workflow-level `GH_VERSION` in `artifacts.yml` to the n
 values of the build job's matrix to the SHA-256s of `gh_<version>_linux_amd64.tar.gz` and
 `gh_<version>_linux_arm64.tar.gz` from that release's `gh_<version>_checksums.txt`, in one commit.
 
-The trusted root is captured anew at each build, so each deb and rpm carries the trusted root of
-the day it was built. hostkeeper's self-update does not replace these files, but hostkeeper's own
+Each deb and rpm, and the Mac's installer pkg, carries the trusted root committed at the release's
+commit, so a release never fetches a root of its own and every platform's package of a release
+holds the same bytes. hostkeeper's self-update does not replace these files, but hostkeeper's own
 package carries the committed root too, and the daemon uses whichever copy was written last (see
 [The trusted root on a host](#the-trusted-root-on-a-host)). A stale trusted root keeps verifying
 bundles signed under the keys it holds. When Sigstore starts signing with a certificate authority
@@ -468,10 +470,32 @@ neither file is present, `gh` is given the host's path and the check fails there
 A key that Sigstore rotates reaches the hosts with the next release made after the committed root
 changes. That release is checked against the root the hosts already hold, so the update has to
 land while the old root still verifies it. The scheduled workflow `trusted-root.yml` fetches
-the live root once a day and fails when its bytes differ from the committed file. The failed run
-is the notice to commit the new root, and it keeps the live root as its artifact `trusted-root`.
-The comparison is of bytes, so a change in how the runner's `gh` writes the same root also turns
-the run red. The run prints the `gh` version, and the fix is the same: commit the live output.
+the live root once a day, and `cargo xtask trusted-root` compares its bytes with the committed
+file: when they differ it opens the issue "The committed Sigstore trusted root is not the live
+one" (the two SHA-256s and the lines that differ), keeps it up to date, and closes it once they
+are the same again. The run is green either way, keeps the live root as its artifact
+`trusted-root` and prints the `gh` version; the comparison is of bytes, so a change in how the
+runner's `gh` writes the same root opens the issue too, and the fix is the same.
+
+### Refreshing the trusted root
+
+The open issue is the notice; a pull request is the fix. No release waits for it: releases go on
+with the committed root until it merges.
+
+1. Fetch the root with a `gh` of the pinned version (the `GH_VERSION` of `artifacts.yml`), which
+   fetches both roots through their TUF repositories and checks them against the TUF root built
+   into `gh`; never take a root from anywhere else:
+   `gh attestation trusted-root > packaging/sigstore/trusted_root.json`. Its SHA-256 is the
+   issue's live one, or the live root moved again since the issue was written.
+2. Say in the pull request what changed, line by line (line 1 is Sigstore's public-good
+   instance, line 2 GitHub's): which certificate authorities, timestamp authorities and log keys
+   were added, and which validity windows were given an end.
+3. Say whether hosts need the new root before they can verify a release signed after the
+   change. A release of this public repository is signed through the public-good instance (a
+   Fulcio certificate of `sigstore.dev` and a Rekor entry), so a change of line 2 alone needs
+   nothing first. A change of line 1 that ends the authority or log key the hosts' root holds
+   does: a release that carries the new root has to reach the hosts while the old root still
+   verifies it.
 
 `hk hosts get` reports the root the daemon uses, from every gRPC heartbeat:
 

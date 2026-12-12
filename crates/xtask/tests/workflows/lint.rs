@@ -129,6 +129,7 @@ use super::release_red;
 use super::release_ref;
 use super::set_desired;
 use super::step_bounds;
+use super::trusted_root;
 use super::xtask_calls;
 use super::yaml::{self, Node, Value};
 
@@ -158,6 +159,9 @@ pub struct Allowed {
 ///   [`cp_deploy`] holds the rest of its shape.
 /// - `advisories.yml` / `advisories`: `issues`, to open, rewrite or close the one issue that
 ///   lists the security advisories against the dependencies, on a run of main.
+/// - `trusted-root.yml` / `compare`: `issues`, to open, rewrite or close the one issue that
+///   says the committed Sigstore trusted root is not the live one, on a run of main
+///   ([`trusted_root::ISSUE_IF`]); [`trusted_root`] holds the rest of its shape.
 /// - `artifacts.yml` / `compile-macos-farm` and `mac-farm.yml` / `compile`, the job it calls:
 ///   `id-token`, for the tailnet join to the build farm alone, where the farm is configured and
 ///   the file runs in this repository ([`mac_farm::FARM_IF`]); [`mac_farm`] holds the called
@@ -208,6 +212,12 @@ pub const WRITE_ALLOWED: &[Allowed] = &[
         job: advisories::JOB,
         scope: "issues",
         condition: advisories::ISSUE_IF,
+    },
+    Allowed {
+        file: trusted_root::FILE,
+        job: trusted_root::JOB,
+        scope: "issues",
+        condition: trusted_root::ISSUE_IF,
     },
     Allowed {
         file: "artifacts.yml",

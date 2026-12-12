@@ -916,7 +916,7 @@ The pinned <code>gh</code> and the trusted root are read from <code>/usr/lib/hos
 and from <code>/usr/local/lib/hostkeeper/</code> on a Mac
 (<a href="https://github.com/komira-ai/hostkeeper/blob/main/crates/hostkeeper-daemon/src/cli.rs">crates/hostkeeper-daemon/src/cli.rs</a>). The deb
 and the rpm install both on Linux, <code>gh</code> from its release archive checked against a pinned SHA-256 and the
-trusted root captured when the package is built
+trusted root committed at the release's commit, the same bytes every package of the release carries
 (<a href="https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/verify-a-release.md">docs/deploy/verify-a-release.md</a>); the macOS
 installer pkg installs both on a Mac (<a href="https://github.com/komira-ai/hostkeeper/blob/main/docs/macos.md">docs/macos.md</a>). A host
 without them ends every package check <code>attestation_unavailable</code>. Hostkeeper&rsquo;s own package also

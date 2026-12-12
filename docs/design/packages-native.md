@@ -185,7 +185,7 @@ packages are published.**
   and the file is never rewritten. Host setup keeps writing both while a release that requires them may run.
 - What stays elsewhere: `pxe` (`pxe update-hook prepare`) checks the attestation of `netboot.json` and of the `.deb` it seeds
   (network-install.md), on the hop before any key is on the new host, against `[trusted_signers]`. So the pinned `gh`,
-  `packaging/sigstore/trusted_root.json` and its refresh workflow `trusted-root.yml` stay, for it (hostkeeper's `.deb` keeps carrying them; `pxe` uses them from `/usr/lib/hostkeeper/`).
+  `packaging/sigstore/trusted_root.json` and its daily check against the live root, `trusted-root.yml`, stay, for it (hostkeeper's `.deb` keeps carrying them; `pxe` uses them from `/usr/lib/hostkeeper/`).
 - A `macos-pkg` entry carries no attestation, and A18 makes the coordinator refuse one, as it refuses one on a
   repository entry (section 2.2): an attestation nobody checks must not look checked. No daemon listed `macos-pkg`
   when A18 shipped, so nothing that shipped changed; a Mac's daemon lists it from the release that runs its steps

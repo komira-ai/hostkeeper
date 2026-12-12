@@ -167,7 +167,7 @@ pub(crate) fn check_static(file: &str, program: &[u8], arch: Arch) -> Result<(),
 
 /// Refuses `text`, read from `origin`, unless it holds a trusted root on each non-blank line, and
 /// at least one.
-fn check_trusted_root(origin: &Path, text: &[u8]) -> Result<(), Error> {
+pub(crate) fn check_trusted_root(origin: &Path, text: &[u8]) -> Result<(), Error> {
     let refuse = |why: String| {
         Err(Error::Failed(format!(
             "{} is not a Sigstore trusted root: {why}",

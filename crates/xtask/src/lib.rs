@@ -15,6 +15,9 @@
 //!   `targets` that deploy them (`release`).
 //! - `advisories`: the security advisories against the dependencies in `Cargo.lock`, kept in
 //!   one GitHub issue that it opens, rewrites and closes (`advisories`).
+//! - `trusted-root`: the Sigstore trusted root every package of a release carries, held against
+//!   the live one, with the difference kept in one GitHub issue that it opens, rewrites and
+//!   closes (`trusted_root`).
 //! - `netinstall-report`: the measurement of network install (item N11 of
 //!   `docs/design/network-install.md`): one machine's events from power-on to serving and the
 //!   intervals between them, from the times `hostkeeper-pxe` and the coordinator recorded
@@ -65,6 +68,7 @@ mod netinstall_report;
 mod release;
 mod repository;
 mod stamp;
+mod trusted_root;
 
 #[cfg(feature = "test-support")]
 pub use release::test_support;
@@ -91,6 +95,8 @@ enum Error {
     Release(#[from] release::Error),
     #[error(transparent)]
     Advisories(#[from] advisories::Error),
+    #[error(transparent)]
+    TrustedRoot(#[from] trusted_root::Error),
     #[error(transparent)]
     NetinstallReport(#[from] netinstall_report::Error),
     #[error(transparent)]
@@ -186,6 +192,20 @@ enum Verb {
         /// The repository of the issue, `<owner>/<repo>` (on Actions, `github.repository`).
         #[arg(long)]
         repo: release::contract::Repo,
+    },
+    /// Compare the Sigstore trusted root every package of a release carries with the live one
+    /// and keep the difference in one issue: open it, rewrite its body, or comment and close it
+    /// when they are the same again. Exits 0 whatever it finds.
+    TrustedRoot {
+        /// The repository of the issue, `<owner>/<repo>` (on Actions, `github.repository`).
+        #[arg(long)]
+        repo: release::contract::Repo,
+        /// The committed root (`packaging/sigstore/trusted_root.json`).
+        #[arg(long)]
+        committed: PathBuf,
+        /// The live root, as `gh attestation trusted-root` printed it.
+        #[arg(long)]
+        live: PathBuf,
     },
     /// The measurement of network install: one machine's events from power-on to serving and
     /// the intervals between them, with the person's wait apart from the machine's time, from
@@ -292,6 +312,15 @@ fn run(cli: Cli) -> Result<Vec<String>, Error> {
             let ports = release::ports::Adapters::ports(&adapters);
             Ok(advisories::sync(ports.advisories, ports.runs, &repo)?)
         }
+        Verb::TrustedRoot {
+            repo,
+            committed,
+            live,
+        } => {
+            let adapters = release::real::connect();
+            let ports = release::ports::Adapters::ports(&adapters);
+            Ok(trusted_root::sync(&committed, &live, ports.runs, &repo)?)
+        }
         Verb::NetinstallReport(flags) => Ok(netinstall_report::run(&flags)?),
         Verb::DbBackup(flags) => Ok(db_backup::run(&flags)?),
         Verb::Channels { verb } => Ok(channels::run(verb, &release::real::exec())?),
@@ -352,6 +381,7 @@ pub fn main() -> ExitCode {
                 Error::Install(_)
                 | Error::Release(_)
                 | Error::Advisories(_)
+                | Error::TrustedRoot(_)
                 | Error::NetinstallReport(_)
                 | Error::DbBackup(_)
                 | Error::Channels(_)

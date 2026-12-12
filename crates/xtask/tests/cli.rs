@@ -395,6 +395,52 @@ fn advisories_reaches_cargo_deny_first_and_fails_with_status_1_when_it_cannot_st
     assert_eq!(stdout(&o), "");
 }
 
+#[test]
+fn trusted_root_reads_both_roots_first_and_fails_with_status_1_when_one_is_missing() {
+    // Catches: `trusted-root` not dispatched to the verb, a GitHub call made before the roots
+    // were read (the PATH holds no program, so a call would fail with another message), a
+    // missing root reported as no difference (status 0, which would close the issue), and a
+    // bad `--repo` accepted.
+    let d = dir("trusted-root");
+    let empty = d.join("empty-path");
+    std::fs::create_dir(&empty).expect("an empty PATH directory");
+    let o = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .current_dir(&d)
+        .env("PATH", &empty)
+        .args([
+            "trusted-root",
+            "--repo",
+            "komira-ai/hostkeeper",
+            "--committed",
+            "committed.json",
+            "--live",
+            "live.json",
+        ])
+        .output()
+        .expect("run xtask");
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(stdout(&o), "");
+    assert_eq!(
+        stderr(&o),
+        "xtask: read committed.json: No such file or directory (os error 2)\n"
+    );
+
+    let o = run(
+        &d,
+        &[
+            "trusted-root",
+            "--repo",
+            "not a repository",
+            "--committed",
+            "c",
+            "--live",
+            "l",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert_eq!(stdout(&o), "");
+}
+
 /// The flags of `netinstall-report` over the files of the directory it runs in, with `mac` as
 /// its `--mac`.
 fn netinstall_report(mac: &str) -> Vec<&str> {
