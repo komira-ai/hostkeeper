@@ -250,7 +250,7 @@ fn fetch_failing_once() -> FakeSink {
 /// try 2 is not run before the retry time and is run at it; once the records list `web`, the
 /// heartbeat carries try 2's verdict to a coordinator that advertises `verdict-acks-v1` (which
 /// never acknowledges a deferral: it is sent as no verdict), and the deferral is gone. The log
-/// holds the verdict's line and the held try's line, and nothing else.
+/// holds the line of each try's verdict and the held try's line, and nothing else.
 #[test]
 fn a_first_install_deferred_before_it_has_a_directory_is_written_and_tried_again() {
     let rig = Rig::with_world(
@@ -322,6 +322,10 @@ fn a_first_install_deferred_before_it_has_a_directory_is_written_and_tried_again
                 "order install-1 try 2 of web is not run: deferred until unix second {}",
                 START_UNIX + 60
             ),
+            // Try 2's verdict is taken before the heartbeat reads the records that list `web`.
+            "order install-1 try 2 of web, which is not installed, ended succeeded: it is sent \
+             with web listed absent"
+                .to_owned(),
         ]
     );
 }
