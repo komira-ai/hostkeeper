@@ -1,6 +1,6 @@
 # hostkeeper_proto
 
-The messages and enums of hostkeeper's protos in Mojo ([the design page](../../docs/design/mojo-hostkeeper.md), step
+The messages and enums of hostkeeper's protos in Mojo ([the design page](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/mojo-hostkeeper.md), step
 H1): the agent's wire (`hostkeeper.agent.v1`: the heartbeat, its answer, enrollment and renewal, the maintenance and
 health reports), the operator API (`hostkeeper.operator.v1`) and a release (`hostkeeper.release.v1`). They are
 generated from the `.proto` files the Rust crate hostkeeper-proto compiles (`crates/hostkeeper-proto/proto`), so both
