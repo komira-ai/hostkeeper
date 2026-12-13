@@ -16,8 +16,12 @@
 //! label its `temp<n>_label`, else `temp<n>`. It is cut to 32 bytes.
 //!
 //! **What is judged**: a sensor at or over its `crit` gives an `asserted` record
-//! `thermal_critical`, critical (component `thermal`); it ends, with a `deasserted` record about
-//! the assertion, critical too (so a queue that folds `info` records never loses it), once the
+//! `thermal_critical`, a warning (component `thermal`), as the BMC's own serious temperature event
+//! is ([`crate::sel`]): it raises an alert and is shown, but is no critical fault, so it never
+//! cordons the host for repair. A CPU at its `crit` under load throttles itself back, which is its
+//! own protection working; a cooling failure that matters ends in a thermal trip, which the host
+//! sees as an unexpected reboot. It ends, with a `deasserted` record about the assertion, a warning
+//! too (so a queue that folds `info` records never loses it), once the
 //! sensor reads at or under its `crit_hyst` when the driver gives one under `crit`, else 5 °C
 //! under `crit`, or once it is no longer listed by a read that listed every chip (one that lists
 //! no sensor at all, [`HWMON_DIR`] absent included, ends every assertion it holds). The mark
@@ -250,7 +254,7 @@ fn degrees(milli: i64) -> i64 {
     milli / 1000
 }
 
-/// A record of `subject`, at `now`, critical, of the code [`CODE_THERMAL`].
+/// A record of `subject`, at `now`, a warning, of the code [`CODE_THERMAL`].
 fn record(
     event_id: String,
     subject: &str,
@@ -265,7 +269,7 @@ fn record(
         of_previous_boot: false,
         component: pb::HardwareComponent::Thermal.into(),
         subject: subject.to_owned(),
-        severity: pb::HardwareSeverity::Critical.into(),
+        severity: pb::HardwareSeverity::Warning.into(),
         state: state.into(),
         source: SOURCE.to_owned(),
         code: CODE_THERMAL.to_owned(),
