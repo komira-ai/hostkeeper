@@ -59,8 +59,9 @@
 //!   job, its rights, farm-connect's inputs, every buck2 build on the farm through komira's
 //!   buck2-farm action, and the checks between the builds);
 //! - it is one of [`step_bounds::FILES`], the workflows that reach the build farm, and a job of it
-//!   has no `timeout-minutes`, or a step has none or one that is not under its job's
-//!   ([`step_bounds::problems`]);
+//!   has no `timeout-minutes`, or a step has none or one that is not under its job's, or a step
+//!   [`step_bounds::UNCACHED`] sizes from its uncached run is missing, is not a build of the
+//!   pinned buildrules cell alone, or is bound under its floor ([`step_bounds::problems`]);
 //! - it is [`mac_farm::FILE`] and breaks a rule of its own ([`mac_farm::file_problems`]: its one
 //!   trigger, `workflow_call`, its one job, its rights and its steps);
 //! - it is neither [`PRIVILEGED_WORKFLOW`] nor [`net_install::FILE`], it does not run for a pull
@@ -524,7 +525,7 @@ pub fn lint(file: &str, text: &str) -> Vec<String> {
         problems.extend(mac_farm::file_problems(&doc));
     }
     if step_bounds::FILES.contains(&file) {
-        problems.extend(step_bounds::problems(&doc));
+        problems.extend(step_bounds::problems(file, &doc));
     }
     if net_install_file {
         problems.extend(net_install::problems(&doc));
