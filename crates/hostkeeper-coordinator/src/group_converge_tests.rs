@@ -361,17 +361,19 @@ fn part(desired: Option<&str>, state: State) -> Convergence {
         halt: None,
         hosts: None,
         picks: None,
+        in_repair: Vec::new(),
         commit: "unknown",
     }
 }
 
 /// Proves: several convergences are one: halted wins over blocked over in progress over
 /// converged, none at all is in progress with no version, the roles follow one another, the halt
-/// is the first, the counts of hosts not counted and of picks are summed, and the version named is
-/// the first group's, or the first that differs from the version a wait is for.
+/// is the first, the counts of hosts not counted and of picks are summed, the hosts in repair of
+/// each follow one another, and the version named is the first group's, or the first that differs
+/// from the version a wait is for.
 ///
 /// Catches: a verdict that calls a farm converged while one group is not, or that loses the halt,
-/// the roles or the counts of one group.
+/// the roles, the counts or the hosts in repair of one group.
 #[test]
 fn several_convergences_are_one_by_the_worst_state_with_everything_kept() {
     let state = |states: &[State]| {
@@ -410,6 +412,7 @@ fn several_convergences_are_one_by_the_worst_state_with_everything_kept() {
         dropped: vec!["a1".to_owned()],
         ..PickCounts::default()
     });
+    first.in_repair = vec!["a2".to_owned()];
     let mut second = part(Some("3.0"), State::Halted);
     second.roles = vec![counts("beta", 1)];
     second.hosts = Some(HostCounts {
@@ -426,6 +429,7 @@ fn several_convergences_are_one_by_the_worst_state_with_everything_kept() {
         dropped: vec!["b1".to_owned()],
         ..PickCounts::default()
     });
+    second.in_repair = vec!["b2".to_owned(), "b3".to_owned()];
     second.halt = Some(HaltNote {
         node_id: "b1".to_owned(),
         check: "c".to_owned(),
@@ -455,6 +459,7 @@ fn several_convergences_are_one_by_the_worst_state_with_everything_kept() {
             dropped: vec!["a1".to_owned(), "b1".to_owned()],
         })
     );
+    assert_eq!(sum.in_repair, ["a2", "b2", "b3"]);
     let waiting = aggregate(vec![first, second], false, Some("2.0"));
     assert_eq!(waiting.desired, Some(version("3.0")));
 }

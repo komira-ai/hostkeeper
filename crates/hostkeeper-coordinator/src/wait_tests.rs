@@ -24,6 +24,7 @@ fn convergence(desired: Option<&str>, state: State) -> Convergence {
         roles: Vec::new(),
         halt: None,
         hosts: None,
+        in_repair: Vec::new(),
         commit: "unknown",
     }
 }
