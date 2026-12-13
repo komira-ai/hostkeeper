@@ -86,6 +86,7 @@ pub fn check_report(report: &MaintenanceReport) -> Result<(), MaintenanceReportE
     let mac = report.mac.as_ref();
     let run = report.run.as_ref();
     let probe = report.probe.as_ref();
+    let refused = report.refused.as_ref();
     let counts = [
         ("xcodes", report.xcodes.len(), MAX_XCODES),
         (
@@ -184,6 +185,14 @@ pub fn check_report(report: &MaintenanceReport) -> Result<(), MaintenanceReportE
             }),
         )
     });
+    let refused_texts = refused.into_iter().flat_map(|r| {
+        [
+            ("refused.run_id", r.run_id.as_str(), MAX_RUN_ID),
+            ("refused.order_id", r.order_id.as_str(), MAX_RUN_ID),
+            ("refused.refusal", r.refusal.as_str(), MAX_REFUSAL),
+            ("refused.detail", r.detail.as_str(), MAX_REFUSAL_DETAIL),
+        ]
+    });
     match host
         .chain(xcodes)
         .chain(mac_texts)
@@ -191,6 +200,7 @@ pub fn check_report(report: &MaintenanceReport) -> Result<(), MaintenanceReportE
         .chain(run_texts)
         .chain(look_failed)
         .chain(probe_texts)
+        .chain(refused_texts)
         .find(|&(_, text, max)| text.len() > max)
     {
         Some((field, text, max)) => Err(MaintenanceReportError::TooLong {

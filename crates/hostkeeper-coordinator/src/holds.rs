@@ -104,7 +104,8 @@ pub fn holding<'a>(
 /// exclusions, where each update plan stands ([`crate::rollouts`]), the services halted (and whom
 /// each halt holds, [`HaltScope`]) or with versions marked bad, which a plan reads of the other
 /// services, the hosts in their turn
-/// of a maintenance run, over every run, and the hosts a repair run cordons.
+/// of a maintenance run, over every run, and the hosts a repair run cordons (from the order of the
+/// repair turn on, [`crate::maintenance_runs::Run::cordons_for_repair`]).
 #[must_use]
 pub fn marks_of(state: &OpsState) -> Marks {
     let cordoned_for_repair: BTreeSet<HostId> = state

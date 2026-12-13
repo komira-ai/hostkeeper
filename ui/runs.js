@@ -1,7 +1,7 @@
 // The runs of the Maintenance page, in words, from what Maintenance.List and Maintenance.Get
 // answer (docs/design/maintenance-updates.md, section 4.2): each run with its state, where it
 // was scheduled, its window, batch, reason and who scheduled it, and a table of its hosts' turns
-// (step, since when, and why a host was left out, halted or deferred). The page hands this module
+// (step, since when, and why a host was left out, halted, deferred or refused). The page hands this module
 // the calls as functions (`cancel`, `retryHost`, `putBack`) and a function that reads again; the
 // module calls nothing itself.
 //
@@ -9,7 +9,8 @@
 // when it is a Mac. A halted host has Put back, and Retry while its run is not ended. A run not
 // ended has Cancel. A repair run (the coordinator's cordon of a host for repair, of the one kind
 // `repair`) has neither Retry nor Cancel, which the coordinator refuses for it (`repair_run`): its
-// halted host has Put back alone, whose reason is the notes of what was done. Each of these needs
+// host has Put back alone, whose reason is the notes of what was done, halted or not yet drained
+// (waiting, staging or refused: the coordinator then ends the turn at once). Each of these needs
 // the run's typed reason and asks once, and a refusal is said in words (`refusalWords` of
 // `schedule.js`). There is no pause.
 
@@ -35,7 +36,11 @@ export const STEP_WORDS = {
   [`${STEP}NOT_BACK`]: "not back",
   [`${STEP}NOT_REACHED`]: "not reached",
   [`${STEP}SKIPPED`]: "skipped",
+  [`${STEP}REFUSED`]: "refused",
 };
+
+// The steps of a repair turn that has not drained, which Put back ends at once.
+const NOT_DRAINED = [`${STEP}WAITING`, `${STEP}STAGING`, `${STEP}REFUSED`];
 
 const STATE_WORDS = {
   [`${STATE}SCHEDULED`]: "scheduled",
@@ -62,15 +67,15 @@ export function isEnded(run) {
   return [`${STATE}DONE`, `${STATE}CANCELLED`, `${STATE}WINDOW_ENDED`].includes((run || {}).state);
 }
 
-// A host's step in words, with what goes with it: since when a drain waits, why a turn halted or
-// was deferred, why a host was left out.
+// A host's step in words, with what goes with it: since when a drain waits, why a turn halted, was
+// deferred or is refused by its daemon, why a host was left out.
 export function stepCell(host) {
   const step = host.step;
   const words = STEP_WORDS[step] || enumLabel(step, STEP);
   if (step === `${STEP}DRAINING`) {
     return `${words} since ${fmtUnix(host.sinceUnix)}`;
   }
-  if (step === `${STEP}HALTED` || step === `${STEP}DEFERRED`) {
+  if (step === `${STEP}HALTED` || step === `${STEP}DEFERRED` || step === `${STEP}REFUSED`) {
     const reason = typeof host.reason === "string" ? host.reason : "";
     return reason === "" ? words : `${words}: ${reason}`;
   }
@@ -147,14 +152,16 @@ function reasonOf(env, run) {
 }
 
 // Put back and Retry of a halted host: each needs the run's reason and asks once. A repair run's
-// host has Put back alone.
+// host has Put back alone, also before it drained.
 function hostButtons(env, run, turn) {
   const { ctx } = env;
   const host = turn.hostId;
   const repair = isRepair(run);
-  const question = repair
-    ? `Put ${host} back? It was cordoned for repair: its drained services' resume runs and it is ordered again. The reason is written to its hardware log as the notes of what was done.`
-    : `Put ${host} back? Its drained services' resume runs, the update stays as far as it got, and the run goes on.`;
+  const question = !repair
+    ? `Put ${host} back? Its drained services' resume runs, the update stays as far as it got, and the run goes on.`
+    : NOT_DRAINED.includes(turn.step)
+      ? `Put ${host} back? Its repair turn never drained: the turn ends now and it is ordered again. The reason is written to its hardware log as the notes of what was done.`
+      : `Put ${host} back? It was cordoned for repair: its drained services' resume runs and it is ordered again. The reason is written to its hardware log as the notes of what was done.`;
   const buttons = [action(ctx, "Put back", "put-back-host", async () => {
     const given = reasonOf(env, run);
     if (given.problem !== undefined) {
@@ -192,13 +199,19 @@ function hostButtons(env, run, turn) {
   return buttons;
 }
 
+// Whether the turn has Put back: halted, or a repair turn of a run not ended that has not drained.
+function puttable(run, turn) {
+  return turn.step === `${STEP}HALTED`
+    || (isRepair(run) && !isEnded(run) && NOT_DRAINED.includes(turn.step));
+}
+
 // The actions cell of a host's row.
 function actionsCell(env, run, turn) {
   const step = turn.step;
   if (step === `${STEP}REBOOTING` || step === `${STEP}NOT_BACK`) {
     return h("td", {}, restartLink(env, turn));
   }
-  if (step === `${STEP}HALTED`) {
+  if (puttable(run, turn)) {
     return h("td", {}, hostButtons(env, run, turn));
   }
   return h("td", {});
@@ -215,11 +228,11 @@ function hostRow(env, run, turn) {
 }
 
 // The reason field and Cancel of a run: Cancel only while the run is not ended and is no repair
-// run. An ended run, and a repair run, show the field only while a host of it is halted, for Put
-// back, the one act they offer.
+// run. An ended run, and a repair run, show the field only while a host of it has Put back, the
+// one act they offer.
 function controls(env, run, turns) {
   const { ctx } = env;
-  const halted = turns.some((turn) => turn.step === `${STEP}HALTED`);
+  const halted = turns.some((turn) => puttable(run, turn));
   if ((isEnded(run) || isRepair(run)) && !halted) {
     return [];
   }
