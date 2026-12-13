@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Black-box contract tests of the coordinator's wire (its test build, a process taken by path, over loopback TCP with mTLS, against stand-in hosts and an operator) and of the daemon's heartbeat (its test build, a process taken by path, its real link against a stand-in coordinator), and those two test builds. Tests only; not shipped."
+description = "Black-box contract tests of the coordinator's wire (its test build, a process taken by path, over loopback TCP with mTLS, against stand-in hosts and an operator), of the daemon's heartbeat (its test build, a process taken by path, its real link against a stand-in coordinator), and of the docs site's MCP server (protomcp and its catalog, taken by path, over the real hk against a stand-in gateway), and those test builds. Tests only; not shipped."
 
 # No crate of the workspace depends on this one. Its library is what the test binaries and the
 # test builds of the programs share (the certificates the tests make at run time, the entry of the
@@ -38,6 +38,10 @@ hostkeeper-launchd = { path = "../hostkeeper-launchd" }
 hostkeeper-link = { path = "../hostkeeper-link", features = ["testing"] }
 hostkeeper-observe = { path = "../hostkeeper-observe" }
 hostkeeper-placed = { path = "../hostkeeper-placed" }
+# The program `hostkeeper-contract-mcp` (tests/bin/mcp.rs): the TLS of its stand-in gateway, and
+# the JSON of the MCP messages it sends and reads.
+rustls.workspace = true
+serde_json.workspace = true
 
 # The coordinator's test build, which tests/coordinator_wire starts by path: the coordinator's
 # binary with `--clock-file`. It only forwards to `coordinator_build::main`.
@@ -51,6 +55,15 @@ path = "tests/bin/coordinator.rs"
 [[bin]]
 name = "hostkeeper-contract-daemon"
 path = "tests/bin/daemon.rs"
+
+# The end-to-end test of the MCP server of the docs site (`//:docs_mcp`, protomcp and its catalog)
+# over the real `hk` against a stand-in gateway, and the protocol sessions run against it. The
+# root BUCK's `//:mcp_examples` runs it as a build action of `//:docs`, with the two programs as
+# flags; no cargo test runs it, since protomcp is built by Buck2 alone. A program of the tests,
+# outside the measured set like every file under `tests/`.
+[[bin]]
+name = "hostkeeper-contract-mcp"
+path = "tests/bin/mcp.rs"
 
 [dev-dependencies]
 # The generated gRPC clients the stand-in hosts and the operator call the coordinator with, and

@@ -42,7 +42,9 @@ test target above. `//:docs` (the root `BUCK`, buildrules' `docs_site`) is the d
 `docs/docs.toml`: it is written into `buck-out` only once the manifest, every link and anchor, the
 blocks of every page (README.md's `sh` block runs this commit's `hk --help` under busybox and is
 compared with its output fence byte for byte) and the example files under `docs/examples/`
-(`//:config_examples`) passed, each a build action; nothing is published. The summary line must read
+(`//:config_examples`, and `//:mcp_examples`, the end-to-end test of the site's MCP server
+`//:docs_mcp` over this commit's `hk`, which `docs/mcp.md` describes) passed, each a build action;
+nothing is published. The summary line must read
 `Commands: N (cached: N, remote: N, local: 0)`: no action ran on the runner. `farm.yml`, after
 farm-connect, runs in this order:
 
@@ -191,7 +193,7 @@ The files of the build, all generated or written once by `buildrules`:
 |---|---|---|
 | `.buckconfig` | the cells, buildrules and komira pinned by commit, the target and execution platforms | `buildrules init`, then by hand (the worker passthrough below, the komira cell) |
 | `toolchains/`, `platforms/` | the pinned Rust toolchain, komira's Mojo and C/C++ toolchains with the Mojo and mopm pins of komira's `tools/build/cells/toolchains/` (`mojo_pins.bzl`, `mopm_pins.bzl`, copied at the commit `.buckconfig` pins), one linux x86_64 platform in both buildrules' and the prelude's constraints, and the remote execution platform | `buildrules init`, then by hand (the Mojo toolchains and the platform) |
-| `BUCK`, `crates/*/BUCK`, `examples/hello/BUCK` | `cargo_workspace` and one `cargo_package` per member | `buildrules init` and `buildrules cargo adopt`, once; then by hand (`//:mojo`, the docs site `//:docs` and its examples `//:config_examples`) |
+| `BUCK`, `crates/*/BUCK`, `examples/hello/BUCK` | `cargo_workspace` and one `cargo_package` per member | `buildrules init` and `buildrules cargo adopt`, once; then by hand (`//:mojo`, the docs site `//:docs`, its examples `//:config_examples` and `//:mcp_examples`, and the programs `//:hk_mcp` and `//:mcp_contract`) |
 | `docs/tests/BUCK` | the docs site `wrong_flag`, a page red by design that `crates/hostkeeper-hk/tests/readme_help.rs` holds to README.md | by hand |
 | `src/*/BUCK` | one komira `mojo_library` per Mojo package | by hand |
 | `buildrules.lock.bzl`, `buildrules.bzl`, `third_party/buildrules/` | Cargo's unit graph of every member, and every crates.io crate as a unit pinned by SHA-256 and size | `buildrules sync`; never edited by hand |
