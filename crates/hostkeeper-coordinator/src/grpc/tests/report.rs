@@ -38,6 +38,7 @@ fn conv(state: State) -> Convergence {
         roles: Vec::new(),
         halt: None,
         hosts: None,
+        in_repair: Vec::new(),
         commit: COMMIT,
     }
 }
@@ -442,6 +443,7 @@ fn convergence_carries_desired_halt_hosts_and_roles() {
             coordinator_commit: COMMIT.to_owned(),
             record: None,
             force: None,
+            in_repair: Vec::new(),
         }
     );
 }

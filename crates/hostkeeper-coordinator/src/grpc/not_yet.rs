@@ -8,10 +8,11 @@
 //! and has a desired version of it. So a CI token that may wait on a service reads the hosts of
 //! that service and no other.
 //!
-//! A host the convergence does not count is not listed: a pair an operator holds, and a host the
+//! A host the convergence does not count is not listed: a pair an operator holds, a host the
 //! desired version's release picks no entry for (`no_target`, `no_build_for_host`,
-//! `installer_dropped`), which never keep a service from converging ([`crate::converge`]). Any
-//! other host is listed, in the first state of these that holds:
+//! `installer_dropped`), and a host cordoned for repair, which the convergence names instead
+//! (`in_repair`): none of them keeps a service from converging ([`crate::converge`]). Any other
+//! host is listed, in the first state of these that holds:
 //!
 //! - EXCLUDED: an operator excluded it, and it is not on the version (an excluded host on it says
 //!   nothing a reader needs);
@@ -109,7 +110,17 @@ fn not_yet(
             .filter(|member| member.state() == proto::PlanHostState::Baking)
             .map(|member| member.node_id.as_str())
             .collect();
+        let in_repair: BTreeSet<&str> = pair
+            .one
+            .convergence
+            .in_repair
+            .iter()
+            .map(String::as_str)
+            .collect();
         for host in report::hosts(service, pair.one, ops) {
+            if in_repair.contains(host.node_id.as_str()) {
+                continue;
+            }
             let read = Read {
                 version,
                 silent_secs: silent.get(host.node_id.as_str()).copied(),
@@ -192,7 +203,9 @@ fn failed_to<'a>(
 }
 
 /// Whether the convergence leaves the host whose gate says `gate` out of every count: a pair an
-/// operator holds, or a host the release picks no entry for.
+/// operator holds, or a host the release picks no entry for. A host cordoned for repair, which the
+/// gate may tell another reason first (`updating`), is left out by the convergence's `in_repair`
+/// instead ([`not_yet`]).
 fn uncounted(gate: i32) -> bool {
     matches!(
         proto::GateReason::try_from(gate),

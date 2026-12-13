@@ -20,7 +20,9 @@ use crate::fleet::{Fleet, Host};
 use crate::halt;
 use crate::holds::on_bad_version;
 use crate::host_groups::GroupName;
-use crate::membership::{Member, Membership, account, deferred_count, members, membership};
+use crate::membership::{
+    Member, Membership, account, deferred_count, in_repair_unheard, members, membership,
+};
 use crate::ops::OpsState;
 use crate::service::Coordinator;
 use crate::services::{ServiceDef, Services};
@@ -311,8 +313,16 @@ pub(crate) fn convergence_of(
         &members(def, fleet, ops, desired, now),
         deferred,
     );
+    // The hosts in repair that have not reported the service are named beside those that have.
+    let mut in_repair = convergence.in_repair.clone();
+    if desired.is_some() {
+        in_repair.extend(in_repair_unheard(def, fleet, ops, desired, now));
+        in_repair.sort();
+        in_repair.dedup();
+    }
     let convergence = Convergence {
         picks: desired.and_then(|desired| crate::picks::counts(def, desired, fleet)),
+        in_repair,
         ..convergence
     };
     match halt::standing(ops, def.group(), &def.name) {
