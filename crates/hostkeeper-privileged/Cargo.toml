@@ -172,7 +172,8 @@ hostkeeper-pxe = { path = "../hostkeeper-pxe" }
 privileged = []
 
 [dev-dependencies]
-# The end-to-end rig of `tests/tierstore_shaped.rs` and `tests/tierstore_rig.rs` (`tests/e2e/`):
+# The end-to-end rig of `tests/tierstore_shaped.rs`, `tests/tierstore_rig.rs` and
+# `tests/hello_linux.rs` (`tests/e2e/`):
 # the real coordinator in process (a normal dependency, above) with its fake OIDC issuer's
 # config (`testkit`), and the Sigstore bundle of the fixture signer, which the network-install
 # rig's `hostkeeper-pxe` and the cross-release rig's released daemon check (p256, getrandom, and

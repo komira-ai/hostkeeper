@@ -47,9 +47,10 @@ def _hook() -> HookCommand:
 
 
 def test_an_update_passes_every_check() raises:
+    var base = _scratch("update")
     var summary: Summary
     try:
-        summary = check(_hook(), HelloFake(False), HelloRunner(), _scratch("update"))
+        summary = check(_hook(), HelloFake(False), HelloRunner(), base)
     except e:
         raise Error("hello's hook broke the contract: " + String(e))
     assert_true(summary.kill_points > 0)
@@ -90,8 +91,9 @@ def test_a_first_install_passes_every_check() raises:
 def test_the_step_first_without_update_hook_passes_too() raises:
     # The launcher of a package may run `<hook> <step> ...`.
     var hook = HookCommand(String(PROGRAM)).with_hook_args(List[String]())
+    var base = _scratch("step-first")
     try:
-        _ = check(hook^, HelloFake(False), HelloRunner(), _scratch("step-first"))
+        _ = check(hook^, HelloFake(False), HelloRunner(), base)
     except e:
         raise Error("hello's hook broke the contract: " + String(e))
 

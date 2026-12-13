@@ -1,8 +1,8 @@
 //! `hello-e2e`: the program the hello `.pkg` of `tests/device_mac_e2e.rs` installs at
 //! `/Library/Application Support/hello/bin/hello`, and the hello `.deb` of `tests/hello_linux.rs`
-//! at `/usr/lib/hello/hello` (the program under test of the role `hello`). It is hello: the update hook (`update-hook
-//! <step>`, or a step as the first word) and every other command line are `hello::main`,
-//! unchanged. Only the server differs, in the version it answers `/version` with: hello answers
+//! at `/usr/lib/hello/hello` (the program under test of the role `hello`). It is hello: the
+//! update hook (`update-hook <step>`, or a step as the first word) and every other command line
+//! are `hello::main`, unchanged. Only the server differs, in the version it answers `/version` with: hello answers
 //! the version it was compiled as (or that followed by `-fail-ready` when started with
 //! `--fail-ready`), which is one version for every good package a test builds from one binary,
 //! so its own `verify` would refuse every update but one as `wrong_version`. This program answers

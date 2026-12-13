@@ -4,8 +4,9 @@
 #
 # Port of `VERSION`, `FAIL_READY_SUFFIX` and `served_version` of
 # examples/hello/src/lib.rs. The Rust program takes its version from the
-# workspace (`CARGO_PKG_VERSION`); this one is the workspace's version on main,
-# which `tests/test_version.mojo` holds to the root Cargo.toml.
+# workspace (`CARGO_PKG_VERSION`); this one is a literal, the workspace's
+# version when it was written, and nothing ties it to the root Cargo.toml: a
+# release of the Mojo program sets it, and the tests that name it, by hand.
 # =============================================================================
 
 comptime VERSION = "0.1.0"
