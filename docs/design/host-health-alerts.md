@@ -678,10 +678,12 @@ with anything but a refusal. The coordinator keeps a refusal of the order of a s
 (`<token>: <detail>`, at most 256 bytes) and shows the turn `refused` (`MAINTENANCE_HOST_STEP_REFUSED`, 14), audited
 `maintenance_step`; the turn is stored as `staging` all the same (no new stored step), the order is sent again at each heartbeat, and
 the heartbeat whose daemon reports the order's record clears it. A daemon older than the field reports no refusal, and its turn stays
-`staging`; either is ended by the put back of step 5. The daemon itself passes over a package whose `current` is an archive version
-(a `manifest.toml` and no `target.json`, the layout before `target.json`, which names no drain) with a log line, rather than refusing
-every turn `release_unreadable` for it; a version that is not one (no `target.json` and no `manifest.toml` file) still refuses the
-turn.
+`staging`; either is ended by the put back of step 5, and the alert that cordoned the host, still standing, does not cordon it
+again (its repair note stands). The daemon itself passes over a package whose `current` is an archive version (a `manifest.toml` and
+no `target.json`, the layout before `target.json`) whose manifest's `[hook]` names no `drain` and no `resume`, with a log line, rather
+than refusing every turn `release_unreadable` for it: such a package may be placed and running, but no turn drains it, and its files
+are left as they are. A version that is not one (no `target.json` and no `manifest.toml` file), or an archive version whose manifest
+names a drain or a resume or cannot be parsed, still refuses the turn.
 
 ## 7. The console: how a person is told (decisions 1 and 12)
 

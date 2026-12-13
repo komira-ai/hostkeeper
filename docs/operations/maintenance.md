@@ -603,7 +603,13 @@ hardware log as for any put back. Should the daemon still take the order it was 
 that passed, such as `busy`), the turn goes on from the step it reports, the host is cordoned
 again, and the put back is sent once the daemon holds it halted. In the UI the repair run's row
 and the host's **Hardware** tab offer **Put back** for such a turn, and ask first. Put back of a
-turn of any other run that is not halted is still refused `not_halted`.
+turn of any other run that is not halted is still refused `not_halted`. The alert that cordoned
+the host does not cordon it again while it stands; a new fault does.
+
+A daemon that refused every turn `release_unreadable` for a package from before `target.json` (its
+version holds a `manifest.toml` and no `target.json`) passes it over once updated, as long as that
+manifest names no `drain` and no `resume`; it logs `maintenance: <service> is not drained: ...`
+and leaves the package's files as they are. Uninstall such a package to be rid of it.
 
 ## The Mac: macOS and Xcode
 
