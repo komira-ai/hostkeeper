@@ -166,7 +166,9 @@ NICs), which the coordinator compares and records as `capacity_short` (`baseline
 (`/proc/sys/kernel/tainted`, `cpu` or `memory`, `sysfs`); `HardwareCorrupted` of `/proc/meminfo` (`memory`); pstore records of the
 previous boot (`board`); hwmon temperatures against their driver's own `crit` (`thermal`, the drivers `coretemp`, `k10temp`, `nvme`;
 source `hwmon`, every 60 s, `thermal_critical` asserted at `crit` and deasserted at the driver's `crit_hyst` or 5 °C under `crit`,
-Built: `crates/hostkeeper-daemon/src/hwmon.rs`);
+both a warning, as the BMC's own temperature events are, so a hot sensor raises an alert and is shown but never cordons its host
+(section 6): a CPU at its `crit` under load throttles itself back, which is its own protection working, and a cooling failure that
+matters ends in a thermal trip, which the host reports as an `unexpected_reboot`; Built: `crates/hostkeeper-daemon/src/hwmon.rs`);
 ext4 `errors_count` and read-only remounts (`disk`); and a missing or silent BMC (`host`, `bmc_missing`, decision 6). A filesystem
 nearly full is not hardware: it is part of `storage_failing` (5.1) with no hardware record.
 
@@ -489,7 +491,7 @@ journal of `alert_raised` and `alert_cleared` records in `alerts_journal.rs`. Th
 
 | Kind (log token) | `AlertKind` | Derived from | Severity | Cordons (6) |
 |---|---|---|---|---|
-| `hardware_fault` | 25 | an `event` record of the log of the last 7 days, or an `asserted` one not yet deasserted, of component `memory`, `cpu`, `pcie`, `thermal`, `power` or `board`, at warning or above | the record's | when critical |
+| `hardware_fault` | 25 | an `event` record of the log of the last 7 days, or an `asserted` one not yet deasserted, of component `memory`, `cpu`, `pcie`, `thermal`, `power` or `board`, at warning or above | the record's | when critical (never for a sensor at its critical temperature: `thermal_critical`, of hwmon or the BMC, is a warning, 3.1; a CPU thermal trip, `cpu_thermal_trip`, is critical) |
 | `capacity_regressed` | 26 | an asserted `capacity_short` record not deasserted | warning (decision 4) | memory, CPU or disk |
 | `storage_failing` | 27 | a `disk` record (failing, media errors, I/O errors, a filesystem error or a read-only remount), or a filesystem nearly full (90% W, 97% C; not a record) | the record's | a critical `disk` record |
 | `unexpected_reboot` | 28 | an `unexpected_reboot` record of the last 24 hours | warning | no |
@@ -649,7 +651,11 @@ allowed (the operator may judge the alert wrong), and the notes say so; the aler
 
 **Built (HH14).** `crates/hostkeeper-coordinator/src/alerts_repair.rs` cordons at each observation of the alerts. An alert cordons
 when it is a critical `hardware_fault`, a `capacity_regressed` of `memory`, `cpu` or `disk`, or a critical `storage_failing` of a
-record (a nearly full filesystem names none). What says an alert has cordoned its host is the coordinator's repair `note` in the
+record (a nearly full filesystem names none). A sensor at its critical temperature never cordons its host: read by hwmon or
+by the BMC, it is a warning `thermal_critical` (3.1), and warnings cordon nothing however many there are, since the severity of
+a `hardware_fault` is the worst of its records' and nothing counts warnings up to critical. Throttling is the CPU's own
+protection; a real cooling failure ends in a thermal trip, which is critical (`cpu_thermal_trip` of the BMC) and is also an
+unexpected reboot. What says an alert has cordoned its host is the coordinator's repair `note` in the
 host's log, `about` the alert's first record (`raw` `repair <run id> <kind> <finding>`): an alert so noted cordons nothing again, so
 a host put back while its alert stands is not cordoned again by it, and a new episode, whose first record is new, cordons it again.
 Nothing is decided while a log could not be read. The run waits at `waiting` until the host's daemon announces `host-health-v1`,
@@ -735,8 +741,9 @@ names, serials and addresses.
 - **Repair cordon.** A critical `hardware_fault` schedules one repair run as `coordinator`; the turn drains (a fake hook records
   `drain`), stops at `halted` with `held_for_repair`, runs no apply and no `resume`; a second alert joins the open turn; a host in a
   maintenance turn gets its repair run after it; a silent host's turn waits and drains when it beats; Retry and Cancel refused on a
-  repair turn; Put back runs `resume` and ends the turn; no rollout order to a cordoned host; a NIC's capacity drop and a full disk do
-  not cordon.
+  repair turn; Put back runs `resume` and ends the turn; no rollout order to a cordoned host; a NIC's capacity drop, a full disk and
+  thermal warnings (several sensors, repeated, of hwmon and the BMC) do not cordon, while a critical memory record of the same host
+  does.
 - **Wire.** The heartbeat round trip (`proto_map.rs`), bounds refused, a heartbeat at every bound with 16 services under 16 KiB and
   `raw` dropped first, an earlier release's messages reading a heartbeat with `HostHealth` and the new coordinator reading one without
   (the pattern of `wire_absent_tests.rs`, Built), nothing sent before `host-health-v1` is advertised.
@@ -834,7 +841,9 @@ section 6.7 and the operations docs that name it.
 1. **Notification**: for now a warning banner and the console only; no webhook or other channel. The notification system is an
    end-state question (section 11); its pull request is marked future.
 2. **Bad hardware cordons the host automatically, for repair**, through the drain and cordon path maintenance runs use: the host is
-   cordoned and its jobs finish, with no resume until an operator puts it back (section 6).
+   cordoned and its jobs finish, with no resume until an operator puts it back (section 6). Thermal throttling is not bad hardware
+   (the owner, 2026-12-13): a sensor at its critical temperature is a warning and never cordons; a thermal trip still does
+   (sections 3.1 and 6).
 3. **Any operator** may acknowledge an alert or put a host back, and **must write notes** on what was done (section 5.2).
 4. **A capacity drop is a warning. A host that is completely off or silent is critical** (`silent_host` becomes critical, 5.1).
 5. **Macs: memory errors are out of scope** (section 3.2).

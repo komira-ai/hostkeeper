@@ -1,7 +1,8 @@
 //! The repair cordon over a coordinator: which alerts cordon (thermal warnings alone never do),
-//! the run and the note an alert that cordons makes, an observation repeated, a second alert that joins the run, a host put back
-//! and a new alert after it, and a log that could not be read, a note the log refuses and a
-//! change the store refuses. Each coordinator reads a fixed time; none reads a clock.
+//! the run and the note an alert that cordons makes, an observation repeated, a second alert that
+//! joins the run, a host put back and a new alert after it, and a log that could not be read, a
+//! note the log refuses and a change the store refuses. Each coordinator reads a fixed time; none
+//! reads a clock.
 
 use std::sync::atomic::Ordering;
 

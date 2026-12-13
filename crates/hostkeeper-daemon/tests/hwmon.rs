@@ -1,8 +1,8 @@
 //! The hwmon temperatures (`hostkeeper_daemon::hwmon`) over a scratch root's
 //! `sys/class/hwmon`: a sensor at its critical threshold asserted once and deasserted under its
-//! hysteresis, or when it is gone, compared as whole records, both a warning; the drivers judged and the ones
-//! passed over; every bound (the values' range, a file's length, the chips' count, the subject's
-//! length) and every failure as the source's state. No real `/sys` is read.
+//! hysteresis, or when it is gone, compared as whole records, both a warning; the drivers judged
+//! and the ones passed over; every bound (the values' range, a file's length, the chips' count,
+//! the subject's length) and every failure as the source's state. No real `/sys` is read.
 
 mod support;
 
