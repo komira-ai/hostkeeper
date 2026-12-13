@@ -89,6 +89,7 @@ pub(crate) fn convergence(convergence: &Convergence) -> proto::Convergence {
             .as_ref()
             .map(|picks| picks.dropped.clone())
             .unwrap_or_default(),
+        in_repair: convergence.in_repair.clone(),
     }
 }
 

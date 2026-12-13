@@ -685,6 +685,17 @@ than refusing every turn `release_unreadable` for it: such a package may be plac
 are left as they are. A version that is not one (no `target.json` and no `manifest.toml` file), or an archive version whose manifest
 names a drain or a resume or cannot be parsed, still refuses the turn.
 
+**The convergence (Built).** Since a cordoned host is told no version until it is put back, it could not reach a release's desired
+version while cordoned, so the convergence leaves it out of every count, by the same mark the gate reads (`Fleet::cordoned_for_repair`),
+as it leaves out a pair an operator holds and a host the release picks no entry for (`converge.rs`), and it is not counted missing,
+absent or deferred either when it has not installed a package (`membership.rs`): a host waiting for its repair holds
+no release of any package of its group from converging, and no release's wait ends red at its deadline because of it. It is not hidden:
+the convergence names it, by node id, in `in_repair` (`Releases.Converge` and `WaitConverged`'s `Convergence.in_repair`, field 11, and
+`GET /v1/convergence`'s `in_repair`, absent when empty), the wait does not list it as a host it waits on, and `hk releases wait`
+prints `in repair, not counted: <hosts>` under the state of every table it prints and under a `CONVERGED` answer. A host put back with
+notes is counted again at once: behind, it keeps its package in progress, and it is ordered the desired version by its normal turn. A
+group whose every host is cordoned has no counted host and is never converged.
+
 ## 7. The console: how a person is told (decisions 1 and 12)
 
 For now a person is told on the console alone: no webhook, mail or other channel leaves the coordinator (section 11 keeps the

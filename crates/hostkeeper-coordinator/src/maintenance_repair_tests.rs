@@ -9,6 +9,7 @@ use hostkeeper_proto::hostkeeper::agent::v1 as agent;
 use hostkeeper_proto::hostkeeper::agent::v1::{MaintenanceKind, MaintenanceStep};
 use hostkeeper_wire::wire::{Heartbeat, ServiceReply};
 
+use crate::converge::{Convergence, State};
 use crate::decide::{Gate, Why};
 use crate::decide_maintenance::tests::{
     ORDER, RUN, at_step, beat, group_with, maintain_id, steps, table, tell,
@@ -337,6 +338,152 @@ fn a_cordoned_host_is_ordered_no_uninstall() {
         farm.order("a2", &[("cfg", "1.0")]),
         Some(Order::Uninstall { service, .. }) if service == "cfg"
     ));
+}
+
+/// The convergence of `web` in [`GROUP`] now, as `Releases.Converge` and a wait read it.
+fn web_convergence(farm: &Farm) -> Convergence {
+    farm.world
+        .coordinator()
+        .convergence_in(GROUP, "web")
+        .expect("a convergence")
+}
+
+/// Each role of `convergence` with its hosts at the desired version and its hosts down.
+fn at_desired_and_down(convergence: &Convergence) -> Vec<(&str, usize, usize)> {
+    convergence
+        .roles
+        .iter()
+        .map(|counts| (counts.role.as_str(), counts.at_desired, counts.down))
+        .collect()
+}
+
+/// Proves: a host cordoned for repair, its turn waiting or held halted, is in no count of its
+/// group's convergence of a package: with the group's other host on the desired version, the
+/// package is converged in the group, the counts are the other host's alone, and the convergence
+/// names the cordoned host in repair.
+///
+/// Catches: every release of a package of the group ending red at its wait's deadline while one of
+/// the group's hosts waits for a hands-on repair, the cordoned host counted as behind.
+#[test]
+fn a_cordoned_host_holds_no_convergence_of_its_group() {
+    for (name, step) in [
+        ("mr-converge-waiting", Step::Waiting),
+        ("mr-converge-halted", Step::Halted),
+    ] {
+        let farm = cordoned_farm(name, &["web"], step);
+        farm.want(GROUP, "web", "2.0");
+        farm.tell("a2", &[("web", "2.0")]);
+
+        let read = web_convergence(&farm);
+        assert_eq!(read.state, State::Converged, "{step:?}");
+        assert_eq!(at_desired_and_down(&read), [(GROUP, 1, 0)], "{step:?}");
+        assert_eq!(read.in_repair, ["a1"], "{step:?}");
+    }
+}
+
+/// Proves: a host put back (its repair turn done) is counted again at once: behind, it keeps its
+/// group's package in progress and is ordered the desired version at its next heartbeat; once it
+/// runs the version, the package is converged with both hosts counted, and none is in repair.
+///
+/// Catches: a put-back host still left out of the counts, so the release reads converged while the
+/// host is behind, and a put-back host never ordered the version.
+#[test]
+fn a_host_put_back_counts_again_until_it_runs_the_version() {
+    let farm = cordoned_farm("mr-converge-put-back", &["web"], Step::Halted);
+    farm.want(GROUP, "web", "2.0");
+    farm.tell("a2", &[("web", "2.0")]);
+    assert_eq!(web_convergence(&farm).state, State::Converged);
+
+    edit_runs(&farm.world, |held| held[0].hosts[0].step = Step::Done);
+    let behind = web_convergence(&farm);
+    assert_eq!(behind.state, State::InProgress);
+    assert!(behind.in_repair.is_empty());
+    assert_eq!(farm.tell("a1", &[("web", "1.0")]), update("web", "2.0"));
+
+    farm.tell("a1", &[("web", "2.0")]);
+    let done = web_convergence(&farm);
+    assert_eq!(done.state, State::Converged);
+    assert_eq!(at_desired_and_down(&done), [(GROUP, 2, 0)]);
+}
+
+/// Proves: a group every host of which is cordoned for repair counts no host and its package is
+/// not converged, though each host runs the desired version: in progress, no role counted, both
+/// hosts named in repair.
+///
+/// Catches: a group with every host out for repair read as a group with no hosts, which is
+/// converged.
+#[test]
+fn a_group_whose_every_host_is_cordoned_is_never_converged() {
+    let farm = cordoned_farm("mr-converge-all", &["web"], Step::Waiting);
+    edit_runs(&farm.world, |held| {
+        held[0].host_ids.push("a2".to_owned());
+        held[0]
+            .hosts
+            .push(host_at("a2", GROUP, Step::Waiting, UNIX, &[Kind::Repair]));
+    });
+    farm.want(GROUP, "web", "2.0");
+    farm.tell("a1", &[("web", "2.0")]);
+    farm.tell("a2", &[("web", "2.0")]);
+
+    let read = web_convergence(&farm);
+    assert_eq!(read.state, State::InProgress);
+    assert!(read.roles.is_empty());
+    assert_eq!(read.in_repair, ["a1", "a2"]);
+}
+
+/// Proves: a host cordoned for repair that has not installed a package of its group (missing) is
+/// in no count either: the package converges on the other host, the convergence names the host in
+/// repair and counts it missing nowhere, and the wait does not list it; once it is put back, it is
+/// missing again and the package is in progress.
+///
+/// Catches: a host out for repair that holds a package it never ran from converging, unnamed.
+#[test]
+fn a_cordoned_host_missing_a_package_holds_no_convergence() {
+    let farm = Farm::new("mr-converge-missing");
+    farm.group(GROUP, &["web"], Some(wide()));
+    for host in ["a1", "a2"] {
+        farm.host(host, GROUP);
+    }
+    // a1 runs only hostkeeper, from a daemon that takes installs: missing `web`.
+    farm.order("a1", &[]);
+    farm.tell("a2", &[("web", "1.0")]);
+    edit_runs(&farm.world, |held| {
+        held.push(repair_of("a1", Step::Waiting))
+    });
+    farm.want(GROUP, "web", "2.0");
+    farm.tell("a2", &[("web", "2.0")]);
+
+    let read = web_convergence(&farm);
+    assert_eq!(read.state, State::Converged);
+    assert_eq!(read.in_repair, ["a1"]);
+    assert_eq!(read.hosts.map_or(0, |hosts| hosts.missing), 0);
+    let not_yet = farm.world.coordinator().not_yet("web", GROUP, "2.0");
+    assert!(not_yet.hosts.is_empty(), "{:?}", not_yet.hosts);
+
+    edit_runs(&farm.world, |held| held[0].hosts[0].step = Step::Done);
+    let back = web_convergence(&farm);
+    assert_eq!(back.state, State::InProgress);
+    assert!(back.in_repair.is_empty());
+    assert_eq!(back.hosts.map_or(0, |hosts| hosts.missing), 1);
+}
+
+/// Proves: a wait's listing of what it still waits on leaves out a host cordoned for repair, as
+/// the convergence does, and lists it again once it is put back.
+///
+/// Catches: a wait that ends not converged naming, as the host it waits on, one that no version is
+/// ordered to until a person puts it back.
+#[test]
+fn a_wait_does_not_list_a_cordoned_host() {
+    let farm = cordoned_farm("mr-converge-not-yet", &["web"], Step::Waiting);
+    farm.want(GROUP, "web", "2.0");
+    let listed = |farm: &Farm| -> Vec<String> {
+        let not_yet = farm.world.coordinator().not_yet("web", GROUP, "2.0");
+        not_yet.hosts.into_iter().map(|host| host.node_id).collect()
+    };
+    assert_eq!(listed(&farm), ["a2"]);
+
+    edit_runs(&farm.world, |held| held[0].hosts[0].step = Step::Done);
+    assert_eq!(listed(&farm), ["a1", "a2"]);
 }
 
 /// Proves: `Cancel` of a repair run is refused `repair_run` and changes nothing, waiting or held:

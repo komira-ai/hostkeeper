@@ -1148,11 +1148,17 @@ message Convergence {
   // The hosts that run the service with an installer the desired version's list has no entry
   // of, or that their daemon no longer lists (`GATE_REASON_INSTALLER_DROPPED`), by node id.
   repeated string installer_dropped = 10;
+  // The hosts of the service cordoned for repair (`GATE_REASON_CORDONED_FOR_REPAIR`), by node id
+  // in order. They are told no version until an operator puts them back, so they are counted
+  // nowhere in `roles` and keep no state from CONVERGED; a converged answer that names one has a
+  // host not on the version. Empty from a coordinator before this field.
+  repeated string in_repair = 11;
 }
 
 enum ConvergenceState {
   CONVERGENCE_STATE_UNSPECIFIED = 0;
-  // Every live host runs the desired version, is settled, and every role has its minimum up.
+  // Every live host counted runs the desired version, is settled, and every role has its minimum
+  // up. A host cordoned for repair is not counted (`Convergence.in_repair`).
   CONVERGENCE_STATE_CONVERGED = 1;
   // A host failed the desired version.
   CONVERGENCE_STATE_BLOCKED = 2;

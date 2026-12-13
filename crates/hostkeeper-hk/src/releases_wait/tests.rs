@@ -419,6 +419,78 @@ fn an_older_coordinators_answer_is_tabled_by_its_roles() {
     );
 }
 
+/// Proves: the hosts the convergence names in repair (`inRepair`), which it does not wait on, are
+/// named on a line under the state, in the order given, in a not yet's table and in an older
+/// coordinator's alike; an answer that names none (as one before the field) has no such line.
+///
+/// Catches: a table that hides a host left out of the wait for its repair.
+#[test]
+fn the_hosts_in_repair_are_named_under_the_state() {
+    let with = |answer: Value| table(&answer, &mut Seen::default());
+    let listed = json!({
+        "outcome": "WAIT_OUTCOME_DEADLINE",
+        "convergence": {"state": "CONVERGENCE_STATE_IN_PROGRESS", "inRepair": ["node-3", "node-1"]},
+        "notYet": {"hosts": [], "answeredUnix": ANSWERED.to_string()},
+    });
+    assert_eq!(
+        with(listed),
+        [
+            "state: in progress",
+            "in repair, not counted: node-3, node-1",
+            "no host is listed",
+        ]
+    );
+    let older = json!({
+        "outcome": "WAIT_OUTCOME_DEADLINE",
+        "convergence": {"state": "CONVERGENCE_STATE_IN_PROGRESS", "inRepair": ["node-3"],
+            "roles": [{"role": "storage", "atDesired": 1}]},
+    });
+    assert_eq!(
+        with(older),
+        [
+            "state: in progress",
+            "in repair, not counted: node-3",
+            "storage: 1 at the version, 0 updating, 0 failed, 0 silent (this coordinator does not \
+             list its hosts)",
+        ]
+    );
+    let none = json!({
+        "outcome": "WAIT_OUTCOME_DEADLINE",
+        "convergence": {"state": "CONVERGENCE_STATE_IN_PROGRESS", "inRepair": []},
+        "notYet": {"hosts": [], "answeredUnix": ANSWERED.to_string()},
+    });
+    assert_eq!(with(none), ["state: in progress", "no host is listed"]);
+}
+
+/// Proves: a converged answer whose convergence names hosts in repair is said on stderr, with a
+/// line that names them, and the answer is still the converged one; a converged answer that names
+/// none says nothing.
+///
+/// Catches: a green wait that does not say a host has not got the version.
+#[test]
+fn a_converged_answer_with_hosts_in_repair_names_them() {
+    let repaired = json!({
+        "outcome": "WAIT_OUTCOME_CONVERGED",
+        "convergence": {"state": "CONVERGENCE_STATE_CONVERGED", "inRepair": ["node-3"]},
+    })
+    .to_string()
+    .into_bytes();
+    let answer = repaired.clone();
+    let mut sim = Sim::new(move |_, _| (Asked::Answer(answer.clone()), Duration::from_secs(5)));
+    let ended = wait_for(&mut sim, &plan(1800)).expect("ended");
+    assert_eq!(body(ended), repaired);
+    assert_eq!(
+        sim.said(),
+        "hk: releases wait: tierstore 0.3.212 in mac-build: converged after 0m05s, but not on \
+         every host:\n  in repair, not counted: node-3\n"
+    );
+
+    let mut sim = Sim::new(|_, _| (Asked::Answer(converged()), Duration::ZERO));
+    let ended = wait_for(&mut sim, &plan(1800)).expect("ended");
+    assert_eq!(body(ended), converged());
+    assert_eq!(sim.said(), "");
+}
+
 /// Proves: what each state of a host says, with its since: the coordinator's when it gives one,
 /// else the answer that first showed the host so, which a change of state moves; a plan's waiting
 /// services and pause; the hosts left out; and an answer that lists none.
