@@ -100,8 +100,9 @@ the hook contract and the step record.
 
 How the commands of `hk` are organised, its global flags and its exit codes are in
 [docs/operator-cli.md](docs/operator-cli.md). The reference of every command and flag is built
-from the protos and never checked in: `hk --help` prints it, at each level; the docs site's
-build is to publish it at `/reference/cli/`.
+from the protos and never checked in: `hk --help` prints it, at each level, and the docs site's
+build publishes it at `/reference/cli/`, with the request and response messages of every operator
+method at `/reference/api/`.
 `hkctl` and `hkssh` are gone; use `hk`, with the same flags. Its top level, as this commit's `hk`
 prints it (the docs site's build runs the block and compares the output with it, byte for byte):
 

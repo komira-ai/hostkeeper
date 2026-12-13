@@ -106,12 +106,65 @@ pages = [
 name = "hk"
 kind = "command"
 
+# The operator API, hostkeeper.operator.v1: the files of the package, whose pages the build writes under /reference/api/ from the operator
+# API's descriptor set (//crates/hostkeeper-proto:operator_api), each element with its comment or named by docs/api-undocumented.txt, a
+# list that may only shrink; `cli` is the program of the command reference. Every method has its page; `[api.excluded]` names, each with
+# its reason, the methods no tool made from the API may offer (//:reference_pages holds every method to a page or a reason).
+[api]
+protos = [
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/accounts.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/alert_notes.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/console.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/enrollment.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/entry.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/hardware.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/hostgroups.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/hosts_orders.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/layout.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/maintenance.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/mdm.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/operator.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/repositories.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/rollouts.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/services_repository.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/ssh.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/waits.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/xcode.proto",
+]
+cli = "hk"
+
+[api.excluded]
+"Mdm/ConfirmEnrollment" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/CreatePushRequest" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/GetAbmPublicKey" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/ListDevices" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/ListEnrollmentRequests" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/ListSecrets" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/ListSettings" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutAbmToken" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutName" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutPushCertificate" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutPushReply" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutSecret" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutSetting" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/Status" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/Verify" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+
+# The skill of the site, docs/skill.md, which no section lists: the build assembles its bundle, with the command reference of `hk` as
+# references/cli.md and the example files it links, and the site serves it under /skills/.
+[skill]
+name = "hostkeeper"
+use_when = "Use when operating a hostkeeper fleet through its coordinator with the hk command line: reading hosts, releases and convergence, or changing desired versions, host groups, holds and maintenance."
+text = "docs/skill.md"
+include = ["cli"]
+
 # The languages of blocks that are shown and not run, each with why. A block of sh runs under busybox, or is parsed alone when it is
 # `sh no_run`; a block of toml or json is checked as one whole document; text is only shown.
 [code]
 skip = { dockerfile = "An excerpt of a container file a page explains; the docs build has no container engine.", ini = "A systemd-networkd excerpt an administrator writes on a host; systemd reads it there, not the docs build.", jsonc = "JSON with comments, which no JSON reader takes; the comments explain each key of the record.", mermaid = "Sequence diagrams of the design notes, which GitHub draws; the site's diagram language has no sequence.", proto = "Message excerpts; the protos themselves are under crates/hostkeeper-proto, which its build compiles.", rust = "Excerpts that use this workspace's crates; the docs build has no Cargo workspace to compile them in.", sql = "Schema excerpts of the design notes; the docs build has no database to run them in.", yaml = "Workflow excerpts for a caller's repository; the docs build has no Actions runner to run them in." }
 
-# The example files the pages link to, each read by the parser of the program that takes it (the doc_examples target config_examples of
-# the root BUCK runs crates/hostkeeper-doc-examples on them).
+# The example files the pages and the skill link to, each read by the parser of the program that takes it (the doc_examples targets
+# config_examples and skill_examples of the root BUCK run crates/hostkeeper-doc-examples on them; an `.hk` example is run against a fake
+# gateway and its request held to its `.hk.expected`, written by hand).
 [examples]
 roots = ["docs/examples"]
