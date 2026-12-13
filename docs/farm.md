@@ -3,7 +3,7 @@
 Cargo is hostkeeper's build of record. CI's gate (`ci.yml`), the coverage gate and every release
 use it, on GitHub-hosted runners, and that does not change. The farm lane builds the same
 workspace a second way: with Buck2, through [buildrules](https://github.com/komira-ai/buildrules)'
-Rust rules, and builds the Mojo packages of `src/` with komira's Mojo rules, every action on a
+Rust rules, and builds the Mojo packages of `src/` and `examples/hello/mojo` with komira's Mojo rules, every action on a
 remote-execution build farm or taken from its cache. It is
 additive and advisory: `.github/workflows/farm.yml` runs it on every push to `main` and every pull
 request from a branch of this repository, and no check of it is required.
@@ -35,7 +35,7 @@ the library, the binaries and every test target, with `[workspace.lints]` and `c
 warnings as errors) and, for the members listed below as farm-tested, its `:test`. A test target
 runs as a build action: its `.passed` marker exists only if every test of the target passed, and a
 cached marker means the tests passed on byte-identical inputs. `//:mojo` (the root `BUCK`) is every
-Mojo package under `src/`, built with komira's Mojo rules (komira is the git external cell `komira`,
+Mojo package under `src/`, and the Mojo hello under `examples/hello/mojo` with its program, built with komira's Mojo rules (komira is the git external cell `komira`,
 pinned by commit in `.buckconfig`; `docs/design/mojo-hostkeeper.md`, section 4): a package is made
 only once each of its tests and its README's examples passed, each run as a build action, like a
 test target above. `//:docs` (the root `BUCK`, buildrules' `docs_site`) is the documentation site of
@@ -193,6 +193,7 @@ The files of the build, all generated or written once by `buildrules`:
 | `toolchains/`, `platforms/` | the pinned Rust toolchain, komira's Mojo and C/C++ toolchains with the Mojo and mopm pins of komira's `tools/build/cells/toolchains/` (`mojo_pins.bzl`, `mopm_pins.bzl`, copied at the commit `.buckconfig` pins), one linux x86_64 platform in both buildrules' and the prelude's constraints, and the remote execution platform | `buildrules init`, then by hand (the Mojo toolchains and the platform) |
 | `BUCK`, `crates/*/BUCK`, `examples/hello/BUCK` | `cargo_workspace` and one `cargo_package` per member | `buildrules init` and `buildrules cargo adopt`, once; then by hand (`//:mojo`, the docs site `//:docs` and its examples `//:config_examples`) |
 | `docs/tests/BUCK` | the docs site `wrong_flag`, a page red by design that `crates/hostkeeper-hk/tests/readme_help.rs` holds to README.md | by hand |
+| `examples/hello/mojo/BUCK` | the Mojo hello: komira's `mojo_library` and its program's `mojo_binary` | by hand |
 | `src/*/BUCK` | one komira `mojo_library` per Mojo package | by hand |
 | `buildrules.lock.bzl`, `buildrules.bzl`, `third_party/buildrules/` | Cargo's unit graph of every member, and every crates.io crate as a unit pinned by SHA-256 and size | `buildrules sync`; never edited by hand |
 

@@ -28,7 +28,11 @@
 //! on a failed `verify`, force it back past the halt of a `verify` that halts and a bad mark (past
 //! an operator's hold only with `include_held`) and force it back with the repository gone; its
 //! rig is `tests/e2e/`, test code outside the measured set, whose root-free parts
-//! `tests/tierstore_rig.rs` runs in the pull-request set. On a Mac the daemon announces
+//! `tests/tierstore_rig.rs` runs in the pull-request set. `tests/hello_linux.rs` runs
+//! hello's `.deb` (`examples/hello`: its program at `/usr/lib/hello/hello`, one unit per slot and
+//! its hook command) through the same rig: installed, updated to a second version on the other
+//! slot, and rolled back from a build whose `verify` fails (the program is the one under test of
+//! the role `hello`, by default `hello-e2e`). On a Mac the daemon announces
 //! `macos-pkg` (its signers file, `installer` and `pkgutil`), and the same two end-to-end paths
 //! run through it: `tests/device_mac_e2e.rs` (a macOS file, in the job `macos-device`) has the
 //! real coordinator (in process) install, update, roll back on a failed `verify` and uninstall

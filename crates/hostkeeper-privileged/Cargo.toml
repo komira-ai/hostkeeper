@@ -119,9 +119,10 @@ name = "tierstore-like"
 path = "tests/bin/tierstore_like.rs"
 
 # The program the hello `.pkg` of `tests/device_mac_e2e.rs` installs at
-# `/Library/Application Support/hello/bin/hello`: hello's hook and server, its `/version` the
-# version the package says (the program says why). A program of the tests, outside the measured
-# set like every file under `tests/`.
+# `/Library/Application Support/hello/bin/hello` and the hello `.deb` of `tests/hello_linux.rs`
+# at `/usr/lib/hello/hello` (the program under test of the role `hello`): hello's hook and
+# server, its `/version` the version the package says (the program says why). A program of the
+# tests, outside the measured set like every file under `tests/`.
 [[bin]]
 name = "hello-e2e"
 path = "tests/bin/hello_e2e.rs"

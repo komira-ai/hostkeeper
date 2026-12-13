@@ -1,7 +1,7 @@
 # hostkeeper in Mojo: the package map, the threads, the build and the switch
 
-Status: **step H0 of section 6.2 is in this repository (`src/hostkeeper_wire`, section 4); nothing else on this page is
-built.** The owner approved this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
+Status: **steps H0 and H5 of section 6.2 are in this repository (`src/hostkeeper_wire` and `examples/hello/mojo`,
+section 4); nothing else on this page is built.** The owner approved this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
 switches. Until then the Rust tree gets its normal work, and the Mojo port follows
 main (Decision D10).
@@ -498,6 +498,17 @@ package is `src/hostkeeper_wire`, seeded with the port of `crates/hostkeeper-wir
 is read and written with komira's `json`); step H2 ports the rest of the crate into it. The root `BUCK`'s `//:mojo` lists
 every Mojo package, and the farm lane (`farm.yml`) builds it beside `//:ci` on every pull request from a branch of this
 repository.
+
+**What step H5 settled.** komira is pinned at a later commit of its main, the first that holds `cli_flags` (K25) and
+`hostkeeper_hook` with its conformance harness (K26, K46); its Mojo and mopm pins are the same bytes as at H0's commit.
+The Mojo hello is the package `examples/hello/mojo` (`hello_lib`, imported as `hello`) and the program
+`//examples/hello/mojo:hello`, beside the Rust hello, which is unchanged: a directory under `examples/` without a
+`Cargo.toml` would break the workspace's `examples/*` members. Its tests run komira's conformance harness against the hook
+in the test's own process, on fake units and a fake server (`hello/fakes.mojo`). The privileged run's test of hello on
+Linux (`crates/hostkeeper-privileged/tests/hello_linux.rs`) installs, updates and rolls back the program its `hello`
+role names (H4's programs by path), by default the Rust build: the privileged jobs build with cargo alone and may not
+reach the farm (rule B10 of this repository), so the Mojo program takes the role only where `programs.toml` names a
+farm-built copy. Until K60, the Mojo program is a dynamic glibc program with its libraries in `lib/` beside it.
 
 The Cargo workspace and the Mojo packages build side by side until the last Rust crate is deleted. Cargo stays the build of
 record for the Rust crates (`docs/farm.md`); the Mojo packages build only through Buck2. A pull request builds and tests on
