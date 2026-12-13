@@ -50,10 +50,12 @@ the two keep their names and stay together.
 ## Set it up
 
 `hk-mcp` gives `hk` no endpoint and no token: `hk` reads them from its settings file, `$HOME/.hostkeeper/hk.toml`, as it does in a
-terminal. Write the file once ([the operator's command line](operator-cli.md) says what each value is):
+terminal. Write the file once, putting for `<private-listener>` the coordinator's private listener, for `<ca.pem>` the absolute
+path of its CA certificate and for `<token-file>` the absolute path of the file holding your token ([the operator's command
+line](operator-cli.md) says more of each value):
 
 ```sh no_run
-hk settings init --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file>
+hk settings init --endpoint "https://<private-listener>" --ca-file "<ca.pem>" --token-file "<token-file>"
 ```
 
 Then name the server in your project's `.mcp.json`:
