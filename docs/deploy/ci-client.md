@@ -344,6 +344,17 @@ A host's line says its state: `updating to <version>` (with the step and its try
 one, else `seen so since` the first answer of this wait that showed the host in that state. From a
 coordinator before the listing, the table is each role's counts.
 
+A host cordoned for repair (docs/design/host-health-alerts.md, section 6) is told no version until
+an operator puts it back, so the convergence counts it nowhere and the wait does not wait on it: a
+release whose other hosts reach the version ends `converged`. The convergence names it
+(`convergence.inRepair` in the answer), and hk prints it under the state of each table, and on
+stderr under a converged answer, so a green job still shows the host that has not got the version:
+
+```text
+hk: releases wait: tierstore 0.3.212 in mac-build: converged after 2m00s, but not on every host:
+  in repair, not counted: mac-3
+```
+
 ## Pinning hostkeeper
 
 Pin three things, and change them together, in a reviewed pull request of the service:

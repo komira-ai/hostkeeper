@@ -11,8 +11,8 @@
 //! - `blocked`: some live host failed an update to the desired version and is still behind
 //!   it. It stays so until the host is fixed or another version is set (the coordinator
 //!   does not tell it again, `decide`).
-//! - `converged`: past the quiet start, at least one live host, every live host at the
-//!   desired version, and none updating, failed, still baking or waiting for a promotion.
+//! - `converged`: past the quiet start, at least one live counted host, every live counted host
+//!   at the desired version, and none updating, failed, still baking or waiting for a promotion.
 //!   The last two keep a coordinator that has just restarted, and has heard from few hosts,
 //!   from reporting a farm converged. The convergence reads no `min_up`; the update plan does
 //!   ([`crate::stages`]).
@@ -29,6 +29,15 @@
 //! nor keeps the service from converging. A version no host is picked an entry of has no counted
 //! host and is never converged: so is a version with no release kept (one set with a package
 //! digest, with a release index, or with neither), which picks every host no entry.
+//!
+//! A host cordoned for repair ([`Fleet::cordoned_for_repair`], the mark the gate tells
+//! `cordoned_for_repair` by, [`crate::decide`]: its repair run's turn waits or has not ended;
+//! docs/design/host-health-alerts.md, section 6) is told no version until an operator puts it back,
+//! so it could not reach the desired one while cordoned either: it is left out of every count too,
+//! live or silent, behind, updating or failed. The convergence names it (`in_repair`), so a
+//! converged answer does not hide a host that has not got the version. A host put back is counted
+//! again at once, and keeps the service from converging until it reaches the version. A service
+//! every host of which is cordoned has no counted host and is never converged.
 //!
 //! How long a farm has gone without progress is the caller's to judge: it needs the time of
 //! the last change, which the coordinator does not keep.
@@ -51,8 +60,8 @@ use crate::services::ServiceDef;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum State {
-    /// Every live host runs the desired version, and none is updating, failed, baking or
-    /// waiting for a promotion.
+    /// Every live host counted runs the desired version, and none is updating, failed, baking
+    /// or waiting for a promotion.
     Converged,
     /// A live host failed its update to the desired version.
     Blocked,
@@ -140,6 +149,10 @@ pub struct Convergence {
     /// none ([`crate::picks`]); left out for any other.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub picks: Option<PickCounts>,
+    /// The node ids, in order, of the service's hosts cordoned for repair, which are in no count
+    /// of `roles`; left out when there is none, and when no desired version was set.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub in_repair: Vec<String>,
     /// The commit this coordinator was built from ([`crate::BUILD_COMMIT`]): what a client
     /// compares with a release before it orders one.
     pub commit: &'static str,
@@ -169,11 +182,23 @@ fn failed_to_reach(host: &Host, desired: &Desired) -> bool {
 
 /// Whether the host `id` of `def` is counted against `desired`: the service is assigned to it
 /// ([`Fleet::is_assigned`], the function the order path asks), an operator does not hold the pair,
-/// and the release did not pick it nothing ([`crate::picks::unpicked`]).
+/// the release did not pick it nothing ([`crate::picks::unpicked`]), and it is not cordoned for
+/// repair ([`Fleet::cordoned_for_repair`], what the gate asks).
 fn counted(def: &ServiceDef, desired: &Desired, fleet: &Fleet, id: &HostId) -> bool {
     fleet.is_assigned(def, id)
         && !fleet.is_held(&def.name, id)
         && !crate::picks::unpicked(fleet, &def.name, &desired.version, id)
+        && !fleet.cordoned_for_repair(id)
+}
+
+/// The node ids, in order, of the hosts of `def` that are assigned it and cordoned for repair: the
+/// hosts [`counted`] leaves out for their repair alone or with another reason.
+fn in_repair(def: &ServiceDef, fleet: &Fleet) -> Vec<String> {
+    fleet
+        .hosts_of(&def.name)
+        .filter(|(id, _)| fleet.is_assigned(def, id) && fleet.cordoned_for_repair(id))
+        .map(|(id, _)| id.to_string())
+        .collect()
 }
 
 fn counts(
@@ -205,7 +230,8 @@ fn counts(
     }
 }
 
-/// The counts of every role that has a counted host of `def` (assigned, not held, listed):
+/// The counts of every role that has a counted host of `def` (assigned, not held, listed, not
+/// cordoned for repair):
 /// the rollout file's roles first, in their order ([`ServiceDef::role_names`]), then any other
 /// role, by name, that holds a host an operator's entry assigned (`Services.Assign`); none when
 /// no desired state was set.
@@ -237,7 +263,8 @@ pub fn role_counts(
 
 /// Where the hosts of the service `def` stand at `now` against its `desired`, over the hosts
 /// that heartbeated the service, that it is assigned to ([`Fleet::is_assigned`]: by the rollout
-/// file or an operator's entry) and that an operator does not hold ([`Fleet::is_held`]). One
+/// file or an operator's entry), that an operator does not hold ([`Fleet::is_held`]) and that are
+/// not cordoned for repair ([`Fleet::cordoned_for_repair`]), which it names (`in_repair`). One
 /// rule serves every service: converged when every live member runs the desired version and
 /// none is updating, failed, baking or waiting for a promotion; no number of hosts up is
 /// required.
@@ -258,6 +285,7 @@ pub fn converge_service(
             halt: None,
             hosts: None,
             picks: None,
+            in_repair: Vec::new(),
             commit: crate::BUILD_COMMIT,
         };
     };
@@ -270,7 +298,8 @@ pub fn converge_service(
     let at_desired: usize = roles.iter().map(|c| c.at_desired).sum();
     let clear = roles.iter().all(|c| c.updating == 0 && c.failed == 0);
     // A host still baking, or waiting for its promotion, is not yet a host that took the
-    // version. A pair an operator holds is left out of every count: it never blocks the others.
+    // version. A host not counted (a pair an operator holds, a host cordoned for repair) is left
+    // out of every count: it never blocks the others.
     let settled = fleet.hosts_of(service).all(|(id, h)| {
         !h.is_live(now)
             || !counted(def, desired, fleet, id)
@@ -292,6 +321,7 @@ pub fn converge_service(
         halt: None,
         hosts: None,
         picks: None,
+        in_repair: in_repair(def, fleet),
         commit: crate::BUILD_COMMIT,
     }
 }
