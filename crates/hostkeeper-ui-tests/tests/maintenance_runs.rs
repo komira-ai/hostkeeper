@@ -123,9 +123,9 @@ fn halted_ui() -> Ui {
 }
 
 #[test]
-fn the_run_view_shows_each_of_the_thirteen_steps_in_words() {
-    // Asserts: one run whose hosts are in each of the 13 steps shows each step in words with the
-    // time it entered it (a drain says "since"), a halted or deferred host's reason after its step,
+fn the_run_view_shows_each_step_in_words() {
+    // Asserts: one run whose hosts are in each step shows each step in words with the time it
+    // entered it (a drain says "since"), a halted, deferred or refused host's reason after its step,
     // a skipped host's why, "-" for a host with no time; the run's head says its state, group,
     // window, batch, reason and who scheduled it, and the group it halted in; a done run scheduled
     // on hosts says so, with no window and the group's batch, and holds no row and no button.
@@ -143,6 +143,7 @@ fn the_run_view_shows_each_of_the_thirteen_steps_in_words() {
         "NOT_BACK",
         "NOT_REACHED",
         "SKIPPED",
+        "REFUSED",
     ];
     let hosts: Vec<Value> = steps
         .iter()
@@ -156,6 +157,7 @@ fn the_run_view_shows_each_of_the_thirteen_steps_in_words() {
                 "DEFERRED" => one["reason"] = json!("drain deadline passed"),
                 "HALTED" => one["reason"] = json!("verify exited 3"),
                 "SKIPPED" => one["skippedBecause"] = json!("MAINTENANCE_SKIP_HELD"),
+                "REFUSED" => one["reason"] = json!("busy: another turn"),
                 _ => {}
             }
             one
@@ -203,6 +205,7 @@ fn the_run_view_shows_each_of_the_thirteen_steps_in_words() {
                     row("n11", "not back", "2027-01-15 05:31:40 UTC", "Desktop"),
                     row("n12", "not reached", "2027-01-15 05:33:20 UTC", ""),
                     row("n13", "skipped: a package hold stands on it", "-", ""),
+                    row("n14", "refused: busy: another turn", "-", ""),
                 ],
                 "buttons": ["open-console", "retry-host", "put-back-host", "open-desktop", "cancel-run"],
                 "reasons": 1,
@@ -558,6 +561,49 @@ fn a_repair_runs_halted_host_has_put_back_alone_and_the_run_no_cancel() {
                 "buttons": ["put-back-host"],
                 "reasons": 1,
             },
+        ])
+    );
+}
+
+#[test]
+fn a_repair_turn_that_has_not_drained_has_put_back_in_its_own_words() {
+    // Asserts: a repair run's hosts waiting, staging and refused (with the daemon's words) each
+    // have Put back, and the run its Reason field, while its draining host has none; Put back of
+    // one asks once that its turn never drained and ends now. Catches: a repair turn whose daemon
+    // cannot take the order with no way to end it from the console.
+    let mut runs = repair_runs();
+    runs[1].1 = vec![
+        turn("h-6", "WAITING"),
+        turn("h-7", "STAGING"),
+        with(turn("h-8", "REFUSED"), json!({"reason": "busy"})),
+        turn("h-9", "DRAINING"),
+    ];
+    let mut ui = Ui::start();
+    ui.reply(&m("Hosts/List"), fleet(&[]));
+    script_runs(&ui, &runs);
+    let out = drive(
+        &mut ui,
+        "[false]",
+        r#"
+const shown = view(tree)[1];
+type(tree, "run-reason", "never drained", 1);
+await click(tree, "put-back-host", 3);
+return { shown, questions: seen.questions };"#,
+    );
+    assert_eq!(
+        out["out"]["shown"]["rows"],
+        json!([
+            ["h-6", "g", "waiting", "-", "Put back"],
+            ["h-7", "g", "staging", "-", "Put back"],
+            ["h-8", "g", "refused: busy", "-", "Put back"],
+            ["h-9", "g", "draining since -", "-", ""],
+        ])
+    );
+    assert_eq!(out["out"]["shown"]["reasons"], json!(1));
+    assert_eq!(
+        out["out"]["questions"],
+        json!([
+            "Put h-8 back? Its repair turn never drained: the turn ends now and it is ordered again. The reason is written to its hardware log as the notes of what was done."
         ])
     );
 }

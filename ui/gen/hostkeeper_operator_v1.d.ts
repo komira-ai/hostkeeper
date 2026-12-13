@@ -448,7 +448,8 @@ export namespace hostkeeper_operator_v1 {
     | "MAINTENANCE_HOST_STEP_HALTED"
     | "MAINTENANCE_HOST_STEP_NOT_BACK"
     | "MAINTENANCE_HOST_STEP_NOT_REACHED"
-    | "MAINTENANCE_HOST_STEP_SKIPPED";
+    | "MAINTENANCE_HOST_STEP_SKIPPED"
+    | "MAINTENANCE_HOST_STEP_REFUSED";
   export interface MaintenancePolicy {
     xcodeKeep?: number;
     xcodeDefault?: string;

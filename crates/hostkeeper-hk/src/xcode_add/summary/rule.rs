@@ -159,7 +159,7 @@ pub(super) fn when(mac: &Mac, open: &[Open]) -> When {
 enum Phase {
     /// Not started, or deferred and offered again: the store is read when it starts.
     Waiting,
-    /// In its turn, halted or not back.
+    /// In its turn (ordered, its daemon refusing the order among it), halted or not back.
     Started,
     /// Done, not reached or skipped: the run does not come back to it.
     Over,
@@ -169,6 +169,7 @@ fn turn_of(turn: &Turn) -> Phase {
     match turn.step.as_str() {
         "MAINTENANCE_HOST_STEP_WAITING" | "MAINTENANCE_HOST_STEP_DEFERRED" => Phase::Waiting,
         "MAINTENANCE_HOST_STEP_STAGING"
+        | "MAINTENANCE_HOST_STEP_REFUSED"
         | "MAINTENANCE_HOST_STEP_DRAINING"
         | "MAINTENANCE_HOST_STEP_APPLYING"
         | "MAINTENANCE_HOST_STEP_REBOOTING"

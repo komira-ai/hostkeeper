@@ -154,7 +154,11 @@ fn a_critical_fault_cordons_its_host_once_with_a_run_an_entry_and_a_note() {
         (run.by.as_str(), run.hosts[0].step),
         ("coordinator", Step::Waiting)
     );
-    assert!(run.cordons_for_repair("d1"));
+    assert!(run.holds_for_repair("d1"));
+    assert!(
+        !run.cordons_for_repair("d1"),
+        "a waiting turn cordons nothing"
+    );
 
     let entries = scheduled(world.rig.coordinator.ops.state().audit);
     assert_eq!(entries.len(), 1);
@@ -286,7 +290,7 @@ fn a_host_put_back_is_cordoned_again_by_a_new_alert_alone() {
     assert_eq!(held.len(), 2);
     let fresh = held
         .iter()
-        .find(|run| run.cordons_for_repair("d1"))
+        .find(|run| run.holds_for_repair("d1"))
         .expect("a new run");
     assert_eq!(
         fresh.reason,
@@ -526,4 +530,71 @@ fn thermal_warnings_alone_never_cordon_and_a_memory_fault_still_does() {
         .map(|note| note.about)
         .collect();
     assert_eq!(abouts, ["sel:8"]);
+}
+
+/// Proves: a critical memory fault cordons its host; once its repair turn is ordered and refused
+/// by the daemon (staging with the refusal as its reason) the host is cordoned, and an operator's
+/// put back of that turn, with the fault still standing, ends the turn done and the cordon; the
+/// next observation of the same fault stores no second run and does not cordon the host again,
+/// since the repair note of the fault's first record stands. A new record of a new episode would.
+///
+/// Catches: a host put back while its hardware alert stands that is cordoned again at the next
+/// observation, so a put back of a turn that never drained lifts the cordon for an instant only.
+#[test]
+fn a_repair_turn_put_back_before_it_drained_is_not_cordoned_again_by_its_standing_alert() {
+    let world = world("repair-put-back-early");
+    let memory = crate::alerts_notes::tests::fault(
+        "sel:7",
+        UNIX - 60,
+        ("memory", "memory_uncorrectable", "DIMM D1"),
+        "critical",
+    );
+    write(&world, "d1", vec![memory]);
+    observe(&world);
+    assert_eq!(runs(&world).len(), 1);
+    let cordoned = |world: &World| {
+        crate::holds::marks_of(&world.rig.coordinator.ops.state())
+            .cordoned_for_repair
+            .iter()
+            .any(|held| held.as_str() == "d1")
+    };
+    assert!(!cordoned(&world), "a waiting turn cordons nothing");
+    world
+        .rig
+        .coordinator
+        .ops
+        .change(
+            crate::ops::Write::BeforeMemory,
+            AuditEntry::new("test", "seed"),
+            |state| {
+                let turn = &mut state.maintenance_runs[0].hosts[0];
+                turn.step = Step::Staging;
+                turn.order_try = 1;
+                "invalid_order: the order's maintain.kinds".clone_into(&mut turn.reason);
+            },
+        )
+        .expect("seeded");
+    assert!(cordoned(&world));
+
+    let run_id = runs(&world)[0].id.clone();
+    world
+        .rig
+        .coordinator
+        .maintenance_put_back(
+            &crate::marks_support::operator(),
+            proto::PutBackMaintenanceHostRequest {
+                run_id,
+                host_id: "d1".to_owned(),
+                reason: "DIMM reseated; the alert is stale".to_owned(),
+            },
+        )
+        .expect("taken");
+    assert_eq!(runs(&world)[0].hosts[0].step, Step::Done);
+    assert!(!cordoned(&world));
+
+    observe(&world);
+    let held = runs(&world);
+    assert_eq!(held.len(), 1, "no second repair run");
+    assert!(!held[0].holds_for_repair("d1"));
+    assert!(!cordoned(&world));
 }

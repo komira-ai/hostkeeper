@@ -5,9 +5,10 @@
 //!
 //! Beside the run state, the report carries the host's last probe, the probe file the `probe`
 //! kind keeps beside the run record ([`crate::maintenance_hook::probe`]), when it reads and keeps
-//! the report's bounds, and the kinds the daemon runs only when an operator names them (`probe`
-//! on a Mac, [`on_demand_of`]), so that the coordinator orders a probe only to a daemon that has
-//! one.
+//! the report's bounds, the kinds the daemon runs only when a run names them (`probe` on a Mac,
+//! `repair` on every platform, [`on_demand_of`]), so that the coordinator orders such a kind only
+//! to a daemon that has it, and the daemon's last refusal of a `maintain` order ([`LastRefusal`]),
+//! so that the coordinator shows the turn refused, with why, rather than staging.
 //!
 //! The step is the one the record's next action stands at, so a record read after a crash reads
 //! as the step it resumes: `waiting` before the stage is launched, `rebooting` while a kind's
@@ -16,12 +17,14 @@
 //! ([`MAX_HALTED_REASON`]) at a character's boundary; the ids are given as the record holds them.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use hostkeeper_launchd::PlatformKind;
 use hostkeeper_link::MaintenanceSource;
 use hostkeeper_proto::hostkeeper::agent::v1 as wire;
-use hostkeeper_proto::maintenance::{MAX_HALTED_REASON, check_report};
+use hostkeeper_proto::maintenance::{
+    MAX_HALTED_REASON, MAX_REFUSAL, MAX_REFUSAL_DETAIL, MAX_RUN_ID, check_report,
+};
 use hostkeeper_steps::maintenance::{
     Action, Ending, Kind, Launch, MaintenanceLoaded, MaintenanceRecord, MaintenanceStore,
     next_action,
@@ -30,13 +33,66 @@ use hostkeeper_steps::maintenance::{
 use crate::maintenance_facts::MaintenanceFacts;
 use crate::maintenance_hook::probe::{PROBE_FILE, read_probe};
 
-/// The kinds a daemon on `platform` runs only when an operator names them: `probe` on a Mac,
-/// none on Linux.
+/// The kinds a daemon on `platform` runs only when a run names them: `probe` on a Mac, which an
+/// operator names, then `repair` on every platform, which only the coordinator names (its repair
+/// cordon, docs/design/host-health-alerts.md section 6): a coordinator orders a repair turn only
+/// to a daemon that lists it, since an earlier daemon refuses the kind it does not know.
 pub fn on_demand_of(platform: PlatformKind) -> Vec<wire::MaintenanceKind> {
     match platform {
-        PlatformKind::Macos => vec![wire::MaintenanceKind::Probe],
-        PlatformKind::Linux | PlatformKind::Openrc => Vec::new(),
+        PlatformKind::Macos => vec![wire::MaintenanceKind::Probe, wire::MaintenanceKind::Repair],
+        PlatformKind::Linux | PlatformKind::Openrc => vec![wire::MaintenanceKind::Repair],
     }
+}
+
+/// The daemon's last refusal of a `maintain` order, for the maintenance report
+/// (`MaintenanceReport.refused`): the runner of the orders ([`crate::link_adapters::DaemonMaintain`])
+/// notes each answer ([`LastRefusal::answered`]), and the report carries the refusal kept
+/// ([`RunReported::with_refusals`]). Kept in memory only: a daemon that starts again holds none
+/// until the coordinator, which sends the order of a turn its daemon has not taken at each
+/// heartbeat, gives it the order again.
+#[derive(Debug, Default)]
+pub struct LastRefusal {
+    refused: Mutex<Option<wire::MaintainRefusal>>,
+}
+
+impl LastRefusal {
+    /// Notes the daemon's answer to the `maintain` order `order_id` of the run `run_id` under the
+    /// try `order_try`: `refused`, the refusal's token and detail, is kept in place of the one
+    /// kept, each text cut to the report's bound at a character's boundary; any other answer (the
+    /// order taken, or answered from the record that holds it) ends the one kept.
+    pub fn answered(
+        &self,
+        run_id: &str,
+        order_id: &str,
+        order_try: u64,
+        refused: Option<(&str, &str)>,
+    ) {
+        let kept = refused.map(|(refusal, detail)| wire::MaintainRefusal {
+            run_id: cut(run_id, MAX_RUN_ID),
+            order_id: cut(order_id, MAX_RUN_ID),
+            order_try,
+            refusal: cut(refusal, MAX_REFUSAL),
+            detail: cut(detail, MAX_REFUSAL_DETAIL),
+        });
+        *self.refused.lock().unwrap_or_else(PoisonError::into_inner) = kept;
+    }
+
+    /// The refusal kept, if any.
+    pub fn last(&self) -> Option<wire::MaintainRefusal> {
+        self.refused
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+/// `text` cut to at most `max` bytes, at the last character boundary that fits.
+fn cut(text: &str, max: usize) -> String {
+    let end = (0..=max.min(text.len()))
+        .rev()
+        .find(|at| text.is_char_boundary(*at))
+        .unwrap_or(0);
+    text[..end].to_owned()
 }
 
 /// The probe the probe file in `dir` holds, when it reads and keeps the report's bounds; none
@@ -119,6 +175,8 @@ pub struct RunReported<F> {
     on_demand: Vec<wire::MaintenanceKind>,
     /// The order id and step of the last ended turn the facts were asked to look again for.
     seen: Mutex<Option<(String, i32)>>,
+    /// The daemon's last refusal of a `maintain` order; none: no refusal is reported.
+    refusals: Option<Arc<LastRefusal>>,
 }
 
 /// What a report's facts must do besides reporting: look again once a turn has ended.
@@ -145,7 +203,15 @@ impl<F> RunReported<F> {
             state_dir: state_dir.to_path_buf(),
             on_demand,
             seen: Mutex::new(None),
+            refusals: None,
         }
+    }
+
+    /// The same report, carrying the refusal `refusals` keeps (`MaintenanceReport.refused`).
+    #[must_use]
+    pub fn with_refusals(mut self, refusals: Arc<LastRefusal>) -> RunReported<F> {
+        self.refusals = Some(refusals);
+        self
     }
 }
 
@@ -173,6 +239,7 @@ impl<F: MaintenanceSource + LookAgain> MaintenanceSource for RunReported<F> {
             run,
             probe: last_probe(store.dir()),
             on_demand: self.on_demand.iter().copied().map(i32::from).collect(),
+            refused: self.refusals.as_ref().and_then(|refusals| refusals.last()),
             ..self.facts.report()
         }
     }

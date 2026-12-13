@@ -9,8 +9,9 @@ use hostkeeper_proto::hostkeeper::agent::v1 as agent;
 use hostkeeper_proto::maintenance::{
     MAX_APPLIED, MAX_DUE, MAX_DUE_LABEL, MAX_DUE_VERSION, MAX_HALTED_REASON, MAX_KERNEL_TEXT,
     MAX_LOOK_FAILED, MAX_MAC_TEXT, MAX_MDM_CONFLICTS, MAX_ON_DEMAND, MAX_OS_TEXT, MAX_PROBE_NAME,
-    MAX_PROBE_OUTPUT, MAX_PROBE_STEPS, MAX_REPORT_BYTES, MAX_RUN_ID, MAX_XCODE_PATH,
-    MAX_XCODE_VERSION, MAX_XCODES, MaintenanceReportError, check_report,
+    MAX_PROBE_OUTPUT, MAX_PROBE_STEPS, MAX_REFUSAL, MAX_REFUSAL_DETAIL, MAX_REPORT_BYTES,
+    MAX_RUN_ID, MAX_XCODE_PATH, MAX_XCODE_VERSION, MAX_XCODES, MaintenanceReportError,
+    check_report,
 };
 
 #[path = "support/maintenance_reports.rs"]
@@ -44,10 +45,12 @@ fn a_report_at_every_bound_is_accepted_within_its_budget() {
             MAX_PROBE_STEPS,
             MAX_PROBE_NAME,
             MAX_PROBE_OUTPUT,
+            MAX_REFUSAL,
+            MAX_REFUSAL_DETAIL,
             MAX_REPORT_BYTES,
         ],
         [
-            6, 12, 16, 4, 32, 64, 16, 128, 64, 32, 64, 64, 256, 256, 4, 8, 32, 128, 7168
+            6, 12, 16, 4, 32, 64, 16, 128, 64, 32, 64, 64, 256, 256, 4, 8, 32, 128, 64, 256, 7168
         ]
     );
     let full = at_every_bound();
@@ -101,6 +104,11 @@ fn probe(report: &mut agent::MaintenanceReport) -> &mut agent::MaintenanceProbe 
     report.probe.as_mut().expect("the probe")
 }
 
+/// The refusal of a report.
+fn refused(report: &mut agent::MaintenanceReport) -> &mut agent::MaintainRefusal {
+    report.refused.as_mut().expect("the refusal")
+}
+
 /// The run of a report.
 fn run(report: &mut agent::MaintenanceReport) -> &mut agent::MaintenanceRunState {
     report.run.as_mut().expect("the run")
@@ -112,7 +120,7 @@ fn run(report: &mut agent::MaintenanceReport) -> &mut agent::MaintenanceRunState
 /// or text, its size and its bound. The refusal's words name them too.
 #[test]
 fn a_report_one_over_any_bound_is_refused_naming_it() {
-    let breaches: [Breach; 28] = [
+    let breaches: [Breach; 32] = [
         (
             |r| r.xcodes.push(r.xcodes[0].clone()),
             too_many("xcodes", MAX_XCODES),
@@ -228,6 +236,22 @@ fn a_report_one_over_any_bound_is_refused_naming_it() {
         (
             |r| probe(r).steps[MAX_PROBE_STEPS - 1].output.push('a'),
             too_long("probe.step_output", MAX_PROBE_OUTPUT),
+        ),
+        (
+            |r| refused(r).run_id.push('a'),
+            too_long("refused.run_id", MAX_RUN_ID),
+        ),
+        (
+            |r| refused(r).order_id.push('a'),
+            too_long("refused.order_id", MAX_RUN_ID),
+        ),
+        (
+            |r| refused(r).refusal.push('a'),
+            too_long("refused.refusal", MAX_REFUSAL),
+        ),
+        (
+            |r| refused(r).detail.push('a'),
+            too_long("refused.detail", MAX_REFUSAL_DETAIL),
         ),
     ];
     for (breach, want) in breaches {

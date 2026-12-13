@@ -572,8 +572,8 @@ The effect (the job agent's crash loop, the lost host) was visible; the cause wa
   group names no cause. The effect's `likely_cause` reads `capacity_regressed: <host>: <the alert's message>` (each cause, `; `
   between them), the cause's `likely cause of service_crash_loop of <service>, ...`.
 - A failed update (Built: `failed_update`) on a host with an open hardware alert, begun after that alert's boot, says so in its
-  `likely_cause`. A host cordoned for repair takes no new rollout orders until it is put back (6; Built, HH14: the gate reason
-  `cordoned_for_repair`).
+  `likely_cause`. A host cordoned for repair takes no new rollout orders from the order of its repair turn until it is put back (6;
+  Built, HH14: the gate reason `cordoned_for_repair`).
 - js-agent's `/healthz` is the health URL its package declares (Built in komira-ai/jobscheduler: `crates/js-agent/src/health.rs`, `503`
   with `not placeable: <reason>`, and `healthUrl` in `packaging/js-agent/deb/README.md`), so its reason reaches the coordinator in
   `health_body` (4.1). js-agent also offers the job service the memory and CPU it detected (Built there: `crates/js-agent/src/host.rs`,
@@ -639,14 +639,23 @@ as it does for a maintenance window:
 4. The operator repairs the host and puts it back with `Maintenance.PutBack`, notes required: the daemon runs each drained service's
    `resume`, js-agent uncordons, the turn ends `done`, and the notes go into the log. Retry and Cancel are not offered on a repair turn
    (Built, HH14: both refused `repair_run`, and the daemon refuses a `RETRY` of a repair turn).
+5. A repair turn that never started, or never drained, ends the same way: `Maintenance.PutBack` with notes of a repair turn that is
+   `waiting`, `staging` or `refused` (its daemon refuses the order) ends it at once, `done` with the reason `put back before it
+   drained`, and the cordon with it; nothing is sent to the host and no `resume` runs, since nothing was drained. It is audited
+   `maintenance_put_back` and its notes go into the log as for any put back. Should the daemon still take the order it was sent (a
+   refusal that passed), its report takes the turn on from the step it gives, and the put back is sent once it holds the host halted.
+   The put back of a turn of any other run that is not halted is still refused `not_halted`. (Built: `maintenance_operator.rs`,
+   `RunHost::put_back_undrained`.)
 
 **What the job service sees** is a drain that does not come back until an operator puts the host back (decision 9): a cordoned host
 with no new work, its jobs finishing. hostkeeper tells the job service nothing else, and no change in jobscheduler is needed.
 
 **Rules.** One repair run per host at a time; a second cordoning alert of the same host joins the open turn's reason. A host already in
 a maintenance turn has the repair run queued behind it (one turn per host, Built). A host that is silent or off is not reachable to
-drain: its repair turn waits at `waiting` and drains when the host beats again, and a host that is off holds no leases. While cordoned
-for repair, the host takes no new rollout orders and no maintenance run but its own. Put back with the hardware alert still open is
+drain: its repair turn waits at `waiting` and drains when the host beats again, and a host that is off holds no leases. While a repair
+run holds the host (from `waiting`) it is offered no maintenance run but its own; from the order of its repair turn (`staging`) until it
+is put back it is cordoned: it takes no new rollout orders. A waiting turn cordons nothing, so a host whose daemon cannot take the
+repair yet still takes its group's package updates, hostkeeper's own among them. Put back with the hardware alert still open is
 allowed (the operator may judge the alert wrong), and the notes say so; the alert stays until its records end it.
 
 **Built (HH14).** `crates/hostkeeper-coordinator/src/alerts_repair.rs` cordons at each observation of the alerts. An alert cordons
@@ -658,17 +667,34 @@ protection; a real cooling failure ends in a thermal trip, which is critical (`c
 unexpected reboot. What says an alert has cordoned its host is the coordinator's repair `note` in the
 host's log, `about` the alert's first record (`raw` `repair <run id> <kind> <finding>`): an alert so noted cordons nothing again, so
 a host put back while its alert stands is not cordoned again by it, and a new episode, whose first record is new, cordons it again.
-Nothing is decided while a log could not be read. The run waits at `waiting` until the host's daemon announces `host-health-v1`,
-and starts once it does and runs no package update; no batch, order of hosts, serving count, package hold or exclusion holds it, and it
-holds no batch place of its group (`decide_maintenance.rs`). A host's waiting repair is offered before its turns of other runs, which
-wait while the repair cordons it. The gate tells a cordoned host `cordoned_for_repair` (`GATE_REASON_CORDONED_FOR_REPAIR`, 39) for
-every package, an update or an uninstall, from its repair run's `waiting` to its end (`decide.rs`), and the plans leave it out as a
-host in maintenance. The alert `maintenance_halted` of a host held for repair says it is cordoned for repair until put back with notes.
+Nothing is decided while a log could not be read. The run waits at `waiting` until the host's daemon lists `repair` among the kinds
+it runs on demand (`MaintenanceReport.on_demand`, which every daemon that takes the kind sends; a daemon that announced
+`host-health-v1` before it took the kind refused the order `invalid_order`), and starts once it does and runs no package update; no
+batch, order of hosts, serving count, package hold or exclusion holds it, and it holds no batch place of its group
+(`decide_maintenance.rs`). A host's waiting repair is offered before its turns of other runs, which wait while the repair holds it
+(`Run::holds_for_repair`). The gate tells a cordoned host `cordoned_for_repair` (`GATE_REASON_CORDONED_FOR_REPAIR`, 39) for every
+package, an update or an uninstall, from the order of its repair turn to its end (`Run::cordons_for_repair`, `decide.rs`), and the
+plans leave it out as a host in maintenance. The alert `maintenance_halted` of a host held for repair says it is cordoned for repair
+until put back with notes.
+
+**A refused order.** A daemon that refuses a `maintain` order writes no run record of it, so the turn would stay `staging` with
+nothing to say why. The daemon keeps its last refusal of a `maintain` order in memory and reports it at each heartbeat
+(`MaintenanceReport.refused`, 12, with the order's run, id and try, the refusal's token and its detail), until it answers an order
+with anything but a refusal. The coordinator keeps a refusal of the order of a staging turn as that turn's reason
+(`<token>: <detail>`, at most 256 bytes) and shows the turn `refused` (`MAINTENANCE_HOST_STEP_REFUSED`, 14), audited
+`maintenance_step`; the turn is stored as `staging` all the same (no new stored step), the order is sent again at each heartbeat, and
+the heartbeat whose daemon reports the order's record clears it. A daemon older than the field reports no refusal, and its turn stays
+`staging`; either is ended by the put back of step 5, and the alert that cordoned the host, still standing, does not cordon it
+again (its repair note stands). The daemon itself passes over a package whose `current` is an archive version (a `manifest.toml` and
+no `target.json`, the layout before `target.json`) whose manifest's `[hook]` names no `drain` and no `resume`, with a log line, rather
+than refusing every turn `release_unreadable` for it: such a package may be placed and running, but no turn drains it, and its files
+are left as they are. A version that is not one (no `target.json` and no `manifest.toml` file), or an archive version whose manifest
+names a drain or a resume or cannot be parsed, still refuses the turn.
 
 **The convergence (Built).** Since a cordoned host is told no version until it is put back, it could not reach a release's desired
 version while cordoned, so the convergence leaves it out of every count, by the same mark the gate reads (`Fleet::cordoned_for_repair`),
 as it leaves out a pair an operator holds and a host the release picks no entry for (`converge.rs`), and it is not counted missing,
-absent or deferred either when it has not installed a package (`membership.rs`): a host waiting for its repair holds
+absent or deferred either when it has not installed a package (`membership.rs`): a host cordoned for its repair (its turn ordered and not ended; a turn that still waits cordons nothing) holds
 no release of any package of its group from converging, and no release's wait ends red at its deadline because of it. It is not hidden:
 the convergence names it, by node id, in `in_repair` (`Releases.Converge` and `WaitConverged`'s `Convergence.in_repair`, field 11, and
 `GET /v1/convergence`'s `in_repair`, absent when empty), the wait does not list it as a host it waits on, and `hk releases wait`
@@ -754,7 +780,10 @@ names, serials and addresses.
   maintenance turn gets its repair run after it; a silent host's turn waits and drains when it beats; Retry and Cancel refused on a
   repair turn; Put back runs `resume` and ends the turn; no rollout order to a cordoned host; a NIC's capacity drop, a full disk and
   thermal warnings (several sensors, repeated, of hwmon and the BMC) do not cordon, while a critical memory record of the same host
-  does.
+  does. A repair turn not ordered to a daemon that does not list `repair` on demand, and not cordoning while it waits; a daemon's
+  refusal shown `refused` with its words until the daemon takes the order; Put back of a repair turn waiting, staging or refused
+  ending it at once, and the turn going on if the daemon takes the order after all; a leftover archive version passed over by the
+  daemon.
 - **Wire.** The heartbeat round trip (`proto_map.rs`), bounds refused, a heartbeat at every bound with 16 services under 16 KiB and
   `raw` dropped first, an earlier release's messages reading a heartbeat with `HostHealth` and the new coordinator reading one without
   (the pattern of `wire_absent_tests.rs`, Built), nothing sent before `host-health-v1` is advertised.
@@ -776,8 +805,13 @@ and each refusal; and the incident from end to end.
 
 - **An older daemon, a newer coordinator**: no `host-health-v1`, no `HostHealth`, no records and no alerts of the new kinds; the host's
   page says `hardware: not reported by this daemon's release` (the rule of the trusted root, Built: `alerts.rs`, "a host whose last
-  heartbeat said nothing of the root (unknown) raises none"). The coordinator sends a repair order only to a daemon that announced
-  `host-health-v1`, so an older daemon is never sent a maintenance kind it does not know; an operator cordons it by hand.
+  heartbeat said nothing of the root (unknown) raises none"). The coordinator sends a repair order only to a daemon whose report
+  lists `repair` on demand, so an older daemon is never sent a maintenance kind it does not know; its repair turn waits, cordoning
+  nothing, until the daemon is updated, and an operator may end it by a put back (6, step 5). A daemon that knows the kind but is
+  older than `on_demand`'s `repair` waits the same way until it is updated.
+- **`MaintenanceReport.refused`** (12) and **`MAINTENANCE_HOST_STEP_REFUSED`** (14) are additions: a coordinator of the release
+  before keeps the field as one it does not know, an older `hk` or console reads the step as a number it does not name, and a
+  report of the release before reads with no refusal (`additions_maintenance_probe.rs`).
 - **A newer daemon, an older coordinator**: the coordinator advertises no `host-health-v1`, so the daemon sends nothing new, and is
   sent no `health_written`; an older agent, which reads the answer strictly, is never sent it either (`GATED_FIELDS`, Built).
 - **An older `hk` or console**: the new `Alert` fields are unknown and the new kinds read as `ALERT_KIND_UNSPECIFIED`, shown by their

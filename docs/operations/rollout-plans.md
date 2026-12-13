@@ -48,8 +48,10 @@ package. A held, excluded or forced host is in no stage and does not stop one fr
 
 A host cordoned for repair, the coordinator's own maintenance run of a host with bad hardware
 ([maintenance.md](maintenance.md#a-host-cordoned-for-repair)), is ordered no package update,
-install or uninstall (`cordoned_for_repair`) from the moment the run is stored, its turn still
-waiting, until an operator puts it back; the plans leave it out as they do a host in its turn.
+install or uninstall (`cordoned_for_repair`) from the order of its repair turn (staging, refused,
+draining, halted) until an operator puts it back; the plans leave it out as they do a host in its
+turn. While the repair turn still waits (the host is silent, or its daemon does not list `repair`
+yet) it cordons nothing, so the host still takes its group's updates, hostkeeper's own among them.
 
 A host in its turn of a maintenance run (from the `maintain` order that starts it until the turn
 is done, deferred or put back, a halted turn included) is ordered no package update, install or

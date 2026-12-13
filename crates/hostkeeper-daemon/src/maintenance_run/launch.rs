@@ -268,14 +268,29 @@ impl Release {
 /// The services a new turn drains and puts back: each installed service (one with a `current`)
 /// whose release names a `drain` and a `resume`, in the order of their names. A service whose
 /// release cannot be read is refused rather than passed over, so that no service is left serving
-/// while the host it runs on is updated.
+/// while the host it runs on is updated, but for one whose `current` names an archive version
+/// whose manifest names no `drain` and no `resume` ([`archive_version`]): it is passed over, with
+/// a line in the daemon's log.
 pub fn planned_services(ctx: &Ctx) -> Result<Vec<ServiceName>, String> {
     let mut planned = Vec::new();
     for service in installed::service_dirs(&ctx.dirs.packages)
         .map_err(text)?
         .into_values()
     {
-        let release = Release::of(ctx, &service).map_err(|why| format!("{service}: {why}"))?;
+        let release = match Release::of(ctx, &service) {
+            Ok(release) => release,
+            Err(why) => match archive_version(ctx, &service) {
+                Some(dir) => {
+                    ctx.log(&format!(
+                        "maintenance: {service} is not drained: {} is an archive version, \
+                         which holds no target.json and names no drain",
+                        dir.display()
+                    ));
+                    continue;
+                }
+                None => return Err(format!("{service}: {why}")),
+            },
+        };
         let drains = release.is_some_and(|release| {
             release.manifest.hook.drain.is_some() && release.manifest.hook.resume.is_some()
         });
@@ -284,6 +299,26 @@ pub fn planned_services(ctx: &Ctx) -> Result<Vec<ServiceName>, String> {
         }
     }
     Ok(planned)
+}
+
+/// The version directory `service`'s `current` names, when it is an archive version that names
+/// no drain: a release from before `target.json` (a regular `manifest.toml` at its top and no
+/// `target.json`, [`crate::package_dirs::is_archive`]) whose manifest's `[hook]` table names
+/// neither `drain` nor `resume`. Such a package is placed and may run, but no turn drains it, so a
+/// turn passes it over. None for anything else: a manifest that cannot be read or parsed, or one
+/// that names a drain or a resume, is refused as any unreadable release is.
+fn archive_version(ctx: &Ctx, service: &ServiceName) -> Option<PathBuf> {
+    let package_dir = ctx.dirs.packages.join(service.as_str());
+    let version = crate::boot::current_version(&package_dir).ok().flatten()?;
+    let dir = Layout::package(&package_dir).version_path(version.as_str());
+    if !matches!(crate::package_dirs::is_archive(&dir), Ok(true)) {
+        return None;
+    }
+    let text = std::fs::read_to_string(dir.join(crate::package_dirs::ARCHIVE_MANIFEST)).ok()?;
+    let manifest = toml::from_str::<toml::Table>(&text).ok()?;
+    let hook = manifest.get("hook").and_then(toml::Value::as_table);
+    let drains = hook.is_some_and(|hook| hook.contains_key("drain") || hook.contains_key("resume"));
+    (!drains).then_some(dir)
 }
 
 /// The words of a step's end: its exit code, and the hook's reason and detail when its last line

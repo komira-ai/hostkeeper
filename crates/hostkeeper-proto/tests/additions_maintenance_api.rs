@@ -401,8 +401,9 @@ fn the_maintenance_enums_have_fixed_numbers_and_tokens() {
             op::MaintenanceHostStep::NotBack as i32,
             op::MaintenanceHostStep::NotReached as i32,
             op::MaintenanceHostStep::Skipped as i32,
+            op::MaintenanceHostStep::Refused as i32,
         ],
-        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     );
     assert_eq!(
         [

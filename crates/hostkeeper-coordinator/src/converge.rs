@@ -31,7 +31,7 @@
 //! digest, with a release index, or with neither), which picks every host no entry.
 //!
 //! A host cordoned for repair ([`Fleet::cordoned_for_repair`], the mark the gate tells
-//! `cordoned_for_repair` by, [`crate::decide`]: its repair run's turn waits or has not ended;
+//! `cordoned_for_repair` by, [`crate::decide`]: its repair run's turn has been ordered and has not ended;
 //! docs/design/host-health-alerts.md, section 6) is told no version until an operator puts it back,
 //! so it could not reach the desired one while cordoned either: it is left out of every count too,
 //! live or silent, behind, updating or failed. The convergence names it (`in_repair`), so a
