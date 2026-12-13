@@ -280,9 +280,21 @@ impl RunHost {
         false
     }
 
+    /// Test stub: a turn is shown by its step's name.
+    #[cfg(test)]
+    pub(crate) fn shown_step(&self) -> &'static str {
+        self.step.as_str()
+    }
+
     /// Test stub: a put back of a turn that has not drained is not taken yet.
     #[cfg(test)]
     pub(crate) fn put_back_undrained(&mut self, _now: u64) {}
+
+    /// Test stub: no turn is put back before it drained.
+    #[cfg(test)]
+    pub(crate) fn put_back_before_drain(&self) -> bool {
+        false
+    }
 
     /// Whether, done in a group that bakes for `bake_beats` healthy heartbeats, it still bakes:
     /// it holds its batch place until it has sent them.
