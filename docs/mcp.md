@@ -53,7 +53,7 @@ the two keep their names and stay together.
 terminal. Write the file once ([the operator's command line](operator-cli.md) says what each value is):
 
 ```sh no_run
-hk settings init --endpoint "$endpoint" --ca-file "$ca_file" --token-file "$token_file"
+hk settings init --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file>
 ```
 
 Then name the server in your project's `.mcp.json`:
