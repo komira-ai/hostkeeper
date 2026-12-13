@@ -37,6 +37,7 @@ use e2e::host_root::{DaemonUnit, HostRoot, is_active, systemctl};
 use e2e::scenario::{CONFIG_TAIL, COORDINATED, LOCAL};
 use e2e::{HOST_ID, HeldPort, REPOSITORY_NAME, ROLE, http_get, programs, wait_for};
 use hostkeeper_proto::hostkeeper::release::v1::{Param, StepBounds, Target, param};
+use hostkeeper_steps::record::RECORD_FILE;
 use serde_json::Value;
 
 /// The service, which is also its package, its program's directory and the stem of its units.
@@ -174,12 +175,19 @@ impl Drop for Rig {
         eprintln!(
             "the coordinator's view when the test failed:\nreleases status:\n{}\nstep record:\n{:#?}\n",
             self.coordinator.status_text(SERVICE),
-            self.host.step_record(),
+            self.step_record(),
         );
     }
 }
 
 impl Rig {
+    /// hello's step record, as the daemon last wrote it; `None` when there is none. (The rig's
+    /// `HostRoot::step_record` reads its fixture service's, not hello's.)
+    fn step_record(&self) -> Option<Value> {
+        let bytes = fs::read(self.host.state().join(SERVICE).join(RECORD_FILE)).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
     /// The host refused if it has hello, then the rig up: the three versions built into a signed
     /// repository, the coordinator, the daemon enrolled and approved. Nothing is installed.
     fn start(tag: &str) -> Rig {
@@ -444,7 +452,7 @@ fn hello_update_to_the_failing_build_is_rolled_back() {
     assert_eq!(update["phase"], "FAILURE_PHASE_GATE_RELEASE", "{update}");
     assert_eq!(update["class"], "FAILURE_CLASS_RELEASE", "{update}");
     assert_eq!(update["reason"], "not_ready", "{update}");
-    let record = rig.host.step_record();
+    let record = rig.step_record();
     let record = record.expect("the step record of the update");
     let failed = &record["state"]["verdict"]["Failed"];
     assert_eq!(record["target_version"], V3, "{record}");
