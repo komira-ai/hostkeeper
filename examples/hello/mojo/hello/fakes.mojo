@@ -129,7 +129,8 @@ struct FakeUnits(Movable, Runner):
             raise Error("No such file or directory (os error 2)")
         var unit = argv[len(argv) - 1]
         if unit.startswith("system/"):
-            unit = String(unit[byte=7:])
+            var bare = String(unit[byte=7:])
+            unit = bare^
         var path = self.root + "/units/" + unit
         var verb = argv[1]
         if verb == "start" or verb == "kickstart":
@@ -200,7 +201,7 @@ struct HarnessGate(KillPoints, Movable):
         if not self.dir:
             return False
         var path = self.dir.value() + "/" + String(COUNT_FILE)
-        var count = 0
+        var count: Int
         try:
             with open(path, "a") as f:
                 f.write(".")
@@ -241,7 +242,7 @@ def run_in_process(args: List[String], env: List[String]) -> StepRun:
     var end = hook.run(rest, stat)
     if end.parked:
         return StepRun(None, String(), String(), True)
-    return StepRun(Optional[Int](end.code), end.stdout^, end.stderr^, False)
+    return StepRun(Optional[Int](end.code), end.stdout.copy(), end.stderr.copy(), False)
 
 
 struct HelloRunner(HookRunner, Movable):
@@ -260,7 +261,7 @@ struct HelloRunner(HookRunner, Movable):
 
 
 struct HelloFake(FakeService, Movable):
-    """hello as the harness's service. On an update the world starts with
+    """`hello` as the harness's service. On an update the world starts with
     slot `a` serving and the record saying so; on a first install the world
     and the record start empty."""
 
@@ -329,5 +330,5 @@ struct HelloFake(FakeService, Movable):
         return left^
 
     def start_work(mut self, sandbox: Sandbox) raises -> Bool:
-        """hello has no `drain` and no work to put in flight."""
+        """`hello` has no `drain` and no work to put in flight."""
         return False

@@ -97,5 +97,6 @@ def parse(args: List[String]) raises CliError -> Call:
     var flags = program().parse(args)
     var port = flags.unsigned("port")
     if port < 1 or port > 65535:
-        raise flags.value_error("port", "a port is a number from 1 to 65535")
+        var refused = flags.value_error("port", "a port is a number from 1 to 65535")
+        raise refused^
     return Call(CallKind.SERVE, Int(port), flags.switch("fail-ready"), List[String]())

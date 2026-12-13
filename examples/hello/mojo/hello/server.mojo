@@ -83,7 +83,7 @@ struct Hello(RequestDispatcher):
 comptime _Rt = BlockingRuntime[NoopSink]
 
 
-def listen(port: Int) raises -> HttpServer:
+def listen(port: Int) raises -> HttpServer[]:
     """A server listening on `127.0.0.1:port` (port 0: one the system
     chooses). Raises when it cannot listen."""
     tls_init()
@@ -97,7 +97,7 @@ def serve(port: Int, fail_ready: Bool) -> Int:
     status: 1, since the server only ever stops on a failure. Says on standard
     error where it serves (the port the system chose for port 0), or why it
     cannot listen."""
-    var server: HttpServer
+    var server: HttpServer[]
     try:
         server = listen(port)
     except e:

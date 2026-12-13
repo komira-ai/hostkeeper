@@ -143,7 +143,7 @@ def parse_call(args: List[String]) raises Failure -> StepCall:
     return StepCall(step, artifact.or_else(String()), params^)
 
 
-trait KillPoints(Movable):
+trait KillPoints(Movable, Deinitable):
     """Where a step may be killed: before each change it makes."""
 
     def stop_here(mut self) -> Bool:
@@ -367,7 +367,7 @@ struct Hook[R: Runner, P: Probe, G: KillPoints](Movable):
         """Creates the marker of `slot` and starts its unit."""
         self._point()
         record.mark(slot)
-        var argv = List[String]()
+        var argv: List[String]
         if settings.units == Units.SYSTEMD:
             argv = [String(SYSTEMCTL), "start", "hello@" + String(slot.name()) + ".service"]
         else:

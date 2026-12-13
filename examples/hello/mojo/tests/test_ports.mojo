@@ -28,7 +28,7 @@ comptime _MAX_READS = 10_000
 serves: a bound on the loop, never a time."""
 
 
-def _child(args: List[String]):
+def _child(args: List[String]) raises:
     if args[0] == "exit":
         print("to stdout")
         exit(Int(atol(args[1])))

@@ -15,9 +15,13 @@ from hello.fakes import AsRoot
 from hello.record import Record, Slot
 
 
+def _dir(name: String) raises -> String:
+    return test_tmpdir() + "/" + name + "/record"
+
+
 def _open(name: String) raises -> Record:
     var stat = AsRoot()
-    return Record.open(test_tmpdir() + "/" + name + "/record", stat)
+    return Record.open(_dir(name), stat)
 
 
 def test_a_key_is_written_read_and_removed() raises:
@@ -52,21 +56,30 @@ def test_the_slots_and_their_markers() raises:
     assert_true(Slot.B.other() == Slot.A)
     var record = _open("markers")
     record.mark(Slot.A)
-    assert_true(exists(record.dir + "/slots/a"))
-    record.remove_slots()
-    assert_true(exists(record.dir + "/slots"))
+    var slots = record.dir + "/slots"
+    assert_true(exists(slots + "/a"))
+    var refused = String()
+    try:
+        record.remove_slots()
+    except e:
+        assert_equal(String(e.said.class_.as_str()), "environment")
+        refused = e.said.detail.value()
+    assert_true(refused.startswith("cannot remove " + slots + ": "))
+    assert_true(exists(slots + "/a"))
     record.unmark(Slot.A)
     record.unmark(Slot.A)
     record.remove_slots()
-    assert_false(exists(record.dir + "/slots"))
+    assert_false(exists(slots))
     record.remove_slots()
 
 
 def test_a_held_record_is_refused_until_it_is_let_go() raises:
     var first = _open("lock")
+    var dir = _dir("lock")
+    var stat = AsRoot()
     var refused = String()
     try:
-        _ = _open("lock")
+        _ = Record.open(dir, stat)
     except e:
         refused = e.said.detail.value()
     assert_equal(refused, "another step holds the record")

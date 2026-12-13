@@ -20,7 +20,7 @@
 from std.os import listdir, makedirs, remove, rmdir
 from std.os.path import exists, isdir, lexists
 
-from fs import write_file_atomic
+from fs.atomic_write import write_file_atomic
 from hostkeeper_hook import Document, Held, ReasonToken, StatFn
 from json import JsonValue
 

@@ -27,7 +27,7 @@ comptime PROBE_MAX = 64 * 1024
 """The most bytes of an answer the probe keeps."""
 
 
-trait Runner(Movable):
+trait Runner(Movable, Deinitable):
     """Runs a program."""
 
     def run(mut self, argv: List[String]) raises -> Int:
@@ -44,7 +44,7 @@ struct Answer(Copyable, Movable):
     var body: String
 
 
-trait Probe(Movable):
+trait Probe(Movable, Deinitable):
     """Asks the server a question."""
 
     def get(mut self, port: Int, path: String) raises -> Answer:
@@ -99,7 +99,8 @@ def parse_answer(answer: List[UInt8]) raises -> Answer:
     if cut >= 0:
         line = String(head[byte=:cut])
     if line.endswith("\r"):
-        line = String(line[byte = : line.byte_length() - 1])
+        var trimmed = String(line[byte = : line.byte_length() - 1])
+        line = trimmed^
     var refused = Error('the answer has no status: "' + line + '"')
     if not line.startswith("HTTP/1."):
         raise refused^
