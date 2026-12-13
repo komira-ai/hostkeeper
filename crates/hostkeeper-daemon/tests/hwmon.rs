@@ -1,6 +1,6 @@
 //! The hwmon temperatures (`hostkeeper_daemon::hwmon`) over a scratch root's
 //! `sys/class/hwmon`: a sensor at its critical threshold asserted once and deasserted under its
-//! hysteresis, or when it is gone, compared as whole records; the drivers judged and the ones
+//! hysteresis, or when it is gone, compared as whole records, both a warning; the drivers judged and the ones
 //! passed over; every bound (the values' range, a file's length, the chips' count, the subject's
 //! length) and every failure as the source's state. No real `/sys` is read.
 
@@ -81,7 +81,7 @@ fn record(
         of_previous_boot: false,
         component: pb::HardwareComponent::Thermal.into(),
         subject: subject.to_owned(),
-        severity: pb::HardwareSeverity::Critical.into(),
+        severity: pb::HardwareSeverity::Warning.into(),
         state: state.into(),
         source: SOURCE.to_owned(),
         code: CODE_THERMAL.to_owned(),
@@ -146,6 +146,48 @@ fn a_sensor_at_its_crit_is_asserted_once_and_deasserted_under_its_margin() {
     );
     let mark: HwmonMark = serde_json::from_str(&kept).expect("the mark parses");
     assert!(mark.hot.is_empty());
+}
+
+/// Proves: a coretemp core at its `crit` gives an `asserted` `thermal_critical` record of
+/// severity `warning`, and its cooling to its `crit_hyst` the `deasserted` record about it, a
+/// `warning` too: a CPU that throttles itself back under load raises an alert and is shown, and
+/// is never a critical fault.
+///
+/// Catches: a core at its critical temperature reported as a critical fault, which cordons the
+/// host for repair and holds every release from it.
+#[test]
+fn a_coretemp_core_at_its_crit_is_a_warning_asserted_and_deasserted() {
+    let root = Root::new("hwmon-core-warning");
+    let chip = root.chip(1, "coretemp");
+    sensor(&chip, 19, "Core 17", 100_000, 100_000);
+    set(&chip, 19, "crit_hyst", "90000");
+    let mut source = root.source();
+    let (hot, kept) = read(&mut source, None, NOW);
+    let severities = |read: &SourceRead| -> Vec<(pb::HardwareEventState, pb::HardwareSeverity)> {
+        read.events
+            .iter()
+            .map(|event| (event.state(), event.severity()))
+            .collect()
+    };
+    assert_eq!(
+        severities(&hot),
+        [(
+            pb::HardwareEventState::Asserted,
+            pb::HardwareSeverity::Warning
+        )]
+    );
+    assert_eq!(hot.events[0].code, CODE_THERMAL);
+    assert_eq!(hot.events[0].subject, "coretemp/Core 17");
+    set(&chip, 19, "input", "90000");
+    let (cool, _) = read(&mut source, Some(&kept), NOW + 60);
+    assert_eq!(
+        severities(&cool),
+        [(
+            pb::HardwareEventState::Deasserted,
+            pb::HardwareSeverity::Warning
+        )]
+    );
+    assert_eq!(cool.events[0].about, hot.events[0].event_id);
 }
 
 #[test]
