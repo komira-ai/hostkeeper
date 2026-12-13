@@ -688,7 +688,7 @@ names a drain or a resume or cannot be parsed, still refuses the turn.
 **The convergence (Built).** Since a cordoned host is told no version until it is put back, it could not reach a release's desired
 version while cordoned, so the convergence leaves it out of every count, by the same mark the gate reads (`Fleet::cordoned_for_repair`),
 as it leaves out a pair an operator holds and a host the release picks no entry for (`converge.rs`), and it is not counted missing,
-absent or deferred either when it has not installed a package (`membership.rs`): a host waiting for its repair holds
+absent or deferred either when it has not installed a package (`membership.rs`): a host cordoned for its repair (its turn ordered and not ended; a turn that still waits cordons nothing) holds
 no release of any package of its group from converging, and no release's wait ends red at its deadline because of it. It is not hidden:
 the convergence names it, by node id, in `in_repair` (`Releases.Converge` and `WaitConverged`'s `Convergence.in_repair`, field 11, and
 `GET /v1/convergence`'s `in_repair`, absent when empty), the wait does not list it as a host it waits on, and `hk releases wait`

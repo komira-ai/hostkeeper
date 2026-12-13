@@ -357,7 +357,7 @@ fn at_desired_and_down(convergence: &Convergence) -> Vec<(&str, usize, usize)> {
         .collect()
 }
 
-/// Proves: a host cordoned for repair, its turn waiting or held halted, is in no count of its
+/// Proves: a host cordoned for repair, its turn ordered (staging) or held halted, is in no count of its
 /// group's convergence of a package: with the group's other host on the desired version, the
 /// package is converged in the group, the counts are the other host's alone, and the convergence
 /// names the cordoned host in repair.
@@ -367,7 +367,7 @@ fn at_desired_and_down(convergence: &Convergence) -> Vec<(&str, usize, usize)> {
 #[test]
 fn a_cordoned_host_holds_no_convergence_of_its_group() {
     for (name, step) in [
-        ("mr-converge-waiting", Step::Waiting),
+        ("mr-converge-staging", Step::Staging),
         ("mr-converge-halted", Step::Halted),
     ] {
         let farm = cordoned_farm(name, &["web"], step);
@@ -379,6 +379,24 @@ fn a_cordoned_host_holds_no_convergence_of_its_group() {
         assert_eq!(at_desired_and_down(&read), [(GROUP, 1, 0)], "{step:?}");
         assert_eq!(read.in_repair, ["a1"], "{step:?}");
     }
+}
+
+/// Proves: a host whose repair turn still waits (it has not been ordered) is not cordoned, so its
+/// group's convergence counts it as any other host and names no host in repair: behind, it keeps
+/// the package in progress, while the turn still waits.
+///
+/// Catches: a host still ordered updates left out of the counts, so a release reads converged
+/// while the host is behind.
+#[test]
+fn a_waiting_repair_turn_is_counted_in_its_groups_convergence() {
+    let farm = cordoned_farm("mr-converge-waiting", &["web"], Step::Waiting);
+    farm.want(GROUP, "web", "2.0");
+    farm.tell("a2", &[("web", "2.0")]);
+
+    let read = web_convergence(&farm);
+    assert_eq!(read.state, State::InProgress);
+    assert!(read.in_repair.is_empty());
+    assert_eq!(repair_step(&farm.world), Step::Waiting);
 }
 
 /// Proves: a host put back (its repair turn done) is counted again at once: behind, it keeps its
@@ -414,12 +432,12 @@ fn a_host_put_back_counts_again_until_it_runs_the_version() {
 /// converged.
 #[test]
 fn a_group_whose_every_host_is_cordoned_is_never_converged() {
-    let farm = cordoned_farm("mr-converge-all", &["web"], Step::Waiting);
+    let farm = cordoned_farm("mr-converge-all", &["web"], Step::Staging);
     edit_runs(&farm.world, |held| {
         held[0].host_ids.push("a2".to_owned());
         held[0]
             .hosts
-            .push(host_at("a2", GROUP, Step::Waiting, UNIX, &[Kind::Repair]));
+            .push(host_at("a2", GROUP, Step::Staging, UNIX, &[Kind::Repair]));
     });
     farm.want(GROUP, "web", "2.0");
     farm.tell("a1", &[("web", "2.0")]);
@@ -448,7 +466,7 @@ fn a_cordoned_host_missing_a_package_holds_no_convergence() {
     farm.order("a1", &[]);
     farm.tell("a2", &[("web", "1.0")]);
     edit_runs(&farm.world, |held| {
-        held.push(repair_of("a1", Step::Waiting))
+        held.push(repair_of("a1", Step::Staging))
     });
     farm.want(GROUP, "web", "2.0");
     farm.tell("a2", &[("web", "2.0")]);
@@ -474,7 +492,7 @@ fn a_cordoned_host_missing_a_package_holds_no_convergence() {
 /// ordered to until a person puts it back.
 #[test]
 fn a_wait_does_not_list_a_cordoned_host() {
-    let farm = cordoned_farm("mr-converge-not-yet", &["web"], Step::Waiting);
+    let farm = cordoned_farm("mr-converge-not-yet", &["web"], Step::Staging);
     farm.want(GROUP, "web", "2.0");
     let listed = |farm: &Farm| -> Vec<String> {
         let not_yet = farm.world.coordinator().not_yet("web", GROUP, "2.0");
