@@ -9,6 +9,7 @@ use hostkeeper_proto::hostkeeper::agent::v1 as agent;
 use hostkeeper_proto::hostkeeper::agent::v1::{MaintenanceKind, MaintenanceStep};
 use hostkeeper_wire::wire::{Heartbeat, ServiceReply};
 
+use crate::converge::{Convergence, State};
 use crate::decide::{Gate, Why};
 use crate::decide_maintenance::tests::{
     ORDER, RUN, at_step, beat, group_with, maintain_id, steps, table, tell,
@@ -300,6 +301,45 @@ fn a_cordoned_host_is_ordered_no_uninstall() {
         farm.order("a2", &[("cfg", "1.0")]),
         Some(Order::Uninstall { service, .. }) if service == "cfg"
     ));
+}
+
+/// The convergence of `web` in [`GROUP`] now, as `Releases.Converge` and a wait read it.
+fn web_convergence(farm: &Farm) -> Convergence {
+    farm.world
+        .coordinator()
+        .convergence_in(GROUP, "web")
+        .expect("a convergence")
+}
+
+/// Each role of `convergence` with its hosts at the desired version and its hosts down.
+fn at_desired_and_down(convergence: &Convergence) -> Vec<(&str, usize, usize)> {
+    convergence
+        .roles
+        .iter()
+        .map(|counts| (counts.role.as_str(), counts.at_desired, counts.down))
+        .collect()
+}
+
+/// Proves: a host cordoned for repair, its turn waiting or held halted, is in no count of its
+/// group's convergence of a package: with the group's other host on the desired version, the
+/// package is converged in the group, and the counts are the other host's alone.
+///
+/// Catches: every release of a package of the group ending red at its wait's deadline while one of
+/// the group's hosts waits for a hands-on repair, the cordoned host counted as behind.
+#[test]
+fn a_cordoned_host_holds_no_convergence_of_its_group() {
+    for (name, step) in [
+        ("mr-converge-waiting", Step::Waiting),
+        ("mr-converge-halted", Step::Halted),
+    ] {
+        let farm = cordoned_farm(name, &["web"], step);
+        farm.want(GROUP, "web", "2.0");
+        farm.tell("a2", &[("web", "2.0")]);
+
+        let read = web_convergence(&farm);
+        assert_eq!(read.state, State::Converged, "{step:?}");
+        assert_eq!(at_desired_and_down(&read), [(GROUP, 1, 0)], "{step:?}");
+    }
 }
 
 /// Proves: `Cancel` of a repair run is refused `repair_run` and changes nothing, waiting or held:
