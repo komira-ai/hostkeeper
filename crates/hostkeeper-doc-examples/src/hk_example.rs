@@ -256,10 +256,8 @@ pub fn check(path: &Path, scratch: &Path) -> Result<(), HkExampleError> {
     expected_path.push(".expected");
     let expected_path = Path::new(&expected_path);
     let expected = read(&shown, expected_path)?;
-    let gateway = Gateway::start().map_err(|source| HkExampleError::Gateway {
-        path: shown.clone(),
-        source,
-    })?;
+    let path = shown.clone();
+    let gateway = Gateway::start().map_err(|source| HkExampleError::Gateway { path, source })?;
     let uid = prepare(scratch, &gateway.ca_pem).map_err(|source| HkExampleError::Scratch {
         path: shown.clone(),
         scratch: scratch.display().to_string(),
@@ -275,7 +273,8 @@ pub fn check(path: &Path, scratch: &Path) -> Result<(), HkExampleError> {
     ];
     all.extend(args);
     let ran = hk(&all, &scratch.join("home"), uid);
-    if ran.code != 0 || !ran.stderr.is_empty() || ran.stdout != format!("{ANSWER}\n") {
+    let answered = format!("{ANSWER}\n");
+    if (ran.code, ran.stderr.as_str(), ran.stdout.as_str()) != (0, "", answered.as_str()) {
         return Err(HkExampleError::Run {
             path: shown,
             code: ran.code,

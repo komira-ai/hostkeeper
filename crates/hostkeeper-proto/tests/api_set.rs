@@ -365,6 +365,26 @@ fn fixed_width_fields_are_copied_as_they_are() {
     assert!(kept.ends_with(&[0xa1, 0x06, 1, 2, 3, 4, 5, 6, 7, 8, 0xad, 0x06, 1, 2, 3, 4]));
 }
 
+/// Catches: a field the reader does not know (one a newer protobuf may add) taken for a file of
+/// the set or a location of a file's source info, or a source info's unknown field dropped.
+#[test]
+fn unknown_fields_of_the_set_and_of_source_info_are_passed_over_or_kept() {
+    let operator = file("o.proto", OPERATOR_PACKAGE, &["base.proto"], "Op").encode_to_vec();
+    let mut base = file("base.proto", "base.v1", &[], "Base").encode_to_vec();
+    // Key 9 (source_code_info) holding field 2 as a varint (0x10, 7): no location.
+    base.extend_from_slice(&[0x4a, 0x02, 0x10, 0x07]);
+    // Field 2 of the set (0x10, 1), before and after the files: no file.
+    let mut set = vec![0x10, 0x01];
+    set.extend_from_slice(&as_file(&base));
+    set.extend_from_slice(&as_file(&operator));
+    set.extend_from_slice(&[0x10, 0x01]);
+    let made = operator_api(&set).expect("the set is made");
+    assert_eq!(file_bytes(&made).len(), 2);
+    let kept = file_bytes(&made)[0];
+    assert!(kept.ends_with(&[0x4a, 0x02, 0x10, 0x07]), "{kept:?}");
+    assert_eq!(file_bytes(&made)[1], &operator[..]);
+}
+
 /// Catches: a set the reader cannot read written as if it could, each defect refused by its
 /// own error with the offset and field it names.
 #[test]

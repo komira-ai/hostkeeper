@@ -129,15 +129,14 @@ impl Gateway {
         let key = rcgen::KeyPair::generate()?;
         let cert =
             rcgen::CertificateParams::new(vec!["127.0.0.1".to_owned()])?.signed_by(&key, &*ca)?;
-        let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        let chain = vec![CertificateDer::from(cert.der().to_vec())];
+        let private = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()));
+        let builder = rustls::ServerConfig::builder_with_provider(Arc::new(
             rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()?
-        .with_no_client_auth()
-        .with_single_cert(
-            vec![CertificateDer::from(cert.der().to_vec())],
-            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der())),
-        )?;
+        ));
+        let builder = builder.with_safe_default_protocol_versions()?;
+        let builder = builder.with_no_client_auth();
+        let config = builder.with_single_cert(chain, private)?;
         let config = Arc::new(config);
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let port = listener.local_addr()?.port();
@@ -179,8 +178,7 @@ impl Drop for Gateway {
         self.stop.store(true, Ordering::SeqCst);
         // A listener that is already gone needs no waking.
         let _ = TcpStream::connect(("127.0.0.1", self.port));
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        // The thread is taken once, here; a thread that panicked has nothing more to stop.
+        let _ = self.thread.take().map(JoinHandle::join);
     }
 }
