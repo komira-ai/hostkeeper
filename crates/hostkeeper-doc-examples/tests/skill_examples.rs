@@ -286,7 +286,7 @@ fn the_gateway_answers_after_a_connection_that_sent_nothing() {
 }
 
 /// Catches: the program not running the examples it is given, or not saying so by its exit
-/// status, as the docs build runs it (its temporary directory its own).
+/// status, as the docs build runs it (its temporary directory its own), or leaving its files.
 #[test]
 fn the_program_runs_the_examples_it_is_given() {
     let dir = scratch("skill-example-program");
@@ -313,6 +313,12 @@ fn the_program_runs_the_examples_it_is_given() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
+    // The run's own directory under TMPDIR is gone once it ended.
+    let left: Vec<_> = std::fs::read_dir(dir.path())
+        .expect("the directory")
+        .map(|e| e.expect("an entry").file_name())
+        .collect();
+    assert_eq!(left, Vec::<std::ffi::OsString>::new());
     let out = run(&[]);
     assert_eq!(out.status.code(), Some(2));
     assert_eq!(

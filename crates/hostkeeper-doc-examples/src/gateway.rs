@@ -9,11 +9,15 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 
 /// The answer to every request: the empty message, which is a valid reply of every method.
 pub const ANSWER: &str = "{}";
+
+/// The longest the server waits on a read of a connection.
+const READ_BOUND: Duration = Duration::from_secs(60);
 
 /// Why the fake gateway could not start.
 #[derive(Debug, thiserror::Error)]
@@ -92,6 +96,9 @@ fn answer(
     stream: TcpStream,
     seen: &Mutex<Vec<Seen>>,
 ) -> Option<()> {
+    // A bound on a client that connects and sends nothing, so the server's thread, and the drop
+    // that joins it, never wait on it for good. No check depends on it.
+    stream.set_read_timeout(Some(READ_BOUND)).ok()?;
     let conn = rustls::ServerConnection::new(Arc::clone(config)).ok()?;
     let mut tls = rustls::StreamOwned::new(conn, stream);
     let request = read_request(&mut tls)?;

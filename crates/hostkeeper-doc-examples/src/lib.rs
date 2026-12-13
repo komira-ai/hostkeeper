@@ -19,9 +19,10 @@
 //! for each one refused, naming the file and why. Exit status: 0 when every file is accepted, 1
 //! when one is refused, 2 when no file is given. The docs site's build runs it on every example
 //! file (the `doc_examples` targets `config_examples` and `skill_examples` of the root BUCK,
-//! buildrules' rules/docs), and its check lists no example file a run did not pass. It reads no
-//! environment variable; the files of an `hk` example's run go under the system's temporary
-//! directory, which the build gives each action of its own.
+//! buildrules' rules/docs), and its check lists no example file a run did not pass. It takes no
+//! setting from the environment; the one variable it reads is the platform's temporary directory
+//! (`TMPDIR`, which the build sets to a directory of each action's own), under which an `hk`
+//! example's run writes its CA and token in a directory it removes when the run ends.
 //!
 //! The crate's second program, `hostkeeper-doc-reference` ([`reference`]), checks the reference
 //! pages the docs site's build writes of the operator API.
@@ -180,13 +181,17 @@ pub fn run(files: &[PathBuf], scratch: &Path, err: &mut impl Write) -> u8 {
 }
 
 /// The program `hostkeeper-doc-examples`: [`run`] on the process's arguments, with the files of
-/// an `hk` example's run in a directory of its own under the system's temporary directory.
+/// an `hk` example's run in a directory of its own under the system's temporary directory, removed
+/// when the run ends.
 #[must_use]
 pub fn main() -> std::process::ExitCode {
     let files: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let scratch =
         std::env::temp_dir().join(format!("hostkeeper-doc-examples-{}", std::process::id()));
-    std::process::ExitCode::from(run(&files, &scratch, &mut io::stderr()))
+    let status = run(&files, &scratch, &mut io::stderr());
+    // The run's files are of no use once it ended; a directory never made has nothing to remove.
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::process::ExitCode::from(status)
 }
 
 #[cfg(test)]
