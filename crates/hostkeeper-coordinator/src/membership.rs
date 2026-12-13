@@ -238,7 +238,9 @@ pub struct Member {
 /// service: it is left out while an operator holds the pair ([`crate::decide::Gate::Held`]), and
 /// while there is no `desired` state or the desired version picks the host no entry
 /// ([`crate::picks`]; a version with no release kept picks every host none), as
-/// [`crate::converge`] leaves such a host out of every count.
+/// [`crate::converge`] leaves such a host out of every count. A host cordoned for repair
+/// ([`Fleet::cordoned_for_repair`]) is not missing or absent: it is ordered nothing until an
+/// operator puts it back, so it is left out here too, and [`in_repair_unheard`] names it.
 #[must_use]
 pub fn members(
     def: &ServiceDef,
@@ -251,29 +253,69 @@ pub fn members(
         .nodes()
         .filter_map(|(id, node)| {
             let membership = membership(def, id, node, ops, now);
-            // A host a selector selects is missing whether or not it could be ordered now.
-            let installable = def.selector.is_some()
-                || (!fleet.is_held(&def.name, id)
-                    && desired
-                        .is_some_and(|d| crate::picks::picked(fleet, &def.name, &d.version, id)));
+            let shown = shown(def, fleet, id, membership, desired)
+                && !(waits_on_repair(membership) && fleet.cordoned_for_repair(id));
             let key = id.to_string();
             let reason = ops
                 .excluded
                 .iter()
                 .find(|e| e.service == def.name && e.node_id == key)
                 .map(|e| e.reason.clone());
-            let shown = match membership {
-                Membership::Excluded | Membership::Absent | Membership::Unmanaged => true,
-                Membership::Missing => installable,
-                Membership::NotSelected | Membership::Down | Membership::Present => false,
-            };
             shown.then(|| Member {
-                node_id: id.to_string(),
+                node_id: key,
                 role: node.role.clone(),
                 membership,
                 reason,
             })
         })
+        .collect()
+}
+
+/// Whether [`members`] shows the node `id` of `membership` among the hosts `def` does not count,
+/// its repair cordon aside.
+fn shown(
+    def: &ServiceDef,
+    fleet: &Fleet,
+    id: &HostId,
+    membership: Membership,
+    desired: Option<&Desired>,
+) -> bool {
+    // A host a selector selects is missing whether or not it could be ordered now.
+    let installable = def.selector.is_some()
+        || (!fleet.is_held(&def.name, id)
+            && desired.is_some_and(|d| crate::picks::picked(fleet, &def.name, &d.version, id)));
+    match membership {
+        Membership::Excluded | Membership::Absent | Membership::Unmanaged => true,
+        Membership::Missing => installable,
+        Membership::NotSelected | Membership::Down | Membership::Present => false,
+    }
+}
+
+/// Whether a host of `membership` keeps a service from converging until it is ordered the
+/// service, which a repair cordon holds back: missing or absent.
+fn waits_on_repair(membership: Membership) -> bool {
+    matches!(membership, Membership::Missing | Membership::Absent)
+}
+
+/// The node ids, in order, of the nodes cordoned for repair that [`members`] would show missing
+/// or absent but for their cordon: the hosts of `def` in repair that have not reported the service,
+/// which [`crate::converge::converge_service`] cannot name, since it reads only those that have.
+#[must_use]
+pub(crate) fn in_repair_unheard(
+    def: &ServiceDef,
+    fleet: &Fleet,
+    ops: &OpsState,
+    desired: Option<&Desired>,
+    now: Duration,
+) -> Vec<String> {
+    fleet
+        .nodes()
+        .filter(|(id, _)| fleet.cordoned_for_repair(id))
+        .filter(|(id, node)| {
+            let membership = membership(def, id, node, ops, now);
+            waits_on_repair(membership) && shown(def, fleet, id, membership, desired)
+        })
+        .map(|(id, _)| id.to_string())
         .collect()
 }
 
@@ -310,7 +352,8 @@ impl HostCounts {
 }
 
 /// How many hosts of `def` (those of its group, for a service made for one) are within the wait
-/// that follows a deferral of `version` at `now`.
+/// that follows a deferral of `version` at `now`, but a host cordoned for repair, which is counted
+/// nowhere ([`crate::converge`]).
 #[must_use]
 pub fn deferred_count(
     def: &ServiceDef,
@@ -323,7 +366,7 @@ pub fn deferred_count(
     };
     fleet
         .hosts_in(def)
-        .filter(|(_, host)| host.is_live(now))
+        .filter(|(id, host)| host.is_live(now) && !fleet.cordoned_for_repair(id))
         .filter(|(id, _)| {
             fleet
                 .deferred_until(&def.name, id, version, &def.defer_backoff)

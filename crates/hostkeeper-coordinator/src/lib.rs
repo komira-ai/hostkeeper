@@ -373,6 +373,8 @@ mod clear_record_tests;
 #[cfg(test)]
 mod clear_record_verdict_tests;
 #[cfg(test)]
+mod converge_repair_tests;
+#[cfg(test)]
 mod converge_tests;
 #[cfg(test)]
 mod decide_golden_tests;
