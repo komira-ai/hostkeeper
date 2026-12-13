@@ -4,12 +4,15 @@
 //!
 //! - `coordinator`: `hostkeeper-coordinator` (`hostkeeper-privileged-coordinator`);
 //! - `daemon`: `hostkeeper` (`hostkeeper-device-daemon`);
+//! - `hello`: hello's program, hook and server (`hello-e2e`, which serves the version its package's
+//!   file `version` says; `tests/hello_linux.rs` installs it as `/usr/lib/hello/hello`);
 //! - `pxe`: `pxe` (`hostkeeper-privileged-pxe`).
 //!
 //! The test builds with ports or fixtures of the tests' own (`hostkeeper-selfupdate-daemon`,
-//! `hostkeeper-named-daemon`, `hostkeeper-failing-daemon`) and the fixtures (`tierstore-like`,
-//! `hello-e2e`, the fixture hook, the slot service) are no role here: they are programs of the
-//! tests, not programs under test.
+//! `hostkeeper-named-daemon`, `hostkeeper-failing-daemon`) and the fixtures (`tierstore-like`, the
+//! fixture hook, the slot service) are no role here: they are programs of the tests, not programs
+//! under test. The macOS test of hello (`tests/device_mac_e2e.rs`) installs `hello-e2e` by its
+//! cargo name and takes no role.
 #![allow(dead_code, reason = "each test file uses part of the programs")]
 
 use std::path::{Path, PathBuf};
@@ -21,12 +24,13 @@ use hostkeeper_testkit::programs::{ProgramError, program};
 pub const PROGRAMS_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/programs.toml");
 
 /// The roles of the privileged tests, each with the program cargo built for it.
-pub const ROLES: [(&str, &str); 3] = [
+pub const ROLES: [(&str, &str); 4] = [
     (
         "coordinator",
         env!("CARGO_BIN_EXE_hostkeeper-privileged-coordinator"),
     ),
     ("daemon", env!("CARGO_BIN_EXE_hostkeeper-device-daemon")),
+    ("hello", env!("CARGO_BIN_EXE_hello-e2e")),
     ("pxe", env!("CARGO_BIN_EXE_hostkeeper-privileged-pxe")),
 ];
 
