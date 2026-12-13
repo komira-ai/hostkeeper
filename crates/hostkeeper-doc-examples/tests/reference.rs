@@ -13,6 +13,9 @@ use hostkeeper_proto::api_set::OPERATOR_PACKAGE;
 use hostkeeper_testkit::Scratch;
 use prost_reflect::DescriptorPool;
 
+/// A package the operator package's files import, whose page the reference may hold.
+const AGENT_PACKAGE: &str = "hostkeeper.agent.v1";
+
 /// A path of the repository.
 fn repo(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -64,7 +67,7 @@ fn pages(dir: &Path, skip: &[&str]) {
     put(dir, &format!("{OPERATOR_PACKAGE}.md"), b"# the package\n");
     put(
         dir,
-        "hostkeeper.agent.v1.md",
+        &format!("{AGENT_PACKAGE}.md"),
         b"# a package a page reaches\n",
     );
 }

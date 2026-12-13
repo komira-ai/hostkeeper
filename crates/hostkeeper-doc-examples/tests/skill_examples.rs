@@ -101,7 +101,10 @@ fn skill_example_wrong_flag_fails() {
     );
     // Through the program, the line names the example.
     let mut err = Vec::new();
-    assert_eq!(run(&[path.clone()], &run_dir(&dir), &mut err), 1);
+    assert_eq!(
+        run(std::slice::from_ref(&path), &run_dir(&dir), &mut err),
+        1
+    );
     let line = String::from_utf8_lossy(&err).into_owned();
     assert!(
         line.starts_with(&format!(

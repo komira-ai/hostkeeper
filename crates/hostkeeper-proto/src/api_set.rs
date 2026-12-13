@@ -22,7 +22,7 @@ pub const OPERATOR_PACKAGE: &str = "hostkeeper.operator.v1";
 
 /// `FileDescriptorSet.file`.
 const SET_FILE: u32 = 1;
-/// `FileDescriptorProto.name`.
+/// The `name` of a `FileDescriptorProto`.
 const FILE_NAME: u32 = 1;
 /// `FileDescriptorProto.package`.
 const FILE_PACKAGE: u32 = 2;
