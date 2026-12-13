@@ -21,7 +21,9 @@
 //!    daemon refuses one too.
 //! 5. **The plan.** The services to drain are each installed service whose release names a
 //!    `drain` and a `resume`, by name ([`crate::maintenance_run::launch::planned_services`]); a
-//!    release that cannot be read is refused `release_unreadable`. The run's parameters are
+//!    release that cannot be read is refused `release_unreadable`, but for an archive version
+//!    that `current` names (what an earlier release unpacked, with no `target.json`), which names
+//!    no drain and is passed over with a line in the log. The run's parameters are
 //!    written beside the record, then the record of the new turn: a write that fails is refused
 //!    `store_failed`, and nothing has run.
 //!

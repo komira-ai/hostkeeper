@@ -418,6 +418,7 @@ coordinator keeps the newest 256 runs; the audit log keeps every entry (`hk audi
 |---|---|
 | `waiting` | in the run, not started: its batch place, the window or the serving count holds it |
 | `staging` | downloading the update while it still serves |
+| `refused` | ordered, and its daemon refuses the order: the reason is the daemon's refusal and its words, such as `release_unreadable: hello: the manifest cannot be read: ...`; the order is sent again at each heartbeat, and the turn goes on from the heartbeat whose daemon takes it. It holds its batch place and is ordered no package. A daemon from before this step never reports a refusal, and its turn stays `staging` |
 | `draining` | its services' `drain` steps run |
 | `applying` | the update is being installed |
 | `rebooting` | it is restarting, for a kind that needs it |
@@ -511,7 +512,9 @@ the host's heartbeats until the daemon reports the turn at another step; the ans
 the host `halted`, and the alert adds "a retry is sent to its daemon" (or "a put back"). Watch the
 run with `hk maintenance get`; the alert clears once the daemon reports the new step. Calling again
 while the host is still halted replaces the act. Both are refused `not_halted` for a host that is
-not halted (a host not back among them) and `not_in_run` for a host the run does not hold.
+not halted (a host not back among them) and `not_in_run` for a host the run does not hold; a
+repair turn that never drained is the one exception ([A repair turn that never
+drained](#a-repair-turn-that-never-drained)).
 
 ### Cancel
 
@@ -549,10 +552,15 @@ is a critical `hardware_fault`, a `capacity_regressed` of memory, CPUs or disks,
 the one host, by `coordinator`, its reason `repair: <alert kind> <finding>` (audited
 `maintenance_schedule`), with no window, no batch and no drain deadline, and writes a `note` to the
 host's hardware log. A second such alert of the host joins the run's reason. From then on the host is
-ordered no package (`hk hosts get` shows `cordoned_for_repair` for each) and no other run's turn.
+offered no other run's turn, and from the order of its repair turn on it is ordered no package
+(`hk hosts get` shows `cordoned_for_repair` for each).
 
-The turn starts at the host's next heartbeat (a host that is silent waits at `waiting`), whatever
-its group's batch and `min_serving`, and once the host runs no package update. Its daemon runs each
+The turn starts at the host's next heartbeat, whatever its group's batch and `min_serving`, once
+the host runs no package update and its daemon lists `repair` among the kinds it runs on demand
+(`MaintenanceReport.on_demand`, which every daemon that knows the kind sends). Until then it waits
+at `waiting`: a host that is silent, or whose daemon is older than the kind, is not ordered the
+repair and is not cordoned, so it still takes the package updates of its group, hostkeeper's own
+among them, after which its daemon lists the kind and the turn starts. Its daemon runs each
 drained service's `drain`, as in any turn, and then holds the host halted with the reason
 `held_for_repair`: nothing is applied and nothing resumes. The alert `maintenance_halted` says the
 host is cordoned for repair. A drain that fails or defers halts it too, under its own reason.
@@ -574,6 +582,28 @@ the turn is `halted`, write what was repaired in the Put back notes box and pres
 first, and says so when a hardware alert still stands. When the host's capacity changed on purpose (a
 DIMM taken out for good), **Re-baseline** it, with notes, so the smaller capacity is its baseline. None
 of the three sends empty notes, and each note is kept in the host's hardware log.
+
+#### A repair turn that never drained
+
+A repair turn that has not drained (`waiting`, `staging`, or `refused`: its daemon refuses the
+order, such as `invalid_order` from a daemon that does not know the kind, or `release_unreadable`
+from one that cannot read a package's manifest) ends by a put back too, with notes, the same
+command as above:
+
+```text
+hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
+    maintenance put-back --run-id run-1796529600-2 --host-id build-03 \
+    --reason "the daemon refused the repair; the host was not drained"
+```
+
+The coordinator ends the turn at once: `done`, with the reason `put back before it drained`, and
+the cordon ends with it (the host is ordered packages again). Nothing is sent to the host, since
+it drained nothing; no `resume` runs. The put back is audited and its notes go to the host's
+hardware log as for any put back. Should the daemon still take the order it was sent (a refusal
+that passed, such as `busy`), the turn goes on from the step it reports, the host is cordoned
+again, and the put back is sent once the daemon holds it halted. In the UI the repair run's row
+and the host's **Hardware** tab offer **Put back** for such a turn, and ask first. Put back of a
+turn of any other run that is not halted is still refused `not_halted`.
 
 ## The Mac: macOS and Xcode
 
@@ -1079,7 +1109,7 @@ with `build.json` the group as `get` answered it, its `maintenance` changed:
 | `host_in_maintenance` | a host of the `Schedule` holds a turn of another run that has not ended |
 | `run_ended` | `Cancel` or `RetryHost` of a run that is done, cancelled or past its window |
 | `not_in_run` | `RetryHost` or `PutBack` of a host the run does not hold |
-| `not_halted` | `RetryHost` or `PutBack` of a host whose turn is not halted |
+| `not_halted` | `RetryHost` or `PutBack` of a host whose turn is not halted, but for `PutBack` of a repair turn that never drained |
 | `store_failed` | the run could not be read or written, or, with `--xcode-sha256`, the Xcode store could not be read; nothing changed, and asking again is safe |
 | `audit_unavailable` | the audit entry could not be written; nothing changed, and asking again is safe |
 | `notes_required` | `PutBack` with no reason, or only blank: the reason is the put back's notes |

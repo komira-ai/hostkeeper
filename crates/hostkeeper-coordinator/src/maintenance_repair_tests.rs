@@ -1,9 +1,9 @@
 //! A host cordoned for repair at its heartbeats (docs/design/host-health-alerts.md, section 6):
 //! its repair turn starts past the batch, the order of hosts and the serving count, once its
-//! daemon announces `host-health-v1` and runs no package update, holds no batch place, and goes
+//! daemon lists `repair` on demand and runs no package update, holds no batch place, and goes
 //! before its turns of other runs, which wait for its put back; and the gate orders it no package,
-//! an update or an uninstall, until it is put back. The repair runs are seeded in the store as
-//! the coordinator's cordon leaves them.
+//! an update or an uninstall, from the order of its turn until it is put back. The repair runs are
+//! seeded in the store as the coordinator's cordon leaves them.
 
 use hostkeeper_proto::hostkeeper::agent::v1 as agent;
 use hostkeeper_proto::hostkeeper::agent::v1::{MaintenanceKind, MaintenanceStep};
@@ -15,6 +15,7 @@ use crate::decide_maintenance::tests::{
 };
 use crate::group_decision_support::{Farm, policy, stages};
 use crate::host_groups_support::{SELF, UNIX, World};
+use crate::maintenance::{kept_of, text_of};
 use crate::maintenance_calls_tests::{
     GROUP, LINUX, cancel, edit_runs, host_at, kept, run_of, seed_runs,
 };
@@ -69,11 +70,21 @@ fn linux_run(turns: &[(&str, Step)], batch: Option<u32>) -> Run {
     }
 }
 
-/// `beat` of a daemon that announces `host-health-v1` too.
+/// `beat` of a daemon that announces `host-health-v1` too, as every daemon that knows the kind
+/// `repair` does, and some that do not.
 fn healthy(mut beat: Heartbeat) -> Heartbeat {
     beat.agent_features
         .push(crate::host_health::FEATURE.to_owned());
     beat
+}
+
+/// [`healthy`] of a daemon whose report lists `repair` on demand: one that knows the kind.
+fn repairing(beat: Heartbeat) -> Heartbeat {
+    let mut said = healthy(beat);
+    let mut report = kept_of(&said).expect("a kept report").report().clone();
+    report.on_demand = vec![MaintenanceKind::Repair as i32];
+    said.maintenance = Some(text_of(&report));
+    said
 }
 
 /// The step of `host`'s turn of [`REPAIR`].
@@ -88,15 +99,16 @@ fn repair_step(world: &World) -> Step {
         .step
 }
 
-/// Proves: a host waiting in a repair run is not started while its daemon does not announce
-/// `host-health-v1`; once it does, it is sent the repair's `maintain` (try 1, `RUN`, the one kind
+/// Proves: a host waiting in a repair run is not started while its daemon's report does not list
+/// `repair` on demand, though the daemon announces `host-health-v1` (a daemon from before the kind
+/// does); once it lists it, it is sent the repair's `maintain` (try 1, `RUN`, the one kind
 /// `repair`, no drain deadline) although the group's one batch place is taken by another host's
 /// turn and its serving count would not let a host go, and its turn is staging.
 ///
 /// Catches: a broken host kept in service by its group's batch or serving count, and an older
-/// daemon sent a kind it does not know.
+/// daemon sent a kind it does not know, which it refuses `invalid_order` at every heartbeat.
 #[test]
-fn a_repair_turn_starts_past_the_batch_and_serving_count_with_host_health() {
+fn a_repair_turn_starts_past_the_batch_and_serving_count_once_its_daemon_lists_repair() {
     let world = World::new("mr-start");
     group_with(&world, GROUP, table(1, 2), &["h1", "h2"]);
     seed_runs(
@@ -107,13 +119,12 @@ fn a_repair_turn_starts_past_the_batch_and_serving_count_with_host_health() {
         ],
     );
 
-    assert_eq!(
-        maintain_id(tell(&world, "h1", beat(LINUX, None)).as_ref()),
-        None
-    );
-    assert_eq!(repair_step(&world), Step::Waiting);
+    for older in [beat(LINUX, None), healthy(beat(LINUX, None))] {
+        assert_eq!(maintain_id(tell(&world, "h1", older).as_ref()), None);
+        assert_eq!(repair_step(&world), Step::Waiting);
+    }
 
-    match tell(&world, "h1", healthy(beat(LINUX, None))) {
+    match tell(&world, "h1", repairing(beat(LINUX, None))) {
         Some(Order::Maintain {
             maintain,
             order_id,
@@ -144,7 +155,7 @@ fn a_repair_turn_waits_for_a_package_update_running_on_its_host() {
         held.push(repair_of("a1", Step::Waiting))
     });
     let beat_listing = |web| {
-        let mut said = healthy(beat(LINUX, None));
+        let mut said = repairing(beat(LINUX, None));
         said.services = Some(vec![runs(SELF, "1.0"), web]);
         said
     };
@@ -179,7 +190,7 @@ fn a_cordoned_host_holds_no_place_of_its_groups_other_runs() {
     );
 
     assert_eq!(
-        maintain_id(tell(&world, "h1", healthy(beat(LINUX, None))).as_ref()),
+        maintain_id(tell(&world, "h1", repairing(beat(LINUX, None))).as_ref()),
         None
     );
     assert_eq!(
@@ -213,7 +224,7 @@ fn a_host_waiting_in_two_runs_is_offered_its_repair_first() {
         ],
     );
 
-    let order = tell(&world, "h1", healthy(beat(LINUX, None)));
+    let order = tell(&world, "h1", repairing(beat(LINUX, None)));
     assert_eq!(maintain_id(order.as_ref()), Some(REPAIR_ORDER));
     assert_eq!(steps(&world), vec![("h1".to_owned(), Step::Waiting)]);
 }
@@ -236,11 +247,11 @@ fn a_host_in_another_runs_turn_finishes_it_before_its_repair() {
         ],
     );
 
-    let draining = tell(&world, "h1", healthy(at_step(MaintenanceStep::Draining)));
+    let draining = tell(&world, "h1", repairing(at_step(MaintenanceStep::Draining)));
     assert_eq!(maintain_id(draining.as_ref()), None);
     assert_eq!(repair_step(&world), Step::Waiting);
 
-    let done = tell(&world, "h1", healthy(at_step(MaintenanceStep::Done)));
+    let done = tell(&world, "h1", repairing(at_step(MaintenanceStep::Done)));
     assert_eq!(maintain_id(done.as_ref()), Some(REPAIR_ORDER));
 }
 
@@ -259,28 +270,54 @@ fn cordoned_farm(name: &str, packages: &[&str], step: Step) -> Farm {
     farm
 }
 
-/// Proves: a host cordoned for repair, waiting for its turn or held halted, is told
-/// `cordoned_for_repair` of an update and is ordered nothing, while the other host of its group
-/// is ordered the update; once its turn is done (put back), it is ordered the update.
+/// Proves: a host cordoned for repair, its turn ordered (staging, staging and refused by its
+/// daemon, or held halted), is told `cordoned_for_repair` of an update and is ordered nothing,
+/// while the other host of its group is ordered the update; once its turn is done (put back), it
+/// is ordered the update.
 ///
 /// Catches: a package rolled out to a host taken out of service for bad hardware, and a host never
 /// ordered again once it was put back.
 #[test]
 fn a_cordoned_host_is_ordered_no_update_until_put_back() {
-    let farm = cordoned_farm("mr-gate-update", &["web"], Step::Waiting);
+    let farm = cordoned_farm("mr-gate-update", &["web"], Step::Staging);
     farm.want(GROUP, "web", "2.0");
 
     assert_eq!(farm.why("a1", "web"), CORDONED);
     assert_eq!(farm.tell("a1", &[("web", "1.0")]), ServiceReply::Nothing);
     assert_eq!(farm.tell("a2", &[("web", "1.0")]), update("web", "2.0"));
 
-    edit_runs(&farm.world, |held| held[0].hosts[0].step = Step::Halted);
+    edit_runs(&farm.world, |held| {
+        "invalid_order: the order's maintain.kinds".clone_into(&mut held[0].hosts[0].reason);
+    });
+    assert_eq!(farm.why("a1", "web"), CORDONED);
+    assert_eq!(farm.tell("a1", &[("web", "1.0")]), ServiceReply::Nothing);
+
+    edit_runs(&farm.world, |held| {
+        held[0].hosts[0].step = Step::Halted;
+        "held_for_repair".clone_into(&mut held[0].hosts[0].reason);
+    });
     assert_eq!(farm.why("a1", "web"), CORDONED);
     assert_eq!(farm.tell("a1", &[("web", "1.0")]), ServiceReply::Nothing);
 
     edit_runs(&farm.world, |held| held[0].hosts[0].step = Step::Done);
     assert_eq!(farm.why("a1", "web"), None);
     assert_eq!(farm.tell("a1", &[("web", "1.0")]), update("web", "2.0"));
+}
+
+/// Proves: a host whose repair turn still waits (its daemon does not list `repair`, or it has not
+/// beaten since the cordon) is not cordoned: it is ordered the update its group wants, its own
+/// hostkeeper's among them, while the turn waits and is offered no other run's turn.
+///
+/// Catches: a host whose daemon cannot take the repair, held from the update that would teach it
+/// the kind: a cordon no one can end.
+#[test]
+fn a_waiting_repair_turn_cordons_nothing() {
+    let farm = cordoned_farm("mr-gate-waiting", &["web"], Step::Waiting);
+    farm.want(GROUP, "web", "2.0");
+
+    assert_eq!(farm.why("a1", "web"), None);
+    assert_eq!(farm.tell("a1", &[("web", "1.0")]), update("web", "2.0"));
+    assert_eq!(repair_step(&farm.world), Step::Waiting);
 }
 
 /// Proves: an uninstall of a package the group took out is not ordered to a host cordoned for

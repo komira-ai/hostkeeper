@@ -234,12 +234,18 @@ pub(crate) fn run_proto(run: &Run, now: u64) -> proto::MaintenanceRun {
     }
 }
 
-/// `host` as `hostkeeper.operator.v1` says it.
+/// `host` as `hostkeeper.operator.v1` says it: a staging turn its daemon refuses
+/// ([`RunHost::refused`]) as `refused`, with the refusal as its reason.
 pub(crate) fn host_proto(host: &RunHost) -> proto::MaintenanceHost {
+    let step = if host.refused() {
+        proto::MaintenanceHostStep::Refused
+    } else {
+        host.step.proto()
+    };
     proto::MaintenanceHost {
         host_id: host.host_id.clone(),
         host_group: host.host_group.clone(),
-        step: host.step.proto().into(),
+        step: step.into(),
         since_unix: host.since_unix,
         kinds: kinds_proto(&host.kinds),
         applied: kinds_proto(&host.applied),

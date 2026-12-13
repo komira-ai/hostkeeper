@@ -905,16 +905,19 @@ fn a_cancelled_run_shows_its_unstarted_hosts_not_reached_since_the_cancel() {
     assert_eq!(run.shown(&draining, 70), draining);
 }
 
-/// Proves: a run is a repair run only when its kinds are exactly `[repair]`, and it cordons its
-/// host while the host's turn waits, is deferred, or has started and not ended (halted held for
-/// repair among them); not once the host is done, or put back and done, not when the run was
-/// cancelled, not for another host, and never for a run of other kinds whatever its host's step.
+/// Proves: a run is a repair run only when its kinds are exactly `[repair]`; it holds its host for
+/// repair while the host's turn waits, is deferred, or has started and not ended, and cordons it
+/// only from the order on (staging, refused, draining, putting back, halted held for repair), not
+/// while it waits or is deferred; neither once the host is done, or put back and done (before it
+/// drained among them), not when the run was cancelled, not for another host, and never for a run
+/// of other kinds whatever its host's step.
 ///
 /// Catches: a cordon that outlives the put back (the host never ordered again), one that starts
-/// only once the drain has begun (a waiting repair host still ordered packages), or an ordinary
-/// halted maintenance turn read as a repair cordon.
+/// before the order (a daemon that cannot take the repair kept from the update that would teach it
+/// the kind), a second repair run stored for a host one already waits for, or an ordinary halted
+/// maintenance turn read as a repair cordon.
 #[test]
-fn a_repair_run_cordons_its_host_from_waiting_until_its_turn_ends() {
+fn a_repair_run_holds_its_host_from_waiting_and_cordons_it_from_the_order() {
     let repair = |step: Step| Run {
         kinds: vec![Kind::Repair],
         ..run("run-r", vec![host("host-a", "web", step, 0)])
@@ -922,20 +925,34 @@ fn a_repair_run_cordons_its_host_from_waiting_until_its_turn_ends() {
     for step in [
         Step::Waiting,
         Step::Deferred,
+        Step::Staging,
         Step::Draining,
         Step::PuttingBack,
         Step::Halted,
     ] {
         let run = repair(step);
         assert!(run.is_repair(), "{step:?}");
-        assert!(run.cordons_for_repair("host-a"), "{step:?}");
+        assert!(run.holds_for_repair("host-a"), "{step:?}");
+        assert!(!run.holds_for_repair("host-b"), "{step:?}");
+        let ordered = !matches!(step, Step::Waiting | Step::Deferred);
+        assert_eq!(run.cordons_for_repair("host-a"), ordered, "{step:?}");
         assert!(!run.cordons_for_repair("host-b"), "{step:?}");
     }
+    let mut refused = repair(Step::Staging);
+    "busy: another turn".clone_into(&mut refused.hosts[0].reason);
+    assert!(refused.hosts[0].refused());
+    assert!(refused.cordons_for_repair("host-a"));
+    let mut early = repair(Step::Staging);
+    early.hosts[0].put_back_undrained(70);
     for step in [Step::Done, Step::NotReached, Step::Skipped] {
+        assert!(!repair(step).holds_for_repair("host-a"), "{step:?}");
         assert!(!repair(step).cordons_for_repair("host-a"), "{step:?}");
     }
+    assert!(!early.holds_for_repair("host-a"));
+    assert!(!early.cordons_for_repair("host-a"));
     let mut cancelled = repair(Step::Halted);
     cancelled.cancelled_unix = Some(10);
+    assert!(!cancelled.holds_for_repair("host-a"));
     assert!(!cancelled.cordons_for_repair("host-a"));
 
     for kinds in [vec![], vec![Kind::Linux], vec![Kind::Linux, Kind::Repair]] {
@@ -944,6 +961,7 @@ fn a_repair_run_cordons_its_host_from_waiting_until_its_turn_ends() {
             ..run("run-o", vec![host("host-a", "web", Step::Halted, 0)])
         };
         assert!(!other.is_repair(), "{kinds:?}");
+        assert!(!other.holds_for_repair("host-a"), "{kinds:?}");
         assert!(!other.cordons_for_repair("host-a"), "{kinds:?}");
     }
 }

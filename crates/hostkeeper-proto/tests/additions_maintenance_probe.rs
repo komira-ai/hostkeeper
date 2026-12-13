@@ -6,6 +6,10 @@
 //! release keeps a new report's fields as ones it does not know and writes them back byte for
 //! byte, reads the kind as a number it does not know, and this build reads that release's report
 //! with no probe and no kind on demand. These are the tests of rule B8 in both directions.
+//!
+//! So too what a daemon's refusal of a `maintain` order adds: `MaintenanceReport.refused` (12)
+//! with the message `MaintainRefusal`, and the operator API's `MAINTENANCE_HOST_STEP_REFUSED`
+//! (14), against [`before_refusal`]: this build's schema with exactly those taken out.
 
 use prost::Message as _;
 use prost_reflect::{DescriptorPool, DynamicMessage, Value};
@@ -222,4 +226,166 @@ fn the_new_fields_and_the_kind_have_their_numbers_and_types() {
         5
     );
     assert_eq!(agent::MaintenanceKind::Probe as i32, 5);
+}
+
+/// The file of the operator API's maintenance messages.
+const OPERATOR_FILE: &str = "hostkeeper/operator/v1/maintenance.proto";
+
+/// This build's schema without what the refusal adds: no field 12 of `MaintenanceReport`, no
+/// `MaintainRefusal`, and no `MAINTENANCE_HOST_STEP_REFUSED`. What a reader of the release before
+/// knows.
+fn before_refusal() -> DescriptorPool {
+    let mut set =
+        FileDescriptorSet::decode(hostkeeper_proto::FILE_DESCRIPTOR_SET).expect("the set decodes");
+    let agent_file = set
+        .file
+        .iter_mut()
+        .find(|file| file.name() == MAINTENANCE_FILE)
+        .expect("the maintenance file");
+    agent_file
+        .message_type
+        .retain(|message| message.name() != "MaintainRefusal");
+    let report = agent_file
+        .message_type
+        .iter_mut()
+        .find(|message| message.name() == "MaintenanceReport")
+        .expect("MaintenanceReport");
+    let before = report.field.len();
+    report.field.retain(|field| field.number() != 12);
+    assert_eq!(before - report.field.len(), 1, "field 12 taken out");
+    let operator_file = set
+        .file
+        .iter_mut()
+        .find(|file| file.name() == OPERATOR_FILE)
+        .expect("the operator's maintenance file");
+    let step = operator_file
+        .enum_type
+        .iter_mut()
+        .find(|kind| kind.name() == "MaintenanceHostStep")
+        .expect("MaintenanceHostStep");
+    let before = step.value.len();
+    step.value.retain(|value| value.number() != 14);
+    assert_eq!(before - step.value.len(), 1, "14 taken out");
+    DescriptorPool::decode(set.encode_to_vec().as_slice()).expect("the older set decodes")
+}
+
+/// A Linux report whose daemon refused a repair's order, as this build's daemon sends it.
+fn refused() -> agent::MaintenanceReport {
+    agent::MaintenanceReport {
+        looked_unix: 1_800_000_000,
+        on_demand: vec![agent::MaintenanceKind::Repair.into()],
+        refused: Some(agent::MaintainRefusal {
+            run_id: "run-1800000000-1".to_owned(),
+            order_id: "maintain-run-1800000000-1".to_owned(),
+            order_try: 1,
+            refusal: "release_unreadable".to_owned(),
+            detail: "hello: the manifest cannot be read".to_owned(),
+        }),
+        ..agent::MaintenanceReport::default()
+    }
+}
+
+/// Catches: a report with a refusal that a coordinator of the release before refuses, drops,
+/// reads its other fields of differently, or writes back changed: it keeps field 12 (`0x62`) as
+/// one it does not know, and the report it read writes back byte for byte.
+#[test]
+fn an_older_reader_keeps_a_refusal_as_a_field_it_does_not_know() {
+    let older = before_refusal();
+    let report_d = older
+        .get_message_by_name("hostkeeper.agent.v1.MaintenanceReport")
+        .expect("MaintenanceReport");
+    assert!(report_d.get_field_by_name("refused").is_none());
+    assert!(
+        older
+            .get_message_by_name("hostkeeper.agent.v1.MaintainRefusal")
+            .is_none()
+    );
+    let report = refused();
+    let bytes = report.encode_to_vec();
+    assert_eq!(
+        agent::MaintenanceReport::decode(bytes.as_slice()).expect("decodes"),
+        report
+    );
+    assert!(bytes.contains(&0x62));
+    let read = DynamicMessage::decode(report_d, bytes.as_slice()).expect("decodes");
+    assert_eq!(kept(&read), [12]);
+    assert_eq!(
+        read.get_field_by_name("looked_unix").as_deref(),
+        Some(&Value::U64(1_800_000_000))
+    );
+    assert_eq!(read.encode_to_vec(), bytes, "written back byte for byte");
+}
+
+/// Catches: a report of the release before read with a refusal nobody wrote: it reads with none,
+/// and an operator client of the release before reads a refused host's step as the number 14,
+/// which it does not name, kept and written back, not as another step.
+#[test]
+fn the_release_befores_reports_read_without_a_refusal_and_its_clients_keep_the_step() {
+    let older = before_refusal();
+    let mut report = DynamicMessage::new(
+        older
+            .get_message_by_name("hostkeeper.agent.v1.MaintenanceReport")
+            .expect("MaintenanceReport"),
+    );
+    report.set_field_by_name("looked_unix", Value::U64(1_800_000_000));
+    let read =
+        agent::MaintenanceReport::decode(report.encode_to_vec().as_slice()).expect("decodes");
+    assert_eq!(read.refused, None);
+    assert_eq!(read.looked_unix, 1_800_000_000);
+
+    let step = older
+        .get_enum_by_name("hostkeeper.operator.v1.MaintenanceHostStep")
+        .expect("MaintenanceHostStep");
+    assert!(step.get_value(14).is_none());
+    let host = hostkeeper_proto::hostkeeper::operator::v1::MaintenanceHost {
+        host_id: "node-03".to_owned(),
+        step: hostkeeper_proto::hostkeeper::operator::v1::MaintenanceHostStep::Refused.into(),
+        reason: "release_unreadable: hello".to_owned(),
+        ..Default::default()
+    };
+    let bytes = host.encode_to_vec();
+    let read = DynamicMessage::decode(
+        older
+            .get_message_by_name("hostkeeper.operator.v1.MaintenanceHost")
+            .expect("MaintenanceHost"),
+        bytes.as_slice(),
+    )
+    .expect("decodes");
+    assert_eq!(
+        read.get_field_by_name("step").as_deref(),
+        Some(&Value::EnumNumber(14))
+    );
+    assert_eq!(read.encode_to_vec(), bytes, "written back byte for byte");
+}
+
+/// Catches: the refusal's field or message given another number, label or type than the schema
+/// says, which a peer built apart would read as something else.
+#[test]
+fn the_refusal_has_its_numbers_and_types() {
+    let now = current_pool();
+    let report = now
+        .get_message_by_name("hostkeeper.agent.v1.MaintenanceReport")
+        .expect("MaintenanceReport");
+    let field = report.get_field_by_name("refused").expect("refused");
+    assert_eq!(
+        (field.number(), field.supports_presence(), field.is_list()),
+        (12, true, false)
+    );
+    let refusal = now
+        .get_message_by_name("hostkeeper.agent.v1.MaintainRefusal")
+        .expect("MaintainRefusal");
+    let fields: Vec<(String, u32)> = refusal
+        .fields()
+        .map(|f| (f.name().to_owned(), f.number()))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            ("run_id".to_owned(), 1),
+            ("order_id".to_owned(), 2),
+            ("order_try".to_owned(), 3),
+            ("refusal".to_owned(), 4),
+            ("detail".to_owned(), 5),
+        ]
+    );
 }

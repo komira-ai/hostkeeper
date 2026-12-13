@@ -64,7 +64,12 @@
 //! the order id, each heartbeat of the host is sent the same order again (the same id and try), so
 //! an answer that was lost is not a run that never starts, and a daemon that holds the order
 //! recognises it and does not start it twice; once it reports the id, nothing more is sent, also
-//! after a coordinator restart, since the step is stored with the run.
+//! after a coordinator restart, since the step is stored with the run. A daemon that refuses the
+//! order writes no record of it, and reports the refusal instead (`MaintenanceReport.refused`):
+//! [`refused`] keeps the refusal's words as the staging turn's reason, which shows it `refused`
+//! ([`RunHost::refused`]); the order is still sent at each heartbeat, so a refusal that passes
+//! (`busy`) ends at the heartbeat whose daemon takes the order, whose record then clears the
+//! reason.
 //!
 //! The order's kinds go in the order they are applied, `macos` before `xcode` ([`Kind`]'s order).
 //! An order with `xcode` carries what the Xcode store and the group's table make of the host's last
@@ -92,15 +97,20 @@
 //! **A repair run** ([`Run::is_repair`], the coordinator's own on a bad-hardware alert,
 //! [`crate::alerts::repair`]; docs/design/host-health-alerts.md section 6) is one host's turn of
 //! the one kind `repair`, and the rules ask less of it, since a broken host serves nothing: of rule 4 only
-//! that the host is live, announces `maintenance-v1` and `host-health-v1` (an older daemon is never
-//! sent a kind it does not know, [`Hold::NoHealthFeature`]) and runs no package update; no hold or
+//! that the host is live, announces `maintenance-v1`, its last kept report lists `repair` on demand
+//! (a daemon that does not know the kind is never sent it, [`Hold::NoRepair`]: one that announced
+//! `host-health-v1` before it took the kind would refuse it) and it runs no package update; no hold or
 //! exclusion of a package, no change of group, no batch, no order of hosts and no serving count
 //! holds it back, and it holds no batch place of its group ([`places_of`]), in its turn or after.
 //! It goes before the host's turns of other runs: a host that waits in a repair run and in another
 //! run (or deferred there) is offered the repair first, and is offered no other run's turn while
-//! the repair cordons it ([`Hold::CordonedForRepair`]); a host already in another run's turn
+//! the repair holds it ([`Hold::CordonedForRepair`]); a host already in another run's turn
 //! finishes that first, and the repair starts after it. Its order has no drain deadline, and its
 //! daemon drains and then holds the host halted (`held_for_repair`) until an operator puts it back.
+//! An operator may put it back before it drained too (waiting, staging or refused): the turn then
+//! ends at once ([`RunHost::put_back_undrained`]), and should its daemon still take the order it
+//! was sent, [`folded`] takes the turn back to the step the daemon reports, with the put back
+//! queued, which is sent once the daemon halts it.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -111,7 +121,6 @@ use hostkeeper_wire::wire::Health;
 
 use crate::defer::DeferBackoff;
 use crate::fleet::{Fleet, Node};
-use crate::host_health::FEATURE as HEALTH_FEATURE;
 use crate::maintenance::{FEATURE, Kept};
 use crate::maintenance_effective::effective_of;
 use crate::maintenance_policy::{LinuxScope, Maintenance as Policy};
@@ -155,9 +164,10 @@ pub(crate) enum Hold {
     /// The host's turn holds `probe` and its last report does not list `probe` on demand (its
     /// daemon was replaced by one without it since the run took the host).
     NoProbe,
-    /// The host's turn is a repair and its daemon does not announce `host-health-v1`.
-    NoHealthFeature,
-    /// The host's turn is of another run, and a repair run cordons the host.
+    /// The host's turn is a repair and its last kept report does not list `repair` on demand (its
+    /// daemon does not know the kind, or has sent no report yet).
+    NoRepair,
+    /// The host's turn is of another run, and a repair run holds the host.
     CordonedForRepair,
 }
 
@@ -473,21 +483,15 @@ fn eligible(view: &View<'_>, host: &RunHost) -> Result<(), Hold> {
     if !node.features.iter().any(|feature| feature == FEATURE) {
         return Err(Hold::NoFeature);
     }
-    let lists_probe = node
-        .maintenance
-        .as_ref()
-        .is_some_and(|kept| crate::maintenance::lists_probe(kept.report()));
+    let report = node.maintenance.as_ref().map(Kept::report);
+    let lists_probe = report.is_some_and(crate::maintenance::lists_probe);
     if host.kinds.contains(&Kind::Probe) && !lists_probe {
         return Err(Hold::NoProbe);
     }
     let busy = fleet.is_busy_besides("", &id, view.now);
     if repairs(host) {
-        if !node
-            .features
-            .iter()
-            .any(|feature| feature == HEALTH_FEATURE)
-        {
-            return Err(Hold::NoHealthFeature);
+        if !report.is_some_and(crate::maintenance::lists_repair) {
+            return Err(Hold::NoRepair);
         }
         return if busy {
             Err(Hold::InPackageUpdate)
@@ -499,7 +503,7 @@ fn eligible(view: &View<'_>, host: &RunHost) -> Result<(), Hold> {
         .state
         .maintenance_runs
         .iter()
-        .any(|run| run.cordons_for_repair(&host.host_id))
+        .any(|run| run.holds_for_repair(&host.host_id))
     {
         return Err(Hold::CordonedForRepair);
     }
@@ -696,9 +700,12 @@ fn kind_of(kind: i32) -> Option<Kind> {
 /// host reports no run, a run of none of `runs`, a run taken by another order than the one of the
 /// host's turn ([`RunHost::order_id`]: a deferred host offered again is not read back to deferred
 /// by the record of its earlier offer), a step it does not name, or what is held already; and none
-/// for a turn that ended without the host (skipped, not reached) or is done. A turn folded to any
-/// step but halted has its queued act of an operator cleared (the daemon took it; its try is kept,
-/// so that the next act is a newer one).
+/// for a turn that ended without the host (skipped, not reached) or is done, but for a repair turn
+/// an operator put back before it drained ([`RunHost::put_back_before_drain`]), whose daemon took
+/// the order after all: its turn goes on from the step the report gives. A turn folded from halted
+/// to another step, or to done, has its queued act of an operator cleared (the daemon took it; its
+/// try is kept, so that the next act is a newer one); one folded from a put back before the drain
+/// keeps the put back queued until it halts, when it is sent.
 pub(crate) fn folded(
     runs: &[Run],
     node: Option<&Node>,
@@ -713,7 +720,8 @@ pub(crate) fn folded(
         .position(|host| host.host_id == id.as_str())?;
     let held = &runs[r].hosts[h];
     if said.order_id != held.order_id(&said.run_id)
-        || matches!(held.step, Step::Skipped | Step::NotReached | Step::Done)
+        || matches!(held.step, Step::Skipped | Step::NotReached)
+        || (held.step == Step::Done && !held.put_back_before_drain())
     {
         return None;
     }
@@ -726,10 +734,63 @@ pub(crate) fn folded(
     }
     turn.applied = applied;
     turn.reason.clone_from(&said.halted_reason);
-    if turn.step != Step::Halted {
+    if held.refused() && !turn.refused() {
+        turn.since_unix = unix_now;
+    }
+    if (held.step == Step::Halted && turn.step != Step::Halted) || turn.step == Step::Done {
         turn.queued = None;
     }
     (turn != *held).then_some((r, h, turn))
+}
+
+/// The host's staging turn its daemon's report says it refuses (`MaintenanceReport.refused`), when
+/// that differs from what `runs` hold: the index of the run and of the host, and the turn with the
+/// refusal's token and words as its reason (`<token>: <detail>`, cut to 256 bytes at a character's
+/// boundary), which shows it refused ([`RunHost::refused`]), since `unix_now` when it was not
+/// refused before. None when the report carries no refusal, or one of a run of none of `runs` or of
+/// another order than the one of the host's turn, for a turn that is not staging, and while the
+/// report's run record names the turn's order: that record is the daemon's word on the turn
+/// ([`folded`]).
+pub(crate) fn refused(
+    runs: &[Run],
+    node: Option<&Node>,
+    id: &HostId,
+    unix_now: u64,
+) -> Option<(usize, usize, RunHost)> {
+    let report = node?.maintenance.as_ref()?.report();
+    let said = report.refused.as_ref()?;
+    let r = runs.iter().position(|run| run.id == said.run_id)?;
+    let h = runs[r]
+        .hosts
+        .iter()
+        .position(|host| host.host_id == id.as_str())?;
+    let held = &runs[r].hosts[h];
+    let order_id = held.order_id(&said.run_id);
+    let recorded = report
+        .run
+        .as_ref()
+        .is_some_and(|run| run.run_id == said.run_id && run.order_id == order_id);
+    if held.step != Step::Staging || said.order_id != order_id || recorded {
+        return None;
+    }
+    let mut turn = held.clone();
+    if !held.refused() {
+        turn.since_unix = unix_now;
+    }
+    turn.reason = cut(&format!("{}: {}", said.refusal, said.detail), MAX_REASON);
+    (turn != *held).then_some((r, h, turn))
+}
+
+/// The most bytes of a turn's reason, as the operator API gives it (`MaintenanceHost.reason`).
+const MAX_REASON: usize = 256;
+
+/// `text` cut to at most `max` bytes, at the last character boundary that fits.
+fn cut(text: &str, max: usize) -> String {
+    let end = (0..=max.min(text.len()))
+        .rev()
+        .find(|at| text.is_char_boundary(*at))
+        .unwrap_or(0);
+    text[..end].to_owned()
 }
 
 /// The bake of the host `id` after its heartbeat, kept as `node`: for each turn of `runs` that

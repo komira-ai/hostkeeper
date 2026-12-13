@@ -153,7 +153,11 @@ fn a_critical_fault_cordons_its_host_once_with_a_run_an_entry_and_a_note() {
         (run.by.as_str(), run.hosts[0].step),
         ("coordinator", Step::Waiting)
     );
-    assert!(run.cordons_for_repair("d1"));
+    assert!(run.holds_for_repair("d1"));
+    assert!(
+        !run.cordons_for_repair("d1"),
+        "a waiting turn cordons nothing"
+    );
 
     let entries = scheduled(world.rig.coordinator.ops.state().audit);
     assert_eq!(entries.len(), 1);
@@ -285,7 +289,7 @@ fn a_host_put_back_is_cordoned_again_by_a_new_alert_alone() {
     assert_eq!(held.len(), 2);
     let fresh = held
         .iter()
-        .find(|run| run.cordons_for_repair("d1"))
+        .find(|run| run.holds_for_repair("d1"))
         .expect("a new run");
     assert_eq!(
         fresh.reason,

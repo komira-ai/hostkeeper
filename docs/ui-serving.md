@@ -117,8 +117,9 @@ typed in (`mount` in `ui/view.js`).
   (notes are trimmed, with no control character, at most 120 bytes, 256 for Put back): **Acknowledge** of an alert
   (`Alerts.Acknowledge` with its finding; it leaves Home's banner until the host boots again or it gets worse; it stays offered on an acknowledged alert, whose badge stays, so later notes can be added to its log), **Re-baseline**
   (`Alerts.Rebaseline`, after a confirmation; offered when the daemon reports its hardware) and, once the repair turn is
-  halted, **Put back** (`Maintenance.PutBack` of the repair run, after a confirmation that says when a hardware alert still
-  stands). Each writes a note to the host's log and an audit entry, and the page is read again. The tab does not show the
+  halted or while it has not drained (staging, or refused by its daemon, whose words the turn shows), **Put back**
+  (`Maintenance.PutBack` of the repair run, after a confirmation that says when a hardware alert still stands, and that a turn
+  that never drained ends at once). Each writes a note to the host's log and an audit entry, and the page is read again. The tab does not show the
   host's capacity baseline (its DIMM slots, CPUs, disks, NICs) or each source's state: the operator API does not serve them.
 - **Host** (Updates; `ui/updates.js`): the header shows what the host's maintenance report (`Host.maintenance` of `Hosts.Get`)
   lists as due, a short phrase each: "kernel update, restart needed" (a Linux kernel package, or a newer kernel installed and not
