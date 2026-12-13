@@ -38,8 +38,9 @@ hostkeeper-launchd = { path = "../hostkeeper-launchd" }
 hostkeeper-link = { path = "../hostkeeper-link", features = ["testing"] }
 hostkeeper-observe = { path = "../hostkeeper-observe" }
 hostkeeper-placed = { path = "../hostkeeper-placed" }
-# The program `hostkeeper-contract-mcp` (tests/bin/mcp.rs): the TLS of its stand-in gateway, and
-# the JSON of the MCP messages it sends and reads.
+# The TLS of the stand-in gateway of `hostkeeper-contract-mcp` (tests/bin/mcp.rs) and of the
+# tests' stand-in coordinator and hosts, and the JSON of the MCP messages and of the replies the
+# tests compare.
 rustls.workspace = true
 serde_json.workspace = true
 
@@ -82,15 +83,11 @@ http-body-util.workspace = true
 # The stand-in coordinator's HTTP/2 server over the TLS streams the test accepts.
 hyper = { workspace = true, features = ["client", "server", "http1", "http2"] }
 hyper-util = { workspace = true, features = ["tokio"] }
-# The TLS configurations of the stand-in coordinator and the stand-in hosts.
-rustls.workspace = true
 # The loopback listeners (127.0.0.1, port 0) and the runtime the tests run on.
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "io-util", "sync", "time"] }
 tokio-rustls.workspace = true
 # The gRPC channels of the stand-in hosts and the operator, over TLS.
 tonic = { workspace = true, features = ["channel", "tls-ring"] }
-# The canonical JSON of a reply the tests compare.
-serde_json.workspace = true
 
 [lints]
 workspace = true

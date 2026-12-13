@@ -70,7 +70,7 @@ impl Flags {
 
 /// Everything a case starts a server with, and what the servers printed.
 pub struct Setup {
-    /// The directory of the test, under the system's temporary directory.
+    /// The directory of the test, under the system's temporary directory; removed on drop.
     pub root: PathBuf,
     /// The PATH of every server: the server and its catalog under the example's name, and `hk`.
     pub bin: PathBuf,
@@ -112,8 +112,12 @@ impl Setup {
             .and_then(fs::canonicalize)
             .map_err(|e| format!("the path of this program: {e}"))?;
 
+        // Named by this process's id, which no live process shares: a directory of that name is
+        // the leftover of an ended run with the same id, removed before it is made again. Setup's
+        // drop removes it at the end of the run.
         let root =
             std::env::temp_dir().join(format!("hostkeeper-contract-mcp-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
         make_dir(&root, 0o700)?;
         let bin = root.join("bin");
         make_dir(&bin, 0o755)?;
@@ -244,6 +248,13 @@ fn call_of(args: &[String]) -> Result<String, String> {
 /// `text` as a TOML basic string.
 fn toml_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        // A directory that cannot be removed is left behind; the next run of the same id removes it.
+        let _ = fs::remove_dir_all(&self.root);
+    }
 }
 
 fn read_text(path: &Path) -> Result<String, String> {

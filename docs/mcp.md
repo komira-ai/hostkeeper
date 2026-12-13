@@ -98,7 +98,7 @@ A call whose arguments fit the input schema runs `hk <service> <method> --reques
 variable of the server's reaches it. `hk` reads its settings file, makes the call and prints the answer, which the agent gets
 whole. A call that fails gets one fixed sentence with `hk`'s exit status, never `hk`'s own output: 1, the coordinator could not be
 reached or failed; 2, the request was wrong; 3, the operator may not make the call. `hk-mcp serve` also takes `--timeout-secs`
-(30 by default), `--max-output-bytes` and `--max-concurrent`; tools/docs/README.md of buildrules says each.
+(with its default), `--max-output-bytes` and `--max-concurrent`; tools/docs/README.md of buildrules says each.
 
 The server speaks MCP over its standard input and output, in the current revision of the protocol (each request names it) and in
 the two before it (a session opened by `initialize`).

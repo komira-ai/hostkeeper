@@ -274,7 +274,8 @@ The other five members are format-checked, built and linted there, and their tes
 | `xtask` | its tests read the git checkout (workflows, `AGENTS.md`, every `Cargo.toml`) and run git, cargo, bash and jq |
 
 `hostkeeper-contract` holds the black-box contract tests of the coordinator's wire and the
-daemon's heartbeat, and they run on the farm in `//:ci`. The coordinator under test, a process the
+daemon's heartbeat, and they run on the farm in `//:ci`; its program `hostkeeper-contract-mcp`,
+the end-to-end test of the MCP server, runs in `//:docs` (`//:mcp_examples`). The coordinator under test, a process the
 suite starts by path, uses its file store, so the Postgres limit of the coordinator's own tests,
 above, does not apply to them.
 
