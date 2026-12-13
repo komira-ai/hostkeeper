@@ -38,7 +38,7 @@ pub struct Uncached {
 /// komira-ai/hostkeeper#653, `Commands: 74 (cached: 29, remote: 45, local: 0)`), and under a
 /// full farm its tests were still in the job server's queue when the old bound of 30 min ended
 /// the step (run 49108772757, attempts 2 to 5, on the bump of the pin in
-/// komira-ai/hostkeeper#678). 22.75 + 30, rounded up: 53.
+/// komira-ai/hostkeeper#678: at least 30 min queued). 22.75 + 30, rounded up: 53.
 pub const UNCACHED: [Uncached; 1] = [Uncached {
     file: super::farm::FILE,
     job: "build",
