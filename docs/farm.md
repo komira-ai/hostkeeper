@@ -167,7 +167,7 @@ what the step may legitimately add (a download's retries, a run again):
 | the build of assert_remote | not run before (inferred: under a minute) | 15 |
 | farm-connect (its own wait for the farm is at most 20 min) | 1.65 min | 30 |
 | `farm-workers` | part of the old build step's 2.6 min before `//:ci` (median 5 s) | 10 |
-| the build of the `buildrules` command line | the same | 30 |
+| the build of the `buildrules` command line (sized from its uncached run, below) | the same; uncached 22.75 min, and at least 30 min queued on a full farm (the bound of 30 ended it) | 60 (was 30) |
 | `farm-table` (`buildrules sync` on a stale table builds the toolchain on the farm) | the same | 30 |
 | `buck2 build //:ci //:mojo` (measured before `//:mojo` joined it) | 110.0 min (a busy farm: most of it queued), median 1.3 min | 150 |
 | `buck2 kill` | (one command) | 5 |
@@ -181,9 +181,32 @@ what the step may legitimately add (a download's retries, a run again):
 | `mac-farm.yml`: the job | 8.0 min | 60 (unchanged) |
 
 A buck2-farm step's bound leaves room for its longest run, one hung run's end (5 min) and the wait
-for the farm (at most 20 min) before a run again, which the farm's cache makes short: 30 for the
-command line, 150 for `//:ci`. The job's bound went from 120 to 180 so that the build's 150 is under
-it with the steps before.
+for the farm (at most 20 min) before a run again, which the farm's cache makes short: 150 for
+`//:ci`. The job's bound went from 120 to 180 so that the build's 150 is under it with the steps
+before.
+
+A step that builds a dependency pinned by commit is sized from its uncached run, not its longest
+successful one. The build of the `buildrules` command line is that step: its successful runs are
+cache hits (all 116 from 2026-11-27 to 2026-12-13 under 2 min, the longest 1.75 min), but a bump
+of buildrules' pin in `.buckconfig` builds buildrules and its tests from scratch, configured for
+this repository's platform (`hostkeeper//platforms:linux_x86_64`), so buildrules' own CI never
+warms those actions. The evidence (`gh run list --workflow farm.yml`, each run's jobs and the
+step's log from the API):
+
+- its one successful uncached run: 22.75 min, run 47461275138, the pin bump of
+  komira-ai/hostkeeper#653, `Commands: 74 (cached: 29, remote: 45, local: 0)`, with its tests
+  `[re_queued]` in the job server's queue for minutes; the run before it on that pull request
+  (47457241601) ended at the bound of 30;
+- the pin bump of komira-ai/hostkeeper#678 on a full farm: run 49108772757, attempts 2 to 5, each
+  ended by the bound of 30 with buildrules' tests still `[re_queued]`.
+
+So its floor is the uncached run and the queue wait beside it, 22.75 + 30, rounded up: 53, which
+the workflow lint holds (`UNCACHED` in `step_bounds.rs`, for this step alone and only while it is
+a buck2-farm build of `buildrules//` targets alone); the 30 is a lower bound of the wait, since
+the bound ended each of those attempts. Its bound is 60: the job reached this step 1.4 min after
+its start (from the job's and the step's start in runs 47461275138 and 47468693779), so 118 of the job's 180 are left for the table check and `//:ci` after it, whose
+longest successful run is 110 min. The two cannot both run to their own bounds in one job; the
+job's 180 is what holds them then.
 
 The files of the build, all generated or written once by `buildrules`:
 

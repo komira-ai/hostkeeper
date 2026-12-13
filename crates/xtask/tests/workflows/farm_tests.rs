@@ -90,6 +90,7 @@ fn the_token_in_another_job_of_the_file_is_refused() {
             "job lane: privileged on pull_request (`id-token: write`)",
             "farm.yml: no job build",
             "job lane is not a job of farm.yml",
+            "job build: no step named `Build the buildrules command line on the farm, local 0`, which is sized from its uncached run",
         ]
     );
 }

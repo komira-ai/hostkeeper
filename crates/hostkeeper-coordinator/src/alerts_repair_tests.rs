@@ -1,7 +1,8 @@
-//! The repair cordon over a coordinator: which alerts cordon, the run and the note an alert that
-//! cordons makes, an observation repeated, a second alert that joins the run, a host put back
-//! and a new alert after it, and a log that could not be read, a note the log refuses and a
-//! change the store refuses. Each coordinator reads a fixed time; none reads a clock.
+//! The repair cordon over a coordinator: which alerts cordon (thermal warnings alone never do),
+//! the run and the note an alert that cordons makes, an observation repeated, a second alert that
+//! joins the run, a host put back and a new alert after it, and a log that could not be read, a
+//! note the log refuses and a change the store refuses. Each coordinator reads a fixed time; none
+//! reads a clock.
 
 use std::sync::atomic::Ordering;
 
@@ -435,7 +436,103 @@ fn the_note_of_an_alert_of_no_component_names_the_host() {
     );
 }
 
-/// Proves: a critical thermal fault cordons its host; once its repair turn is ordered and refused
+/// A `thermal_critical` record of `source` about `subject`, at warning: an hwmon sensor at its
+/// `crit`, or the BMC's serious temperature event.
+fn thermal(event_id: &str, time_unix: u64, (source, subject): (&str, &str), state: &str) -> Record {
+    Record {
+        event_id: event_id.to_owned(),
+        time_unix,
+        component: "thermal".to_owned(),
+        subject: subject.to_owned(),
+        severity: "warning".to_owned(),
+        state: state.to_owned(),
+        source: source.to_owned(),
+        code: "thermal_critical".to_owned(),
+        message: format!("Sensor {subject} at or over its critical"),
+        ..Record::default()
+    }
+}
+
+/// Proves: a host whose only hardware records are `thermal_critical` warnings (three hwmon
+/// sensors, one of them hot, cooled and hot again, and one of the BMC's) raises one warning
+/// `hardware_fault` for each sensor, and no observation of them, however often, stores a repair
+/// run, an audit entry or a note; a critical uncorrectable memory error of the same host still
+/// cordons it, with a reason that names the memory alone.
+///
+/// Catches: a CPU that throttles itself under load taking its host out of service and holding
+/// every release from it, and a burst of thermal warnings counted up to a repair cause.
+#[test]
+fn thermal_warnings_alone_never_cordon_and_a_memory_fault_still_does() {
+    let world = world("repair-thermal-warnings");
+    let hot = |subject: &str, second: u64| {
+        let id = format!("hwmon:{subject}:hot:{second}");
+        thermal(&id, second, ("hwmon", subject), "asserted")
+    };
+    let core = "coretemp/Core 17";
+    let cooled = Record {
+        about: format!("hwmon:{core}:hot:{}", UNIX - 600),
+        ..thermal(
+            &format!("hwmon:{core}:cool:{}", UNIX - 500),
+            UNIX - 500,
+            ("hwmon", core),
+            "deasserted",
+        )
+    };
+    write(
+        &world,
+        "d1",
+        vec![
+            hot(core, UNIX - 600),
+            cooled,
+            hot(core, UNIX - 400),
+            hot("coretemp/Package id 1", UNIX - 300),
+            hot("coretemp/Core 3", UNIX - 200),
+            thermal("sel:7", UNIX - 100, ("sel", "CPU1 Temp"), "event"),
+        ],
+    );
+    observe(&world);
+    observe(&world);
+    let mut faults: Vec<(String, Option<proto::AlertSeverity>)> = world
+        .rig
+        .coordinator
+        .observe_alerts()
+        .expect("observed")
+        .into_iter()
+        .map(|one| one.alert)
+        .filter(|alert| alert.subject.kind == AlertKind::HardwareFault)
+        .map(|alert| (alert.subject.finding, alert.said.severity))
+        .collect();
+    faults.sort_by(|a, b| a.0.cmp(&b.0));
+    let warning = Some(proto::AlertSeverity::Warning);
+    assert_eq!(
+        faults,
+        [
+            ("thermal_critical/CPU1 Temp".to_owned(), warning),
+            ("thermal_critical/coretemp/Core 17".to_owned(), warning),
+            ("thermal_critical/coretemp/Core 3".to_owned(), warning),
+            ("thermal_critical/coretemp/Package id 1".to_owned(), warning),
+        ]
+    );
+    assert_eq!(runs(&world), Vec::<Run>::new());
+    assert_eq!(
+        scheduled(world.rig.coordinator.ops.state().audit),
+        Vec::<AuditEntry>::new()
+    );
+    assert_eq!(repair_notes(&world, "d1"), Vec::<Record>::new());
+
+    write(&world, "d1", vec![dimm("sel:8", UNIX - 60, "DIMM D1")]);
+    observe(&world);
+    let held = runs(&world);
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].reason, format!("repair: {NAMED}"));
+    let abouts: Vec<String> = repair_notes(&world, "d1")
+        .into_iter()
+        .map(|note| note.about)
+        .collect();
+    assert_eq!(abouts, ["sel:8"]);
+}
+
+/// Proves: a critical memory fault cordons its host; once its repair turn is ordered and refused
 /// by the daemon (staging with the refusal as its reason) the host is cordoned, and an operator's
 /// put back of that turn, with the fault still standing, ends the turn done and the cordon; the
 /// next observation of the same fault stores no second run and does not cordon the host again,
@@ -446,13 +543,13 @@ fn the_note_of_an_alert_of_no_component_names_the_host() {
 #[test]
 fn a_repair_turn_put_back_before_it_drained_is_not_cordoned_again_by_its_standing_alert() {
     let world = world("repair-put-back-early");
-    let thermal = crate::alerts_notes::tests::fault(
+    let memory = crate::alerts_notes::tests::fault(
         "sel:7",
         UNIX - 60,
-        ("thermal", "thermal_trip", "CPU1 Temp"),
+        ("memory", "memory_uncorrectable", "DIMM D1"),
         "critical",
     );
-    write(&world, "d1", vec![thermal]);
+    write(&world, "d1", vec![memory]);
     observe(&world);
     assert_eq!(runs(&world).len(), 1);
     let cordoned = |world: &World| {
@@ -488,7 +585,7 @@ fn a_repair_turn_put_back_before_it_drained_is_not_cordoned_again_by_its_standin
             proto::PutBackMaintenanceHostRequest {
                 run_id,
                 host_id: "d1".to_owned(),
-                reason: "fan replaced; the alert is stale".to_owned(),
+                reason: "DIMM reseated; the alert is stale".to_owned(),
             },
         )
         .expect("taken");
