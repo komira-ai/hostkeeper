@@ -26,8 +26,8 @@ fn current_pool() -> DescriptorPool {
 }
 
 /// This build's schema without what the probe adds: no `PROBE` value, no fields 10 and 11 of
-/// `MaintenanceReport`, and neither of the probe's messages. What a reader of the release
-/// before knows.
+/// `MaintenanceReport` (nor 12, `refused`, which came later), and neither of the probe's
+/// messages. What a reader of the release before knows.
 fn release_before() -> DescriptorPool {
     let mut set =
         FileDescriptorSet::decode(hostkeeper_proto::FILE_DESCRIPTOR_SET).expect("the set decodes");
@@ -45,7 +45,11 @@ fn release_before() -> DescriptorPool {
         .expect("MaintenanceReport");
     let before = report.field.len();
     report.field.retain(|field| field.number() < 10);
-    assert_eq!(before - report.field.len(), 2, "fields 10 and 11 taken out");
+    assert_eq!(
+        before - report.field.len(),
+        3,
+        "fields 10, 11 and 12 taken out"
+    );
     let kind = file
         .enum_type
         .iter_mut()
