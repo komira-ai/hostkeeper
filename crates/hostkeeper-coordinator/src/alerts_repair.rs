@@ -8,7 +8,7 @@
 //! the alerts ([`Coordinator::cordon_for_repair`]), each such alert that has not cordoned its host
 //! yet does so:
 //!
-//! - when no repair run holds the host ([`Run::holds_for_repair`]), the coordinator stores a run
+//! - when no repair run holds the host ([`Run::cordons_for_repair`]), the coordinator stores a run
 //!   of its own: the one kind `repair` on the one host, no window, no batch, no drain deadline, its
 //!   group's last host taken, the reason `repair: <kind> <finding>`, by `coordinator`, audited
 //!   `maintenance_schedule` with the reason followed by `run <id>`;
@@ -25,14 +25,11 @@
 //! that could not be written is written at the next observation (the run is already there, so the
 //! alert joins nothing twice).
 //!
-//! The run is started like any run's turn ([`crate::decide_maintenance`]), only when its daemon's
-//! report lists `repair` on demand; a host that is silent or off, or whose daemon does not know the
-//! kind yet, waits at `waiting` and is drained once it beats again with a daemon that does. While
-//! the run holds the host it is offered no other run's turn, and from the order of its turn on
-//! ([`Run::cordons_for_repair`]) it is ordered no package (the gate `cordoned_for_repair`,
-//! [`crate::decide`]): a waiting turn cordons nothing, so a daemon that does not know `repair` can
-//! still be updated to one that does. Nothing is done while a host's log could not be read: the
-//! coordinator cannot tell whether an alert cordoned already.
+//! The run is started like any run's turn ([`crate::decide_maintenance`]), only when its daemon
+//! announces `host-health-v1`; a host that is silent or off waits at `waiting` and is drained when
+//! it beats again. While the run cordons the host it is ordered no package (the gate
+//! `cordoned_for_repair`, [`crate::decide`]) and no other run's turn. Nothing is done while a
+//! host's log could not be read: the coordinator cannot tell whether an alert cordoned already.
 
 use std::collections::BTreeMap;
 
@@ -218,7 +215,7 @@ impl Coordinator {
                 let open = state
                     .maintenance_runs
                     .iter_mut()
-                    .find(|run| run.holds_for_repair(host.as_str()));
+                    .find(|run| run.cordons_for_repair(host.as_str()));
                 let run_id = match open {
                     Some(run) => {
                         let mut reason = run.reason.clone();

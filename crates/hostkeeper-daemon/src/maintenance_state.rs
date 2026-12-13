@@ -39,8 +39,8 @@ use crate::maintenance_hook::probe::{PROBE_FILE, read_probe};
 /// to a daemon that lists it, since an earlier daemon refuses the kind it does not know.
 pub fn on_demand_of(platform: PlatformKind) -> Vec<wire::MaintenanceKind> {
     match platform {
-        PlatformKind::Macos => vec![wire::MaintenanceKind::Probe, wire::MaintenanceKind::Repair],
-        PlatformKind::Linux | PlatformKind::Openrc => vec![wire::MaintenanceKind::Repair],
+        PlatformKind::Macos => vec![wire::MaintenanceKind::Probe],
+        PlatformKind::Linux | PlatformKind::Openrc => Vec::new(),
     }
 }
 

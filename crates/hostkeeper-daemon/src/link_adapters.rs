@@ -58,11 +58,8 @@ use crate::verbs::force::SELF_SERVICE;
 
 /// The runner of `maintain` orders over the daemon: each order the loop gives it is run by
 /// [`Daemon::order`] (`verbs::maintain`), on the loop's worker, to the turn's end or a wait for a
-/// reboot. The answer goes to the daemon's log, but for a resend's: how the turn goes is the run
-/// state of the maintenance report ([`crate::maintenance_state::RunReported`]). Each answer is
-/// noted too ([`crate::maintenance_state::LastRefusal::answered`]): a refusal, which writes no run
-/// record, is carried by the report until the daemon answers another order, so the coordinator
-/// shows the turn refused, with why.
+/// reboot. The answer goes to the daemon's log only, but for a resend's: how the turn goes is the run state of the
+/// maintenance report ([`crate::maintenance_state::RunReported`]).
 pub struct DaemonMaintain {
     daemon: Arc<Daemon>,
 }
@@ -81,16 +78,6 @@ impl MaintainSink for DaemonMaintain {
             verb: Some(wire::order::Verb::Maintain(order.maintain.clone())),
         };
         let reply = self.daemon.order(&maintain);
-        let refused = match &reply {
-            Reply::Refused { refusal, detail } => Some((refusal.token(), detail.as_str())),
-            _ => None,
-        };
-        self.daemon.ctx().maintenance.refusals().answered(
-            &order.maintain.run_id,
-            order.id.as_str(),
-            order.order_try,
-            refused,
-        );
         // A resend is answered `Running` while the turn runs or waits, and from the record once
         // it ended: neither says anything new.
         if !matches!(reply, Reply::Running | Reply::Finished { resent: true, .. }) {

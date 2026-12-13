@@ -219,9 +219,7 @@ pub(crate) struct RunHost {
     /// `macos`, which is then not in `kinds` ([`crate::maintenance_mac`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) skipped_because: Option<Skip>,
-    /// Why it halted or deferred, as its daemon words it; staging, why its daemon refuses the order
-    /// that starts it ([`RunHost::refused`]); done after an operator put back a repair turn that
-    /// had not drained, [`NOT_DRAINED`]; empty otherwise.
+    /// Why it halted or deferred, as its daemon words it; empty otherwise.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(crate) reason: String,
     /// How many times it was offered its turn again after a deferral: its order id
@@ -233,10 +231,8 @@ pub(crate) struct RunHost {
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub(crate) baked_beats: u32,
     /// Halted: the operator's act queued for its daemon, sent at each of its heartbeats under the
-    /// try [`RunHost::order_try`] until its daemon reports the turn at another step. Done with a
-    /// put back queued: a repair turn an operator put back before it drained
-    /// ([`RunHost::put_back_undrained`]), kept should its daemon still take the order it was sent.
-    /// None otherwise.
+    /// try [`RunHost::order_try`] until its daemon reports the turn at another step; none
+    /// otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) queued: Option<Act>,
     /// The last try of the order of its turn ([`RunHost::order_id`]) the coordinator made: 1 (or
@@ -278,44 +274,15 @@ impl RunHost {
         self.queued = Some(act);
     }
 
-    /// Whether its daemon refuses the order that starts its turn: it is staging (ordered, its
-    /// daemon not reporting the order's run record) with the refusal's words as its reason, which
-    /// no daemon's report of a staging turn gives. Shown `refused` (`MAINTENANCE_HOST_STEP_REFUSED`)
-    /// and held as staging: the order is sent again at each heartbeat, and the daemon's report of
-    /// the order's record folds the turn as ever ([`crate::decide_maintenance::folded`]).
+    /// Test stub: no turn is shown refused yet.
+    #[cfg(test)]
     pub(crate) fn refused(&self) -> bool {
-        self.step == Step::Staging && !self.reason.is_empty()
+        false
     }
 
-    /// The name of its step as it is shown: `refused` for a turn its daemon refuses
-    /// ([`RunHost::refused`]), its step's otherwise.
-    pub(crate) fn shown_step(&self) -> &'static str {
-        if self.refused() {
-            REFUSED
-        } else {
-            self.step.as_str()
-        }
-    }
-
-    /// Ends a repair turn that has not drained (waiting, or staging: ordered, and maybe refused)
-    /// at `now`, as an operator's put back: done, with the reason [`NOT_DRAINED`] and a put back
-    /// queued under a new try ([`RunHost::queue`]). Its daemon holds no drained service to resume,
-    /// so nothing is sent; should it still take the order it was sent, its report folds the turn
-    /// back to the step it gives, and the put back queued is sent once it halts
-    /// ([`crate::decide_maintenance::folded`]).
-    pub(crate) fn put_back_undrained(&mut self, now: u64) {
-        self.queue(Act::PutBack);
-        self.step = Step::Done;
-        self.since_unix = now;
-        NOT_DRAINED.clone_into(&mut self.reason);
-    }
-
-    /// Whether it is a repair turn an operator put back before it drained
-    /// ([`RunHost::put_back_undrained`]): done, with a put back still queued, which no turn its
-    /// daemon reports done holds.
-    pub(crate) fn put_back_before_drain(&self) -> bool {
-        self.step == Step::Done && self.queued == Some(Act::PutBack)
-    }
+    /// Test stub: a put back of a turn that has not drained is not taken yet.
+    #[cfg(test)]
+    pub(crate) fn put_back_undrained(&mut self, _now: u64) {}
 
     /// Whether, done in a group that bakes for `bake_beats` healthy heartbeats, it still bakes:
     /// it holds its batch place until it has sent them.
@@ -335,12 +302,8 @@ pub(crate) fn order_id_of(run_id: &str, again: u32) -> String {
 /// What the order id of a run's `maintain` begins with: then the run's id.
 pub(crate) const ORDER_PREFIX: &str = "maintain-";
 
-/// The name a turn its daemon refuses is shown under ([`RunHost::shown_step`]): the audit entry's
-/// and the operator API's (`MAINTENANCE_HOST_STEP_REFUSED`), never stored as a step.
-pub(crate) const REFUSED: &str = "refused";
-
-/// The reason of a repair turn an operator put back before it drained
-/// ([`RunHost::put_back_undrained`]).
+/// Test stub: the reason of a put back of a turn that has not drained.
+#[cfg(test)]
 pub(crate) const NOT_DRAINED: &str = "put back before it drained";
 
 /// The most times a host is offered its turn again after a deferral, so that its order id's
@@ -445,18 +408,9 @@ impl Run {
             })
     }
 
-    /// Whether it is a repair run that holds `host_id` cordoned: its turn was ordered and has not
-    /// ended (staging or refused, draining, held halted for repair). Such a host is ordered no
-    /// package until it is put back. A turn that still waits cordons nothing: the host is silent,
-    /// or its daemon does not list the kind `repair`, and may need a package update (hostkeeper's
-    /// own among them) before it can take the order.
+    /// Whether it is a repair run that holds `host_id` cordoned.
     pub(crate) fn cordons_for_repair(&self, host_id: &str) -> bool {
-        self.is_repair()
-            && self.cancelled_unix.is_none()
-            && self
-                .hosts
-                .iter()
-                .any(|host| host.host_id == host_id && host.step.in_turn())
+        self.holds_for_repair(host_id)
     }
 
     /// Whether its window has ended at `now`.

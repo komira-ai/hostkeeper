@@ -19,12 +19,8 @@
 //! a coordinator that folds that heartbeat in holds it as well. A coordinator that starts holds
 //! none until each host's next heartbeat carries one.
 //!
-//! A report also says which kinds its daemon runs only when named (`on_demand`, [`lists_probe`],
-//! [`lists_repair`]): a run of `probe` holds, and starts, only a host whose kept report lists it,
-//! and a repair turn starts only on a host whose kept report lists `repair`.
-//!
-//! And it carries the daemon's last refusal of a `maintain` order (`refused`), which
-//! [`crate::decide_maintenance::refused`] folds into the turn of the order it names.
+//! A report also says which kinds its daemon runs only when named (`on_demand`, [`lists_probe`]):
+//! a run of `probe` holds, and starts, only a host whose kept report lists it.
 //!
 //! # What is shown
 //!
@@ -95,16 +91,6 @@ pub(crate) fn lists_probe(report: &agent::MaintenanceReport) -> bool {
     report
         .on_demand
         .contains(&i32::from(agent::MaintenanceKind::Probe))
-}
-
-/// Whether `report` lists `repair` among the kinds its daemon runs only when a run names them
-/// (`MaintenanceReport.on_demand`): the one test of whether a host may be ordered a repair turn. A
-/// daemon that announced `host-health-v1` before it took the kind does not list it, and refuses
-/// the order `invalid_order`.
-pub(crate) fn lists_repair(report: &agent::MaintenanceReport) -> bool {
-    report
-        .on_demand
-        .contains(&i32::from(agent::MaintenanceKind::Repair))
 }
 
 /// The standard padded base64 of the protobuf encoding of `report`, the text of the JSON key.

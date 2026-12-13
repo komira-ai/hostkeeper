@@ -36,8 +36,6 @@ export const PUT_BACK_BYTES = 256;
 const REPAIR = "MAINTENANCE_KIND_REPAIR";
 const OPEN_RUNS = ["MAINTENANCE_STATE_SCHEDULED", "MAINTENANCE_STATE_RUNNING", "MAINTENANCE_STATE_HALTED"];
 const HALTED = "MAINTENANCE_HOST_STEP_HALTED";
-// The steps of a repair turn that has not drained: Put back ends it at once.
-const NOT_DRAINED = ["MAINTENANCE_HOST_STEP_WAITING", "MAINTENANCE_HOST_STEP_STAGING", "MAINTENANCE_HOST_STEP_REFUSED"];
 
 // The filters of the log: every value of each, as Hardware.Log names it, with its words; "" lists
 // every record.
@@ -169,8 +167,7 @@ function recordRow(record) {
 }
 
 // The repair cordon: not cordoned, or the run that cordons the host, its reason and the step of the
-// host's turn; once the turn is halted (drained and held), or while it has not drained (staging or
-// refused by its daemon: the coordinator then ends the turn at once), Put back with its notes.
+// host's turn; once the turn is halted (drained and held), Put back with its notes.
 function cordonSection(ctx, state) {
   const { nodeId } = state;
   if (!isCordoned(state.server)) {
@@ -185,13 +182,12 @@ function cordonSection(ctx, state) {
       "Cordoned for repair, and no open repair run lists the host: the Maintenance page shows its runs.");
   }
   const { run, turn } = state.cordon;
-  const undrained = NOT_DRAINED.includes(turn.step);
-  const puttable = turn.step === HALTED || undrained;
+  const halted = turn.step === HALTED;
   return h("div", { name: "cordon" },
     h("p", { class: "notice" }, `Cordoned for repair by run ${run["id"]}: ${run.reason || "no reason given"}.`),
     h("p", {}, `Its turn is ${words(turn.step, "MAINTENANCE_HOST_STEP_")} since ${fmtUnix(turn.sinceUnix)}`
       + `${typeof turn.reason === "string" && turn.reason !== "" ? ` (${turn.reason})` : ""}.`),
-    puttable
+    halted
       ? [field("Notes for Put back: what was repaired", "put-back-notes", state.notes, "putBack", { maxlength: PUT_BACK_BYTES }),
         action(ctx, "Put back", "put-back", async () => {
           const problem = notesProblem(state.notes.putBack, PUT_BACK_BYTES);
@@ -200,19 +196,14 @@ function cordonSection(ctx, state) {
           }
           const still = state.alerts.length === 0 ? ""
             : " A hardware alert of it still stands: say in the notes why it goes back.";
-          const ask = undrained
-            ? `Put ${nodeId} back into service? Its repair turn never drained: the turn ends now, and it is ordered packages again.${still}`
-            : `Put ${nodeId} back into service? Its drained services resume, and it is ordered packages again.${still}`;
-          if (!ctx.confirm(ask)) {
+          if (!ctx.confirm(`Put ${nodeId} back into service? Its drained services resume, and it is ordered packages again.${still}`)) {
             return "Not put back.";
           }
           await state.calls.putBack({ runId: run["id"], hostId: nodeId, reason: trimmed(state.notes.putBack) });
           ctx.refresh();
-          return undrained
-            ? `Put ${nodeId} back: its repair turn ended before it drained, and the notes are in its hardware log.`
-            : `Put ${nodeId} back: its daemon resumes its drained services at its next heartbeat, and the notes are in its hardware log.`;
+          return `Put ${nodeId} back: its daemon resumes its drained services at its next heartbeat, and the notes are in its hardware log.`;
         }, { class: "primary" })]
-      : h("p", { class: "note" }, "Put back is offered before the turn drains, and once it is halted: drained, and held for repair."));
+      : h("p", { class: "note" }, "Put back is offered once the turn is halted: drained, and held for repair."));
 }
 
 // The records of the log an alert is derived from, among those read, and how many of them are not.

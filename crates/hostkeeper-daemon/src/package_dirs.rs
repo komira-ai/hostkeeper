@@ -191,7 +191,7 @@ fn is_current(service: &Path, version: &Path) -> bool {
 /// Whether the directory `version` is an archive version: a regular file [`ARCHIVE_MANIFEST`] at
 /// its top and nothing named [`TARGET_FILE`]. Anything else is not one; a top that cannot be
 /// looked at is an error.
-pub(crate) fn is_archive(version: &Path) -> io::Result<bool> {
+fn is_archive(version: &Path) -> io::Result<bool> {
     let found = |name: &str| match fs::symlink_metadata(version.join(name)) {
         Ok(meta) => Ok(Some(meta)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),

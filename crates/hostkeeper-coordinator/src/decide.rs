@@ -21,7 +21,7 @@
 //! 1. the coordinator has been up for its quiet start (`--quiet-secs`, by default
 //!    [`crate::fleet::QUIET_START`]);
 //! 2. the host is not already updating, it is not cordoned for repair (a repair run of its own,
-//!    its turn ordered, holds it until an operator puts it back: [`Gate::CordonedForRepair`],
+//!    waiting or in its turn, holds it until an operator puts it back: [`Gate::CordonedForRepair`],
 //!    docs/design/host-health-alerts.md section 6), no other service updates on it or has an order
 //!    outstanding for it, and it is not in its turn of a maintenance run (a host does one thing at
 //!    a time; [`crate::decide_maintenance`]);
@@ -176,8 +176,7 @@ pub enum Gate {
     /// The host is updating this service.
     Updating,
     /// The host is cordoned for repair: a repair run of its own (the coordinator's, on a
-    /// bad-hardware alert) has ordered its turn, and holds it from that order (staging, refused,
-    /// draining) or drained, until an operator puts it back
+    /// bad-hardware alert) waits for its turn or holds it drained, until an operator puts it back
     /// ([`crate::maintenance_runs::Run::cordons_for_repair`]). Before [`Gate::BusyElsewhere`].
     CordonedForRepair,
     /// The host is updating another service or has an order outstanding for one, or is in its turn

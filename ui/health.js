@@ -272,8 +272,8 @@ const HOST_HEALTH_KINDS = [
 const CRITICAL = "ALERT_SEVERITY_CRITICAL";
 const WARNING = "ALERT_SEVERITY_WARNING";
 
-// The gate reason of every package of a host cordoned for repair: from the order of its repair
-// turn (`staging`, `refused`) until an operator puts it back.
+// The gate reason of every package of a host cordoned for repair: from its repair run's `waiting`
+// until an operator puts it back.
 export const CORDONED_FOR_REPAIR = "GATE_REASON_CORDONED_FOR_REPAIR";
 
 // Whether `host` (of Hosts.Get or Hosts.List) is cordoned for repair: a service of it is gated so.
