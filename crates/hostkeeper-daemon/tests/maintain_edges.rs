@@ -581,15 +581,15 @@ fn reply_to_a_broken_release(label: &str, breaks: fn(&Rig)) -> (Reply, Rig) {
 }
 
 /// Catches a service passed over when its release cannot be read: each way a release breaks
-/// (no seal, a seal that is not one, a manifest that is not one, a `current` that is a file or
-/// names a path, a packages directory that is not a directory) refuses the order
-/// `release_unreadable` naming the service where there is one, with nothing launched and no
-/// record.
+/// (no seal, a seal that is not one, a manifest that is not one, no `target.json` at all in a
+/// version that is not an archive version, a `current` that is a file or names a path, a packages
+/// directory that is not a directory) refuses the order `release_unreadable` naming the service
+/// where there is one, with nothing launched and no record.
 #[test]
 fn every_way_a_release_cannot_be_read_refuses_the_turn() {
     type Breaks = fn(&Rig);
     type Says = fn(&str) -> bool;
-    let cases: [(&str, Breaks, Says); 6] = [
+    let cases: [(&str, Breaks, Says); 7] = [
         (
             "no-seal",
             |rig| fs::remove_file(rig.packages.join("alpha/1.0.0.seal")).expect("seal removed"),
@@ -609,6 +609,15 @@ fn every_way_a_release_cannot_be_read_refuses_the_turn() {
                 fs::write(&target, "garbage").expect("it")
             },
             |detail| detail.starts_with("alpha: "),
+        ),
+        (
+            "no-target",
+            |rig| fs::remove_file(rig.packages.join("alpha/1.0.0/target.json")).expect("removed"),
+            |detail| {
+                detail.starts_with(
+                    "alpha: the manifest cannot be read: target.json is not an entry: ",
+                ) && detail.ends_with("alpha/1.0.0 holds no target.json")
+            },
         ),
         (
             "current-is-a-file",
@@ -645,6 +654,115 @@ fn every_way_a_release_cannot_be_read_refuses_the_turn() {
         assert!(
             matches!(&reply, Reply::Refused { detail, .. } if says(detail)),
             "{label}: {reply:?}"
+        );
+        assert!(launched(&rig).is_empty(), "{label}");
+        assert_eq!(record(&rig), None, "{label}");
+    }
+}
+
+/// What a leftover version `0.1.92` of `hello` holds at its top: no `target.json`, and a
+/// `manifest.toml` file of this text, a directory of that name, or nothing.
+enum Leftover {
+    /// A `manifest.toml` of this text: an archive version, as the archive's unpack made it.
+    Manifest(&'static str),
+    /// A directory named `manifest.toml`.
+    ManifestDir,
+    /// Nothing at all.
+    Empty,
+}
+
+/// The manifest of the `hello` of a release before `target.json`: placed units and a hook that
+/// names no drain.
+const HELLO: &str =
+    "name = \"hello\"\nversion = \"0.1.92\"\n[hook]\nprogram = \"bin/hello-hook\"\n";
+
+/// A version `0.1.92` of `hello` that `current` names, left by an earlier release in the layout
+/// before `target.json`, holding `top`; its directory.
+fn leftover_hello(rig: &Rig, top: &Leftover) -> PathBuf {
+    let dir = rig.packages.join("hello/0.1.92");
+    fs::create_dir_all(&dir).expect("the leftover version");
+    match top {
+        Leftover::Manifest(text) => fs::write(dir.join("manifest.toml"), text).expect("it"),
+        Leftover::ManifestDir => fs::create_dir(dir.join("manifest.toml")).expect("a directory"),
+        Leftover::Empty => {}
+    }
+    rig.store.link("hello", "current", "0.1.92");
+    dir
+}
+
+/// Catches one leftover package refusing every maintenance turn of its host: with `hello`'s
+/// `current` naming an archive version (a `manifest.toml` and no `target.json`) whose manifest
+/// names no `drain` and no `resume` (a `[hook]` table of other keys, or none), a `linux` turn is
+/// taken, not refused: its record plans `alpha` alone, `alpha` is drained, `hello`'s files are
+/// left as they were, and the log says once that `hello` is passed over, and why.
+#[test]
+fn a_leftover_archive_version_is_passed_over_and_the_turn_goes_on() {
+    for (label, text) in [("hook", HELLO), ("no-hook", "name = \"hello\"\n")] {
+        let rig = Rig::new(&format!("edges-archive-leftover-{label}"));
+        draining(&rig, "alpha", "1.0.0");
+        let dir = leftover_hello(&rig, &Leftover::Manifest(text));
+        let (daemon, log) = alerting(rig.daemon());
+        let reply = daemon.order(&maintain(&LINUX));
+        assert_eq!(reply.refusal(), None, "{label}: {reply:?}");
+        let held = record(&rig).expect("the turn's record");
+        assert_eq!(held.services, vec![name("alpha")], "{label}");
+        assert!(
+            launched(&rig).contains(&"alpha drain".to_owned()),
+            "{label}: {:?}",
+            launched(&rig)
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join("manifest.toml")).expect("still there"),
+            text,
+            "{label}"
+        );
+        let note = format!(
+            "hostkeeper daemon: maintenance: hello is not drained: {} is an archive version, \
+             which holds no target.json and names no drain",
+            dir.display()
+        );
+        assert_eq!(
+            lines(&log).iter().filter(|line| **line == note).count(),
+            1,
+            "{label}: {:?}",
+            lines(&log)
+        );
+    }
+}
+
+/// Catches the pass-over taken for more than an archive version that names no drain: a leftover
+/// `current` with no `target.json` and no `manifest.toml` file (nothing at all, or a directory of
+/// that name), or an archive version whose manifest names a `drain` or a `resume`, or cannot be
+/// parsed, still refuses the turn `release_unreadable`, naming the service and the directory, with
+/// nothing launched and no record.
+#[test]
+fn a_leftover_version_that_is_not_an_archive_version_still_refuses_the_turn() {
+    let cases = [
+        ("empty", Leftover::Empty),
+        ("manifest-dir", Leftover::ManifestDir),
+        ("drains", Leftover::Manifest("[hook]\ndrain = \"drain\"\n")),
+        (
+            "resumes",
+            Leftover::Manifest("[hook]\nresume = \"resume\"\n"),
+        ),
+        ("garbage", Leftover::Manifest("[hook\n")),
+    ];
+    for (label, top) in cases {
+        let rig = Rig::new(&format!("edges-leftover-{label}"));
+        draining(&rig, "alpha", "1.0.0");
+        let dir = leftover_hello(&rig, &top);
+        let reply = rig.daemon().order(&maintain(&LINUX));
+        assert_eq!(
+            reply,
+            Reply::refused(
+                Refusal::ReleaseUnreadable,
+                format!(
+                    "hello: the manifest cannot be read: target.json is not an entry: {} holds \
+                     no target.json",
+                    dir.display()
+                )
+            ),
+            "{label}"
         );
         assert!(launched(&rig).is_empty(), "{label}");
         assert_eq!(record(&rig), None, "{label}");

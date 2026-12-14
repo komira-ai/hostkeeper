@@ -17,7 +17,10 @@
 //!    (`CONVERGED`, `HALTED`, `SUPERSEDED`, `NO_DESIRED`) ends the wait with that answer. Each not
 //!    yet whose table ([`table`]: each host the wait waits on, its state and since when, and why
 //!    each plan waits) differs from the last one printed is printed on stderr.
-//!    A not yet answered before the call's seconds passed is followed by a pause of [`RETRY`];
+//!    A not yet answered before the call's seconds passed is followed by a pause of [`RETRY`].
+//!    A converged answer is printed only when its convergence names hosts cordoned for repair
+//!    (`inRepair`), which it does not count: the line names them, so a green wait does not hide
+//!    a host that has not got the version;
 //! 3. a call that got no answer (no connection, a connection cut in mid-call, an answer that is
 //!    not the gateway's, or no token from the runner) is said on stderr, and asked again after
 //!    [`RETRY`]; a refusal of the coordinator ends the wait as the generated command's would.
@@ -167,6 +170,17 @@ fn words(name: Option<&str>, prefix: &str) -> String {
         .replace('_', " ")
 }
 
+/// The line that names the hosts the convergence `convergence` says are cordoned for repair
+/// (`inRepair`), which it counts nowhere and the wait does not wait on; none when it names none,
+/// as a coordinator before the field names none.
+fn in_repair(convergence: &Value) -> Option<String> {
+    let hosts: Vec<&str> = items(convergence, "inRepair")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    (!hosts.is_empty()).then(|| format!("in repair, not counted: {}", hosts.join(", ")))
+}
+
 /// When this wait first saw each host in the state it is in now: the coordinator keeps no time of
 /// when an update started running, so a host's since is, failing the coordinator's, the answer
 /// that first showed it so.
@@ -243,7 +257,8 @@ fn host_line(host: &Value, answered: u64, seen: &mut Seen) -> String {
 }
 
 /// The table of the answer `answer`: the lines that say what the wait still waits on, which are
-/// printed when they differ from the last ones printed.
+/// printed when they differ from the last ones printed. Under the state, the hosts cordoned for
+/// repair that the convergence names, which it does not wait on.
 ///
 /// With a `notYet` (from a coordinator that lists it): one line per host, the count of the hosts
 /// it leaves out, and one line per plan. From a coordinator before it: one line per role of the
@@ -252,6 +267,7 @@ pub(crate) fn table(answer: &Value, seen: &mut Seen) -> Vec<String> {
     let convergence = answer.get("convergence").unwrap_or(&Value::Null);
     let state = words(text(convergence, "state"), "CONVERGENCE_STATE_");
     let mut lines = vec![format!("state: {state}")];
+    lines.extend(in_repair(convergence));
     let Some(not_yet) = answer.get("notYet") else {
         for role in items(convergence, "roles") {
             lines.push(format!(
@@ -344,6 +360,12 @@ pub(crate) fn wait_for(fleet: &mut dyn Fleet, plan: &Plan<'_>) -> Flow<Ended> {
                             fleet.stderr(),
                             &format!("{what}: ended {outcome} after {elapsed}:"),
                             &lines,
+                        );
+                    } else if let Some(line) = answer.get("convergence").and_then(in_repair) {
+                        print(
+                            fleet.stderr(),
+                            &format!("{what}: converged after {elapsed}, but not on every host:"),
+                            &[line],
                         );
                     }
                     return Ok(Ended::Answered(body));
@@ -480,11 +502,12 @@ Each call is POST /hostkeeper.operator.v1.Releases/WaitConverged with a token of
 `waitSecs` the time left, at most 60. An answer DEADLINE is not yet: the next call is made, and
 when what it waits on changed, it is printed on stderr: each host not settled on the version,
 its state (updating, failed, excluded, silent, not ordered yet, settling) and since when, and
-why each plan waits. Any other outcome ends the wait with that answer. A call with no answer
-(a cut connection, no token, an answer that is not the gateway's) is said on stderr and asked
-again 10 seconds later; a refusal ends the wait as the generated command's does. When N seconds
-have passed, the last answer is the answer and what it still waits on is printed; with no
-answer at all, hk exits 1.
+why each plan waits. A host cordoned for repair is not waited on: the convergence names it,
+and so does a line under the state, and on stderr under a CONVERGED answer. Any other outcome
+ends the wait with that answer. A call with no answer (a cut connection, no token, an answer
+that is not the gateway's) is said on stderr and asked again 10 seconds later; a refusal ends
+the wait as the generated command's does. When N seconds have passed, the last answer is the
+answer and what it still waits on is printed; with no answer at all, hk exits 1.
 
 The answer is written as `releases wait-converged` writes it, to stdout or --response-file;
 the exit code of an answer is 0.

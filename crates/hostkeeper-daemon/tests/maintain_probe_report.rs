@@ -59,28 +59,42 @@ fn probe(run_id: &str, output: &str) -> pb::MaintenanceProbe {
     }
 }
 
-/// Proves: a Mac's daemon lists `probe` as run only when named, and a Linux host's (systemd or
-/// OpenRC) lists nothing; the report carries the list as given, beside the facts' own fields.
+/// Proves: a Mac's daemon lists `probe` and then `repair` as run only when named, and a Linux
+/// host's (systemd or OpenRC) `repair` alone; the report carries the list as given, beside the
+/// facts' own fields.
 ///
 /// Catches: a Linux host listed for a probe it has no work for (the coordinator would order it,
-/// and its hook would halt it drained with `unsupported_kind`), or a Mac not listed, which no
-/// probe could reach.
+/// and its hook would halt it drained with `unsupported_kind`), a Mac not listed for one, which
+/// no probe could reach, or a daemon that takes a repair turn and does not list `repair`, which
+/// the coordinator then never orders the coordinator's repair cordon.
 #[test]
-fn a_mac_alone_lists_probe_on_demand() {
+fn a_mac_alone_lists_probe_and_every_host_lists_repair_on_demand() {
     assert_eq!(
         on_demand_of(PlatformKind::Macos),
-        [pb::MaintenanceKind::Probe]
+        [pb::MaintenanceKind::Probe, pb::MaintenanceKind::Repair]
     );
-    assert!(on_demand_of(PlatformKind::Linux).is_empty());
-    assert!(on_demand_of(PlatformKind::Openrc).is_empty());
+    assert_eq!(
+        on_demand_of(PlatformKind::Linux),
+        [pb::MaintenanceKind::Repair]
+    );
+    assert_eq!(
+        on_demand_of(PlatformKind::Openrc),
+        [pb::MaintenanceKind::Repair]
+    );
     let scratch = Scratch::new("probe-on-demand");
     let (state, _) = dirs(&scratch);
     let mac = RunReported::new(Facts, &state, on_demand_of(PlatformKind::Macos)).report();
-    assert_eq!(mac.on_demand, [i32::from(pb::MaintenanceKind::Probe)]);
+    assert_eq!(
+        mac.on_demand,
+        [
+            i32::from(pb::MaintenanceKind::Probe),
+            i32::from(pb::MaintenanceKind::Repair)
+        ]
+    );
     assert_eq!(mac.looked_unix, LOOKED);
     assert_eq!(mac.probe, None, "no probe yet");
     let linux = RunReported::new(Facts, &state, on_demand_of(PlatformKind::Linux)).report();
-    assert!(linux.on_demand.is_empty());
+    assert_eq!(linux.on_demand, [i32::from(pb::MaintenanceKind::Repair)]);
 }
 
 /// Proves: the probe file the `probe` kind writes beside the run record is in every report from

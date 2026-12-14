@@ -76,7 +76,10 @@ fn one_schedule_drains_the_mac_probes_it_and_puts_it_back() {
     h2.report();
     assert_eq!(
         h1.last_report().on_demand,
-        [i32::from(pb::MaintenanceKind::Probe)]
+        [
+            i32::from(pb::MaintenanceKind::Probe),
+            i32::from(pb::MaintenanceKind::Repair)
+        ]
     );
     assert_eq!(probe_read_by_the_operator(&world, "h1"), None);
 

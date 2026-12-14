@@ -97,9 +97,14 @@ service Maintenance {
   // still halted. Audited `maintenance_put_back`. The reason is required (`notes_required`
   // without one) and is the put back's notes: besides the audit entry, it is written to the
   // host's hardware event log as a `note` record by the operator (`Hardware.Log`). A host of a
-  // repair run is put back so: the operator's notes say what was repaired.
+  // repair run is put back so: the operator's notes say what was repaired. A host of a repair run
+  // is put back too while its turn has not drained: waiting, staging or refused. Its daemon holds
+  // no drained service to resume, so the coordinator ends the turn at once, `done` with the reason
+  // `put back before it drained`, and the cordon ends with it; the answer is the turn ended. Should
+  // its daemon still take the order it was sent, the turn goes on from where the daemon reports
+  // it, and the put back is sent to it once it halts.
   rpc PutBack(PutBackMaintenanceHostRequest) returns (PutBackMaintenanceHostResponse) {
-    // Write: orders a halted host back into service.
+    // Write: orders a halted host back into service, or ends a repair turn that has not drained.
     option (buildrules.mcp.access) = ACCESS_WRITE;
   }
 }
@@ -142,7 +147,9 @@ enum MaintenanceRefusal {
   MAINTENANCE_REFUSAL_RUN_ENDED = 11;
   // NOT_FOUND: `RetryHost` or `PutBack` of a host the run does not hold.
   MAINTENANCE_REFUSAL_NOT_IN_RUN = 12;
-  // FAILED_PRECONDITION: `RetryHost` or `PutBack` of a host whose turn is not halted.
+  // FAILED_PRECONDITION: `RetryHost` of a host whose turn is not halted, or `PutBack` of one whose
+  // turn is not halted and is not a repair turn that has not drained (waiting, staging or
+  // refused).
   MAINTENANCE_REFUSAL_NOT_HALTED = 13;
   // INTERNAL: the run could not be read or written; nothing changed, and asking again is safe.
   MAINTENANCE_REFUSAL_STORE_FAILED = 14;
@@ -208,6 +215,14 @@ enum MaintenanceHostStep {
   MAINTENANCE_HOST_STEP_NOT_REACHED = 12;
   // Left out of the run (`skipped_because`): never ordered.
   MAINTENANCE_HOST_STEP_SKIPPED = 13;
+  // Ordered, and its daemon refuses the order that starts the turn (`reason` says why, as the
+  // daemon words it): it ran nothing and still serves. The coordinator sends the order again at
+  // each heartbeat, and the turn goes on from where the daemon then reports it once the daemon
+  // takes it. Like a staging host it holds its batch place and is ordered no package; a host of a
+  // repair run stays cordoned until it is put back (`PutBack`). Only a daemon that reports its
+  // refusals (`hostkeeper.agent.v1.MaintenanceReport.refused`) is shown so; an older one's turn
+  // stays `staging`.
+  MAINTENANCE_HOST_STEP_REFUSED = 14;
 }
 
 // Why a host, or a kind of it, is left out of a run.
@@ -340,7 +355,7 @@ message RetryMaintenanceHostResponse {
 message PutBackMaintenanceHostRequest {
   // The run's id.
   string run_id = 1;
-  // The halted host, by node id.
+  // The halted host, or the host of a repair run whose turn has not drained, by node id.
   string host_id = 2;
   // Why, and what was done: required (`notes_required` when empty or blank). The audit entry
   // carries it, and the host's hardware event log keeps it as a `note` record, its message cut to
@@ -413,7 +428,9 @@ message MaintenanceHost {
   // Why it is left out: with `skipped` the whole host, otherwise a kind of the run left out of
   // `kinds`; the first cause found when there are several; unspecified when nothing is.
   MaintenanceSkip skipped_because = 7;
-  // With `halted` or `deferred`: why, as its daemon words it (the step and the exit code), at most
+  // With `halted` or `deferred`: why, as its daemon words it (the step and the exit code); with
+  // `refused`: the daemon's refusal token, then `: ` and what it says of it; with `done` after an
+  // operator put back a repair turn that had not drained: `put back before it drained`. At most
   // 256 bytes; empty otherwise.
   string reason = 8;
 }

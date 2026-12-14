@@ -451,6 +451,20 @@ add a `FixtureVersion` to `Scenario::start` (`tests/e2e/scenario.rs`): its versi
 (chosen at run time) and whether its `verify` fails; the scenario builds, signs and publishes it
 with the others. Nothing binary is committed.
 
+`hello_linux.rs` runs hello's `.deb` (`examples/hello`) through the same rig, with the program
+under test of the role `hello` (`tests/shared/programs.rs`; by default the test build
+`hello-e2e`, which serves the version of the file `usr/lib/hello/version` of the test's `.deb`)
+at `/usr/lib/hello/hello`, its two units `hello@a.service` and `hello@b.service` and its hook
+command. The test refuses to run on a host that already has hello's program, units or package.
+The tests:
+
+- `hello_installs_and_slot_a_serves_the_installed_version`: the install of `1.0.0`, which slot
+  `a` serves;
+- `hello_updates_to_the_second_version_on_the_other_slot`: the update to `1.1.0`, which slot `b`
+  serves while `a` is stopped;
+- `hello_update_to_the_failing_build_is_rolled_back`: `1.2.0-fail-ready`, whose server answers
+  `/readyz` with 503, is rolled back (reason `not_ready`) and `1.1.0` serves again.
+
 ### The cross-release rig
 
 `self_update_across_releases.rs` runs hostkeeper's update of itself from a **published release** to

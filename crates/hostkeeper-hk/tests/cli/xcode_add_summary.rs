@@ -301,7 +301,8 @@ fn a_window_with_no_end_says_so() {
 }
 
 /// Proves: a Mac in an open run that does not take `xcode` says `in run <id>, which does not take
-/// Xcode: schedule after it ends`; a Mac already in its turn says the same of its turn; a Mac
+/// Xcode: schedule after it ends`; a Mac already in its turn (ordered, and its daemon refusing the
+/// order: `refused` is a turn that has started) says the same of its turn; a Mac
 /// whose turn was deferred is offered again and takes the release; a Mac of a group the run is
 /// halted in waits for the halted host; and none of these has a schedule line, while the group of
 /// a Mac whose turn is done has one.
@@ -332,7 +333,7 @@ fn a_mac_in_a_run_that_does_not_take_xcode_has_no_schedule_line() {
                 proto::MaintenanceHostStep::Waiting,
                 &[agent::MaintenanceKind::Macos],
             ),
-            turn("mac-02", proto::MaintenanceHostStep::Staging, &[XCODE]),
+            turn("mac-02", proto::MaintenanceHostStep::Refused, &[XCODE]),
             turn("mac-03", proto::MaintenanceHostStep::Deferred, &[XCODE]),
             turn("mac-04", proto::MaintenanceHostStep::Done, &[XCODE]),
         ],

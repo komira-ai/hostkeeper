@@ -131,7 +131,7 @@ fn go_on() -> String {
 /// `--remote-name-all`) or its URL (a whole `$NAME` whose value the step's, the job's or the
 /// workflow's `env:` sets to a release asset). A download of this repository's own releases
 /// (set-desired.yml's and hello-desired.yml's, by their tags), a `$NAME` no `env:` sets, and a
-/// check of a file no curl of the job writes (a trusted root gh prints) are not pinned downloads.
+/// check of a file no curl of the job writes (a file a tool printed) are not pinned downloads.
 /// Catches: a new pinned tool downloaded without the cache, in any spelling of curl's output or
 /// URL, and a rule that holds a step that downloads no pinned file to it.
 #[test]

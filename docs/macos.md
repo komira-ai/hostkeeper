@@ -707,19 +707,20 @@ and the directories that hold them (each 0755, as macOS has them already; `/usr/
 - `/usr/local/lib/hostkeeper/gh`, mode 0755, the pinned darwin-arm64 `gh` that checks each
   package's attestation;
 - `/usr/local/lib/hostkeeper/trusted_root.json`, mode 0644, the Sigstore trusted root that `gh`
-  checks it against, as the pinned `gh attestation trusted-root` printed it when the pkg was built.
+  checks it against: the committed `packaging/sigstore/trusted_root.json` of the release's commit,
+  the same bytes every Linux package of the release carries.
 
 `/etc` and `/var` are links into `/private` on macOS, so the payload holds the log directory and
 the newsyslog file under `private/` (`/private/var/log/hostkeeper`, `/private/etc/newsyslog.d/hostkeeper.conf`): a
 directory named `var` or `etc` in the payload would stand in place of the link.
 
 `gh` and the trusted root are under `/usr/local` because `/usr` is read-only on a Mac; a Linux
-host keeps them under `/usr/lib/hostkeeper`. The workflow that builds the pkg pins both: it
+host keeps them under `/usr/lib/hostkeeper`. The workflow that builds the pkg pins `gh`: it
 downloads `gh` and checks the download against the version and SHA-256 in the workflow, the same
-way it pins its other tools, then prints the trusted root with that `gh` and checks it against its
-own pinned SHA-256. Nothing is downloaded at install. A change of either pin is a pull request; a
-trusted root that Sigstore or GitHub have changed since the pin fails the build of the pkg until
-the pin is moved.
+way it pins its other tools. The trusted root is the committed file, so a rotation of a Sigstore or
+GitHub key never stops the build of the pkg; `trusted-root.yml` opens an issue when the live root
+moves, and a pull request refreshes the committed one ([Refreshing the trusted
+root](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/verify-a-release.md#refreshing-the-trusted-root)). Nothing is downloaded at install.
 
 The daemon on a Mac reads the CA bundle its package fetch trusts from `/etc/ssl/cert.pem`, the
 system roots macOS keeps there, which the pkg does not install. (A Linux host reads

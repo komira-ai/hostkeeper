@@ -136,7 +136,7 @@ swc_ecma_parser = { version = "=47.0.0", default-features = false, features = ["
 rustix = "1.1.5"
 # The YAML parser the workflow lint (crates/xtask/tests/workflows) reads each workflow with.
 saphyr-parser = "0.1.0"
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.151"
 # The sockets of `pxe serve`, set up before they are bound: SO_REUSEADDR, SO_BROADCAST
 # and SO_BINDTODEVICE (`--interface`), which neither std nor rustix sets. Already in the tree

@@ -61,10 +61,32 @@ message MaintenanceReport {
   // What the last `probe` of the host read, as its daemon keeps it until the next one; absent
   // before the host's first probe, and from a daemon that has no `probe`.
   optional MaintenanceProbe probe = 10;
-  // The kinds this daemon runs only when an operator names them in a run, never reported due:
-  // `MAINTENANCE_KIND_PROBE` on a Mac. Each at most once, at most 4; empty from a daemon of an
-  // earlier release, which the coordinator never orders such a kind.
+  // The kinds this daemon runs only when a run names them, never reported due:
+  // `MAINTENANCE_KIND_PROBE` on a Mac, which an operator names, and `MAINTENANCE_KIND_REPAIR` on
+  // every platform, which only the coordinator names. Each at most once, at most 4; empty from a
+  // daemon of an earlier release, which the coordinator never orders such a kind.
   repeated MaintenanceKind on_demand = 11;
+  // The daemon's last refusal of a `maintain` order, while the order it refused is the last one it
+  // was given: a `maintain` it then takes (or answers from the record it holds) ends it. Absent
+  // when the last order was not refused, and from a daemon of an earlier release, whose refusals
+  // stay in its own log. Kept in memory only, so a daemon that starts again holds none until it is
+  // given the order again.
+  optional MaintainRefusal refused = 12;
+}
+
+// A `maintain` order the daemon refused, and why: it wrote no run record and runs nothing of it.
+message MaintainRefusal {
+  // The order's run id (`Maintain.run_id`), at most 64 bytes.
+  string run_id = 1;
+  // The order's id (`Order.order_id`), at most 64 bytes.
+  string order_id = 2;
+  // The order's try (`Order.try`).
+  uint64 order_try = 3;
+  // The daemon's refusal token (`busy`, `release_unreadable`, `invalid_order`, ...), at most 64
+  // bytes.
+  string refusal = 4;
+  // What the daemon says of it (never a secret), at most 256 bytes, cut at a character's boundary.
+  string detail = 5;
 }
 
 // What a `probe` read on the host: each program of the daemon's fixed list, run by the maintenance
@@ -236,8 +258,9 @@ enum MaintenanceKind {
   MAINTENANCE_KIND_PROBE = 5;
   // A repair cordon (docs/design/host-health-alerts.md section 6): the coordinator's own, never an
   // operator's: the host is drained and held, with no apply step, until an operator puts it back.
-  // Ordered only to a daemon that announced `host-health-v1`; never due, and refused
-  // `invalid_request` when an operator names it.
+  // Ordered only to a daemon that lists it in `MaintenanceReport.on_demand` (a daemon that
+  // announced `host-health-v1` before it lists this kind does not know it, and refuses the order
+  // `invalid_order`); never due, and refused `invalid_request` when an operator names it.
   MAINTENANCE_KIND_REPAIR = 6;
 }
 

@@ -1,0 +1,49 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
+
+# hello in Mojo (docs/design/mojo-hostkeeper.md, step H5): the port of examples/hello, the example service, with
+# its update hook on komira's `hostkeeper_hook`, its command line on `cli_flags` and its server on `http_server`.
+# The Rust hello beside it is unchanged.
+#
+# `buck2 build //examples/hello/mojo:hello_lib` runs every test of `test_srcs` and the examples of README.md, and
+# makes the package only once they all pass; `:hello` is the program, whose `main` forwards to the package.
+mojo_library(
+    name = "hello_lib",
+    srcs = glob(["hello/*.mojo"]),
+    import_name = "hello",
+    # Nothing publishes this package: it is built into the program below.
+    conda = False,
+    # The Mojo libraries this package imports; the rule carries their closure to the compiler.
+    deps = [
+        "komira//src/async_rt:async_rt",
+        "komira//src/cli_flags:cli_flags",
+        "komira//src/fs:fs",
+        "komira//src/hostkeeper_hook:hostkeeper_hook",
+        "komira//src/http_core:http_core",
+        "komira//src/http_server:http_server",
+        "komira//src/json:json",
+        "komira//src/supervisor:supervisor",
+        "komira//src/toml:toml",
+    ],
+    test_deps = [
+        "komira//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "tests/test_cli.mojo",
+        "tests/test_conformance.mojo",
+        "tests/test_ports.mojo",
+        "tests/test_program.mojo",
+        "tests/test_record.mojo",
+        "tests/test_server.mojo",
+        "tests/test_settings.mojo",
+        "tests/test_steps.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+mojo_binary(
+    name = "hello",
+    srcs = ["main/hello_main.mojo"],
+    main = "main/hello_main.mojo",
+    deps = [":hello_lib"],
+    visibility = ["PUBLIC"],
+)

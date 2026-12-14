@@ -25,9 +25,10 @@
 //!
 //! `gh` and the trusted root are at the paths the daemon reads on a Mac
 //! (`hostkeeper_daemon::cli::HostFiles`). This verb takes both as files and pins neither: the job
-//! that builds the pkg downloads `gh` and prints the trusted root with it, each checked against
-//! the SHA-256 pinned in the workflow (`cargo xtask install-tool --sha256`), and nothing is
-//! downloaded at install.
+//! that builds the pkg downloads `gh` and checks it against the SHA-256 pinned in the workflow
+//! (`cargo xtask install-tool --sha256`), gives the committed
+//! `packaging/sigstore/trusted_root.json` as the trusted root, the bytes every Linux package of
+//! the release carries too, and nothing is downloaded at install.
 //!
 //! `/etc` and `/var` are symbolic links into `/private` on macOS, so the payload holds the last
 //! two under `private/` ([`payload_of`]), the paths the links lead to: a payload directory named
@@ -268,7 +269,7 @@ pub(crate) struct Sources {
     pub(crate) binary: PathBuf,
     /// The pinned darwin-arm64 `gh`.
     pub(crate) gh: PathBuf,
-    /// The Sigstore trusted root, as the pinned `gh attestation trusted-root` prints it.
+    /// The Sigstore trusted root, as `gh attestation trusted-root` prints it.
     pub(crate) trusted_root: PathBuf,
 }
 

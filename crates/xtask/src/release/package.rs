@@ -7,7 +7,7 @@
 
 pub(super) mod elf;
 pub(super) mod linux_check;
-pub(super) mod nfpm_stage;
+pub(crate) mod nfpm_stage;
 
 /// Why a package other than hello takes no `--fail-ready`: only hello has that flag
 /// to give its units.

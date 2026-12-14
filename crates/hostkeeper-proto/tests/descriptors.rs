@@ -171,7 +171,7 @@ const FILES: usize = 18;
 const MESSAGES: usize = 303;
 
 /// The fields of those messages, the members of a `oneof` included; a `map<..>` field is one.
-const FIELDS: usize = 1044;
+const FIELDS: usize = 1045;
 
 /// The decoded set.
 fn pool(bytes: &[u8]) -> DescriptorPool {

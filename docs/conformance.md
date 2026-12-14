@@ -108,4 +108,6 @@ workspace and has exactly the dependency line above. The test
 page, the line in that crate and this release's version agree, copies the crate to a scratch
 directory, and builds and runs it offline with the line's source (`git` and `tag`) replaced by a path to
 the checkout and its features as written. Its test runs the
-harness against the example hook of `hostkeeper-hook`.
+harness against the example hook of `hostkeeper-hook`. The copy starts from this workspace's
+`Cargo.lock`, so it builds the versions the workspace locks (cargo keeps a locked version even after
+crates.io yanks it) and the test fails if cargo locks any package differently.

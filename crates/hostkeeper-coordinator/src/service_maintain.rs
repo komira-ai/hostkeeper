@@ -1,7 +1,8 @@
 //! A heartbeat's maintenance ([`crate::decide_maintenance`]): the bake of a host whose turn is
 //! done, counted from the heartbeat before its report is read; the host's turn of a run as its
-//! daemon reports it, stored before anything is decided; then the `maintain` the host is sent, or
-//! the package orders it is not given.
+//! daemon reports it (its run record, else its refusal of the turn's order), stored before
+//! anything is decided; then the `maintain` the host is sent, or the package orders it is not
+//! given.
 //!
 //! The host's `macos` left out by its report ([`decide_maintenance::Verdict::Skip`]) is stored the
 //! same way, in place of an order.
@@ -60,7 +61,9 @@ fn entry(action: &str, id: &HostId, group: &str, run_id: &str, then: &str) -> Au
 
 impl Coordinator {
     /// Stores the host `id`'s turn as its daemon's last kept report says it, when that differs
-    /// from what the run holds ([`decide_maintenance::folded`]), audited `maintenance_step`, and
+    /// from what the run holds: by its run record ([`decide_maintenance::folded`]), else by its
+    /// refusal of the turn's order ([`decide_maintenance::refused`]), audited `maintenance_step`
+    /// with the step as it is shown (`refused` for a refusal), and
     /// refreshes the marks of `fleet` from it, so the packages of this heartbeat are decided over
     /// the turn as stored ([`crate::fleet::Marks::in_maintenance`]): a host whose turn ended here
     /// takes its place in its plans again at once. A change that cannot be stored is logged, and
@@ -70,11 +73,12 @@ impl Coordinator {
         let Some((r, h, turn, run_id)) = self.ops.read(|state| {
             let runs = &state.maintenance_runs;
             decide_maintenance::folded(runs, fleet.node(id), id, unix_now)
+                .or_else(|| decide_maintenance::refused(runs, fleet.node(id), id, unix_now))
                 .map(|(r, h, turn)| (r, h, turn, runs[r].id.clone()))
         }) else {
             return;
         };
-        let then = format!(" {}", turn.step.as_str());
+        let then = format!(" {}", turn.shown_step());
         let audit = entry(MAINTENANCE_STEP, id, &turn.host_group, &run_id, &then);
         let stored = self.ops.change(Write::BeforeMemory, audit, |state| {
             if let Some(held) = state
@@ -349,6 +353,10 @@ mod turns_tests;
 #[cfg(test)]
 #[path = "maintenance_packages_tests.rs"]
 mod packages_tests;
+
+#[cfg(test)]
+#[path = "maintenance_repair_end_tests.rs"]
+mod repair_end_tests;
 
 #[cfg(test)]
 #[path = "maintenance_repair_tests.rs"]

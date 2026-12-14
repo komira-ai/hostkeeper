@@ -585,8 +585,9 @@ pub fn host_links(
 /// under `scope` (`--maintenance-linux-scope`), leaving out the packages of the daemon's own
 /// `placed.json` ([`crate::Placement`] of its context), timed by `clock` and run on `dispatch`;
 /// none when there is no collector, which then announces and sends nothing. The report carries
-/// the run state of the host's maintenance turn, the host's last probe and, on a Mac (`kind`),
-/// `probe` as a kind run only when named ([`RunReported`], [`on_demand_of`]).
+/// the run state of the host's maintenance turn, the host's last probe, the kinds run only when
+/// named (`repair`, and `probe` on a Mac (`kind`)) and the daemon's last refusal of a `maintain`
+/// order ([`RunReported`], [`on_demand_of`], [`RunReported::with_refusals`]).
 pub fn maintenance_source(
     daemon: &Arc<Daemon>,
     kind: PlatformKind,
@@ -605,11 +606,10 @@ pub fn maintenance_source(
         log,
     )
     .map(|facts| {
-        Arc::new(RunReported::new(
-            facts,
-            &daemon.ctx().dirs.state,
-            on_demand_of(kind),
-        )) as Arc<dyn MaintenanceSource>
+        Arc::new(
+            RunReported::new(facts, &daemon.ctx().dirs.state, on_demand_of(kind))
+                .with_refusals(Arc::clone(daemon.ctx().maintenance.refusals())),
+        ) as Arc<dyn MaintenanceSource>
     })
 }
 

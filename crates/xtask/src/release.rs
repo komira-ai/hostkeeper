@@ -90,7 +90,7 @@ pub(crate) mod native;
 pub(crate) mod netboot;
 #[cfg(test)]
 mod no_network;
-mod package;
+pub(crate) mod package;
 mod pkg_signature;
 mod plan;
 pub(crate) mod ports;
@@ -313,7 +313,8 @@ pub(crate) enum Verb {
         /// Required for hostkeeper; refused for hello.
         #[arg(long)]
         gh: Option<PathBuf>,
-        /// The Sigstore trusted root, as the pinned `gh attestation trusted-root` prints it:
+        /// The Sigstore trusted root, as `gh attestation trusted-root` prints it (a release
+        /// gives the committed `packaging/sigstore/trusted_root.json`):
         /// `/usr/local/lib/hostkeeper/trusted_root.json` in hostkeeper's pkg. Required for
         /// hostkeeper; refused for hello.
         #[arg(long)]

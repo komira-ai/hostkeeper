@@ -19,6 +19,8 @@
 //! `merge_queue_tests.rs`; those of `advisories.yml`, the advisory
 //! monitor, in `advisories.rs`; those of `release-red.yml`, the alert of a red run of a suite that
 //! holds no release, in `release_red.rs`.
+//! Those of the Sigstore trusted root (every package carries the committed one, and
+//! `trusted-root.yml` alone fetches the live one), in `trusted_root.rs`.
 
 mod advisories;
 mod blackbox;
@@ -115,6 +117,7 @@ mod template_doc;
 mod template_doc_tests;
 #[path = "../../src/testdir.rs"]
 mod testdir;
+mod trusted_root;
 mod verify_doc;
 mod verify_doc_tests;
 mod xtask_calls;
