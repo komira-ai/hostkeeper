@@ -6,14 +6,15 @@
 //! signed apt repository of the fixture service, and a QEMU guest
 //! ([`guest`]). Every wait is on a progress event ([`events`]): a line of the guest's serial
 //! console, of `pxe`'s log or of the router's DHCP, or an answer of the operator API;
-//! each ends on its event or on the end of the guest, and the job's `timeout-minutes` is the
-//! only bound.
+//! each ends on its event, on the end of the guest, or on its own bound ([`events::LOOKS`]
+//! looks, [`events::EMULATED_LOOKS`] for the arm64 guest QEMU emulates), failing with what it
+//! last saw.
 //!
 //! What the tests keep, passed or failed, is under `target/privileged-artifacts/<test>/`: the
 //! guest's console, the logs of `pxe`, of the router's DHCP and of the coordinator,
 //! and what a test keeps with [`Rig::keep`].
-//! [`router::Router`] and [`events::Lines`] need no root; `tests/net_install_rig.rs` runs them in
-//! the pull-request set.
+//! [`router::Router`], [`events::Lines`] and the bounds of [`events::Bus`]'s waits need no root;
+//! `tests/net_install_rig.rs` runs them in the pull-request set.
 
 #![allow(
     dead_code,
@@ -104,7 +105,12 @@ impl Rig {
             .join(test);
         fs::create_dir_all(&artifacts).expect("the artifacts directory");
         let lan = Lan::new(tag, net);
-        let bus = Bus::default();
+        // A guest under KVM (x86-64) has the default bound; one QEMU emulates (arm64, TCG), a
+        // longer one.
+        let bus = match machine.arch {
+            guest::Arch::X86_64 => Bus::default(),
+            guest::Arch::Arm64 => Bus::bounded(events::EMULATED_LOOKS, events::PAUSE),
+        };
         let sink = Arc::new(LineSink::new(&bus, &artifacts.join("router-dhcp.log")));
 
         let coordinator = Coordinator::start_on_lan(&scratch, &[], lan.host());
@@ -377,8 +383,8 @@ impl Rig {
     }
 
     /// The pending request that matches the guest's record and claims the guest's UUID and
-    /// serial, once there is one other than those of `seen` (their key hashes).
-    pub fn wait_request(&mut self, seen: &[String]) -> Value {
+    /// serial, once there is one.
+    pub fn wait_request(&mut self) -> Value {
         let host = self.host_id;
         let (uuid, serial) = (self.guest.machine().uuid, self.guest.machine().serial);
         let coordinator = &self.coordinator;
@@ -387,10 +393,7 @@ impl Rig {
                 let pending = coordinator.pending()?;
                 pending
                     .iter()
-                    .find(|r| {
-                        r["recordHostId"] == host
-                            && !seen.iter().any(|s| r["keySha256"] == s.as_str())
-                    })
+                    .find(|r| r["recordHostId"] == host)
                     .cloned()
                     .map(|request| {
                         assert_eq!(
@@ -425,8 +428,8 @@ impl Rig {
             .0
     }
 
-    /// Gives the installed guest what the fixture service's install needs of a host: the channel's
-    /// CA in its CA bundle, which apt's `https` reads when the daemon's tools fetch the apt
+    /// Gives the installed guest what the fixture service's install needs of a host, before the
+    /// service is ordered to it: the channel's CA in its CA bundle, which apt's `https` reads when the daemon's tools fetch the apt
     /// repository the channel serves, by the operator account over SSH.
     pub fn trust_channel(&mut self) {
         let ssh = &self.ssh;
@@ -439,6 +442,20 @@ impl Rig {
             ca.as_bytes(),
         )
         .unwrap_or_else(|e| panic!("on the guest: {e}"));
+    }
+
+    /// Keeps, as `name` beside the logs, what the installed guest shows of the fixture service
+    /// and of the daemon that observes it, read by the operator account over SSH: the unit's
+    /// state and journal, the running executable against the file dpkg placed and the copy the
+    /// daemon sealed (whose digest confirms the running version), the package's dpkg status, the
+    /// daemon's journal and the apt sources. A read that fails is kept as its error: this is
+    /// for the job's artifacts, and asserts nothing.
+    pub fn keep_fixture_state(&self, name: &str) {
+        let kept = match self.ssh.output("sudo sh -s", FIXTURE_STATE.as_bytes()) {
+            Ok(out) => out,
+            Err(why) => why.into_bytes(),
+        };
+        self.keep(name, &kept);
     }
 
     /// The guest's `/etc/machine-id`: which installed system is running.
@@ -481,27 +498,49 @@ impl Drop for Rig {
     }
 }
 
+/// The shell script [`Rig::keep_fixture_state`] runs on the guest as root. Every command runs
+/// whatever the one before it ended with.
+const FIXTURE_STATE: &str = "exec 2>&1
+unit=hostkeeper-ci-fixture.service
+echo '# systemctl status'; systemctl status --no-pager --full \"$unit\"
+echo '# systemctl show'; systemctl show --no-pager -p ActiveState,SubState,MainPID,ExecMainStatus,NRestarts \"$unit\"
+echo '# the unit journal'; journalctl --no-pager -u \"$unit\"
+pid=$(systemctl show -p MainPID --value \"$unit\")
+echo \"# the running executable of pid $pid\"; ls -l \"/proc/$pid/exe\"; sha256sum \"/proc/$pid/exe\"
+echo '# the placed program'; sha256sum /usr/bin/hostkeeper-ci-fixture
+echo '# the packages directory'; find /var/lib/hostkeeper/packages/hostkeeper-ci-fixture -maxdepth 4 -ls
+find /var/lib/hostkeeper/packages/hostkeeper-ci-fixture -path '*usr/bin/hostkeeper-ci-fixture' -exec sha256sum {} +
+echo '# dpkg'; dpkg-query -W -f='${Status} ${Version}\\n' hostkeeper-ci-fixture
+echo '# the daemon journal'; journalctl --no-pager -u hostkeeper.service | tail -n 400
+echo '# apt sources'; head -n 50 /etc/apt/sources.list /etc/apt/sources.list.d/*
+true
+";
+
 /// The unit the fixture package runs: the fixture's `serve`, as its main process.
 const SERVICE_UNIT: &str = "[Unit]\nDescription=the network-install test's fixture service\n\n\
      [Service]\nType=exec\nExecStart=/usr/bin/hostkeeper-ci-fixture serve\n\n[Install]\n\
      WantedBy=multi-user.target\n";
 
+/// The fixture service's unit, as the guest's systemd names it.
+pub const SERVICE_UNIT_NAME: &str = "hostkeeper-ci-fixture.service";
+
 /// Publishes the fixture package in `repo` and gives the entry that orders it: its program the
-/// fixture of this build (also its hook), its file under `/etc/hostkeeper-ci-fixture`, its unit in
+/// fixture of this build, its file under `/etc/hostkeeper-ci-fixture`, its unit in
 /// `/usr/lib/systemd/system`, for the host's architecture (the machine's of the x86-64 test).
 /// Serve the repository's files ([`Channel::serve_tree`]) after it.
+///
+/// The entry names no hook, so the daemon's built-in steps install it, and its built-in
+/// `cutover` starts the unit and waits for it to be live (docs/design/packages-repositories.md,
+/// "The first deploy"). With a hook, `cutover` is the hook's, and the fixture's hook starts
+/// nothing: the unit, enabled by its `[Install]` link, would start only at the guest's next boot,
+/// and the host would never serve.
 pub fn fixture(repo: &AptRepo) -> Target {
     let program = fs::read(FIXTURE).expect("the fixture program");
     let published = repo.publish(&Deb {
         package: SERVICE.to_owned(),
         version: VERSION.to_owned(),
         files: vec![
-            File::new("usr/bin/hostkeeper-ci-fixture", program.clone(), 0o755),
-            File::new(
-                &format!("usr/lib/{SERVICE}/hostkeeper-hook"),
-                program,
-                0o755,
-            ),
+            File::new("usr/bin/hostkeeper-ci-fixture", program, 0o755),
             File::new(
                 "usr/lib/systemd/system/hostkeeper-ci-fixture.service",
                 SERVICE_UNIT,
@@ -518,10 +557,8 @@ pub fn fixture(repo: &AptRepo) -> Target {
         repository: repositories::ENTRY.to_owned(),
         run: vec![format!("{SERVICE}.service")],
         health_url: None,
-        params: [("fixture.mode".to_owned(), aptrepo::text("ok"))]
-            .into_iter()
-            .collect(),
-        hook_command: vec![format!("/usr/lib/{SERVICE}/hostkeeper-hook")],
+        params: std::collections::BTreeMap::new(),
+        hook_command: Vec::new(),
         steps: StepBounds {
             prepare: 60,
             cutover: 60,
