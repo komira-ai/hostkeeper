@@ -63,6 +63,7 @@ docs_site(
     tools = {
         "hk": "//crates/hostkeeper-hk:hk",
         "hk-mcp": ":hk_mcp",
+        "hk-mcp.catalog.json": ":hk_mcp_catalog",
     },
     interpreters = {"sh": "buildrules//rules/pins:busybox"},
     pages = [
@@ -88,6 +89,15 @@ program(
     name = "hk_mcp",
     bin = ":docs_mcp",
     exe = "docs-mcp",
+)
+
+# The catalog of `:docs_mcp` as a tool of its own, `hk-mcp.catalog.json` of docs/mcp.md's blocks: the block names it by that path with
+# `--catalog`, so the file the server reads is a declared input of the block's action by its own path, not a file found beside the
+# server's resolved path (which, on the farm, the docs_blocks action of docs/mcp.md did not have: protomcp said FileNotFound).
+program(
+    name = "hk_mcp_catalog",
+    bin = ":docs_mcp",
+    exe = "docs-mcp.catalog.json",
 )
 
 # The end-to-end test of the MCP server (crates/hostkeeper-contract/tests/bin/mcp.rs): it starts the server the way the `.mcp.json`

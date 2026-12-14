@@ -19,12 +19,15 @@ request's JSON Schema before anything runs, and its result is the coordinator's 
 
 The server's first line on stderr says how many tools it lists, and whether the writes are among them. Started with no request on
 its standard input, it says that line and ends; here is the part of it after the counts, without and with `--allow-writes` (a server
-that refuses to start says why on that line instead, and the block prints it whole):
+that refuses to start says why on that line instead, and the block prints it whole). Installed, `hk-mcp` reads its catalog from
+`hk-mcp.catalog.json` beside it; this block names the catalog the build made with `--catalog`:
 
 ```sh
-started=$(hk-mcp serve --call hk < /dev/null 2>&1) || true
+bin=$(command -v hk-mcp)
+catalog="${bin%/*}/hk-mcp.catalog.json"
+started=$(hk-mcp serve --catalog "$catalog" --call hk < /dev/null 2>&1) || true
 echo "${started##*tools listed, }"
-started=$(hk-mcp serve --call hk --allow-writes < /dev/null 2>&1) || true
+started=$(hk-mcp serve --catalog "$catalog" --call hk --allow-writes < /dev/null 2>&1) || true
 echo "${started##*tools listed, }"
 ```
 

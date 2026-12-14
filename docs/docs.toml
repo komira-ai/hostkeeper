@@ -113,6 +113,12 @@ kind = "command"
 name = "hk-mcp"
 kind = "command"
 
+# The catalog of `:docs_mcp`, on the PATH of every block as a file of its own, which docs/mcp.md's block gives the server with
+# `--catalog`.
+[[binding]]
+name = "hk-mcp.catalog.json"
+kind = "command"
+
 # The languages of blocks that are shown and not run, each with why. A block of sh runs under busybox, or is parsed alone when it is
 # `sh no_run`; a block of toml or json is checked as one whole document; text is only shown.
 [code]
