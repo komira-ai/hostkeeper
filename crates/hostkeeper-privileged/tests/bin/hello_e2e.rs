@@ -1,14 +1,17 @@
 //! `hello-e2e`: the program the hello `.pkg` of `tests/device_mac_e2e.rs` installs at
-//! `/Library/Application Support/hello/bin/hello`. It is hello: the update hook (`update-hook
-//! <step>`, or a step as the first word) and every other command line are `hello::main`,
-//! unchanged. Only the server differs, in the version it answers `/version` with: hello answers
+//! `/Library/Application Support/hello/bin/hello`, and the hello `.deb` of `tests/hello_linux.rs`
+//! at `/usr/lib/hello/hello` (the program under test of the role `hello`). It is hello: the
+//! update hook (`update-hook <step>`, or a step as the first word) and every other command line
+//! are `hello::main`, unchanged. Only the server differs, in the version it answers `/version`
+//! with: hello answers
 //! the version it was compiled as (or that followed by `-fail-ready` when started with
 //! `--fail-ready`), which is one version for every good package a test builds from one binary,
 //! so its own `verify` would refuse every update but one as `wrong_version`. This program answers
-//! with the version the package says, the file `version` of the service's directory
-//! (`<exe>/../../version`, which the package installs beside `bin/`), the version the daemon
-//! installed, which is what a release build of hello answers too. A program of the tests, not
-//! shipped.
+//! with the version the package says, the file `version` of the service's directory, the version
+//! the daemon installed, which is what a release build of hello answers too: in the `.pkg` layout
+//! (macOS) `<exe>/../../version`, which the package installs beside `bin/`; in the `.deb` layout
+//! (Linux, the program in the directory it shares with the file) `<exe dir>/version`, which the
+//! test's `.deb` installs at `usr/lib/hello/version`. A program of the tests, not shipped.
 
 use std::ffi::OsString;
 use std::fs;
@@ -53,16 +56,26 @@ fn serve(port: u16, fail_ready: bool) -> ExitCode {
     ExitCode::from(1)
 }
 
-/// The text of the file `version` two directories above the executable, the links on the way
-/// resolved, without its line end.
+/// The directory of the file `version` for the executable `exe`, links resolved: on Linux the
+/// executable's own directory (`usr/lib/hello/`, the `.deb`'s), elsewhere the directory above its
+/// `bin/` (the `.pkg`'s).
+fn version_dir(exe: &Path) -> Option<&Path> {
+    let dir = exe.parent()?;
+    if cfg!(target_os = "linux") {
+        Some(dir)
+    } else {
+        dir.parent()
+    }
+}
+
+/// The text of the file `version` of the package's directory ([`version_dir`]), without its line
+/// end.
 fn packaged_version() -> Result<String, String> {
     let exe = std::env::current_exe()
         .and_then(|path| path.canonicalize())
         .map_err(|e| format!("cannot find the executable: {e}"))?;
-    let dir = exe
-        .parent()
-        .and_then(Path::parent)
-        .ok_or_else(|| format!("{} is not in a package's bin directory", exe.display()))?;
+    let dir = version_dir(&exe)
+        .ok_or_else(|| format!("{} is not in a package's directory", exe.display()))?;
     let file = dir.join("version");
     let text =
         fs::read_to_string(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;

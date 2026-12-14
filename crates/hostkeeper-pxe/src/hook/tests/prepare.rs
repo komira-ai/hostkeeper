@@ -33,7 +33,7 @@ fn prepare_fetches_and_seals_the_target_version() {
     assert_eq!(
         ended.err,
         format!(
-            "pxe prepare: sealed {}: hostkeeper 1.2.3, Ubuntu 24.04.5, linux-arm64 and linux-x86_64\n",
+            "pxe prepare: sealed {}: hostkeeper 1.2.3, Ubuntu 26.04.1, linux-arm64 and linux-x86_64\n",
             setup.boot.join(VERSION).display()
         )
     );

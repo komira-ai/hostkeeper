@@ -364,7 +364,7 @@ fn repair_turn(rig: &Rig, host: &str, step: Step) {
 }
 
 /// Proves: a host within the wait that follows its deferral of the desired version is counted
-/// `deferred`, but not while a repair run cordons it (its turn waiting or halted), when the
+/// `deferred`, but not while a repair run cordons it (its turn ordered or halted), when the
 /// convergence names it in repair instead; once its turn is done (put back), it is counted
 /// `deferred` again and named in repair no longer.
 ///
@@ -386,7 +386,7 @@ async fn a_deferred_host_is_not_counted_deferred_while_cordoned_for_repair() {
     let deferred = |rig: &Rig| convergence(rig, "other")["hosts"]["deferred"].as_u64();
     assert_eq!(deferred(&rig), Some(1));
 
-    for step in [Step::Waiting, Step::Halted] {
+    for step in [Step::Staging, Step::Halted] {
         repair_turn(&rig, "d1", step);
         let c = convergence(&rig, "other");
         assert_eq!(c["hosts"]["deferred"].as_u64().unwrap_or(0), 0, "{step:?}");

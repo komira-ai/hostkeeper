@@ -351,8 +351,8 @@ heartbeat's 16 KiB and stored for free in the host's last beat (Built: `fleet_ho
   restarts if needed, puts back"), takes a reason, and calls `Maintenance.Schedule` like the form.
 - **Maintenance page** (New, `ui/pages/maintenance.js`, in the Manage menu): per group, the hosts and what is due; the Xcode store, the release waiting for a push (with the `hk xcode add <version>` line to copy) and, if a fetcher is configured, its state (with "sign in on the fetcher" and a link to its Desktop
 page when it needs one); the
-  runs, each with its hosts and their step (waiting, staging, draining since, applying, rebooting, checking, putting back, done, deferred,
-  halted), refreshed by `ctx.every`. A rebooting host links its **Console** (Linux, Serial over LAN, Built: `ui/pages/serialconsole.js`)
+  runs, each with its hosts and their step (waiting, staging, refused with its daemon's words, draining since, applying, rebooting,
+  checking, putting back, done, deferred, halted), refreshed by `ctx.every`. A rebooting host links its **Console** (Linux, Serial over LAN, Built: `ui/pages/serialconsole.js`)
   or **Desktop** (Mac, Built: `ui/pages/desktop.js`; a Mac's screen returns only after it boots, so the page is opened again then).
 - **Schedule** (a form on the host and Maintenance pages): what (the kinds that are due, all ticked), where (this host, a group, or the
   hosts ticked), when (**now**, or a **window** with a start and an end in the operator's local time, stored as Unix seconds), **batch**
@@ -591,6 +591,7 @@ group starts.
 | deferred (stage failed, or the drain deadline passed) | no | no | goes on | offered again after the others, while the window is open |
 | halted | yes | yes | halted: no new host | Retry, Put back, or Cancel (the host stays halted and cordoned until Put back) |
 | held for repair (the coordinator's repair run of a host with bad hardware, drained: [host-health-alerts.md](host-health-alerts.md) section 6) | yes, and ordered no package (`cordoned_for_repair`) | no | its own run of one host | Put back with notes, written to the host's hardware log (Retry and Cancel are refused `repair_run`) |
+| put back before it drained (a repair turn waiting, staging, or refused by its daemon: [host-health-alerts.md](host-health-alerts.md) section 6, step 5) | no | no | its own run of one host | done at once with the reason `put back before it drained`; nothing is sent to the host |
 | not applied (`apple-business` path: no target build within `return_secs` of the call) | yes | yes | halted | Retry, Put back, or Cancel |
 | not back (silent past `return_secs`) | yes (hold file) | yes | halted | its return resumes it; the alert clears when it reports |
 | not reached (window ended, or Cancel) | no | no | ended | a new Schedule |

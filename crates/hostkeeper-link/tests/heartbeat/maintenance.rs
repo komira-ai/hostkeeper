@@ -79,6 +79,13 @@ fn full_report() -> pb::MaintenanceReport {
             }],
         }),
         on_demand: vec![pb::MaintenanceKind::Probe.into()],
+        refused: Some(pb::MaintainRefusal {
+            run_id: "run-2".to_owned(),
+            order_id: "maintain-run-2".to_owned(),
+            order_try: 1,
+            refusal: "busy".to_owned(),
+            detail: "another turn is running".to_owned(),
+        }),
     }
 }
 

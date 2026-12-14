@@ -134,6 +134,7 @@ fn the_seed_holds_exactly_the_documented_fields() {
         (".autoinstall.user-data.hostname", "node-a"),
         (".autoinstall.user-data.users[0].name", "operator"),
         (".autoinstall.user-data.users[0].lock_passwd", "true"),
+        (".autoinstall.user-data.users[0].no_user_group", "true"),
         (".autoinstall.user-data.users[0].shell", "/bin/bash"),
         (
             ".autoinstall.user-data.users[0].sudo",
@@ -634,3 +635,30 @@ mod console_runbook;
 /// The seed of a node with extra partitions and kernel parameters.
 #[path = "seed/extras.rs"]
 mod extras;
+
+/// Catches an account cloud-init cannot create on Ubuntu 26.04: its `useradd` makes a group of
+/// the account's own name unless told not to, and the system group `operator` (gid 37) exists in
+/// the installed system, so `useradd operator` exits 9 ("group operator exists"), the account is
+/// never made, and the host cannot be reached by SSH. Every platform's seed asks for no group of
+/// the account's name, so its primary group is the system's default one.
+#[test]
+fn the_operator_account_makes_no_group_of_its_own_name() {
+    for platform in [LinuxPlatform::X86_64, LinuxPlatform::Arm64] {
+        let seed = Build::new(platform).seed();
+        let user_data = scalars(&seed.user_data);
+        let value = |path: &str| {
+            user_data
+                .iter()
+                .find(|(key, _)| key == path)
+                .map(|(_, value)| value.as_str())
+        };
+        assert_eq!(
+            value(".autoinstall.user-data.users[0].name"),
+            Some("operator")
+        );
+        assert_eq!(
+            value(".autoinstall.user-data.users[0].no_user_group"),
+            Some("true")
+        );
+    }
+}

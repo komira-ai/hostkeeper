@@ -3,7 +3,7 @@
 Cargo is hostkeeper's build of record. CI's gate (`ci.yml`), the coverage gate and every release
 use it, on GitHub-hosted runners, and that does not change. The farm lane builds the same
 workspace a second way: with Buck2, through [buildrules](https://github.com/komira-ai/buildrules)'
-Rust rules, and builds the Mojo packages of `src/` with komira's Mojo rules, every action on a
+Rust rules, and builds the Mojo packages of `src/` and `examples/hello/mojo` with komira's Mojo rules, every action on a
 remote-execution build farm or taken from its cache. It is
 additive and advisory: `.github/workflows/farm.yml` runs it on every push to `main` and every pull
 request from a branch of this repository, and no check of it is required.
@@ -35,7 +35,7 @@ the library, the binaries and every test target, with `[workspace.lints]` and `c
 warnings as errors) and, for the members listed below as farm-tested, its `:test`. A test target
 runs as a build action: its `.passed` marker exists only if every test of the target passed, and a
 cached marker means the tests passed on byte-identical inputs. `//:mojo` (the root `BUCK`) is every
-Mojo package under `src/`, built with komira's Mojo rules (komira is the git external cell `komira`,
+Mojo package under `src/`, and the Mojo hello under `examples/hello/mojo` with its program, built with komira's Mojo rules (komira is the git external cell `komira`,
 pinned by commit in `.buckconfig`; `docs/design/mojo-hostkeeper.md`, section 4): a package is made
 only once each of its tests and its README's examples passed, each run as a build action, like a
 test target above. `//:docs` (the root `BUCK`, buildrules' `docs_site`) is the documentation site of
@@ -71,11 +71,34 @@ holds that), and its run is one of those a release waits for: `release plan` and
 commit without a successful push run of `ci.yml`, `artifacts.yml` and `blackbox.yml`, and the
 completion of a run of `blackbox.yml` starts `release.yml` as theirs does.
 
-There is no way past it. A red run holds its commit until a run of the same commit succeeds (a
-re-run of the job), or for good; a newer commit whose own run passes is released over it. A run
-that has not completed holds every newer commit with it. A farm outage is a red run like any
-other, answered by running the job again once the farm answers: a release cannot go out while the
-farm cannot test it.
+A red run holds its commit until a run of the same commit succeeds (a re-run of the job), or for
+good; a newer commit whose own run passes is released over it. A run that has not completed holds
+every newer commit with it. No flag, input or variable makes the planner release past a red or
+missing run.
+
+### Farm-down mode: for a farm outage only
+
+While the farm cannot answer, a release cannot wait for it, and the farm's own network install
+(`pxe`) can need a release to come back. One switch answers that, and it is off by default: the
+repository variable `RELEASE_FARM_DOWN`. GitHub compares strings without regard to case, so the
+mode is on when the variable is `true` (or `True`); unset, empty or any other value is the farm
+path above, unchanged.
+
+In the mode, `blackbox.yml` runs the same `buck2 build //:blackbox` on its GitHub-hosted runner
+with local execution (`-c buildrules_re.mode=local`, which buildrules refuses beside any
+remote-execution setting): it does not join the farm's network and does not check its workers. The
+run is still the gate, because a test target's `.passed` marker exists only if every test of it
+passed. The run's step summary says plainly that the suites ran on a GitHub-hosted runner, not on
+the farm. In `artifacts.yml`, `compile-macos-farm` is skipped and `compile-macos` (a GitHub-hosted
+Mac) compiles the macOS programs, so `sign-code` and every job after it go on with that build
+alone, and its summary says so; no check compares the two builds. The release planner and
+`REQUIRED_WORKFLOWS` do not change: `blackbox` must still succeed.
+
+Every run in the mode says so in its summary, and a run in the mode is not a run on the farm.
+Switch the variable off (delete it or set it to anything but `true`) as soon as the farm answers
+again; a commit released in the mode stays released. The workflow lint
+(`crates/xtask/tests/workflows/blackbox.rs`, `mac_farm.rs`) allows exactly this switch: the five
+steps of `blackbox.yml` and the two conditions of the compile jobs, and nothing wider.
 
 What waits to join `//:blackbox`, each on a runner capability that does not exist yet:
 
@@ -167,13 +190,14 @@ what the step may legitimately add (a download's retries, a run again):
 | the build of assert_remote | not run before (inferred: under a minute) | 15 |
 | farm-connect (its own wait for the farm is at most 20 min) | 1.65 min | 30 |
 | `farm-workers` | part of the old build step's 2.6 min before `//:ci` (median 5 s) | 10 |
-| the build of the `buildrules` command line | the same | 30 |
+| the build of the `buildrules` command line (sized from its uncached run, below) | the same; uncached 22.75 min, and at least 30 min queued on a full farm (the bound of 30 ended it) | 60 (was 30) |
 | `farm-table` (`buildrules sync` on a stale table builds the toolchain on the farm) | the same | 30 |
 | `buck2 build //:ci //:mojo` (measured before `//:mojo` joined it) | 110.0 min (a busy farm: most of it queued), median 1.3 min | 150 |
 | `buck2 kill` | (one command) | 5 |
 | the upload of a stale table's patch | not run in those runs | 10 |
 | the job | 110.8 min | 180 (was 120) |
 | `blackbox.yml`: each step it shares with `farm.yml`, and `buck2 build //:blackbox` (a part of `//:ci`, measured with it) | as above | as above (the build 150) |
+| `blackbox.yml`, farm-down mode: `buck2 build //:blackbox` locally on the runner | 1.8 min on a 28-core workstation with a cold output cache (the build alone; a 4-core hosted runner is not measured: inferred a few times that) | 150 |
 | `blackbox.yml`: the job | not run before (inferred: under `farm.yml`'s) | 180 |
 | `mac-farm.yml`: checkout, `rustup`, `cargo xtask --help`, the tailnet join, the upload | 0.35 min | 10 |
 | `mac-farm.yml`: `release set-version` (builds xtask first) | 1.27 min | 15 |
@@ -181,9 +205,32 @@ what the step may legitimately add (a download's retries, a run again):
 | `mac-farm.yml`: the job | 8.0 min | 60 (unchanged) |
 
 A buck2-farm step's bound leaves room for its longest run, one hung run's end (5 min) and the wait
-for the farm (at most 20 min) before a run again, which the farm's cache makes short: 30 for the
-command line, 150 for `//:ci`. The job's bound went from 120 to 180 so that the build's 150 is under
-it with the steps before.
+for the farm (at most 20 min) before a run again, which the farm's cache makes short: 150 for
+`//:ci`. The job's bound went from 120 to 180 so that the build's 150 is under it with the steps
+before.
+
+A step that builds a dependency pinned by commit is sized from its uncached run, not its longest
+successful one. The build of the `buildrules` command line is that step: its successful runs are
+cache hits (all 116 from 2026-11-27 to 2026-12-13 under 2 min, the longest 1.75 min), but a bump
+of buildrules' pin in `.buckconfig` builds buildrules and its tests from scratch, configured for
+this repository's platform (`hostkeeper//platforms:linux_x86_64`), so buildrules' own CI never
+warms those actions. The evidence (`gh run list --workflow farm.yml`, each run's jobs and the
+step's log from the API):
+
+- its one successful uncached run: 22.75 min, run 47461275138, the pin bump of
+  komira-ai/hostkeeper#653, `Commands: 74 (cached: 29, remote: 45, local: 0)`, with its tests
+  `[re_queued]` in the job server's queue for minutes; the run before it on that pull request
+  (47457241601) ended at the bound of 30;
+- the pin bump of komira-ai/hostkeeper#678 on a full farm: run 49108772757, attempts 2 to 5, each
+  ended by the bound of 30 with buildrules' tests still `[re_queued]`.
+
+So its floor is the uncached run and the queue wait beside it, 22.75 + 30, rounded up: 53, which
+the workflow lint holds (`UNCACHED` in `step_bounds.rs`, for this step alone and only while it is
+a buck2-farm build of `buildrules//` targets alone); the 30 is a lower bound of the wait, since
+the bound ended each of those attempts. Its bound is 60: the job reached this step 1.4 min after
+its start (from the job's and the step's start in runs 47461275138 and 47468693779), so 118 of the job's 180 are left for the table check and `//:ci` after it, whose
+longest successful run is 110 min. The two cannot both run to their own bounds in one job; the
+job's 180 is what holds them then.
 
 The files of the build, all generated or written once by `buildrules`:
 
@@ -193,6 +240,7 @@ The files of the build, all generated or written once by `buildrules`:
 | `toolchains/`, `platforms/` | the pinned Rust toolchain, komira's Mojo and C/C++ toolchains with the Mojo and mopm pins of komira's `tools/build/cells/toolchains/` (`mojo_pins.bzl`, `mopm_pins.bzl`, copied at the commit `.buckconfig` pins), one linux x86_64 platform in both buildrules' and the prelude's constraints, and the remote execution platform | `buildrules init`, then by hand (the Mojo toolchains and the platform) |
 | `BUCK`, `crates/*/BUCK`, `examples/hello/BUCK` | `cargo_workspace` and one `cargo_package` per member | `buildrules init` and `buildrules cargo adopt`, once; then by hand (`//:mojo`, the docs site `//:docs` and its examples `//:config_examples`) |
 | `docs/tests/BUCK` | the docs site `wrong_flag`, a page red by design that `crates/hostkeeper-hk/tests/readme_help.rs` holds to README.md | by hand |
+| `examples/hello/mojo/BUCK` | the Mojo hello: komira's `mojo_library` and its program's `mojo_binary` | by hand |
 | `src/*/BUCK` | one komira `mojo_library` per Mojo package | by hand |
 | `buildrules.lock.bzl`, `buildrules.bzl`, `third_party/buildrules/` | Cargo's unit graph of every member, and every crates.io crate as a unit pinned by SHA-256 and size | `buildrules sync`; never edited by hand |
 

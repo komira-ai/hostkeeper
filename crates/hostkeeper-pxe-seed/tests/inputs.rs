@@ -325,8 +325,8 @@ fn each_platform_names_its_own_files() {
 #[test]
 fn an_iso_name_is_one_file_name_ending_in_iso() {
     for name in [
-        "ubuntu-24.04.5-live-server-amd64.iso",
-        "ubuntu-24.04.5-live-server-arm64.iso",
+        "ubuntu-26.04.1-live-server-amd64.iso",
+        "ubuntu-26.04.1-live-server-arm64.iso",
         "a.iso",
         "x_y+z.iso",
         &format!("{}.iso", "a".repeat(251)),

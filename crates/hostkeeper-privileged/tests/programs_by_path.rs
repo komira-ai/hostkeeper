@@ -18,8 +18,8 @@ fn scratch(name: &str) -> Scratch {
     Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a scratch directory")
 }
 
-/// Proves: with no programs file, the coordinator, the daemon and `pxe` under test are each the
-/// program cargo built for the tests, and each is there to start.
+/// Proves: with no programs file, the coordinator, the daemon, hello and `pxe` under test are each
+/// the program cargo built for the tests, and each is there to start.
 ///
 /// Catches: a role whose default is not built with the tests, which every privileged test of it
 /// would find only as root, after a merge.
@@ -32,7 +32,11 @@ fn each_program_under_test_is_the_one_cargo_built_when_no_file_names_another() {
     }
     assert_eq!(
         ROLES.map(|(role, _)| role),
-        ["coordinator", "daemon", "pxe"]
+        ["coordinator", "daemon", "hello", "pxe"]
+    );
+    assert_eq!(
+        by_file(&file, "hello"),
+        Ok(PathBuf::from(env!("CARGO_BIN_EXE_hello-e2e")))
     );
 }
 
@@ -52,6 +56,25 @@ fn a_programs_file_names_another_build_of_the_daemon() {
 
     assert_eq!(by_file(&file, "daemon"), Ok(other));
     assert_eq!(by_file(&file, "coordinator"), Ok(PathBuf::from(ROLES[0].1)));
+    assert_eq!(by_file(&file, "hello"), Ok(PathBuf::from(ROLES[2].1)));
+}
+
+/// Proves: a programs file that names another build of hello is what the tests install as hello's
+/// program, and the daemon keeps the program cargo built.
+///
+/// Catches: a role `hello` that is not read from the programs file, so a run that judges another
+/// build of hello (the Mojo one) would install the Rust test build whatever the file says.
+#[test]
+fn a_programs_file_names_another_build_of_hello() {
+    let dir = scratch("programs-hello");
+    let other = dir.path().join("hello");
+    fs::write(&other, "#!/bin/sh\n").expect("a program");
+    fs::set_permissions(&other, fs::Permissions::from_mode(0o755)).expect("its mode");
+    let file = dir.path().join("programs.toml");
+    fs::write(&file, format!("hello = \"{}\"\n", other.display())).expect("the file");
+
+    assert_eq!(by_file(&file, "hello"), Ok(other));
+    assert_eq!(by_file(&file, "daemon"), Ok(PathBuf::from(ROLES[1].1)));
 }
 
 /// Proves: a programs file that names a path with no program there for the daemon is refused,

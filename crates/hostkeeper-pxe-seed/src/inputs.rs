@@ -129,7 +129,7 @@ pub struct IsoNameError;
 
 /// The name a platform's live-server ISO is served under: its `name` in the release's
 /// `netboot.json` (network-install.md section 5), which is the file name of its URL, such as
-/// `ubuntu-24.04.5-live-server-amd64.iso`. It changes with the pinned Ubuntu release, so it is an
+/// `ubuntu-26.04.1-live-server-amd64.iso`. It changes with the pinned Ubuntu release, so it is an
 /// input, not a constant. One file name: no `/`, nothing a URL or a GRUB word would need to quote.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IsoName(String);

@@ -47,7 +47,7 @@ fn set(platform: &str, arch: &str, n: u64, sha: &str) -> String {
 /// Pins of both platforms: arm64's sizes 1 and digests `A`, x86-64's sizes 2 and digests `B`.
 fn pins() -> String {
     format!(
-        "ubuntu = \"24.04.5\"\n{}{}",
+        "ubuntu = \"26.04.1\"\n{}{}",
         set("linux-arm64", "arm64", 1, A),
         set("linux-x86_64", "amd64", 2, B)
     )
@@ -96,7 +96,7 @@ fn set_json(platform: &str, d: &str, e: &str, n: u64, sha: &str) -> String {
 /// The canonical asset of `pins()` for version 1.2.3.
 fn asset() -> String {
     format!(
-        "{{\"platforms\":{{{},{}}},\"ubuntu\":\"24.04.5\",\"version\":\"1.2.3\"}}",
+        "{{\"platforms\":{{{},{}}},\"ubuntu\":\"26.04.1\",\"version\":\"1.2.3\"}}",
         set_json("linux-arm64", "arm64", "aa64", 1, A),
         set_json("linux-x86_64", "amd64", "x64", 2, B)
     )
@@ -118,7 +118,7 @@ fn the_committed_pins_render_the_boot_sets_of_both_linux_platforms() {
     // architecture.
     let text = render(PINS).expect("the committed pins render");
     let asset: Value = serde_json::from_str(&text).expect("JSON");
-    assert_eq!(asset["ubuntu"], "24.04.5");
+    assert_eq!(asset["ubuntu"], "26.04.1");
     assert_eq!(asset["version"], "1.2.3");
     let platforms = asset["platforms"].as_object().expect("an object");
     assert_eq!(
@@ -128,12 +128,12 @@ fn the_committed_pins_render_the_boot_sets_of_both_linux_platforms() {
     for (platform, iso, efi) in [
         (
             "linux-arm64",
-            "ubuntu-24.04.5-live-server-arm64.iso",
+            "ubuntu-26.04.1-live-server-arm64.iso",
             "aa64",
         ),
         (
             "linux-x86_64",
-            "ubuntu-24.04.5-live-server-amd64.iso",
+            "ubuntu-26.04.1-live-server-amd64.iso",
             "x64",
         ),
     ] {
@@ -175,7 +175,7 @@ fn pins_missing_a_platform_a_file_a_key_or_the_release_are_refused_naming_each()
     // Catches: a release without the boot set of one platform, or a boot set without one of its
     // five files, written all the same; and a refusal that names only the first problem.
     let no_arm = format!(
-        "ubuntu = \"24.04.5\"\n{}",
+        "ubuntu = \"26.04.1\"\n{}",
         set("linux-x86_64", "amd64", 2, B)
     );
     assert_eq!(
@@ -183,7 +183,7 @@ fn pins_missing_a_platform_a_file_a_key_or_the_release_are_refused_naming_each()
         refused(&["missing the boot set of linux-arm64"])
     );
     let no_x86 = format!(
-        "ubuntu = \"24.04.5\"\n{}",
+        "ubuntu = \"26.04.1\"\n{}",
         set("linux-arm64", "arm64", 1, A)
     );
     assert_eq!(
@@ -191,7 +191,7 @@ fn pins_missing_a_platform_a_file_a_key_or_the_release_are_refused_naming_each()
         refused(&["missing the boot set of linux-x86_64"])
     );
     assert_eq!(
-        render(&pins().replacen("ubuntu = \"24.04.5\"\n", "", 1)),
+        render(&pins().replacen("ubuntu = \"26.04.1\"\n", "", 1)),
         refused(&["missing ubuntu, the Ubuntu release of the ISOs"])
     );
     for role in ["iso", "shim", "grub", "kernel", "initrd"] {
@@ -258,7 +258,7 @@ fn pins_with_an_unknown_key_or_a_value_of_another_type_are_refused() {
     );
     assert_eq!(
         render(&format!(
-            "ubuntu = \"24.04.5\"\nlinux-arm64 = 1\n{}",
+            "ubuntu = \"26.04.1\"\nlinux-arm64 = 1\n{}",
             set("linux-x86_64", "amd64", 2, B)
         )),
         refused(&["linux-arm64 is not a table"])
@@ -276,7 +276,7 @@ fn pins_with_an_unknown_key_or_a_value_of_another_type_are_refused() {
         refused(&["linux-arm64.iso.sha256: 1 is not a string"])
     );
     assert_eq!(
-        render(&edited("ubuntu = \"24.04.5\"", "ubuntu = 24")),
+        render(&edited("ubuntu = \"26.04.1\"", "ubuntu = 24")),
         refused(&["ubuntu: 24 is not a string"])
     );
 }
@@ -408,7 +408,7 @@ fn pins_whose_values_are_not_of_their_form_are_refused_naming_each() {
             "linux-arm64.shim.deb_path: \"/usr/lib/shim/shim.signed\" is not a relative path (parts of ASCII letters, digits and . _ + ~ -, none empty, . or ..)",
         ),
         (
-            "ubuntu = \"24.04.5\"",
+            "ubuntu = \"26.04.1\"",
             "ubuntu = \"noble\"",
             "ubuntu: \"noble\" is not an Ubuntu release (X.Y or X.Y.Z)",
         ),
@@ -420,7 +420,7 @@ fn pins_whose_values_are_not_of_their_form_are_refused_naming_each() {
     // like).
     for release in ["24", "192.0.2.1", "24..5", "24.04a", ".04"] {
         assert_eq!(
-            render(&edited("\"24.04.5\"", &format!("{release:?}"))),
+            render(&edited("\"26.04.1\"", &format!("{release:?}"))),
             refused(&[&format!(
                 "ubuntu: {release:?} is not an Ubuntu release (X.Y or X.Y.Z)"
             )]),
@@ -428,7 +428,7 @@ fn pins_whose_values_are_not_of_their_form_are_refused_naming_each() {
         );
     }
     // A release of two numbers is one, and so is a part with + or ~ in a path.
-    assert!(render(&edited("\"24.04.5\"", "\"24.04\"")).is_ok());
+    assert!(render(&edited("\"26.04.1\"", "\"24.04\"")).is_ok());
     assert!(
         render(&edited(
             "pool/s/shim_1_arm64.deb",
@@ -478,7 +478,7 @@ fn the_verb_writes_netboot_json_into_the_directory_of_the_assets() {
     assert_eq!(
         write_netboot(&pins_path, &version(), &dir),
         Ok(vec![format!(
-            "{}: the boot sets of Ubuntu 24.04.5 for linux-arm64, linux-x86_64",
+            "{}: the boot sets of Ubuntu 26.04.1 for linux-arm64, linux-x86_64",
             path.display()
         )])
     );

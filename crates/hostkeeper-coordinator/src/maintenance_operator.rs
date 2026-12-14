@@ -12,6 +12,13 @@
 //! it refuses an older try and a turn that is not halted. The answer is the host's turn as stored,
 //! still halted.
 //!
+//! A `PutBack` of a repair turn that has not drained (the coordinator's cordon of a host for
+//! repair, docs/design/host-health-alerts.md section 6: waiting, or staging, refused among it) has
+//! no drained service for its daemon to resume: the turn ends at once, done with the reason `put
+//! back before it drained` ([`crate::maintenance_runs::RunHost::put_back_undrained`]), and the
+//! cordon with it; nothing is sent to the host. Audited, and written to the host's log, as every
+//! put back; the answer is the turn ended.
+//!
 //! A call refuses, and changes nothing, `invalid_request` for a run id, a host id or a reason that
 //! breaks its rule, `notes_required` for a `PutBack` with no reason (none, or only blank: the
 //! reason is the put back's notes, required for every turn, docs/design/host-health-alerts.md
@@ -19,8 +26,9 @@
 //! cordon of a host for repair, which ends only by a put back), `run_ended` for a `RetryHost` of a
 //! run that has ended (cancelled, done or past its window: a `PutBack` of a host still halted in
 //! such a run is taken), `not_in_run` for a host the run does not hold, and `not_halted` for a
-//! host whose stored step is not halted (a host not back included). A call repeated while the host
-//! is still halted queues the act again under a newer try, in place of the one queued.
+//! host whose stored step is not halted (a host not back included), but for a `PutBack` of a
+//! repair turn that has not drained. A call repeated while the host is still halted queues the act
+//! again under a newer try, in place of the one queued.
 //!
 //! A `PutBack` taken writes its reason to the host's hardware event log too, after the change: a
 //! `note` record by the operator (source `operator`, `raw` `put_back <run id>`, its message the
@@ -109,7 +117,8 @@ impl Coordinator {
 
     /// `Maintenance.PutBack` of `request`, by `caller`: the halted host's daemon is ordered to run
     /// the drained services' `resume` and leave the update as far as it got, under a new try, at
-    /// its next heartbeats. Taken in a run that has ended too, and for a host cordoned for repair.
+    /// its next heartbeats. Taken in a run that has ended too, and for a host cordoned for repair,
+    /// whose turn, when it has not drained (waiting, staging or refused), ends at once instead.
     /// The reason, the put back's notes, is written to the host's hardware event log as well.
     ///
     /// # Errors
@@ -182,10 +191,15 @@ impl Coordinator {
                 .iter()
                 .position(|held| held.host_id == host.as_str())
                 .ok_or(Refusal::NotInRun)?;
-            if run.hosts[at].step != Step::Halted {
-                return Err(Refusal::NotHalted);
+            let repair = run.is_repair();
+            let held = &mut run.hosts[at];
+            match (act, held.step) {
+                (_, Step::Halted) => held.queue(act),
+                (Act::PutBack, Step::Waiting | Step::Staging) if repair => {
+                    held.put_back_undrained(now);
+                }
+                _ => return Err(Refusal::NotHalted),
             }
-            run.hosts[at].queue(act);
             let held = &run.hosts[at];
             entry.host_group = Some(held.host_group.clone()).filter(|group| !group.is_empty());
             answered = Some(host_proto(&run.shown(held, now)));
