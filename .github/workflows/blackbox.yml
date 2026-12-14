@@ -1,9 +1,13 @@
-# The black-box suites a release waits for: `buck2 build //:blackbox` on the build farm, for every
-# push to main. `//:blackbox` (the root BUCK) is the contract tests of hostkeeper-contract: the
-# coordinator's wire (tests/coordinator_wire) and the daemon's heartbeat (tests/daemon_heartbeat),
-# each the real component through its external interface beside stand-ins for the others, run as
-# build actions on the farm. A test target's `.passed` marker exists only if every test of it
-# passed, so the build fails when one test fails.
+# The black-box suites a release waits for: `buck2 test //:blackbox` on the build farm, for every
+# push to main. `//:blackbox` (the root BUCK) is a test suite: the contract tests of
+# hostkeeper-contract, the coordinator's wire (tests/coordinator_wire) and the daemon's heartbeat
+# (tests/daemon_heartbeat), each the real component through its external interface beside
+# stand-ins for the others; and the Mojo hello installed, updated and rolled back by the real
+# daemon as root in a VM of the farm (examples/hello/mojo/BUCK, `hello_vm`). The run fails when
+# one test fails. The VM test books its VM by the farm's words for it, the organisation's variable
+# FARM_VM_PROPERTIES, which farm-connect writes as `[komira_re] vm_properties`; while it is unset
+# the suite is incompatible and the run fails by its name, so no commit is released without the
+# VM test.
 #
 # release.yml releases a commit only once this workflow, ci and artifacts each have a successful
 # push run on main for it (`release plan` and `release locate`, REQUIRED_WORKFLOWS of
@@ -14,14 +18,14 @@
 # a farm outage is answered the same way, once the farm answers), or by a newer commit whose own
 # run passes.
 #
-# It runs on a push to main alone: no pull request (ci.yml stays the pull-request gate, farm.yml
-# builds the same tests there, advisory), no `paths` filter (a commit without a run of this
+# It runs on a push to main alone: no pull request (ci.yml stays the pull-request gate; farm.yml
+# builds there, advisory, and runs no test of this suite, the VM test included), no `paths` filter (a commit without a run of this
 # workflow is never released), and no `workflow_dispatch` (the planner reads push runs alone). No
 # run cancels another: each commit needs its own.
 #
 # The farm is reached as farm.yml reaches it: komira's farm-connect action, pinned by commit,
 # joins the farm's private network with this job's OIDC token (the one use of its
-# `id-token: write`) and writes the farm's buckconfig from the organisation's variables; the build
+# `id-token: write`) and writes the farm's buckconfig from the organisation's variables; the test
 # is a step of komira's buck2-farm action at the same commit (its watchdog ends and runs again a
 # run hung on a dead connection to the farm, and it fails a run whose summary does not say
 # `local: 0`), with the tool assert_remote built here from komira's sources at that commit. The
@@ -142,18 +146,19 @@ jobs:
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
+          vm-properties: ${{ vars.FARM_VM_PROPERTIES }}
       # `buck2 audit config` of the worker property set that .buckconfig hands to buildrules
       # (crates/xtask/src/farm.rs): it reads buck2's configuration and builds nothing.
       - name: buck2 has the farm's workers
         timeout-minutes: 10
         run: cargo xtask farm-workers --buck2 "$RUNNER_TEMP/bin/buck2"
-      - name: buck2 build //:blackbox on the farm, local 0
+      - name: buck2 test //:blackbox on the farm, local 0
         timeout-minutes: 150
         uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
-          args: build //:blackbox
+          args: test //:blackbox
       # The daemon outlives the steps that started it: stop it however the job went.
       - name: Stop buck2's daemon
         if: ${{ always() && steps.buck2-check.outcome == 'success' }}

@@ -221,7 +221,7 @@ fn the_lint_holds_the_workflows_that_reach_the_farm_to_the_rule() {
     let suites = step_number(
         &blackbox,
         "blackbox",
-        "buck2 build //:blackbox on the farm, local 0",
+        "buck2 test //:blackbox on the farm, local 0",
     );
     assert_eq!(
         lint(
@@ -229,7 +229,7 @@ fn the_lint_holds_the_workflows_that_reach_the_farm_to_the_rule() {
             &with_in(&blackbox, "        timeout-minutes: 150\n", "")
         ),
         [format!(
-            "job blackbox: step {suites} (`buck2 build //:blackbox on the farm, local 0`) has no `timeout-minutes`, a whole number of minutes from 1"
+            "job blackbox: step {suites} (`buck2 test //:blackbox on the farm, local 0`) has no `timeout-minutes`, a whole number of minutes from 1"
         )]
     );
     let farm = committed("farm.yml");
@@ -313,7 +313,7 @@ fn the_build_of_the_buildrules_command_line_bound_under_its_uncached_run_is_refu
 #[test]
 fn the_exception_applied_to_a_step_that_does_not_build_the_pinned_cell_alone_is_refused() {
     // Catches: the uncached-run exception named for the build of `//:ci //:docs //:mojo`, the
-    // table check, the build of `//:blackbox`, a build of the pinned cell beside a target of this
+    // table check, the test of `//:blackbox`, a build of the pinned cell beside a target of this
     // repository, a build of no target, or a build not through buck2-farm.
     let farm = committed("farm.yml");
     for step in [
@@ -336,7 +336,7 @@ fn the_exception_applied_to_a_step_that_does_not_build_the_pinned_cell_alone_is_
         );
     }
     let blackbox = committed("blackbox.yml");
-    let suites = "buck2 build //:blackbox on the farm, local 0";
+    let suites = "buck2 test //:blackbox on the farm, local 0";
     let at = step_number(&blackbox, "blackbox", suites);
     let other = [Uncached {
         file: "blackbox.yml",

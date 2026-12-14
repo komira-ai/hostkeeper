@@ -58,15 +58,32 @@ farm-connect, runs in this order:
 
 ## The black-box suites a release waits for
 
-`//:blackbox` (the root `BUCK`) is the contract tests of `hostkeeper-contract`: the coordinator's
-wire (`tests/coordinator_wire`) and the daemon's heartbeat (`tests/daemon_heartbeat`), each the
-real component through its external interface beside stand-ins for the others, started by path as
-a process of its own (the crate's test builds `hostkeeper-contract-coordinator` and
-`hostkeeper-contract-daemon`, unless its `programs.toml` names another build's). Building it runs
-them as build actions, as `//:ci` runs every test target. `.github/workflows/blackbox.yml` builds
-it on the farm after every push to `main`, with no pull-request trigger, no `paths` filter, no
-`if:` and no `continue-on-error` (the workflow lint, `crates/xtask/tests/workflows/blackbox.rs`,
-holds that), and its run is one of those a release waits for: `release plan` and
+`//:blackbox` (the root `BUCK`) is a test suite of two parts:
+
+- the contract tests of `hostkeeper-contract`: the coordinator's wire (`tests/coordinator_wire`)
+  and the daemon's heartbeat (`tests/daemon_heartbeat`), each the real component through its
+  external interface beside stand-ins for the others, started by path as a process of its own (the
+  crate's test builds `hostkeeper-contract-coordinator` and `hostkeeper-contract-daemon`, unless
+  its `programs.toml` names another build's), each test of the crate named from the generated
+  table (`cargo_tests.bzl`);
+- the Mojo hello under the real daemon (`examples/hello/mojo/BUCK`, `hello_vm`): a `blackbox_test`
+  that books a VM of the farm (2 CPUs, 4 GiB, the farm's Linux base image by the SHA-256 of its
+  manifest, a copy of which is `examples/hello/mojo/vm/manifest.json`), puts one package over the
+  guest's root (the shipped `hostkeeper`, the Mojo test build `hello_e2e` with its libraries, and
+  the tests of `crates/hostkeeper-privileged/tests/hello_vm.rs` with their driver, packed by
+  `cargo xtask pack-deb`) beside Ubuntu's gpg, and runs the driver as root: hello installed,
+  updated and rolled back with the checks and failure messages of the Rust hello's privileged
+  test (`tests/linux_hello/`).
+
+`buck2 test //:blackbox` runs both (`buck2 build` of a test target runs no test). The VM test books
+its VM by `[buildrules_re] vm_properties`, which `.buckconfig` takes from `[komira_re]
+vm_properties`, which farm-connect writes from the organisation's variable `FARM_VM_PROPERTIES`
+(no property set is committed). While it is unset the VM test is incompatible, and so is the suite,
+which `buck2 test` then refuses by name: the run fails instead of passing without the VM test.
+`.github/workflows/blackbox.yml` tests it on the farm after every push to `main`, with no
+pull-request trigger, no `paths` filter, no `if:` and no `continue-on-error` (the workflow lint,
+`crates/xtask/tests/workflows/blackbox.rs`, holds that), and its run is one of those a release waits
+for: `release plan` and
 `release locate` (`REQUIRED_WORKFLOWS` of `crates/xtask/src/release/contract.rs`) release no
 commit without a successful push run of `ci.yml`, `artifacts.yml` and `blackbox.yml`, and the
 completion of a run of `blackbox.yml` starts `release.yml` as theirs does.
@@ -80,8 +97,8 @@ farm cannot test it.
 What waits to join `//:blackbox`, each on a runner capability that does not exist yet:
 
 - The daemon's service-manager contract (`crates/hostkeeper-privileged/tests/bin/service_manager_contract`):
-  four cases, each as root in a throwaway Linux VM whose PID 1 is systemd. They wait for the
-  farm's Linux VM job (`crates/hostkeeper-privileged/BUCK` names the steps).
+  four cases, each as root in a throwaway Linux VM whose PID 1 is systemd. Each is a VM test of the
+  shape of `hello_vm` (`crates/hostkeeper-privileged/BUCK` says what it waits on).
 - A Mac leg. A farm Mac action has no loopback network (both suites bind loopback listeners) and
   is not root (launchd's system domain, which the daemon drives, needs root); the Mac's device
   tests stay in `release.yml`'s beta stage until the farm's macOS VM job can run them.
@@ -173,7 +190,7 @@ what the step may legitimately add (a download's retries, a run again):
 | `buck2 kill` | (one command) | 5 |
 | the upload of a stale table's patch | not run in those runs | 10 |
 | the job | 110.8 min | 180 (was 120) |
-| `blackbox.yml`: each step it shares with `farm.yml`, and `buck2 build //:blackbox` (a part of `//:ci`, measured with it) | as above | as above (the build 150) |
+| `blackbox.yml`: each step it shares with `farm.yml`, and `buck2 test //:blackbox` (its contract tests a part of `//:ci`, measured with it; its VM test not run on the farm before, inferred: a VM booking and three scenarios each bounded by a count of tries, under the bound) | as above | as above (the test 150) |
 | `blackbox.yml`: the job | not run before (inferred: under `farm.yml`'s) | 180 |
 | `mac-farm.yml`: checkout, `rustup`, `cargo xtask --help`, the tailnet join, the upload | 0.35 min | 10 |
 | `mac-farm.yml`: `release set-version` (builds xtask first) | 1.27 min | 15 |
@@ -346,10 +363,11 @@ The farm is on a private network. komira's farm-connect action, pinned by commit
 the job's OIDC token (workload identity federation: no secret is stored), refuses to
 go on unless the farm answers within its wait (20 minutes; it masks the address in the log), and writes the farm's buckconfig under `~/.buckconfig.d`, where buck2
 reads it. Its inputs are the organisation's variables `TS_CLIENT_ID` and `TS_AUDIENCE` (the tailnet
-identity), `FARM_ADDRESS`, `FARM_INSTANCE`, `FARM_LINUX_X86_64_PROPERTIES` and `FARM_TLS`.
-farm-connect writes the worker property set under `[komira_re]`; `.buckconfig` hands it to
-buildrules (`[buildrules_re] linux_x86_64_properties = $(config komira_re.linux_x86_64_properties)`)
-and holds no value of its own.
+identity), `FARM_ADDRESS`, `FARM_INSTANCE`, `FARM_LINUX_X86_64_PROPERTIES` and `FARM_TLS`; in
+`blackbox.yml` also `FARM_VM_PROPERTIES` (its input `vm-properties`), the farm's words for booking a
+VM. farm-connect writes the worker property set and the VM booking under `[komira_re]`;
+`.buckconfig` hands them to buildrules (`[buildrules_re] linux_x86_64_properties = $(config
+komira_re.linux_x86_64_properties)`, and `vm_properties` the same way) and holds no value of its own.
 
 That join is why the job holds `id-token: write` on a pull request, the one job of a pull-request
 workflow that may (AGENTS.md, B10 of this repository). The workflow lint

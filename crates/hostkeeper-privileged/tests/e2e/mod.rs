@@ -21,8 +21,9 @@
 //!   `pkgbuild` and `productbuild`, `macos_pkg` the files the daemon's package port serves and
 //!   the answer to its signature check), and `mac_host` is the Mac's directories and the
 //!   daemon's job.
-//! - On Linux, `tests/hello_linux.rs` runs hello's `.deb` through the same rig (`aptrepo`,
-//!   `host_root`, `coordinator`, `scenario`), with the program of the role `hello`.
+//! - On Linux, `tests/linux_hello/` runs hello's `.deb` through the same rig (`aptrepo`,
+//!   `host_root`, `coordinator`, `scenario`), with the program of the role `hello`: the Rust
+//!   build in `tests/hello_linux.rs`, the Mojo build in `tests/hello_vm.rs` (in a VM of the farm).
 //!
 //! `tests/tierstore_rig.rs` runs the parts that need no root (the package's shape against the
 //! daemon's tree rules and manifest checks, the held ports) in the pull-request set.

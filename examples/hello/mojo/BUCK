@@ -1,4 +1,8 @@
+load("@buildrules//rules/blackbox:defs.bzl", "blackbox_test", "blackbox_vm_image")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
+load("//:cargo_tests.bzl", "cargo_test_binary")
+load("//crates/hostkeeper-proto:program.bzl", "program")
+load(":vm.bzl", "pack_deb")
 
 # hello in Mojo (docs/design/mojo-hostkeeper.md, step H5): the port of examples/hello, the example service, with
 # its update hook on komira's `hostkeeper_hook`, its command line on `cli_flags` and its server on `http_server`.
@@ -30,6 +34,7 @@ mojo_library(
     test_srcs = [
         "tests/test_cli.mojo",
         "tests/test_conformance.mojo",
+        "tests/test_packaged.mojo",
         "tests/test_ports.mojo",
         "tests/test_program.mojo",
         "tests/test_record.mojo",
@@ -46,4 +51,94 @@ mojo_binary(
     main = "main/hello_main.mojo",
     deps = [":hello_lib"],
     visibility = ["PUBLIC"],
+)
+
+# The test build `hello-e2e` (hello/packaged.mojo): hello, but serving the version of the file `version` beside it, so one
+# binary can be every version a test packages. What the VM test of hello under the real daemon installs (:hello_vm below).
+mojo_binary(
+    name = "hello_e2e",
+    srcs = ["main/hello_e2e_main.mojo"],
+    main = "main/hello_e2e_main.mojo",
+    deps = [":hello_lib"],
+    visibility = ["PUBLIC"],
+)
+
+# The Mojo hello installed, updated and rolled back by the real hostkeeper daemon, as root in a VM of the build farm whose PID 1 is
+# systemd: the tests of crates/hostkeeper-privileged/tests/hello_vm.rs, the three scenarios of the Rust hello's privileged test
+# (tests/hello_linux.rs) with the same checks and failure messages. `buck2 test` books the VM (`[buildrules_re] vm_properties`, the
+# farm's words for a VM, which CI's farm-connect writes from the organisation's variable; while it is unset the test is incompatible and
+# a wildcard skips it), puts the packages below over the guest's root in their order and runs the driver as root; the test is its status.
+# `buck2 build` runs only the check that the reference below is the SHA-256 of `vm/manifest.json`. Part of the root `//:blackbox`, which
+# blackbox.yml tests on every push to main and a release waits for.
+blackbox_test(
+    name = "hello_vm",
+    vm_image = ":guest",
+    cpus = 2,
+    memory_gib = 4,
+    packages = [
+        # gpg, which the test's signed apt repository is made with (shared/aptrepo.rs) and the guest image lacks: Ubuntu 24.04's,
+        # whose libraries the image has.
+        {
+            "sha256": "2329ce5333698fe40e6bf2f627842f589cfe1fcd2ab3038c1491f2bfc88546f7",
+            "size": 564966,
+            "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gnupg2/gpg_2.4.4-2ubuntu17_amd64.deb",
+        },
+        {
+            "sha256": "5e65fa0ee8a37e4999fa65e98dd1acac188769db5fa463395b24c7f43d1b0887",
+            "size": 227322,
+            "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gnupg2/gpg-agent_2.4.4-2ubuntu17_amd64.deb",
+        },
+        {
+            "sha256": "b165cb87da51dba16fb091fdd7feba6e50a9a81fd393a1c6a1e8d7d25a6bc95f",
+            "size": 103228,
+            "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gnupg2/gpgconf_2.4.4-2ubuntu17_amd64.deb",
+        },
+        ":hello_vm_payload",
+    ],
+    driver_in_package = "usr/lib/hostkeeper-vm/hostkeeper-hello-vm-driver",
+)
+
+# The guest image: the farm's Linux base image (Ubuntu 24.04 with systemd, apt, dpkg and gpgv), booked by the SHA-256 of its
+# manifest, a copy of which is `vm/manifest.json`.
+blackbox_vm_image(
+    name = "guest",
+    reference = "blackbox@sha256:70fa3e088ecca3930046b211bfde26ad0d10541d8333316331f52ed75934d05e",
+    manifest = "vm/manifest.json",
+)
+
+# What the VM's driver needs, in /usr/lib/hostkeeper-vm: the driver and the test binary of tests/hello_vm.rs, the programs file that
+# test reads beside its binary, the shipped `hostkeeper` program and the Mojo test build of hello with its runtime libraries
+# (`hello/hello_e2e`, `hello/lib/`).
+pack_deb(
+    name = "hello_vm_payload",
+    package = "hostkeeper-hello-vm",
+    version = "0.0.0",
+    files = {
+        "/usr/lib/hostkeeper-vm/hello_vm": cargo_test_binary("hostkeeper-privileged", "hello_vm"),
+        "/usr/lib/hostkeeper-vm/hostkeeper": ":hostkeeper_program",
+        "/usr/lib/hostkeeper-vm/hostkeeper-hello-vm-driver": ":hello_vm_driver",
+        "/usr/lib/hostkeeper-vm/programs.toml": "vm/programs.toml",
+    },
+    trees = {
+        "/usr/lib/hostkeeper-vm/hello": ":hello_e2e[runnable]",
+    },
+    xtask = ":xtask",
+)
+
+program(
+    name = "hello_vm_driver",
+    bin = "//crates/hostkeeper-privileged:bin",
+    binary = "hostkeeper-hello-vm-driver",
+)
+
+program(
+    name = "hostkeeper_program",
+    bin = "//crates/hostkeeper:bin",
+    binary = "hostkeeper",
+)
+
+program(
+    name = "xtask",
+    bin = "//crates/xtask:bin",
+    binary = "xtask",
 )

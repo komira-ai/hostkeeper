@@ -721,6 +721,61 @@ fn debs_keeps_a_restored_set_with_status_0_and_refuses_a_stray_file_with_status_
     assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
 }
 
+#[test]
+fn pack_deb_writes_the_package_with_status_0_and_refuses_a_relative_destination_with_status_1() {
+    // Catches: the verb not reached from its flags, its line not printed, or a refusal that exits
+    // 0 (a build would then pack an empty or partial guest).
+    let d = dir("pack-deb");
+    std::fs::write(d.join("program"), "bytes").expect("a file");
+    let out = d.join("p.deb");
+    let file = format!("--file=/usr/lib/t/program={}", d.join("program").display());
+    let o = run(
+        &d,
+        &[
+            "pack-deb",
+            "--out",
+            out.to_str().expect("a path"),
+            "--package",
+            "t",
+            "--version",
+            "1.0.0",
+            "--arch",
+            "amd64",
+            &file,
+        ],
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        format!("packed 1 files into {}\n", out.display())
+    );
+    assert!(
+        std::fs::read(&out)
+            .expect("the package")
+            .starts_with(b"!<arch>\n")
+    );
+    let o = run(
+        &d,
+        &[
+            "pack-deb",
+            "--out",
+            out.to_str().expect("a path"),
+            "--package",
+            "t",
+            "--version",
+            "1.0.0",
+            "--arch",
+            "amd64",
+            "--file=usr/lib/t/program=program",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        stderr(&o),
+        "xtask: --file \"usr/lib/t/program=program\": the destination is an absolute path of a file, with no empty, `.` or `..` part\n"
+    );
+}
+
 /// Pins of both boot sets whose linux-arm64 ISO is `ISO` (the other files placeholders), in `d`.
 fn netboot_pins(d: &Path, iso: &[u8]) -> String {
     let other = "a".repeat(64);

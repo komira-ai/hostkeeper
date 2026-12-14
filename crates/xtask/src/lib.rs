@@ -37,6 +37,8 @@
 //! - `netboot-iso`: the Ubuntu ISO of a network-install job, by its pin in
 //!   `packaging/netboot/pins.toml`, from the pinned URL or the mirrors given in turn
 //!   (`netboot_iso`).
+//! - `pack-deb`: a `.deb` of the files and directories a build names, for the guest of a
+//!   black-box test, written by the release's own `.deb` writer (`pack_deb`).
 //! - `db-backup`: one dump of the coordinator's database into a directory of dumps, keeping the
 //!   newest of them (`db_backup`). Not a CI step: the backup timer of the compose deployment runs
 //!   it (`docs/deploy/coordinator/`).
@@ -65,6 +67,7 @@ mod mac_farm;
 mod mirrored;
 mod netboot_iso;
 mod netinstall_report;
+mod pack_deb;
 mod release;
 mod repository;
 mod stamp;
@@ -107,6 +110,8 @@ enum Error {
     Debs(#[from] debs::Error),
     #[error(transparent)]
     NetbootIso(#[from] netboot_iso::Error),
+    #[error(transparent)]
+    PackDeb(#[from] pack_deb::Error),
     #[error(transparent)]
     Farm(#[from] farm::Error),
     #[error(transparent)]
@@ -212,6 +217,10 @@ enum Verb {
     /// the log of `pxe serve` and the operator API's answers about its request and
     /// host, as canonical JSON. Reads no clock.
     NetinstallReport(netinstall_report::Flags),
+    /// A `.deb` of the files (`--file <dest>=<src>`) and directories (`--tree <dest>=<dir>`) a
+    /// build names, for the guest of a black-box test: owned by root, dated 0, the same bytes for
+    /// the same inputs.
+    PackDeb(pack_deb::Flags),
     /// One backup of the coordinator's database: run the dump command after `--` with its
     /// output into a new numbered file of `--into` (mode 0600), and keep the newest `--keep`
     /// dumps. A dump that fails or writes nothing is not kept, and removes no older one.
@@ -322,6 +331,7 @@ fn run(cli: Cli) -> Result<Vec<String>, Error> {
             Ok(trusted_root::sync(&committed, &live, ports.runs, &repo)?)
         }
         Verb::NetinstallReport(flags) => Ok(netinstall_report::run(&flags)?),
+        Verb::PackDeb(flags) => Ok(pack_deb::run(&flags)?),
         Verb::DbBackup(flags) => Ok(db_backup::run(&flags)?),
         Verb::Channels { verb } => Ok(channels::run(verb, &release::real::exec())?),
         Verb::Repository { verb } => Ok(repository::run(
@@ -387,6 +397,7 @@ pub fn main() -> ExitCode {
                 | Error::Channels(_)
                 | Error::Debs(_)
                 | Error::NetbootIso(_)
+                | Error::PackDeb(_)
                 | Error::Farm(_)
                 | Error::MacFarm(_)
                 | Error::CaBundle(_) => ExitCode::FAILURE,

@@ -13,7 +13,10 @@ description = "The tests that run as root against the real service manager of a 
 # /proc adapters, the Linux unit control's systemctl, and hostkeeper's update of itself under its
 # unit file. The tests under tests/ that do so start with `#![cfg(feature = "privileged")]`:
 # the feature is off by default and nothing of the workspace turns it on, so CI's test shards
-# compile and run none of them; privileged.yml builds them as the runner's user and runs them
+# compile and run none of them; but tests/hello_vm.rs, which runs only in the VM of the root
+# `//:blackbox`'s Mojo hello test (examples/hello/mojo/BUCK, `hello_vm`, whose build has default
+# features alone), is compiled everywhere and its tests are `#[ignore]`d, listed and never run but
+# by that VM's driver (`hostkeeper-hello-vm-driver`, which passes `--ignored`); privileged.yml builds them as the runner's user and runs them
 # as root, after a merge to main, and pr-device.yml's copies of its jobs do the same on a pull
 # request (the macOS one when the pull request changes a path the macOS jobs build or read). The library is what they share and what can be tested without
 # root (the fixture's arguments and modes, the host check, the names and files of the rig, the
@@ -126,6 +129,14 @@ path = "tests/bin/tierstore_like.rs"
 [[bin]]
 name = "hello-e2e"
 path = "tests/bin/hello_e2e.rs"
+
+# The driver of the VM test of the Mojo hello (`tests/hello_vm.rs`, `//examples/hello/mojo:hello_vm`):
+# run as root in the VM as `hostkeeper-hello-vm-driver /`, it runs that file's tests from their
+# binary beside it and passes only when every one of them passed (the program says how). A
+# program of the tests, outside the measured set like every file under `tests/`.
+[[bin]]
+name = "hostkeeper-hello-vm-driver"
+path = "tests/bin/hello_vm_driver.rs"
 
 # The `hostkeeper` binary of this build in the cross-release rig
 # (`tests/self_update_across_releases.rs`): the daemon of `hostkeeper_daemon` on the host's real

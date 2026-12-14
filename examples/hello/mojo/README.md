@@ -19,8 +19,10 @@ The modules: `cli` (the command line, on `cli_flags`), `server` (the answers and
 `http_server`), `hook` (the six steps), `record` (one file per key in the record directory, locked with
 `hostkeeper_hook.Held`), `settings` (the params file, on `toml`), `ports` (the unit commands, run with
 `supervisor`, and the probe of the server, over `async_rt`'s TCP stream), `failure` (the reasons and a step
-that failed), `version`, `program` (the whole program, which `main/hello_main.mojo` forwards to) and `fakes`
-(the hook on fake units and a fake server, and the service the conformance harness changes, for the tests).
+that failed), `version`, `program` (the whole program, which `main/hello_main.mojo` forwards to), `packaged`
+(the test build `hello-e2e`, which `main/hello_e2e_main.mojo` forwards to: hello serving the version of the file
+`version` beside its executable, so one binary is every version a test packages) and `fakes` (the hook on fake
+units and a fake server, and the service the conformance harness changes, for the tests).
 
 ## Examples
 
@@ -35,6 +37,18 @@ assert_equal(Int(ready.status), 200)
 assert_equal(String(from_utf8_lossy=Span(ready.body)), "ready\n")
 assert_equal(Int(answer(True, "/readyz", True).status), 503)
 assert_equal(Int(answer(False, "/version", False).status), 405)
+```
+
+The test build's answer, with the version its package's file says:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from hello.packaged import version_file_of
+from hello.server import answer_as
+
+assert_equal(version_file_of("/usr/lib/hello/hello"), "/usr/lib/hello/version")
+var version = answer_as(True, "/version", "1.1.0", False)
+assert_equal(String(from_utf8_lossy=Span(version.body)), "1.1.0\n")
 ```
 
 The command line, read:
@@ -57,3 +71,10 @@ assert_equal(hook.hook_args[0], "verify")
 external cell `komira`, `.buckconfig`). `buck2 build //examples/hello/mojo:hello_lib` runs every test of `tests/`
 and the examples above, and makes the package only once they all pass; the farm lane builds the package and the
 program as part of `//:mojo` (`docs/farm.md`). `coverage_held` holds the package's line coverage at komira's 99%.
+
+`hello_vm` is the test of the test build `hello_e2e` under the real hostkeeper daemon: `buck2 test
+//examples/hello/mojo:hello_vm` books a VM of the farm (`vm/manifest.json` is its image's manifest), puts the package
+`hello_vm_payload` over its root (`vm.bzl`'s `pack_deb`: the daemon, `hello_e2e` and its `lib/`, the test binary of
+`crates/hostkeeper-privileged/tests/hello_vm.rs`, its driver and `vm/programs.toml`) and runs the driver as root. hello
+is installed, updated to a second version and rolled back from a failing one, with the checks of the Rust hello's
+privileged test. It is part of `//:blackbox`, which a release waits for.

@@ -1,6 +1,7 @@
 # Written once by `buildrules sync`; yours after that. The workspace's targets: :check, and one aggregate per step.
 load("@buildrules//rules/docs:defs.bzl", "doc_examples", "docs_site")
 load("//:buildrules.bzl", "cargo_workspace")
+load("//:cargo_tests.bzl", "cargo_tests")
 
 cargo_workspace(path = ".")
 
@@ -85,19 +86,21 @@ doc_examples(
     ],
 )
 
-# The black-box suites a release waits for (blackbox.yml builds this on the farm after every push
-# to main; `release plan` releases no commit without a successful run of it). Building it runs, as
-# build actions, every test target of `hostkeeper-contract`: the coordinator's wire
-# (tests/coordinator_wire) and the daemon's heartbeat (tests/daemon_heartbeat), each the real
-# component through its external interface beside stand-ins for the others.
+# The black-box suites a release waits for (blackbox.yml tests this on the farm after every push to main, `buck2 test //:blackbox`;
+# `release plan` releases no commit without a successful run of it): every test of `hostkeeper-contract`, the coordinator's wire
+# (tests/coordinator_wire) and the daemon's heartbeat (tests/daemon_heartbeat), each the real component through its external interface
+# beside stand-ins for the others; and the Mojo hello installed, updated and rolled back by the real daemon in a VM of the farm
+# (examples/hello/mojo/BUCK, `hello_vm`). The VM test books its VM by `[buildrules_re] vm_properties`; while that is unset it is
+# incompatible, and so is this suite, which then fails by name instead of passing without it.
 #
-# Not here yet, each waiting on a runner capability that does not exist: the daemon's
-# service-manager contract (crates/hostkeeper-privileged/BUCK says what its four cases wait on: a
-# Linux VM job), and any Mac leg (a farm Mac action has no loopback network and is not root, and
-# launchd's system domain needs root). Each joins this target once it can run on the farm.
-alias(
+# Not here yet, each waiting on a runner capability that does not exist: the daemon's service-manager contract
+# (crates/hostkeeper-privileged/BUCK says what its four cases wait on), and any Mac leg (a farm Mac action has no loopback network and
+# is not root, and launchd's system domain needs root). Each joins this target once it can run on the farm.
+test_suite(
     name = "blackbox",
-    actual = "//crates/hostkeeper-contract:test",
+    tests = cargo_tests("hostkeeper-contract") + [
+        "//examples/hello/mojo:hello_vm",
+    ],
     visibility = ["PUBLIC"],
 )
 

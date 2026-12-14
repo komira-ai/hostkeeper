@@ -1,4 +1,4 @@
-//! The rules of `blackbox.yml` ([`FILE`]): `buck2 build //:blackbox` on the build farm for every
+//! The rules of `blackbox.yml` ([`FILE`]): `buck2 test //:blackbox` on the build farm for every
 //! push to main, the run a release waits for (REQUIRED_WORKFLOWS of
 //! crates/xtask/src/release/contract.rs, and release.yml's `workflow_run`, [`super::release`]).
 //!
@@ -7,7 +7,7 @@
 //! job, which runs for no pull request), the file pins farm-connect and buck2-farm by commit with
 //! no version comment (as `farm.yml` may), and [`super::step_bounds`] gives every step a
 //! `timeout-minutes` under the job's. [`problems`] holds the rest, so that the run a release
-//! waits for is the build of the suites and cannot pass without it:
+//! waits for is the test of the suites and cannot pass without it:
 //! - its `name:` is [`NAME`], the name release.yml's `workflow_run` lists;
 //! - its `on` is exactly `push` to `branches: [main]`: a pull request does not run it (ci.yml is
 //!   the pull-request gate), a `paths` filter would leave a commit without a run (never released),
@@ -18,11 +18,12 @@
 //! - nothing in the file says `continue-on-error` or `concurrency`: the first would let a red
 //!   build end in a green run, the second would cancel one commit's run for another's;
 //! - farm-connect is used by exactly one step, whose `with:` is exactly
-//!   [`super::farm::CONNECT_INPUTS`];
+//!   [`super::farm::CONNECT_INPUTS`] and [`VM_INPUT`], the farm's words for booking a VM, which the
+//!   VM test of `//:blackbox` books by;
 //! - exactly one step uses buck2-farm, with `args:` [`BUILD_ARGS`] and the pinned buck2 and the
 //!   built tool ([`super::farm::farm_inputs`]), and no `if:`; no `run:` names buck2 but
 //!   [`super::farm::WORKERS_RUN`] and [`super::farm::KILL_RUN`];
-//! - after farm-connect, in this order: the worker check, the build;
+//! - after farm-connect, in this order: the worker check, the test;
 //! - the tool is built by exactly one step, [`super::farm::COMPILE_RUN`], from exactly one
 //!   checkout of komira's sources ([`super::farm::tool_checkout`]), both before the build;
 //!   farm-connect, buck2-farm and that checkout name one komira commit;
@@ -45,13 +46,18 @@ pub const FILE: &str = "blackbox.yml";
 pub const NAME: &str = "blackbox";
 /// Its one job.
 pub const JOB: &str = "blackbox";
-/// The `args:` of its one buck2-farm step: the build of the suites.
-pub const BUILD_ARGS: &str = "build //:blackbox";
+/// The `args:` of its one buck2-farm step: the test of the suites (`buck2 build` of a test target
+/// runs no test).
+pub const BUILD_ARGS: &str = "test //:blackbox";
+/// The farm-connect input of this job beside [`super::farm::CONNECT_INPUTS`]: the organisation's
+/// variable that farm-connect writes as `[komira_re] vm_properties`, by which the VM test of
+/// `//:blackbox` (`//examples/hello/mojo:hello_vm`) books its VM.
+pub const VM_INPUT: (&str, &str) = ("vm-properties", "${{ vars.FARM_VM_PROPERTIES }}");
 
 /// What a [`FILE`] whose `on` is anything else is refused with.
 pub const ON_PROBLEM: &str = "blackbox.yml: on must be push to branches [main] alone";
 /// What a job whose steps after farm-connect are not in their order is refused with.
-pub const ORDER_PROBLEM: &str = "job blackbox: the steps after farm-connect must be, in this order, the worker check and the buck2-farm build of //:blackbox";
+pub const ORDER_PROBLEM: &str = "job blackbox: the steps after farm-connect must be, in this order, the worker check and the buck2-farm test of //:blackbox";
 /// What a job whose komira pins differ is refused with.
 pub const PINS_PROBLEM: &str = "job blackbox: farm-connect, buck2-farm and the checkout of assert_remote's sources must name one komira commit";
 
@@ -62,11 +68,14 @@ pub const IF_PROBLEM: &str =
 pub const PERMISSIONS_PROBLEM: &str =
     "job blackbox: permissions must be exactly contents: read and id-token: write";
 
-/// The target `//:blackbox` in the root BUCK, exactly: the build of the suites. A change to what
-/// it builds changes this and its test.
-pub const TARGET: &str = "alias(
+/// The target `//:blackbox` in the root BUCK, exactly: the suites, every test of
+/// `hostkeeper-contract` and the VM test of the Mojo hello. A change to what it tests changes this
+/// and its test.
+pub const TARGET: &str = "test_suite(
     name = \"blackbox\",
-    actual = \"//crates/hostkeeper-contract:test\",
+    tests = cargo_tests(\"hostkeeper-contract\") + [
+        \"//examples/hello/mojo:hello_vm\",
+    ],
     visibility = [\"PUBLIC\"],
 )
 ";
@@ -85,9 +94,19 @@ pub fn target_problems(text: &str) -> Vec<String> {
     }
 }
 
+/// The `with:` of the farm-connect step, exactly: [`CONNECT_INPUTS`] and [`VM_INPUT`].
+pub fn connect_inputs() -> BTreeMap<&'static str, &'static str> {
+    let mut inputs = BTreeMap::from(CONNECT_INPUTS);
+    inputs.insert(VM_INPUT.0, VM_INPUT.1);
+    inputs
+}
+
 /// What a farm-connect step with other inputs is refused with.
 pub fn connect_problem() -> String {
-    format!("job {JOB}: the farm-connect step's `with:` must be exactly {CONNECT_INPUTS:?}")
+    format!(
+        "job {JOB}: the farm-connect step's `with:` must be exactly {:?}",
+        connect_inputs()
+    )
 }
 
 /// What a file whose `name:` is not [`NAME`] is refused with.
@@ -113,7 +132,7 @@ pub fn tool_problem() -> String {
 /// What a job without the daemon's stop after the build is refused with.
 pub fn kill_problem() -> String {
     format!(
-        "job {JOB}: exactly one step, after the build of //:blackbox, must run `{KILL_RUN}` under exactly `if: {KILL_IF}`"
+        "job {JOB}: exactly one step, after the test of //:blackbox, must run `{KILL_RUN}` under exactly `if: {KILL_IF}`"
     )
 }
 
@@ -199,7 +218,7 @@ fn job_problems(job: &Node) -> Vec<String> {
     let connects = positions(steps, |s| {
         uses_of(s).is_some_and(|u| pin(u, FARM_CONNECT).is_some())
     });
-    let inputs = BTreeMap::from(CONNECT_INPUTS);
+    let inputs = connect_inputs();
     match &connects[..] {
         [only] if with_of(&steps[*only]).as_ref() == Some(&inputs) => {}
         [_] => problems.push(connect_problem()),
