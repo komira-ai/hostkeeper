@@ -217,16 +217,6 @@ incremental = false
 debug = "line-tables-only"
 incremental = false
 
-# SHA-256 optimized in dev and test builds too: `pxe serve`, started as `Type=notify` under
-# systemd's start bound in the network-install tests, hashes every file of its sealed boot set,
-# a multi-GB ISO among them, before it reports itself ready, and unoptimized SHA-256 can take
-# longer than that bound.
-[profile.dev.package.sha2]
-opt-level = 3
-
-[profile.test.package.sha2]
-opt-level = 3
-
 # The policy of the Buck2 build through buildrules (docs/farm.md): `//:ci` is every member's
 # rustfmt check (`:fmt`, with rustfmt.toml), its clippy (`:lint`, warnings as errors, as ci.yml's)
 # and its tests (`:test`), but where a member's own `[package.metadata.buildrules]` keeps its tests
