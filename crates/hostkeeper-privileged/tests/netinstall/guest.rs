@@ -97,8 +97,7 @@ impl Arch {
     /// index that the assertion does not expect. That takes both FEAT_TLBIRANGE and FEAT_E0PD.
     /// `max` has both, and Ubuntu 26.04's kernel aborts it soon after GRUB starts the kernel.
     /// The N1 has neither. Upstream fixed the assertion in QEMU commit 1505b651fdbd ("target/arm:
-    /// Don't assert in regime_is_user() for E10 mmuidx values"), but no QEMU in the release pocket
-    /// of Ubuntu 24.04 carries the fix.
+    /// Don't assert in regime_is_user() for E10 mmuidx values"), which the pinned 8.2.2 lacks.
     fn machine(self) -> [&'static str; 4] {
         match self {
             Arch::X86_64 => ["-machine", "q35,accel=kvm", "-cpu", "host"],
