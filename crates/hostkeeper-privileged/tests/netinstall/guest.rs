@@ -6,8 +6,8 @@
 //! marked to verify: the x86-64 test checks it, by the DISCOVER of the reboot after the install.
 //!
 //! - x86-64: `qemu-system-x86_64` under KVM, q35, with Ubuntu's OVMF (`ovmf`).
-//! - arm64: `qemu-system-aarch64` under TCG, `virt`, with Ubuntu's AAVMF (`qemu-efi-aarch64`):
-//!   the hosted runners have no arm64 KVM.
+//! - arm64: `qemu-system-aarch64` under TCG, `virt`, a Neoverse N1 CPU (see `Arch::machine`), with
+//!   Ubuntu's AAVMF (`qemu-efi-aarch64`): the hosted runners have no arm64 KVM.
 //!
 //! The NIC has no option ROM (`romfile=`): the firmware's own virtio-net driver and network
 //! stack boot it, as a board's firmware boots its NIC, and QEMU's iPXE ROMs (a package the job
@@ -90,10 +90,18 @@ impl Arch {
     }
 
     /// The machine, its CPU and its accelerator.
+    ///
+    /// The arm64 guest is a Neoverse N1 (Armv8.2), not QEMU's `max`. The pinned QEMU 8.2.2
+    /// (.github/debs/qemu-arm.toml) aborts under TCG in `regime_is_user` when a guest with
+    /// `TCR_EL1.E0PDn` set issues a range TLBI: `tlbi_aa64_get_range` passes a stage 1+2 MMU
+    /// index that the assertion does not expect. That takes both FEAT_TLBIRANGE and FEAT_E0PD.
+    /// `max` has both, and Ubuntu 26.04's kernel aborts it soon after GRUB starts the kernel.
+    /// The N1 has neither. Upstream fixed the assertion in QEMU commit 1505b651fdbd ("target/arm:
+    /// Don't assert in regime_is_user() for E10 mmuidx values"), which the pinned 8.2.2 lacks.
     fn machine(self) -> [&'static str; 4] {
         match self {
             Arch::X86_64 => ["-machine", "q35,accel=kvm", "-cpu", "host"],
-            Arch::Arm64 => ["-machine", "virt,accel=tcg", "-cpu", "max"],
+            Arch::Arm64 => ["-machine", "virt,accel=tcg", "-cpu", "neoverse-n1"],
         }
     }
 
