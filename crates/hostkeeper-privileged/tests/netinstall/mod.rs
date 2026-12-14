@@ -7,7 +7,8 @@
 //! ([`guest`]). Every wait is on a progress event ([`events`]): a line of the guest's serial
 //! console, of `pxe`'s log or of the router's DHCP, or an answer of the operator API;
 //! each ends on its event, on the end of the guest, or on its own bound ([`events::LOOKS`]
-//! looks), failing with what it last saw.
+//! looks, [`events::EMULATED_LOOKS`] for the arm64 guest QEMU emulates), failing with what it
+//! last saw.
 //!
 //! What the tests keep, passed or failed, is under `target/privileged-artifacts/<test>/`: the
 //! guest's console, the logs of `pxe`, of the router's DHCP and of the coordinator,
@@ -104,7 +105,12 @@ impl Rig {
             .join(test);
         fs::create_dir_all(&artifacts).expect("the artifacts directory");
         let lan = Lan::new(tag, net);
-        let bus = Bus::default();
+        // A guest under KVM (x86-64) has the default bound; one QEMU emulates (arm64, TCG), a
+        // longer one.
+        let bus = match machine.arch {
+            guest::Arch::X86_64 => Bus::default(),
+            guest::Arch::Arm64 => Bus::bounded(events::EMULATED_LOOKS, events::PAUSE),
+        };
         let sink = Arc::new(LineSink::new(&bus, &artifacts.join("router-dhcp.log")));
 
         let coordinator = Coordinator::start_on_lan(&scratch, &[], lan.host());

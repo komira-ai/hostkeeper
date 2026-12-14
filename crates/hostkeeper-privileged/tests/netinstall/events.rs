@@ -3,7 +3,8 @@
 //! of a program that was not told to stop.
 //!
 //! Every wait ends on its event, fails on the end of the guest (or of a program the test still
-//! needs), or fails when its own bound is spent: it looks at most [`LOOKS`] times, with a pause
+//! needs), or fails when its own bound is spent: it looks at most [`LOOKS`] times
+//! ([`EMULATED_LOOKS`] for a guest QEMU emulates), with a pause
 //! between two looks, and the failure names the event and what the wait last saw (the last lines
 //! of the source it waited on, or the last answer of the operator API). So a wait for an event
 //! that never comes fails at that step, never only at the job's `timeout-minutes`. Nothing here
@@ -21,11 +22,17 @@ use std::thread;
 use std::time::Duration;
 
 /// The pause between two looks of a wait.
-const PAUSE: Duration = Duration::from_millis(500);
+pub const PAUSE: Duration = Duration::from_millis(500);
 
-/// The most looks of one wait: 40 minutes of pauses. The longest step of a test, from the seed's
-/// fetch to the installed system's login prompt, takes about ten minutes on the hosted runner.
+/// The most looks of one wait of a guest under KVM (the x86-64 test): 40 minutes of pauses. Its
+/// longest step, from the seed's fetch to the installed system's login prompt, takes about ten
+/// minutes on the hosted runner.
 pub const LOOKS: u32 = 4800;
+
+/// The most looks of one wait of a guest QEMU emulates (TCG, the arm64 test, whose job's bound is
+/// 330 minutes): 4 hours of pauses, since an emulated guest loads the whole ISO into memory
+/// before its seed's fetch, and no step of it has been timed.
+pub const EMULATED_LOOKS: u32 = 28_800;
 
 /// The lines of the source a wait was on that its failure shows, the last ones.
 const SHOWN: usize = 20;

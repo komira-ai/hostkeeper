@@ -790,8 +790,9 @@ The workflow lint knows the jobs and their runners.
   - the real coordinator, with `--lan-listen` on the bridge address.
 - It waits on progress events, never on time. Each event is a line on the guest's serial console, read as a stream, a
   line of `pxe`'s log, or an answer from `hk`. Each wait ends on its event, on the guest's exit, or on its own bound,
-  a count of looks with a pause between two (40 minutes of them; the longest step, from the seed's fetch to the
-  installed system's login prompt, takes about ten), and a wait that spends its bound fails naming its step and what
+  a count of looks with a pause between two (40 minutes of them under KVM, where the longest step, from the seed's
+  fetch to the installed system's login prompt, takes about ten; 4 hours for the arm64 guest QEMU emulates, whose job
+  is bounded at 330 minutes), and a wait that spends its bound fails naming its step and what
   it last saw: the last lines of the source it waited on, or the last answer. So a step that never comes fails at
   that step, not at the job's `timeout-minutes`.
 - In order, it checks that:
