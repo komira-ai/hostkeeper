@@ -531,12 +531,7 @@ jobs:
     steps:
       - name: Say that the farm is down
         if: ${{ vars.RELEASE_FARM_DOWN == 'true' }}
-        run: |
-          {
-            echo "## macOS programs: farm-down mode"
-            echo
-            echo "The repository variable RELEASE_FARM_DOWN is true: the macOS programs were compiled on a GitHub-hosted Mac, not on a farm Mac, and no check compares the two builds. Switch the variable off when the farm answers again."
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: 'printf ''%s\n\n%s\n'' "## macOS programs: farm-down mode" "The repository variable RELEASE_FARM_DOWN is true: the macOS programs were compiled on a GitHub-hosted Mac, not on a farm Mac, and no check compares the two builds. Switch the variable off when the farm answers again." >> "$GITHUB_STEP_SUMMARY"'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0

@@ -146,12 +146,7 @@ jobs:
       - name: Say that the suites run on this runner, not on the farm
         if: ${{ vars.RELEASE_FARM_DOWN == 'true' }}
         timeout-minutes: 5
-        run: |
-          {
-            echo "## blackbox: farm-down mode"
-            echo
-            echo "farm-down mode: the black-box suites (buck2 build //:blackbox) ran on a GitHub-hosted runner with local execution, not on the farm. The repository variable RELEASE_FARM_DOWN is true; switch it off when the farm answers again."
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: 'printf ''%s\n\n%s\n'' "## blackbox: farm-down mode" "farm-down mode: the black-box suites (buck2 build //:blackbox) ran on a GitHub-hosted runner with local execution, not on the farm. The repository variable RELEASE_FARM_DOWN is true; switch it off when the farm answers again." >> "$GITHUB_STEP_SUMMARY"'
       - name: Connect to the farm
         if: ${{ vars.RELEASE_FARM_DOWN != 'true' }}
         timeout-minutes: 30
