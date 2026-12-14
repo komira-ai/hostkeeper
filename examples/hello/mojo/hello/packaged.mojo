@@ -74,9 +74,6 @@ def run_packaged(args: List[String], exe_link: String = SELF_EXE) -> Int:
     try:
         var call = parse(args)
         if call.kind == CallKind.HOOK:
-            if len(call.hook_args) > 0 and call.hook_args[0] == "cleanup":
-                print("{}")
-                return 0
             return run_hook(call.hook_args)
         var version: String
         try:
