@@ -5,7 +5,8 @@
 # signs. artifacts.yml's job compile-macos-farm is its one caller (the workflow lint,
 # crates/xtask/tests/workflows/mac_farm.rs, holds that, this file's trigger, its one job and its
 # steps exactly), and calls it where the farm is configured: the organisation's variable
-# FARM_ADDRESS is set and the file runs in this repository.
+# FARM_ADDRESS is set, the file runs in this repository and the repository variable
+# RELEASE_FARM_DOWN (a farm outage's switch, see artifacts.yml) is not exactly `true`.
 #
 # `cargo xtask mac-farm` sends the Cargo build to the farm with the checkout (after set-version),
 # the crates of Cargo.lock for aarch64-apple-darwin and the pinned Rust toolchain as the action's
@@ -43,7 +44,7 @@ permissions: {}
 
 jobs:
   compile:
-    if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' }}
+    if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:

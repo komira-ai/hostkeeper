@@ -88,7 +88,12 @@
 # this workflow on main completes, and publishes these files once `ci` and `privileged` have
 # passed on the same commit.
 #
-# Exactly one of compile-macos and compile-macos-farm runs, so every run skips the other. GitHub
+# Exactly one of compile-macos and compile-macos-farm runs, so every run skips the other. The farm
+# path is the default. The repository variable RELEASE_FARM_DOWN, exactly `true` and only for a
+# farm outage, turns it off: compile-macos-farm is skipped and compile-macos, on a GitHub-hosted
+# Mac, compiles the programs, with a line in its step summary saying so. Nothing else in this file
+# changes and no check compares the two builds. Switch the variable off when the farm answers
+# again. GitHub
 # skips a job whose `if:` names no status function (it reads as `success() && ...`) as soon as a
 # job it needs, at any depth, was skipped. So every job after the two compile jobs (sign-code,
 # build-macos, sign-pkg, check-pkg, sums, attest, verify) starts its `if:` with
@@ -509,12 +514,14 @@ jobs:
   # which runs repository code (build scripts and dependencies). They are signed by sign-code, a
   # job that runs none, and packaged by build-macos. It runs on a GitHub-hosted Mac only where the
   # build farm is not configured (the organisation's variable FARM_ADDRESS is empty, or the file
-  # runs in a fork); otherwise compile-macos-farm compiles the same programs on a farm Mac and
-  # uploads the same artifact, and this job is skipped. Exactly one of the two runs.
+  # runs in a fork) or the repository variable RELEASE_FARM_DOWN is exactly `true` (a farm outage:
+  # the run says so in its step summary); otherwise compile-macos-farm compiles the same programs
+  # on a farm Mac and uploads the same artifact, and this job is skipped. Exactly one of the two
+  # runs.
   compile-macos:
     name: compile macos-arm64
     needs: [version]
-    if: ${{ vars.FARM_ADDRESS == '' || github.repository != 'komira-ai/hostkeeper' }}
+    if: ${{ vars.FARM_ADDRESS == '' || github.repository != 'komira-ai/hostkeeper' || vars.RELEASE_FARM_DOWN == 'true' }}
     runs-on: macos-15
     timeout-minutes: 45
     permissions:
@@ -522,6 +529,14 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.version.outputs.version }}
     steps:
+      - name: Say that the farm is down
+        if: ${{ vars.RELEASE_FARM_DOWN == 'true' }}
+        run: |
+          {
+            echo "## macOS programs: farm-down mode"
+            echo
+            echo "The repository variable RELEASE_FARM_DOWN is true: the macOS programs were compiled on a GitHub-hosted Mac, not on a farm Mac, and no check compares the two builds. Switch the variable off when the farm answers again."
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -569,7 +584,7 @@ jobs:
   compile-macos-farm:
     name: compile macos-arm64 on the farm
     needs: [version]
-    if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' }}
+    if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
     permissions:
       contents: read
       id-token: write
