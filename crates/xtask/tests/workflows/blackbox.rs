@@ -28,7 +28,16 @@
 //!   checkout of komira's sources ([`super::farm::tool_checkout`]), both before the build;
 //!   farm-connect, buck2-farm and that checkout name one komira commit;
 //! - one step after the build runs [`super::farm::KILL_RUN`] under exactly
-//!   [`super::farm::KILL_IF`].
+//!   [`super::farm::KILL_IF`];
+//! - farm-down mode, the one switch the file has: the repository variable [`DOWN_VARIABLE`], on when
+//!   exactly `true` (for a farm outage, off by default). Exactly five steps name it in their `if:`:
+//!   farm-connect, the worker check and the farm test, each under exactly [`FARM_PATH_IF`] (so
+//!   with the variable unset the file is the farm path, as before), and, under exactly
+//!   [`DOWN_IF`], the step that writes [`DOWN_SAYS`] into the run's step summary and the one test
+//!   [`LOCAL_RUN`] (`//:blackbox_contract`, the contract suites of `//:blackbox` without its VM
+//!   test, with local execution on the runner), the summary first.
+//!   No other step, no `with:` or `env:` and no job's `if:` names the variable, so the mode
+//!   changes nothing else of the job.
 
 use std::collections::BTreeMap;
 
@@ -54,12 +63,39 @@ pub const BUILD_ARGS: &str = "test //:blackbox";
 /// `//:blackbox` (`//examples/hello/mojo:hello_vm`) books its VM.
 pub const VM_INPUT: (&str, &str) = ("vm-properties", "${{ vars.FARM_VM_PROPERTIES }}");
 
+/// The repository variable that turns farm-down mode on, when it is exactly `true`.
+pub const DOWN_VARIABLE: &str = "RELEASE_FARM_DOWN";
+
+/// The `if:` of the steps of the farm path: the mode is off (the variable unset, empty or any
+/// value but `true`).
+pub const FARM_PATH_IF: &str = "${{ vars.RELEASE_FARM_DOWN != 'true' }}";
+
+/// The `if:` of the steps of farm-down mode.
+pub const DOWN_IF: &str = "${{ vars.RELEASE_FARM_DOWN == 'true' }}";
+
+/// The `run:` of the test in farm-down mode: the contract suites of [`TARGET`]
+/// (`//:blackbox_contract`, `//:blackbox` without its VM test, for which only the farm books a VM)
+/// with buildrules' local execution, which it refuses beside any remote-execution setting.
+pub const LOCAL_RUN: &str =
+    "\"$RUNNER_TEMP/bin/buck2\" test -c buildrules_re.mode=local //:blackbox_contract";
+
+/// What the summary step of farm-down mode says, plainly: where the contract suites ran, and that
+/// the VM test did not.
+pub const DOWN_SAYS: &str = "farm-down mode: the contract suites of the black-box tests (buck2 test //:blackbox_contract) ran on a GitHub-hosted runner with local execution, not on the farm, and the VM test of the Mojo hello did not run";
+
 /// What a [`FILE`] whose `on` is anything else is refused with.
 pub const ON_PROBLEM: &str = "blackbox.yml: on must be push to branches [main] alone";
 /// What a job whose steps after farm-connect are not in their order is refused with.
 pub const ORDER_PROBLEM: &str = "job blackbox: the steps after farm-connect must be, in this order, the worker check and the buck2-farm test of //:blackbox";
 /// What a job whose komira pins differ is refused with.
 pub const PINS_PROBLEM: &str = "job blackbox: farm-connect, buck2-farm and the checkout of assert_remote's sources must name one komira commit";
+
+/// What a job whose farm-down switch is not exactly the five steps is refused with.
+pub fn down_problem() -> String {
+    format!(
+        "job {JOB}: the variable {DOWN_VARIABLE} may be named only in the `if:` of five steps: farm-connect, the worker check and the {BUCK2_FARM} test under exactly `{FARM_PATH_IF}`, and under exactly `{DOWN_IF}` the step that writes `{DOWN_SAYS}` to $GITHUB_STEP_SUMMARY and, after it, the one step that runs `{LOCAL_RUN}`"
+    )
+}
 
 /// What a job with an `if:` is refused with.
 pub const IF_PROBLEM: &str =
@@ -68,9 +104,10 @@ pub const IF_PROBLEM: &str =
 pub const PERMISSIONS_PROBLEM: &str =
     "job blackbox: permissions must be exactly contents: read and id-token: write";
 
-/// The target `//:blackbox` in the root BUCK, exactly: the suites, every test of
-/// `hostkeeper-contract` and the VM test of the Mojo hello. A change to what it tests changes this
-/// and its test.
+/// The targets `//:blackbox` and `//:blackbox_contract` in the root BUCK, exactly: the suites,
+/// every test of `hostkeeper-contract` and the VM test of the Mojo hello; and the same contract
+/// suites without the VM test, which farm-down mode tests ([`LOCAL_RUN`]). A change to what they
+/// test changes this and its test.
 pub const TARGET: &str = "test_suite(
     name = \"blackbox\",
     tests = cargo_tests(\"hostkeeper-contract\") + [
@@ -78,11 +115,17 @@ pub const TARGET: &str = "test_suite(
     ],
     visibility = [\"PUBLIC\"],
 )
+
+test_suite(
+    name = \"blackbox_contract\",
+    tests = cargo_tests(\"hostkeeper-contract\"),
+    visibility = [\"PUBLIC\"],
+)
 ";
 
 /// What a root BUCK without [`TARGET`] once is refused with.
 pub fn target_problem() -> String {
-    format!("BUCK: the target blackbox must be exactly, and once:\n{TARGET}")
+    format!("BUCK: the targets blackbox and blackbox_contract must be exactly, and once:\n{TARGET}")
 }
 
 /// What is wrong with the root BUCK `text`: one line when it does not hold [`TARGET`] once.
@@ -117,7 +160,7 @@ pub fn name_problem() -> String {
 /// What a job whose buck2-farm steps are not the one build is refused with.
 pub fn build_problem() -> String {
     format!(
-        "job {JOB}: exactly one step must use {BUCK2_FARM}, with `with:` exactly {:?} and no `if:`",
+        "job {JOB}: exactly one step must use {BUCK2_FARM}, with `with:` exactly {:?} and `if: {FARM_PATH_IF}`",
         farm_inputs(BUILD_ARGS)
     )
 }
@@ -160,6 +203,17 @@ fn push_to_main_only(on: Option<&Node>) -> bool {
         })
 }
 
+/// Whether a scalar of `node`, at any depth (a key or a value), contains `text`.
+fn mentions(node: &Node, text: &str) -> bool {
+    match &node.value {
+        Value::Map(items) => items
+            .iter()
+            .any(|(k, v)| mentions(k, text) || mentions(v, text)),
+        Value::Seq(items) => items.iter().any(|item| mentions(item, text)),
+        Value::Scalar { text: t, .. } => t.contains(text),
+    }
+}
+
 /// Whether a key of `node`, at any depth, is `key`.
 fn names_key(node: &Node, key: &str) -> bool {
     match &node.value {
@@ -200,6 +254,11 @@ pub fn problems(doc: &Node) -> Vec<String> {
     problems
 }
 
+/// The `if:` of `step`.
+fn if_of(step: &Node) -> Option<&str> {
+    entry(step, "if").and_then(Node::as_str)
+}
+
 /// What is wrong with the job [`JOB`].
 fn job_problems(job: &Node) -> Vec<String> {
     let mut problems = Vec::new();
@@ -233,7 +292,7 @@ fn job_problems(job: &Node) -> Vec<String> {
     let build = match &farms[..] {
         [only]
             if with_of(&steps[*only]) == Some(borrowed(&wanted))
-                && entry(&steps[*only], "if").is_none() =>
+                && if_of(&steps[*only]) == Some(FARM_PATH_IF) =>
         {
             Some(*only)
         }
@@ -287,7 +346,7 @@ fn job_problems(job: &Node) -> Vec<String> {
         problems.push(PINS_PROBLEM.to_owned());
     }
     for run in steps.iter().filter_map(run_of) {
-        if names_buck2(run) && ![WORKERS_RUN, KILL_RUN].contains(&run) {
+        if names_buck2(run) && ![WORKERS_RUN, KILL_RUN, LOCAL_RUN].contains(&run) {
             problems.push(outside_problem(run));
         }
     }
@@ -302,5 +361,57 @@ fn job_problems(job: &Node) -> Vec<String> {
     if !stopped {
         problems.push(kill_problem());
     }
+    problems.extend(down_problems(job, steps, &connects, &farms));
     problems
+}
+
+/// What is wrong with the farm-down switch of the job: the variable is named in exactly the
+/// `if:` of five steps ([`down_problem`]), and nowhere else in the job.
+fn down_problems(job: &Node, steps: &[Node], connects: &[usize], farms: &[usize]) -> Vec<String> {
+    let workers = positions(steps, |s| run_of(s) == Some(WORKERS_RUN));
+    let says = positions(steps, |s| {
+        run_of(s).is_some_and(|r| r.contains(DOWN_SAYS) && r.contains("$GITHUB_STEP_SUMMARY"))
+    });
+    let locals = positions(steps, |s| run_of(s) == Some(LOCAL_RUN));
+    let farm_path: Vec<usize> = [connects, &workers[..], farms].concat();
+    let ok = farm_path.len() == 3
+        && farm_path
+            .iter()
+            .all(|&i| if_of(&steps[i]) == Some(FARM_PATH_IF))
+        && [&says, &locals].iter().all(|v| v.len() == 1)
+        && [says[0], locals[0]]
+            .iter()
+            .all(|&i| if_of(&steps[i]) == Some(DOWN_IF))
+        && says[0] < locals[0]
+        && farms
+            .first()
+            .is_some_and(|build| says[0] < *build && *build < locals[0]);
+    // Every step that names the variable anywhere is one of the five, and only in its `if:`.
+    let naming = positions(steps, |s| mentions(s, DOWN_VARIABLE));
+    let mut five: Vec<usize> = farm_path
+        .iter()
+        .copied()
+        .chain(says.iter().copied())
+        .chain(locals.iter().copied())
+        .collect();
+    five.sort_unstable();
+    let only_ifs = steps.iter().enumerate().all(|(i, s)| {
+        let named_outside_if = match &s.value {
+            Value::Map(items) => items.iter().any(|(k, v)| {
+                k.as_str() != Some("if")
+                    && mentions(v, DOWN_VARIABLE)
+                    && !(k.as_str() == Some("run") && says.contains(&i))
+            }),
+            _ => false,
+        };
+        !named_outside_if
+    });
+    let elsewhere = entries(job)
+        .iter()
+        .any(|(k, v)| k.as_str() != Some("steps") && mentions(v, DOWN_VARIABLE));
+    if ok && naming == five && only_ifs && !elsewhere {
+        Vec::new()
+    } else {
+        vec![down_problem()]
+    }
 }

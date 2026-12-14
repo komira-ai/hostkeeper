@@ -1,6 +1,6 @@
 # Installing a Linux machine from the network
 
-How a new Linux server gets Ubuntu 24.04 and the hostkeeper daemon from the farm LAN, with one
+How a new Linux server gets Ubuntu 26.04 and the hostkeeper daemon from the farm LAN, with one
 manual step of its own: enter its record, which is also its approval
 ([enrollment.md](enrollment.md#the-record-is-the-approval)). A second step, once, is needed on a
 board that does not try network boot before its disk. The design, and the

@@ -77,4 +77,5 @@ program as part of `//:mojo` (`docs/farm.md`). `coverage_held` holds the package
 `hello_vm_payload` over its root (`vm.bzl`'s `pack_deb`: the daemon, `hello_e2e` and its `lib/`, the test binary of
 `crates/hostkeeper-privileged/tests/hello_vm.rs`, its driver and `vm/programs.toml`) and runs the driver as root. hello
 is installed, updated to a second version and rolled back from a failing one, with the checks of the Rust hello's
-privileged test. It is part of `//:blackbox`, which a release waits for.
+privileged test. It is part of `//:blackbox`, which a release waits for (but in `blackbox.yml`'s farm-down mode, for a
+farm outage only, which tests the contract suites alone and says that this test did not run).

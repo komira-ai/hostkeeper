@@ -59,7 +59,10 @@ uploaded them as the artifact `macho-unsigned-macos-arm64`, which `sign-code` si
 
 - `compile-macos-farm` runs where the farm is configured (`vars.FARM_ADDRESS != ''` in this
   repository) and `compile-macos` everywhere else, under the exact negation of that condition, so
-  exactly one of the two runs (the workflow lint evaluates both conditions for each case).
+  exactly one of the two runs (the workflow lint evaluates both conditions for each case). For a
+  farm outage alone, the repository variable `RELEASE_FARM_DOWN`, when `true`, is part of both
+  conditions: `compile-macos-farm` is skipped and `compile-macos` runs and says so in its summary.
+  Off by default; switch it off when the farm answers.
 - `compile-macos-farm` calls `.github/workflows/mac-farm.yml`, whose one job, on `ubuntu-24.04`,
   sets the version, builds xtask, joins the farm's tailnet, runs the same `cargo build --locked
   --release` on a farm Mac with `RELEASE_COMMIT` and an `--output` for each program, and uploads

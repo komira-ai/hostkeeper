@@ -193,8 +193,8 @@ pub fn install(record: &Record, platform: LinuxPlatform) -> Install {
 /// file name of its pinned URL, packaging/netboot/pins.toml).
 pub fn iso(platform: LinuxPlatform) -> IsoName {
     match platform {
-        LinuxPlatform::X86_64 => "ubuntu-24.04.5-live-server-amd64.iso",
-        LinuxPlatform::Arm64 => "ubuntu-24.04.5-live-server-arm64.iso",
+        LinuxPlatform::X86_64 => "ubuntu-26.04.1-live-server-amd64.iso",
+        LinuxPlatform::Arm64 => "ubuntu-26.04.1-live-server-arm64.iso",
     }
     .parse()
     .expect("an ISO name")

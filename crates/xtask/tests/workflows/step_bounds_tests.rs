@@ -226,7 +226,11 @@ fn the_lint_holds_the_workflows_that_reach_the_farm_to_the_rule() {
     assert_eq!(
         lint(
             "blackbox.yml",
-            &with_in(&blackbox, "        timeout-minutes: 150\n", "")
+            &with_in(
+                &blackbox,
+                "        if: ${{ vars.RELEASE_FARM_DOWN != 'true' }}\n        timeout-minutes: 150\n",
+                "        if: ${{ vars.RELEASE_FARM_DOWN != 'true' }}\n"
+            )
         ),
         [format!(
             "job blackbox: step {suites} (`buck2 test //:blackbox on the farm, local 0`) has no `timeout-minutes`, a whole number of minutes from 1"

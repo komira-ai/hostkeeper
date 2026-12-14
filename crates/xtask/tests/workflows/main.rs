@@ -11,7 +11,7 @@
 //! whose job holds `id-token: write`, in `farm_tests.rs`, and of the time limits of its steps and of
 //! `mac-farm.yml`'s, in `step_bounds_tests.rs`, and of the tests that lane leaves to the
 //! Mac (the build files of the members with macOS-only code say so), in `farm_macos_tests.rs`;
-//! those of `blackbox.yml`, the build on the farm of the black-box suites a release waits for, in
+//! those of `blackbox.yml`, the test on the farm of the black-box suites a release waits for, in
 //! `blackbox_tests.rs`;
 //! those of the merge queue (`ci.yml` and
 //! `pr-device.yml` run and report every check `main` requires for a merge group as for a pull

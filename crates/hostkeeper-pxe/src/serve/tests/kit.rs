@@ -50,7 +50,7 @@ hosted_runner = true
 
 /// The ISO name of a platform's set.
 pub fn iso_name(platform: LinuxPlatform) -> String {
-    format!("ubuntu-24.04.5-live-server-{}.iso", platform.deb_arch())
+    format!("ubuntu-26.04.1-live-server-{}.iso", platform.deb_arch())
 }
 
 /// The bytes of a sealed file of `platform`: its part's name repeated to `len` bytes.
@@ -116,7 +116,7 @@ pub fn seal_dir(dir: &Path, platforms: &[LinuxPlatform]) -> Seal {
         },
         platforms: sets,
         seal: 1,
-        ubuntu: "24.04.5".to_owned(),
+        ubuntu: "26.04.1".to_owned(),
         version: "1.2.3".to_owned(),
     };
     std::fs::write(dir.join("seal.json"), seal.to_json()).expect("write the seal");

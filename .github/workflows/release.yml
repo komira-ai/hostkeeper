@@ -8,7 +8,8 @@
 # Every push to main that changes code becomes a release by itself, with no tag step and no
 # manual gate, once each of `ci` (the unit tests), `artifacts` (the build) and `blackbox` (the
 # black-box suites on the build farm: the contract tests of the coordinator's wire and the daemon's
-# heartbeat, and the Mojo hello under the real daemon in a VM, `buck2 test //:blackbox`) has a
+# heartbeat, and the Mojo hello under the real daemon in a VM, `buck2 test //:blackbox`; in
+# blackbox.yml's farm-down mode, for a farm outage only, the contract suites alone) has a
 # successful push run on main for that exact commit.
 # That is the whole gate, and nothing releases past it: a commit whose run of one of them failed is
 # released once a run of it for that commit succeeds, or never. The other suites never hold a

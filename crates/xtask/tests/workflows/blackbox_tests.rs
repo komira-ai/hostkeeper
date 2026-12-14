@@ -10,12 +10,16 @@
 //! reports.
 
 use super::blackbox::{
-    BUILD_ARGS, FILE, IF_PROBLEM, JOB, NAME, ON_PROBLEM, ORDER_PROBLEM, PERMISSIONS_PROBLEM,
-    PINS_PROBLEM, TARGET, VM_INPUT, build_problem, connect_problem, key_problem, kill_problem,
-    name_problem, outside_problem, target_problem, target_problems, tool_problem,
+    BUILD_ARGS, DOWN_IF, FARM_PATH_IF, FILE, IF_PROBLEM, JOB, LOCAL_RUN, NAME, ON_PROBLEM,
+    ORDER_PROBLEM, PERMISSIONS_PROBLEM, PINS_PROBLEM, TARGET, VM_INPUT, build_problem,
+    connect_problem, down_problem, key_problem, kill_problem, name_problem, outside_problem,
+    target_problem, target_problems, tool_problem,
 };
-use super::lint::{ID_TOKEN_ALLOWED, lint};
+use super::expr::{Context, holds};
+use super::lint::{ID_TOKEN_ALLOWED, entries, entry, lint};
 use super::release::REQUIRED_WORKFLOWS;
+use super::release::{job, steps, text_of};
+use super::yaml;
 use super::{with_in, workflows};
 
 /// The committed blackbox.yml.
@@ -40,6 +44,10 @@ fn root_buck() -> String {
 
 /// The test step's first line.
 const BUILD_STEP: &str = "      - name: buck2 test //:blackbox on the farm, local 0\n";
+/// The `if:` line of each step of the farm path.
+const FARM_LINE: &str = "        if: ${{ vars.RELEASE_FARM_DOWN != 'true' }}\n";
+/// The `if:` line of each step of farm-down mode.
+const DOWN_LINE: &str = "        if: ${{ vars.RELEASE_FARM_DOWN == 'true' }}\n";
 /// The job's first line.
 const JOB_LINE: &str = "  blackbox:\n    runs-on: ubuntu-24.04\n";
 
@@ -156,17 +164,21 @@ fn the_test_is_the_one_buck2_farm_step_of_blackbox_with_no_if() {
     );
     assert_eq!(
         problems_with(
-            BUILD_STEP,
+            &format!("{BUILD_STEP}{FARM_LINE}"),
             &format!("{BUILD_STEP}        if: ${{{{ github.ref == 'refs/heads/main' }}}}\n")
         ),
-        [build_problem()]
+        [build_problem(), down_problem()]
+    );
+    assert_eq!(
+        problems_with(&format!("{BUILD_STEP}{FARM_LINE}"), BUILD_STEP),
+        [build_problem(), down_problem()]
     );
     let second = format!(
-        "{BUILD_STEP}        timeout-minutes: 150\n        uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59\n        with:\n          buck2: ${{{{ runner.temp }}}}/bin/buck2\n          assert-remote: ${{{{ runner.temp }}}}/bin/assert_remote\n          args: build //:ci\n"
+        "{BUILD_STEP}{FARM_LINE}        timeout-minutes: 150\n        uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59\n        with:\n          buck2: ${{{{ runner.temp }}}}/bin/buck2\n          assert-remote: ${{{{ runner.temp }}}}/bin/assert_remote\n          args: build //:ci\n"
     );
     assert_eq!(
         problems_with(BUILD_STEP, &format!("{second}{BUILD_STEP}")),
-        [build_problem()]
+        [build_problem(), down_problem()]
     );
 }
 
@@ -174,7 +186,7 @@ fn the_test_is_the_one_buck2_farm_step_of_blackbox_with_no_if() {
 fn the_worker_check_comes_between_farm_connect_and_the_build() {
     // Catches: the build run before the job knows buck2 has the farm's workers, or with no
     // worker check at all.
-    let workers = "      - name: buck2 has the farm's workers\n        timeout-minutes: 10\n        run: cargo xtask farm-workers --buck2 \"$RUNNER_TEMP/bin/buck2\"\n";
+    let workers = "      - name: buck2 has the farm's workers\n        if: ${{ vars.RELEASE_FARM_DOWN != 'true' }}\n        timeout-minutes: 10\n        run: cargo xtask farm-workers --buck2 \"$RUNNER_TEMP/bin/buck2\"\n";
     let moved = with_in(&committed(), workers, "");
     let moved = with_in(
         &moved,
@@ -263,18 +275,36 @@ fn the_blackbox_target_tests_the_contract_suites_and_the_mojo_hello_in_a_vm() {
     // single test target, nothing), renamed, or defined twice, so the run a release waits for
     // tests less than the suites, and hello ships without its run under the real daemon; or the
     // suite's tests named as plain dependencies (`test_deps`), which `buck2 test` builds and never
-    // runs.
+    // runs; or //:blackbox_contract, farm-down mode's suite, holding the VM test (which cannot run
+    // off the farm, so every run in the mode would fail), other suites, or no tests to run.
     assert_eq!(target_problems(&root_buck()), Vec::<String>::new());
-    assert!(TARGET.contains("cargo_tests(\"hostkeeper-contract\")"));
+    assert!(TARGET.contains("cargo_tests(\"hostkeeper-contract\") + ["));
     assert!(TARGET.contains("\"//examples/hello/mojo:hello_vm\","));
+    assert!(TARGET.contains("    tests = cargo_tests(\"hostkeeper-contract\"),\n"));
     for (from, to) in [
         (
-            "cargo_tests(\"hostkeeper-contract\")",
-            "cargo_tests(\"hostkeeper-hook\")",
+            "cargo_tests(\"hostkeeper-contract\") + [",
+            "cargo_tests(\"hostkeeper-hook\") + [",
         ),
         ("        \"//examples/hello/mojo:hello_vm\",\n", ""),
-        ("    tests = cargo_tests(", "    test_deps = cargo_tests("),
+        (
+            "    tests = cargo_tests(\"hostkeeper-contract\") + [",
+            "    test_deps = cargo_tests(\"hostkeeper-contract\") + [",
+        ),
         ("name = \"blackbox\"", "name = \"black-box\""),
+        (
+            "    tests = cargo_tests(\"hostkeeper-contract\"),\n",
+            "    tests = cargo_tests(\"hostkeeper-contract\") + [\"//examples/hello/mojo:hello_vm\"],\n",
+        ),
+        (
+            "    tests = cargo_tests(\"hostkeeper-contract\"),\n",
+            "    test_deps = cargo_tests(\"hostkeeper-contract\"),\n",
+        ),
+        (
+            "    tests = cargo_tests(\"hostkeeper-contract\"),\n",
+            "    tests = cargo_tests(\"hostkeeper-hook\"),\n",
+        ),
+        ("name = \"blackbox_contract\"", "name = \"contract\""),
     ] {
         assert_eq!(
             target_problems(&with_in(&root_buck(), from, to)),
@@ -286,4 +316,163 @@ fn the_blackbox_target_tests_the_contract_suites_and_the_mojo_hello_in_a_vm() {
         target_problems(&format!("{}{TARGET}", root_buck())),
         [target_problem()]
     );
+}
+
+/// Whether the `if:` of a step holds when the repository variable is `value` (`None`: unset).
+fn holds_with(condition: &str, value: Option<&str>) -> bool {
+    let names = value
+        .map(|v| ("vars.RELEASE_FARM_DOWN".to_owned(), v.to_owned()))
+        .into_iter()
+        .collect();
+    let context = Context {
+        names,
+        cancelled: false,
+        failed: false,
+    };
+    holds(condition, &context).expect("the condition evaluates")
+}
+
+#[test]
+fn the_default_is_the_farm_path_and_only_exactly_true_is_farm_down_mode() {
+    // Catches: a switch that turns on for an unset or empty variable,
+    // or for `1`, `yes` or a value with a space (so a typo or a missing variable would send the release's
+    // suites to a hosted runner), and a mode whose two halves can both run or both be skipped.
+    for value in [
+        None,
+        Some(""),
+        Some("false"),
+        Some("1"),
+        Some("yes"),
+        Some("true "),
+    ] {
+        assert!(holds_with(FARM_PATH_IF, value), "{value:?}");
+        assert!(!holds_with(DOWN_IF, value), "{value:?}");
+    }
+    // GitHub compares strings without regard to case, so `True` is `true`.
+    for value in ["true", "True", "TRUE"] {
+        assert!(!holds_with(FARM_PATH_IF, Some(value)), "{value}");
+        assert!(holds_with(DOWN_IF, Some(value)), "{value}");
+    }
+}
+
+#[test]
+fn farm_down_mode_changes_exactly_the_five_steps_it_names() {
+    // Catches: the mode reaching a step it should not (the checkout, the cache, the Zig steps,
+    // the daemon's stop), the farm path losing a step with the variable unset (it must run every
+    // step it ran before), or the mode skipping the build with nothing to take its place.
+    let doc = yaml::load(&committed()).expect("blackbox.yml parses");
+    let steps = steps(job(&doc, JOB));
+    let name_of = |s: &yaml::Node| text_of(Some(s), "name").unwrap_or("(unnamed)").to_owned();
+    let mut farm_only = Vec::new();
+    let mut down_only = Vec::new();
+    for step in steps {
+        let Some(condition) = text_of(Some(step), "if").filter(|c| c.contains("RELEASE_FARM_DOWN"))
+        else {
+            continue;
+        };
+        match (
+            holds_with(condition, None),
+            holds_with(condition, Some("true")),
+        ) {
+            (true, false) => farm_only.push(name_of(step)),
+            (false, true) => down_only.push(name_of(step)),
+            other => panic!("{}: runs {other:?} in the two modes", name_of(step)),
+        }
+    }
+    assert_eq!(
+        farm_only,
+        [
+            "Connect to the farm",
+            "buck2 has the farm's workers",
+            "buck2 test //:blackbox on the farm, local 0"
+        ]
+    );
+    assert_eq!(
+        down_only,
+        [
+            "Say that the suites run on this runner, not on the farm",
+            "buck2 test //:blackbox_contract on this runner, farm-down mode"
+        ]
+    );
+    // The job itself, its permissions and its triggers do not depend on the variable.
+    let job = job(&doc, JOB).expect("the job");
+    assert!(entry(job, "if").is_none());
+    assert!(
+        entries(&doc)
+            .iter()
+            .filter(|(k, _)| k.as_str() != Some("jobs"))
+            .all(|(_, v)| v.as_str().is_none_or(|t| !t.contains("RELEASE_FARM_DOWN")))
+    );
+}
+
+#[test]
+fn the_mode_tests_the_contract_suites_locally_and_says_the_vm_test_did_not_run() {
+    // Catches: the local test changed to another target (the whole //:blackbox, whose VM test
+    // cannot be booked off the farm, so every run in the mode would fail; or a target that is not
+    // the contract suites), to a build (which runs no test), to a mode that is not local, or to a
+    // remote one (the run would pass without running the suites on this runner); and a summary
+    // that does not say the suites ran on a hosted runner and not the farm, or that hides that the
+    // VM test did not run.
+    assert_eq!(
+        LOCAL_RUN,
+        "\"$RUNNER_TEMP/bin/buck2\" test -c buildrules_re.mode=local //:blackbox_contract"
+    );
+    let local = "        run: '\"$RUNNER_TEMP/bin/buck2\" test -c buildrules_re.mode=local //:blackbox_contract'\n";
+    for to in [
+        "        run: '\"$RUNNER_TEMP/bin/buck2\" test -c buildrules_re.mode=local //:blackbox'\n",
+        "        run: '\"$RUNNER_TEMP/bin/buck2\" test -c buildrules_re.mode=local //:ci'\n",
+        "        run: '\"$RUNNER_TEMP/bin/buck2\" build -c buildrules_re.mode=local //:blackbox_contract'\n",
+        "        run: '\"$RUNNER_TEMP/bin/buck2\" test //:blackbox_contract'\n",
+        "        run: '\"$RUNNER_TEMP/bin/buck2\" test -c buildrules_re.mode=remote //:blackbox_contract'\n",
+    ] {
+        let found = problems_with(local, to);
+        assert!(found.contains(&down_problem()), "{to}: {found:?}");
+    }
+    let says = "farm-down mode: the contract suites of the black-box tests (buck2 test //:blackbox_contract) ran on a GitHub-hosted runner with local execution, not on the farm, and the VM test of the Mojo hello did not run.";
+    for to in [
+        "the black-box suites ran.",
+        "farm-down mode: the contract suites of the black-box tests (buck2 test //:blackbox_contract) ran on a GitHub-hosted runner with local execution, not on the farm.",
+    ] {
+        assert_eq!(problems_with(says, to), [down_problem()], "{to}");
+    }
+}
+
+#[test]
+fn the_variable_is_named_nowhere_else() {
+    // Catches: the switch widened beyond its five steps: another step under it, the variable in
+    // a step's `env:` or `with:`, on the job, or the two halves' conditions changed.
+    let step = "      - run: rustup toolchain install\n        timeout-minutes: 10\n";
+    for to in [
+        format!("      - run: rustup toolchain install\n        if: {DOWN_IF}\n        timeout-minutes: 10\n"),
+        format!("      - run: rustup toolchain install\n        if: {FARM_PATH_IF}\n        timeout-minutes: 10\n"),
+        "      - run: rustup toolchain install\n        env:\n          X: ${{ vars.RELEASE_FARM_DOWN }}\n        timeout-minutes: 10\n".to_owned(),
+    ] {
+        assert_eq!(problems_with(step, &to), [down_problem()], "{to}");
+    }
+    assert_eq!(
+        problems_with(
+            JOB_LINE,
+            &format!("{JOB_LINE}    env:\n      X: ${{{{ vars.RELEASE_FARM_DOWN }}}}\n")
+        ),
+        Vec::<String>::new()
+            .into_iter()
+            .chain([down_problem()])
+            .collect::<Vec<_>>()
+    );
+    for to in [
+        "        if: ${{ vars.RELEASE_FARM_DOWN != 'true' || true }}\n",
+        "        if: ${{ vars.RELEASE_FARM_DOWN == 'true' }}\n",
+    ] {
+        let found = problems_with(
+            &format!("{BUILD_STEP}{FARM_LINE}"),
+            &format!("{BUILD_STEP}{to}"),
+        );
+        assert!(found.contains(&build_problem()), "{to}: {found:?}");
+    }
+    // The summary and the local build the other way round, or the local build without its `if:`.
+    let found = problems_with(
+        &format!("{DOWN_LINE}        timeout-minutes: 150\n"),
+        "        timeout-minutes: 150\n",
+    );
+    assert!(found.contains(&down_problem()), "{found:?}");
 }

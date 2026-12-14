@@ -789,7 +789,7 @@ fn netboot_pins(d: &Path, iso: &[u8]) -> String {
         )
     };
     let text = format!(
-        "ubuntu = \"24.04.5\"\n{}{}",
+        "ubuntu = \"26.04.1\"\n{}{}",
         set(
             "linux-arm64",
             "arm64",

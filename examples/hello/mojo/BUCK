@@ -69,7 +69,8 @@ mojo_binary(
 # farm's words for a VM, which CI's farm-connect writes from the organisation's variable; while it is unset the test is incompatible and
 # a wildcard skips it), puts the packages below over the guest's root in their order and runs the driver as root; the test is its status.
 # `buck2 build` runs only the check that the reference below is the SHA-256 of `vm/manifest.json`. Part of the root `//:blackbox`, which
-# blackbox.yml tests on every push to main and a release waits for.
+# blackbox.yml tests on every push to main and a release waits for (in its farm-down mode, for a farm outage only, the contract suites
+# alone, `//:blackbox_contract`, and the run's summary says this test did not run).
 blackbox_test(
     name = "hello_vm",
     vm_image = ":guest",

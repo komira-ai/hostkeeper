@@ -92,6 +92,9 @@ doc_examples(
 # beside stand-ins for the others; and the Mojo hello installed, updated and rolled back by the real daemon in a VM of the farm
 # (examples/hello/mojo/BUCK, `hello_vm`). The VM test books its VM by `[buildrules_re] vm_properties`; while that is unset it is
 # incompatible, and so is this suite, which then fails by name instead of passing without it.
+# `:blackbox_contract`, after it, is the contract suites alone, without the VM test: what blackbox.yml tests in farm-down mode (the
+# repository variable RELEASE_FARM_DOWN), on a GitHub-hosted runner with local execution, where no VM can be booked; the run's summary
+# says the VM test did not run.
 #
 # Not here yet, each waiting on a runner capability that does not exist: the daemon's service-manager contract
 # (crates/hostkeeper-privileged/BUCK says what its four cases wait on), and any Mac leg (a farm Mac action has no loopback network and
@@ -101,6 +104,12 @@ test_suite(
     tests = cargo_tests("hostkeeper-contract") + [
         "//examples/hello/mojo:hello_vm",
     ],
+    visibility = ["PUBLIC"],
+)
+
+test_suite(
+    name = "blackbox_contract",
+    tests = cargo_tests("hostkeeper-contract"),
     visibility = ["PUBLIC"],
 )
 

@@ -937,7 +937,8 @@ The signing is in `.github/workflows/artifacts.yml`, on a push to `main` and in 
    with the release's version and commit) and uploads them as the artifact
    `macho-unsigned-macos-arm64`. Where the build farm is configured (the organisation's variable
    `FARM_ADDRESS` is set), `compile-macos-farm` compiles them on a farm Mac instead, through
-   `mac-farm.yml`, and uploads the same artifact; exactly one of the two runs
+   `mac-farm.yml`, and uploads the same artifact; exactly one of the two runs (while the repository variable
+   `RELEASE_FARM_DOWN` is `true`, a farm outage's switch, `compile-macos` runs alone)
    ([design/mac-farm.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/mac-farm.md)).
 2. `sign-code`, in the environment `pkg-signing`, runs no repository code (no checkout, no cargo),
    so no build script or dependency runs where the key is. A secret that is not set stops it by
