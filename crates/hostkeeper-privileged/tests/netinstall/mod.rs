@@ -444,6 +444,20 @@ impl Rig {
         .unwrap_or_else(|e| panic!("on the guest: {e}"));
     }
 
+    /// Keeps, as `name` beside the logs, what the installed guest shows of the fixture service
+    /// and of the daemon that observes it, read by the operator account over SSH: the unit's
+    /// state and journal, the running executable against the file dpkg placed and the copy the
+    /// daemon sealed (whose digest confirms the running version), the package's dpkg status, the
+    /// daemon's journal and the apt sources. A read that fails is kept as its error: this is
+    /// for the job's artifacts, and asserts nothing.
+    pub fn keep_fixture_state(&self, name: &str) {
+        let kept = match self.ssh.output("sudo sh -s", FIXTURE_STATE.as_bytes()) {
+            Ok(out) => out,
+            Err(why) => why.into_bytes(),
+        };
+        self.keep(name, &kept);
+    }
+
     /// The guest's `/etc/machine-id`: which installed system is running.
     pub fn machine_id(&mut self) -> String {
         let ssh = &self.ssh;
@@ -483,6 +497,24 @@ impl Drop for Rig {
         }
     }
 }
+
+/// The shell script [`Rig::keep_fixture_state`] runs on the guest as root. Every command runs
+/// whatever the one before it ended with.
+const FIXTURE_STATE: &str = "exec 2>&1
+unit=hostkeeper-ci-fixture.service
+echo '# systemctl status'; systemctl status --no-pager --full \"$unit\"
+echo '# systemctl show'; systemctl show --no-pager -p ActiveState,SubState,MainPID,ExecMainStatus,NRestarts \"$unit\"
+echo '# the unit journal'; journalctl --no-pager -u \"$unit\"
+pid=$(systemctl show -p MainPID --value \"$unit\")
+echo \"# the running executable of pid $pid\"; ls -l \"/proc/$pid/exe\"; sha256sum \"/proc/$pid/exe\"
+echo '# the placed program'; sha256sum /usr/bin/hostkeeper-ci-fixture
+echo '# the packages directory'; find /var/lib/hostkeeper/packages/hostkeeper-ci-fixture -maxdepth 4 -ls
+find /var/lib/hostkeeper/packages/hostkeeper-ci-fixture -path '*usr/bin/hostkeeper-ci-fixture' -exec sha256sum {} +
+echo '# dpkg'; dpkg-query -W -f='${Status} ${Version}\\n' hostkeeper-ci-fixture
+echo '# the daemon journal'; journalctl --no-pager -u hostkeeper.service | tail -n 400
+echo '# apt sources'; head -n 50 /etc/apt/sources.list /etc/apt/sources.list.d/*
+true
+";
 
 /// The unit the fixture package runs: the fixture's `serve`, as its main process.
 const SERVICE_UNIT: &str = "[Unit]\nDescription=the network-install test's fixture service\n\n\

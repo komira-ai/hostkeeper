@@ -245,6 +245,7 @@ fn an_x86_64_machine_installs_by_network_enrolls_gets_its_service_is_reinstalled
     });
     let first_cert = unix(&first["certNotAfterUnix"]).expect("the host's certificate");
     wait_installed(&mut rig, first_cert - 1);
+    rig.keep_fixture_state("fixture-installed.txt");
     // The first heartbeat that reports the fixture service healthy is kept as serving: the one
     // wait_installed saw, or the next.
     let coordinator = &rig.coordinator;
