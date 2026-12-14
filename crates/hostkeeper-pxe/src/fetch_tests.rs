@@ -72,7 +72,7 @@ fn seal_text(release: &Release, platforms: &[BootPlatform]) -> String {
     }
     format!(
         "{{\"netboot\":{{\"commit\":\"{commit}\",\"sha256\":\"{}\",\"source_ref\":\"refs/heads/main\"}},\
-         \"platforms\":{{{}}},\"seal\":1,\"ubuntu\":\"24.04.5\",\"version\":\"1.2.3\"}}\n",
+         \"platforms\":{{{}}},\"seal\":1,\"ubuntu\":\"26.04.1\",\"version\":\"1.2.3\"}}\n",
         sha256_hex(&release.netboot_text()),
         sets.join(",")
     )
@@ -107,8 +107,8 @@ fn both_platforms_are_fetched_checked_and_sealed() {
             "initrd-linux-arm64",
             "initrd-linux-x86_64",
             "seal.json",
-            "ubuntu-24.04.5-live-server-amd64.iso",
-            "ubuntu-24.04.5-live-server-arm64.iso",
+            "ubuntu-26.04.1-live-server-amd64.iso",
+            "ubuntu-26.04.1-live-server-arm64.iso",
             "vmlinuz-linux-arm64",
             "vmlinuz-linux-x86_64",
         ]
@@ -345,7 +345,7 @@ fn a_missing_file_is_refused_by_name() {
     assert_eq!(
         run.refused(),
         "linux-x86_64 kernel vmlinuz-linux-x86_64: casper/hwe-vmlinuz is not in \
-         ubuntu-24.04.5-live-server-amd64.iso"
+         ubuntu-26.04.1-live-server-amd64.iso"
     );
 
     let mut release = Release::new();
@@ -367,7 +367,7 @@ fn a_missing_file_is_refused_by_name() {
     assert_eq!(
         run.refused(),
         "linux-arm64 grub hostkeeper/grubaa64.efi: pool/main/g/none.deb is not in \
-         ubuntu-24.04.5-live-server-arm64.iso"
+         ubuntu-26.04.1-live-server-arm64.iso"
     );
 }
 
@@ -385,7 +385,7 @@ fn a_size_or_digest_mismatch_is_refused_by_name() {
         release.netboot["platforms"]["linux-x86_64"][part][key] = value;
         release
     };
-    let iso = "linux-x86_64 iso ubuntu-24.04.5-live-server-amd64.iso";
+    let iso = "linux-x86_64 iso ubuntu-26.04.1-live-server-amd64.iso";
     let kernel_sha = sha256_hex(&files.kernel);
     let cases = [
         (
@@ -449,8 +449,8 @@ fn a_file_that_cannot_be_taken_out_is_refused_by_name() {
     let run = release.run("not-an-iso", &[X86], GhMode::Checks);
     assert_eq!(
         run.refused(),
-        "linux-x86_64 iso ubuntu-24.04.5-live-server-amd64.iso: \
-         ubuntu-24.04.5-live-server-amd64.iso cannot be read: a read runs past the end of the image"
+        "linux-x86_64 iso ubuntu-26.04.1-live-server-amd64.iso: \
+         ubuntu-26.04.1-live-server-amd64.iso cannot be read: a read runs past the end of the image"
     );
 
     let mut release = Release::new();
@@ -458,7 +458,7 @@ fn a_file_that_cannot_be_taken_out_is_refused_by_name() {
     let run = release.run("a-directory", &[X86], GhMode::Checks);
     assert_eq!(
         run.refused(),
-        "linux-x86_64 initrd initrd-linux-x86_64: casper in ubuntu-24.04.5-live-server-amd64.iso \
+        "linux-x86_64 initrd initrd-linux-x86_64: casper in ubuntu-26.04.1-live-server-amd64.iso \
          is not a regular file"
     );
 

@@ -15,7 +15,8 @@
 //! - Two fixed `late-commands`: fetch the platform's deb into the target, then `dpkg -i` it
 //!   there.
 //! - The installed system's cloud-config: the host name (the record's host id); one account,
-//!   `operator`, with its password locked, the given SSH keys and sudo; the daemon config at
+//!   `operator`, with its password locked, no group of its own name (the system has a group
+//!   `operator` already), the given SSH keys and sudo; the daemon config at
 //!   `/etc/hostkeeper/hostkeeper.toml`, owned by root, mode 0600, byte for byte (as base64); when
 //!   the operator gave repository files, each of them first, at
 //!   `/etc/hostkeeper/repositories/<file name>`, owned by root, mode 0644, byte for byte (as
@@ -307,6 +308,7 @@ autoinstall:
     users:
       - name: {OPERATOR_ACCOUNT}
         lock_passwd: true
+        no_user_group: true
         shell: /bin/bash
         sudo: \"ALL=(ALL) NOPASSWD:ALL\"
         ssh_authorized_keys:
