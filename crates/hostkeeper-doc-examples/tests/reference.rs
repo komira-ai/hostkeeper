@@ -65,6 +65,17 @@ fn pages(dir: &Path, skip: &[&str]) {
         put(dir, &format!("{service}.md"), b"# a service\n");
     }
     put(dir, &format!("{OPERATOR_PACKAGE}.md"), b"# the package\n");
+    // The pages of the types a method page reaches, a directory per package.
+    put(
+        dir,
+        &format!("{OPERATOR_PACKAGE}/Convergence.md"),
+        b"# a message\n",
+    );
+    put(
+        dir,
+        &format!("{AGENT_PACKAGE}/HostIdentity.md"),
+        b"# a message of a package a page reaches\n",
+    );
     put(
         dir,
         &format!("{AGENT_PACKAGE}.md"),

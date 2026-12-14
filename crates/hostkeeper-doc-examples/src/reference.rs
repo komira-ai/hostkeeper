@@ -10,7 +10,8 @@
 //!   declares it, has its page `DIR/<Service>/<Method>.md`, or docs.toml's `[api.excluded]` gives
 //!   it, as `"<Service>/<Method>"`, a reason (`--docs FILE`, docs/docs.toml).
 //! - No page is of a service of another package: every directory of `DIR`, and every page directly
-//!   in it whose name has no `.` (a package's page has one), is a service of the package.
+//!   in it, whose name has no `.` is a service of the package (a package's page, `<package>.md`,
+//!   and its directory of type pages, `<package>/`, have one).
 //! - Each `--golden PAGE=FILE`: the page `DIR/PAGE` is the bytes of FILE, a page written by hand
 //!   (docs/reference/releases_converge.md.golden, the page of `Releases/Converge` that buildrules'
 //!   protodoc holds itself to).
@@ -220,15 +221,14 @@ pub fn check(set: &[u8], args: &Args) -> Result<Vec<Refusal>, ReferenceError> {
         }
     }
     let (dirs, files) = listing(&args.api).map_err(read_error(&args.api))?;
-    let pages = dirs.iter().map(|d| (d.clone(), d.clone())).chain(
-        files
-            .iter()
-            .filter_map(|f| {
-                f.strip_suffix(".md")
-                    .map(|name| (f.clone(), name.to_owned()))
-            })
-            .filter(|(_, name)| !name.contains('.')),
-    );
+    let pages = dirs
+        .iter()
+        .map(|d| (d.clone(), d.clone()))
+        .chain(files.iter().filter_map(|f| {
+            f.strip_suffix(".md")
+                .map(|name| (f.clone(), name.to_owned()))
+        }))
+        .filter(|(_, name)| !name.contains('.'));
     for (page, name) in pages {
         if !services.contains(&name) {
             refusals.push(Refusal::Foreign { page, name });

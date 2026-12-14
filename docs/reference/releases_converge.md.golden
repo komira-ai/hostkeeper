@@ -16,4 +16,4 @@ token or the operator token.
 
 | field | JSON name | type | no. | comment |
 |---|---|---|---|---|
-| `convergence` | `convergence` | [Convergence](../hostkeeper.operator.v1.md#convergence) | 1 | _No comment in the proto._ |
+| `convergence` | `convergence` | [Convergence](../hostkeeper.operator.v1/Convergence.md) | 1 | _No comment in the proto._ |
