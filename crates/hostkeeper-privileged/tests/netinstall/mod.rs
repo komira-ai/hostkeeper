@@ -6,14 +6,14 @@
 //! signed apt repository of the fixture service, and a QEMU guest
 //! ([`guest`]). Every wait is on a progress event ([`events`]): a line of the guest's serial
 //! console, of `pxe`'s log or of the router's DHCP, or an answer of the operator API;
-//! each ends on its event or on the end of the guest, and the job's `timeout-minutes` is the
-//! only bound.
+//! each ends on its event, on the end of the guest, or on its own bound ([`events::LOOKS`]
+//! looks), failing with what it last saw.
 //!
 //! What the tests keep, passed or failed, is under `target/privileged-artifacts/<test>/`: the
 //! guest's console, the logs of `pxe`, of the router's DHCP and of the coordinator,
 //! and what a test keeps with [`Rig::keep`].
-//! [`router::Router`] and [`events::Lines`] need no root; `tests/net_install_rig.rs` runs them in
-//! the pull-request set.
+//! [`router::Router`], [`events::Lines`] and the bounds of [`events::Bus`]'s waits need no root;
+//! `tests/net_install_rig.rs` runs them in the pull-request set.
 
 #![allow(
     dead_code,
@@ -377,8 +377,8 @@ impl Rig {
     }
 
     /// The pending request that matches the guest's record and claims the guest's UUID and
-    /// serial, once there is one other than those of `seen` (their key hashes).
-    pub fn wait_request(&mut self, seen: &[String]) -> Value {
+    /// serial, once there is one.
+    pub fn wait_request(&mut self) -> Value {
         let host = self.host_id;
         let (uuid, serial) = (self.guest.machine().uuid, self.guest.machine().serial);
         let coordinator = &self.coordinator;
@@ -387,10 +387,7 @@ impl Rig {
                 let pending = coordinator.pending()?;
                 pending
                     .iter()
-                    .find(|r| {
-                        r["recordHostId"] == host
-                            && !seen.iter().any(|s| r["keySha256"] == s.as_str())
-                    })
+                    .find(|r| r["recordHostId"] == host)
                     .cloned()
                     .map(|request| {
                         assert_eq!(
@@ -425,8 +422,8 @@ impl Rig {
             .0
     }
 
-    /// Gives the installed guest what the fixture service's install needs of a host: the channel's
-    /// CA in its CA bundle, which apt's `https` reads when the daemon's tools fetch the apt
+    /// Gives the installed guest what the fixture service's install needs of a host, before the
+    /// service is ordered to it: the channel's CA in its CA bundle, which apt's `https` reads when the daemon's tools fetch the apt
     /// repository the channel serves, by the operator account over SSH.
     pub fn trust_channel(&mut self) {
         let ssh = &self.ssh;

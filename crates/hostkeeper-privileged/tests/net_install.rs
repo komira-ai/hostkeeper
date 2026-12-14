@@ -11,19 +11,23 @@
 //! 1. Proxy mode: the router's DHCP saw the guest's DISCOVER and `pxe` sent its proxy
 //!    offer; the guest got the install menu of its MAC and fetched its seed; the reboot after the
 //!    install got no proxy offer (its MAC left the answer set) and booted the disk.
-//! 2. A pending request appears, matched to the record, with claims equal to the guest's UUID and
-//!    serial; the console shows its key hash; `Approve` by that hash succeeds; the first
-//!    heartbeat arrives; the fixture service listed by the host's group reports installed.
-//!    The installed system holds exactly the repository files `serve --repositories` was given,
-//!    root's with mode 0644.
+//! 2. The record approves the guest: it is open, unused and names the host group, so the
+//!    coordinator approves the guest's matching request itself (docs/operations/enrollment.md,
+//!    "The window" and "One use"); the record becomes used by that request and the console
+//!    shows the approval. Then, the fixture service ordered, the first heartbeat arrives and
+//!    the fixture service listed by the host's group reports installed. The installed system
+//!    holds exactly the repository files `serve --repositories` was given, root's with mode
+//!    0644. The manual approval by key hash is step 4's.
 //! 3. Router mode, the enrolled guest rebooted: `pxe` learns its address from its
 //!    REQUEST, serves `hostkeeper/boot.efi` as the x86-64 shim, and its local-disk menu; its
 //!    heartbeat comes back from the same disk.
 //! 4. Reinstall with `--reinstall`, in router mode (the record states its platform): the guest's
 //!    REQUEST learned, `hostkeeper/boot.efi` served as the x86-64 shim, the install menu and the
 //!    seed fetched; the reboot after the install got the local-disk menu (its MAC left the answer
-//!    set); then a request flagged `duplicate_claim`, an approval without `replace` refused,
-//!    the `replace` approval, and the old certificate's heartbeat refused `forbidden`.
+//!    set); then, the record being used, a pending request matched to the record, with claims
+//!    equal to the guest's UUID and serial, flagged `duplicate_claim`; the console shows its key
+//!    hash; an approval by that hash without `replace` is refused, the `replace` approval
+//!    succeeds, and the old certificate's heartbeat is refused `forbidden`.
 //! 5. The host retired (`Hosts.Retire`), the coordinator restarted, the guest network-booted
 //!    without `--reinstall`: no answer in proxy mode, the local-disk menu in router mode, and each
 //!    time the same installed system boots from its disk, with no seed fetched.
@@ -31,8 +35,10 @@
 //! The guest's console, the logs and the coordinator's are kept under
 //! `target/privileged-artifacts/net_install/`, with the inputs of the measurement of the first
 //! install that are not logs (design section 11, item N11): `pending.json`, the pending list as
-//! `Enrollment.List` gave it before the approval, and `host.json`, the host as `Hosts.Get` gave
-//! it once the fixture service was installed, its serving time among them. The job's step after
+//! `Enrollment.List` gave it once the record approved the guest (it holds no request of the
+//! guest, whose request waited for no person, so the report prints its pending `not reached`),
+//! and `host.json`, the host as `Hosts.Get` gave it once the fixture service was installed, its
+//! serving time among them. The job's step after
 //! this test makes the report of them with `cargo xtask netinstall-report`; no test asserts a
 //! time.
 //!
@@ -106,8 +112,8 @@ fn host_of(coordinator: &Coordinator) -> Result<Value, String> {
         .map_err(|e| e.to_string())
 }
 
-/// The record's `hostHeld`, as `Enrollment.ListRecords` gives it.
-fn host_held(coordinator: &Coordinator) -> Result<Value, String> {
+/// The record of [`HOST`], as `Enrollment.ListRecords` gives it.
+fn record_of(coordinator: &Coordinator) -> Result<Value, String> {
     let records = coordinator
         .api()
         .list_records()
@@ -115,8 +121,13 @@ fn host_held(coordinator: &Coordinator) -> Result<Value, String> {
     records["records"]
         .as_array()
         .and_then(|all| all.iter().find(|r| r["hostId"] == HOST))
-        .map(|record| record["hostHeld"].clone())
+        .cloned()
         .ok_or_else(|| format!("no record of {HOST}: {records}"))
+}
+
+/// The record's `hostHeld`, as `Enrollment.ListRecords` gives it.
+fn host_held(coordinator: &Coordinator) -> Result<Value, String> {
+    record_of(coordinator).map(|record| record["hostHeld"].clone())
 }
 
 /// Waits until the host reports the fixture service installed at [`VERSION`], with no order of
@@ -147,19 +158,11 @@ fn an_x86_64_machine_installs_by_network_enrolls_gets_its_service_is_reinstalled
     let mac = rig.mac();
     let guest_ip = rig.guest_address().to_string();
 
-    // The fixture service: its package in the apt repository the channel serves, its desired
-    // version set by its `apt` entry; the host group of the record's role lists it, so the host
-    // is placed it at its approval.
+    // The fixture service: its package in the apt repository the channel serves; the host group
+    // of the record's role lists it, so the host is placed it at its approval. Its desired
+    // version is set once the guest trusts the channel (step 2).
     let entry = fixture(&rig.repo);
     rig.channel.serve_tree(rig.repo.dir());
-    must(
-        "releases set-desired",
-        rig.coordinator.api().set_desired_targets_alone(
-            SERVICE,
-            VERSION,
-            e2e::aptrepo::targets(entry),
-        ),
-    );
 
     // 1. Proxy mode: the install, and the reboot after it.
     rig.serve(Mode::Proxy, &[]);
@@ -195,27 +198,44 @@ fn an_x86_64_machine_installs_by_network_enrolls_gets_its_service_is_reinstalled
         rig.bus.lines_since(seeded, Source::Pxe)
     );
 
-    // 2. Enrollment, approval, the first heartbeat and the fixture service.
-    let request = rig.wait_request(&[]);
+    // 2. Enrollment by the record, the first heartbeat and the fixture service. The record is
+    // open, unused and names the host group, so the coordinator approves the guest's matching
+    // request itself, once: no request waits for a person.
+    let coordinator = &rig.coordinator;
+    let record = rig.bus.until("the record used by the guest's request", || {
+        let record = record_of(coordinator)?;
+        (record["state"] == "RECORD_STATE_USED")
+            .then(|| record.clone())
+            .ok_or_else(|| format!("{record}"))
+    });
+    assert!(
+        record["usedByRequestId"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty()),
+        "the record names the request it approved: {record}"
+    );
+    assert_eq!(
+        record["hostHeld"], "HOST_HELD_APPROVED",
+        "the record's host id is approved: {record}"
+    );
+    let approved = format!("hostkeeper enrollment: approved, enrolled as host:{HOST}");
+    rig.bus.wait(
+        seeded,
+        Source::Guest,
+        "the approval on the guest's console",
+        |l| l == approved,
+    );
     let pending = must("enrollment list", rig.coordinator.api().pending());
     rig.keep("pending.json", pending.to_string().as_bytes());
-    let key = request["keySha256"]
-        .as_str()
-        .expect("a key hash")
-        .to_owned();
-    rig.console_shows(seeded, &key);
     rig.trust_channel();
-    let approved = must(
-        "enrollment approve",
-        rig.coordinator.api().approve(&Approval {
-            request_id: request["requestId"].as_str().expect("a request id"),
-            key_sha256: &key,
-            role: ROLE,
-            reason: "network-install test: the key hash is the console's",
-            ..Approval::default()
-        }),
+    must(
+        "releases set-desired",
+        rig.coordinator.api().set_desired_targets_alone(
+            SERVICE,
+            VERSION,
+            e2e::aptrepo::targets(entry),
+        ),
     );
-    assert_eq!(approved["hostId"], HOST, "the record's host id: {approved}");
     let coordinator = &rig.coordinator;
     let first = rig.bus.until("the host's first heartbeat", || {
         let host = host_of(coordinator)?;
@@ -314,7 +334,7 @@ fn an_x86_64_machine_installs_by_network_enrolls_gets_its_service_is_reinstalled
         "the reboot after the reinstall got the local-disk menu: {:?}",
         rig.bus.lines_since(seeded, Source::Pxe)
     );
-    let again = rig.wait_request(std::slice::from_ref(&key));
+    let again = rig.wait_request();
     assert_eq!(
         again["duplicateClaim"], true,
         "the new key's request: {again}"
@@ -436,13 +456,13 @@ fn pxe_active() -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
-/// Whether dpkg holds the package `pxe` installed (`ii`).
-fn pxe_installed() -> bool {
-    let out = run(
-        "/usr/bin/dpkg-query",
-        &["-W", "-f=${db:Status-Abbrev}", PXE_SERVICE],
-    );
-    out.status.success() && String::from_utf8_lossy(&out.stdout).starts_with("ii")
+/// dpkg's status of the package `pxe` (`${Status}`: want, error, state), or `None` when dpkg
+/// knows no package of that name.
+fn pxe_status() -> Option<String> {
+    let out = run("/usr/bin/dpkg-query", &["-W", "-f=${Status}", PXE_SERVICE]);
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
 /// The `pxe` .deb, with the program of the tests at `/usr/lib/pxe/pxe` and the committed unit at
@@ -456,8 +476,9 @@ fn pxe_installed() -> bool {
 ///
 /// Catches a hook command, params or unit the program does not answer, a `prepare` that does
 /// not seal the boot set under `boot_dir`, a `cutover` that does not point `current` at it and
-/// start the unit, and an uninstall that leaves the boot sets, the unit, the package or the
-/// directory of the daemon's packages, or removes the operator's settings file.
+/// start the unit, a package installed but not held, and an uninstall that leaves the boot sets,
+/// the unit, the package, its hold or the directory of the daemon's packages, or removes the
+/// operator's settings file.
 #[test]
 fn an_assigned_pxe_package_prepares_serves_and_uninstalls() {
     let bench = Bench::new("pxe_package");
@@ -613,7 +634,13 @@ fn an_assigned_pxe_package_prepares_serves_and_uninstalls() {
         "pxe.service is active\n{}",
         journal(PXE_UNIT)
     );
-    assert!(pxe_installed(), "dpkg holds the package pxe");
+    // The daemon holds every package it installs (`apt-mark hold`), so that no apt run of
+    // another's moves it.
+    assert_eq!(
+        pxe_status().as_deref(),
+        Some("hold ok installed"),
+        "dpkg has the package pxe installed, held"
+    );
     assert!(
         Path::new(PXE_UNIT_FILE).exists(),
         "the .deb placed the unit"
@@ -643,7 +670,15 @@ fn an_assigned_pxe_package_prepares_serves_and_uninstalls() {
             daemon.log()
         );
     }
-    assert!(!pxe_installed(), "dpkg no longer holds the package pxe");
+    // The uninstall unholds and purges it: dpkg forgets it, or keeps only a selection that is not
+    // a hold.
+    let status = pxe_status();
+    assert!(
+        status
+            .as_deref()
+            .is_none_or(|s| s.ends_with(" ok not-installed") && !s.starts_with("hold ")),
+        "dpkg no longer has the package pxe, nor a hold of it: {status:?}"
+    );
     assert!(
         std::fs::symlink_metadata(PXE_SETTINGS).is_ok(),
         "the settings file is the operator's and stays"
