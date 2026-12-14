@@ -521,22 +521,26 @@ const SERVICE_UNIT: &str = "[Unit]\nDescription=the network-install test's fixtu
      [Service]\nType=exec\nExecStart=/usr/bin/hostkeeper-ci-fixture serve\n\n[Install]\n\
      WantedBy=multi-user.target\n";
 
+/// The fixture service's unit, as the guest's systemd names it.
+pub const SERVICE_UNIT_NAME: &str = "hostkeeper-ci-fixture.service";
+
 /// Publishes the fixture package in `repo` and gives the entry that orders it: its program the
-/// fixture of this build (also its hook), its file under `/etc/hostkeeper-ci-fixture`, its unit in
+/// fixture of this build, its file under `/etc/hostkeeper-ci-fixture`, its unit in
 /// `/usr/lib/systemd/system`, for the host's architecture (the machine's of the x86-64 test).
 /// Serve the repository's files ([`Channel::serve_tree`]) after it.
+///
+/// The entry names no hook, so the daemon's built-in steps install it, and its built-in
+/// `cutover` starts the unit and waits for it to be live (docs/design/packages-repositories.md,
+/// "The first deploy"). With a hook, `cutover` is the hook's, and the fixture's hook starts
+/// nothing: the unit, enabled by its `[Install]` link, would start only at the guest's next boot,
+/// and the host would never serve.
 pub fn fixture(repo: &AptRepo) -> Target {
     let program = fs::read(FIXTURE).expect("the fixture program");
     let published = repo.publish(&Deb {
         package: SERVICE.to_owned(),
         version: VERSION.to_owned(),
         files: vec![
-            File::new("usr/bin/hostkeeper-ci-fixture", program.clone(), 0o755),
-            File::new(
-                &format!("usr/lib/{SERVICE}/hostkeeper-hook"),
-                program,
-                0o755,
-            ),
+            File::new("usr/bin/hostkeeper-ci-fixture", program, 0o755),
             File::new(
                 "usr/lib/systemd/system/hostkeeper-ci-fixture.service",
                 SERVICE_UNIT,
@@ -553,10 +557,8 @@ pub fn fixture(repo: &AptRepo) -> Target {
         repository: repositories::ENTRY.to_owned(),
         run: vec![format!("{SERVICE}.service")],
         health_url: None,
-        params: [("fixture.mode".to_owned(), aptrepo::text("ok"))]
-            .into_iter()
-            .collect(),
-        hook_command: vec![format!("/usr/lib/{SERVICE}/hostkeeper-hook")],
+        params: std::collections::BTreeMap::new(),
+        hook_command: Vec::new(),
         steps: StepBounds {
             prepare: 60,
             cutover: 60,

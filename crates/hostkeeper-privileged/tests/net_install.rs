@@ -61,7 +61,7 @@ use hostkeeper_proto::hostkeeper::release::v1::StepBounds;
 use netinstall::events::Source;
 use netinstall::guest::{Arch, Machine, Ssh};
 use netinstall::pxe::{self, Mode, ServeSettings, Tools};
-use netinstall::{Rig, SERVICE, VERSION, fixture, heartbeat};
+use netinstall::{Rig, SERVICE, SERVICE_UNIT_NAME, VERSION, fixture, heartbeat};
 use serde_json::Value;
 use support::channel::Channel;
 use support::operator_api::{Approval, must};
@@ -246,6 +246,17 @@ fn an_x86_64_machine_installs_by_network_enrolls_gets_its_service_is_reinstalled
     let first_cert = unix(&first["certNotAfterUnix"]).expect("the host's certificate");
     wait_installed(&mut rig, first_cert - 1);
     rig.keep_fixture_state("fixture-installed.txt");
+    // The install's cutover started the unit: a host whose fixture is installed but not running
+    // reports it unhealthy and never serves.
+    let state = rig
+        .ssh
+        .output(&format!("systemctl is-active {SERVICE_UNIT_NAME}"), b"")
+        .unwrap_or_else(|e| e.into_bytes());
+    assert_eq!(
+        String::from_utf8_lossy(&state).trim(),
+        "active",
+        "{SERVICE_UNIT_NAME} runs once the fixture is installed; see fixture-installed.txt"
+    );
     // The first heartbeat that reports the fixture service healthy is kept as serving: the one
     // wait_installed saw, or the next.
     let coordinator = &rig.coordinator;

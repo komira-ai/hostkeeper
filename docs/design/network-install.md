@@ -839,7 +839,11 @@ The workflow lint knows the jobs and their runners.
     theirs; the host's own namespace holds the coordinator's private and LAN listeners and the release channel, at
     the LAN's `.1`. The protocol ports (67, 68, 69, 80) are fixed, each inside its own namespace. `serve` drops to the
     owner of the build directory, the runner's user.
-  - **The fixture service** is the first-boot tests' fixture package, attested by the rig's signer. The one stand-in
+  - **The fixture service** is the first-boot tests' fixture program in a package of its own, attested by the rig's
+    signer. Its entry names no hook, so the daemon's built-in steps install it and the built-in `cutover` starts its
+    unit (with a hook, `cutover` is the hook's, and the fixture's starts nothing, so the unit would start only at the
+    next boot and the host would never serve); the test checks over SSH that the unit is active once the host reports
+    the service installed. The one stand-in
     is on the installed guest: before the fixture service is ordered to it (its desired version set, on the first
     install; its approval, on the reinstall) the test gives it the release channel's CA and the signer's
     trusted root, beside its own `gh` (the deb's), by the seed's `operator` account over SSH, and restarts the daemon
