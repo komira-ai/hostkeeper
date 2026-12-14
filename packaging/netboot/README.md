@@ -29,8 +29,8 @@ Image Automatic Signing Key (2012), fingerprint `8439 38DF 228D 22F7 B374 2BC0 D
 
 | platform | ISO | listed in |
 |---|---|---|
-| `linux-x86_64` | `https://releases.ubuntu.com/24.04/ubuntu-24.04.5-live-server-amd64.iso` | `https://releases.ubuntu.com/24.04/SHA256SUMS` |
-| `linux-arm64` | `https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/ubuntu-24.04.5-live-server-arm64.iso` | `https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/SHA256SUMS` |
+| `linux-x86_64` | `https://releases.ubuntu.com/26.04/ubuntu-26.04.1-live-server-amd64.iso` | `https://releases.ubuntu.com/26.04/SHA256SUMS` |
+| `linux-arm64` | `https://cdimage.ubuntu.com/ubuntu/releases/26.04/release/ubuntu-26.04.1-live-server-arm64.iso` | `https://cdimage.ubuntu.com/ubuntu/releases/26.04/release/SHA256SUMS` |
 
 The four smaller files of each set are taken from inside its ISO, so the ISO's signed checksum
 covers them:
@@ -46,8 +46,8 @@ covers them:
 `arm64`. The ISO's name is its served name. What was found when the pins were taken:
 
 - **The shim and GRUB are Canonical's signed packages.** The two debs in each ISO's pool are the
-  same files the Ubuntu archive lists in its signed package indexes (`noble` for `shim-signed`
-  1.58, `noble-updates` for `grub2-signed` 1.202.5, on `archive.ubuntu.com` for amd64 and on
+  same files the Ubuntu archive lists in the signed package indexes of its `resolute` pocket
+  (`shim-signed` 1.59, `grub2-signed` 1.215, on `archive.ubuntu.com` for amd64 and on
   `ports.ubuntu.com` for arm64), with the same SHA-256. So the two signed chains name the same
   bytes.
 - **The shim is the one the ISO itself boots.** `shim<efi arch>.efi.signed.latest` is byte for
@@ -59,16 +59,13 @@ covers them:
   boot. The ISO's own `grub<efi arch>.efi` is the CD GRUB (`gcd<efi arch>.efi.signed`), which
   reads its configuration from the CD, not from the boot server.
 - **The kernel and initrd are the ISO's default ones.** They are those of the ISO's first boot
-  entry, the release's general availability kernel (6.8). The ISO also holds a hardware enablement
-  pair, `casper/hwe-vmlinuz` and `casper/hwe-initrd`; a change of these two pins to those is a
-  change of `iso_path`, `bytes` and `sha256`, nothing else. The kernel, the initrd and the live
+  entry, the release's general availability kernel (7.0; FUSE over io_uring needs 6.14 or newer). The 26.04.1 ISOs hold no hardware enablement pair; if a later ISO holds one, a change of
+  these two pins to it is a change of `iso_path`, `bytes` and `sha256`, nothing else. The kernel, the initrd and the live
   system the initrd loads from the ISO must come from the same ISO, since the live system's
   kernel modules match that one kernel.
-- **Canonical's netboot directories are not a source.** `releases.ubuntu.com/24.04/netboot/` and
+- **Canonical's netboot directories are not a source.** `releases.ubuntu.com/26.04/netboot/` and
   `cdimage.ubuntu.com/.../release/netboot/`, and the `-netboot-` tarballs beside the ISOs, are in
-  no `SHA256SUMS`. Their shim and GRUB are the same bytes as the pinned ones. The amd64 kernel
-  and initrd there are the ISO's hardware enablement pair. The arm64 kernel and initrd there match
-  neither pair of the arm64 ISO.
+  no `SHA256SUMS`. The kernel and initrd there were not compared with the ISO's.
 
 ## Checking a changed pin
 

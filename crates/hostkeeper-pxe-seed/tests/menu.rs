@@ -408,7 +408,7 @@ fn each_install_menu_reads_as_one_entry_booting_its_platform_with_its_seed() {
             let text = install_menu(&server_on(port), platform, &iso(platform), mac());
             let commands = grub::read(&text).expect("GRUB reads it");
             let top: Vec<Vec<String>> = commands.iter().map(spelled).collect();
-            let title = format!("Install Ubuntu 24.04 and hostkeeper ({platform})");
+            let title = format!("Install Ubuntu 26.04 and hostkeeper ({platform})");
             assert_eq!(
                 top,
                 [

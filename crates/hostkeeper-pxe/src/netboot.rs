@@ -9,7 +9,7 @@
 //!    "kernel":{"bytes":N,"iso_path":"casper/vmlinuz","name":"vmlinuz-linux-x86_64","sha256":"<64 hex>"},
 //!    "shim":{"bytes":N,"deb_path":"usr/lib/...","iso_path":"pool/...deb","name":"hostkeeper/shimx64.efi","sha256":"<64 hex>"}},
 //!   "linux-arm64":{...}},
-//!  "ubuntu":"24.04.5","version":"X.Y.Z"}
+//!  "ubuntu":"26.04.1","version":"X.Y.Z"}
 //! ```
 //!
 //! The asset changes additively only, so a field this reader does not know is ignored, and so is

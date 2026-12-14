@@ -1,6 +1,6 @@
 //! A whole release of both platforms, made in memory: for each, an ISO holding the kernel, the
 //! initrd and the two pool debs (the shim's with an xz `data.tar`, GRUB's with zstd, as Ubuntu
-//! 24.04's are), the hostkeeper deb, and `netboot.json` pinning it all, each asset with its
+//! 26.04's are), the hostkeeper deb, and `netboot.json` pinning it all, each asset with its
 //! bundle by the trusted signer. A test changes what it needs ([`Release`]'s fields, then
 //! [`Release::routes`]) and runs the fetch on it ([`Run`]).
 
@@ -43,14 +43,14 @@ pub(crate) struct PlatformFiles {
 /// The paths of a platform's files in its ISO and its debs.
 pub(crate) fn shim_deb_path(platform: BootPlatform) -> String {
     format!(
-        "pool/main/s/shim-signed/shim-signed_1.58+15.8-0ubuntu1_{}.deb",
+        "pool/main/s/shim-signed/shim-signed_1.59+15.8-0ubuntu2_{}.deb",
         platform.deb_arch()
     )
 }
 
 pub(crate) fn grub_deb_path(platform: BootPlatform) -> String {
     format!(
-        "pool/main/g/grub2-signed/grub-efi-{arch}-signed_1.202.5+2.12-1ubuntu7.3_{arch}.deb",
+        "pool/main/g/grub2-signed/grub-efi-{arch}-signed_1.215+2.14-2ubuntu1_{arch}.deb",
         arch = platform.deb_arch()
     )
 }
@@ -72,11 +72,11 @@ pub(crate) fn grub_path(platform: BootPlatform) -> String {
 
 /// The ISO's name and URL.
 pub(crate) fn iso_name(platform: BootPlatform) -> String {
-    format!("ubuntu-24.04.5-live-server-{}.iso", platform.deb_arch())
+    format!("ubuntu-26.04.1-live-server-{}.iso", platform.deb_arch())
 }
 
 pub(crate) fn iso_url(platform: BootPlatform) -> String {
-    format!("https://isos.example/24.04/{}", iso_name(platform))
+    format!("https://isos.example/26.04/{}", iso_name(platform))
 }
 
 /// The hostkeeper deb's asset name and URL.
@@ -182,7 +182,7 @@ impl Release {
             let pin = |name: String, bytes: &[u8]| json!({"name": name, "bytes": bytes.len(), "sha256": sha256_hex(bytes)});
             let mut iso = pin(iso_name(*platform), &files.iso);
             iso["url"] = json!(iso_url(*platform));
-            iso["sums"] = json!("https://isos.example/24.04/SHA256SUMS");
+            iso["sums"] = json!("https://isos.example/26.04/SHA256SUMS");
             let mut shim = pin(format!("hostkeeper/shim{efi}.efi"), &files.shim);
             shim["iso_path"] = json!(shim_deb_path(*platform));
             shim["deb_path"] = json!(shim_path(*platform));
@@ -198,7 +198,7 @@ impl Release {
                 json!({"iso": iso, "shim": shim, "grub": grub, "kernel": kernel, "initrd": initrd}),
             );
         }
-        json!({"platforms": platforms, "ubuntu": "24.04.5", "version": VERSION})
+        json!({"platforms": platforms, "ubuntu": "26.04.1", "version": VERSION})
     }
 
     /// The text of `netboot.json`.

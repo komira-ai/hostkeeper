@@ -133,7 +133,7 @@ fn a_mac_leaves_the_answer_set_once_its_seed_is_fetched() {
         run.http.port(),
     ))
     .expect("a boot server");
-    let iso: IsoName = "ubuntu-24.04.5-live-server-amd64.iso"
+    let iso: IsoName = "ubuntu-26.04.1-live-server-amd64.iso"
         .parse()
         .expect("an ISO");
     let mac = MacAddress::parse(RECORDED).expect("a MAC");

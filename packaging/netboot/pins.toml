@@ -19,68 +19,68 @@
 # this file.
 
 # The Ubuntu release of both ISOs.
-ubuntu = "24.04.5"
+ubuntu = "26.04.1"
 
 [linux-x86_64.iso]
-url = "https://releases.ubuntu.com/24.04/ubuntu-24.04.5-live-server-amd64.iso"
-sums = "https://releases.ubuntu.com/24.04/SHA256SUMS"
-bytes = 4080486400
-sha256 = "97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8"
+url = "https://releases.ubuntu.com/26.04/ubuntu-26.04.1-live-server-amd64.iso"
+sums = "https://releases.ubuntu.com/26.04/SHA256SUMS"
+bytes = 2927861760
+sha256 = "cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927"
 
 # Ubuntu's shim, signed by the Microsoft Corporation UEFI CA 2011: the file the ISO itself boots
 # as `EFI/boot/bootx64.efi`.
 [linux-x86_64.shim]
-iso_path = "pool/main/s/shim-signed/shim-signed_1.58+15.8-0ubuntu1_amd64.deb"
+iso_path = "pool/main/s/shim-signed/shim-signed_1.59+15.8-0ubuntu2_amd64.deb"
 deb_path = "usr/lib/shim/shimx64.efi.signed.latest"
-bytes = 966664
-sha256 = "6fe6e1bcbe6cf6baec8e056d40361ca1aa715cc04ddcc2855351de060b84350b"
+bytes = 966768
+sha256 = "4c89145e958cf592a6f16552eadf112ef2c1c525e2435c2761e6a99fa88188b3"
 
 # Ubuntu's signed network GRUB (the ISO's own `EFI/boot/grubx64.efi` is the CD GRUB, not this).
 [linux-x86_64.grub]
-iso_path = "pool/main/g/grub2-signed/grub-efi-amd64-signed_1.202.5+2.12-1ubuntu7.3_amd64.deb"
+iso_path = "pool/main/g/grub2-signed/grub-efi-amd64-signed_1.215+2.14-2ubuntu1_amd64.deb"
 deb_path = "usr/lib/grub/x86_64-efi-signed/grubnetx64.efi.signed"
-bytes = 2344840
-sha256 = "b457801e0f4cfd77fe375ecf8dcf098786e540706d81f552c8e58949755c62e8"
+bytes = 2418568
+sha256 = "f1dcfde2af47e7d7c2c46ca95f4529d22692383fe826e56058652437fd2a8b9d"
 
-# The ISO's default kernel and initrd (its first boot entry): 6.8.0-139-generic.
+# The ISO's default kernel and initrd (its first boot entry): 7.0.0-30-generic.
 [linux-x86_64.kernel]
 iso_path = "casper/vmlinuz"
-bytes = 15059336
-sha256 = "0066409132868538bc0c9076f60131025775d5bbd8617df074d059f91b584918"
+bytes = 17295752
+sha256 = "0ad39b13e289e1a5cf806d14541ac8f221eefe849017f5915e0846917ed67785"
 
 [linux-x86_64.initrd]
 iso_path = "casper/initrd"
-bytes = 78777934
-sha256 = "62b1e77d0ff5ddeb292a712119eda81981a11a75b657a84ee569be35a51865ac"
+bytes = 99677109
+sha256 = "7aeb757e12400830fc59e962c603a43439d662fb9309ab36cb2537f41a1b8335"
 
 # The arm64 ISO is published on cdimage.ubuntu.com, not beside the amd64 one.
 [linux-arm64.iso]
-url = "https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/ubuntu-24.04.5-live-server-arm64.iso"
-sums = "https://cdimage.ubuntu.com/ubuntu/releases/24.04/release/SHA256SUMS"
-bytes = 3825512448
-sha256 = "f12484464c7d4d73e2167e0a7dbda1e669f8fae9bcf778dc0944937034b320cb"
+url = "https://cdimage.ubuntu.com/ubuntu/releases/26.04/release/ubuntu-26.04.1-live-server-arm64.iso"
+sums = "https://cdimage.ubuntu.com/ubuntu/releases/26.04/release/SHA256SUMS"
+bytes = 3076861952
+sha256 = "af78753c94b924c85c4964c670692a853f7c80299a4064e317edad95462e3168"
 
 # Ubuntu's shim, signed by the Microsoft Corporation UEFI CA 2011: the file the ISO itself boots
 # as `efi/boot/bootaa64.efi`.
 [linux-arm64.shim]
-iso_path = "pool/main/s/shim-signed/shim-signed_1.58+15.8-0ubuntu1_arm64.deb"
+iso_path = "pool/main/s/shim-signed/shim-signed_1.59+15.8-0ubuntu2_arm64.deb"
 deb_path = "usr/lib/shim/shimaa64.efi.signed.latest"
-bytes = 987336
-sha256 = "706f15b9578f780a2fddda8ee0806cd15b59124692cc297db320414a5a40fe44"
+bytes = 987440
+sha256 = "be7fc4a03dfba7b3f900b31f0f1ffd933b8639501816c04959c0c8f014e35422"
 
 [linux-arm64.grub]
-iso_path = "pool/main/g/grub2-signed/grub-efi-arm64-signed_1.202.5+2.12-1ubuntu7.3_arm64.deb"
+iso_path = "pool/main/g/grub2-signed/grub-efi-arm64-signed_1.215+2.14-2ubuntu1_arm64.deb"
 deb_path = "usr/lib/grub/arm64-efi-signed/grubnetaa64.efi.signed"
-bytes = 2463624
-sha256 = "f9bf85d005a6be54313a478f33728825515bc6c87509ce39f4fec7212a1b1305"
+bytes = 2557832
+sha256 = "d28c8bb9f11e0a5f38d3c99802e737db5d5f7892a0de454d3bb8d817380abc0f"
 
-# The ISO's default kernel (gzip-compressed, as the ISO boots it) and initrd: 6.8.0-139-generic.
+# The ISO's default kernel (an EFI application, as the ISO boots it) and initrd: 7.0.0-30-generic.
 [linux-arm64.kernel]
 iso_path = "casper/vmlinuz"
-bytes = 18581403
-sha256 = "b4567593bda98a0723d9234603ec51d6ec7ee0553e1f36793a9da3956a68183e"
+bytes = 23839624
+sha256 = "584feb04bdf0a04a438724287d0bdf6211ec2964c88302a5f20e9cdae618dfcc"
 
 [linux-arm64.initrd]
 iso_path = "casper/initrd"
-bytes = 76091508
-sha256 = "993024a4daa493bd297ca34a6ed60efaf932225b25f901a3734d2ee6c57af187"
+bytes = 151969660
+sha256 = "07869e8b3969d8c79175c8ea6a3231aab6a18fefff1937af88445be579391801"

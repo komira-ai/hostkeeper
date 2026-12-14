@@ -4,7 +4,7 @@
 //! A deb is an `ar` archive (`!<arch>\n`, then members of a 60-byte header and a body padded to
 //! an even length). The first member whose name starts with `data.tar` is read; its compression
 //! is told by its name, as `dpkg-deb` tells it: `data.tar.zst` (zstd), `data.tar.xz` (xz),
-//! `data.tar.gz` (gzip) or `data.tar` (none). Ubuntu 24.04's `shim-signed` carries
+//! `data.tar.gz` (gzip) or `data.tar` (none). Ubuntu 26.04's `shim-signed` carries
 //! `data.tar.xz` and its `grub2-signed` debs `data.tar.zst`, so the reader takes any of them, and
 //! refuses another by its name. An xz body is decoded in memory, at most [`MAX_XZ_TAR_BYTES`].
 //!

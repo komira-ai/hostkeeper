@@ -37,7 +37,7 @@ fn the_released_form_reads_back_with_every_pin() {
     let read = parse(&netboot, &both()).expect("read");
     assert_eq!(
         (read.version.as_str(), read.ubuntu.as_str()),
-        ("1.2.3", "24.04.5")
+        ("1.2.3", "26.04.1")
     );
     assert_eq!(
         read.sets.keys().copied().collect::<Vec<_>>(),
@@ -53,8 +53,8 @@ fn the_released_form_reads_back_with_every_pin() {
     assert_eq!(
         set.iso,
         Iso {
-            url: "https://isos.example/24.04/ubuntu-24.04.5-live-server-amd64.iso".to_owned(),
-            pin: pin("ubuntu-24.04.5-live-server-amd64.iso", &files.iso),
+            url: "https://isos.example/26.04/ubuntu-26.04.1-live-server-amd64.iso".to_owned(),
+            pin: pin("ubuntu-26.04.1-live-server-amd64.iso", &files.iso),
         }
     );
     assert_eq!(
