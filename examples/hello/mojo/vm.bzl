@@ -3,7 +3,7 @@ no shell; the package of the VM test of the Mojo hello (`:hello_vm`) is one.
 """
 
 def _pack_deb_impl(ctx):
-    out = ctx.actions.declare_output(ctx.label.name + ".deb")
+    out = ctx.actions.declare_output(ctx.attrs.package + ".deb")
     args = [
         ctx.attrs.xtask[RunInfo],
         "pack-deb",

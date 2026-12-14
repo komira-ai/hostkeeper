@@ -86,15 +86,15 @@ fn files_and_trees_are_packed_at_their_paths_with_modes_by_their_execute_bits() 
         .collect();
     let want = [
         ("./", 0o755, ""),
-        ("./usr/", 0o755, ""),
-        ("./usr/lib/", 0o755, ""),
-        ("./usr/lib/vm/", 0o755, ""),
-        ("./usr/lib/vm/hello/", 0o755, ""),
-        ("./usr/lib/vm/hello/lib/", 0o755, ""),
-        ("./usr/lib/vm/hello/hello_e2e", 0o755, "hello"),
-        ("./usr/lib/vm/hello/lib/libone.so", 0o644, "one"),
-        ("./usr/lib/vm/hello/lib/libone.so.1", 0o644, "one"),
-        ("./usr/lib/vm/hostkeeper", 0o755, "daemon"),
+        ("usr/", 0o755, ""),
+        ("usr/lib/", 0o755, ""),
+        ("usr/lib/vm/", 0o755, ""),
+        ("usr/lib/vm/hello/", 0o755, ""),
+        ("usr/lib/vm/hello/lib/", 0o755, ""),
+        ("usr/lib/vm/hello/hello_e2e", 0o755, "hello"),
+        ("usr/lib/vm/hello/lib/libone.so", 0o644, "one"),
+        ("usr/lib/vm/hello/lib/libone.so.1", 0o644, "one"),
+        ("usr/lib/vm/hostkeeper", 0o755, "daemon"),
     ];
     let want: Vec<(String, u32, String)> = want
         .iter()
@@ -120,14 +120,7 @@ fn the_package_is_the_same_bytes_for_the_same_inputs() {
     let names: Vec<String> = data(&one).into_iter().map(|(p, _, _)| p).collect();
     assert_eq!(
         names,
-        [
-            "./",
-            "./opt/",
-            "./opt/t/",
-            "./opt/t/a",
-            "./opt/t/b",
-            "./opt/t/c"
-        ]
+        ["./", "opt/", "opt/t/", "opt/t/a", "opt/t/b", "opt/t/c"]
     );
 }
 
@@ -192,7 +185,7 @@ fn a_path_given_twice_or_an_empty_tree_is_refused() {
     );
     let empty = format!("/o={}", d.join("empty").display());
     assert_eq!(
-        refusal(&[], &[empty.clone()]),
+        refusal(&[], std::slice::from_ref(&empty)),
         format!("--tree {empty:?}: the directory holds no file")
     );
 }
