@@ -18,12 +18,13 @@ request's JSON Schema before anything runs, and its result is the coordinator's 
   `crates/hostkeeper-proto/tests/mcp_access.rs` holds the class of every method and why.
 
 The server's first line on stderr says how many tools it lists, and whether the writes are among them. Started with no request on
-its standard input, it says that line and ends; here is the part of it after the counts, without and with `--allow-writes`:
+its standard input, it says that line and ends; here is the part of it after the counts, without and with `--allow-writes` (a server
+that refuses to start says why on that line instead, and the block prints it whole):
 
 ```sh
-started=$(hk-mcp serve --call hk < /dev/null 2>&1)
+started=$(hk-mcp serve --call hk < /dev/null 2>&1) || true
 echo "${started##*tools listed, }"
-started=$(hk-mcp serve --call hk --allow-writes < /dev/null 2>&1)
+started=$(hk-mcp serve --call hk --allow-writes < /dev/null 2>&1) || true
 echo "${started##*tools listed, }"
 ```
 
