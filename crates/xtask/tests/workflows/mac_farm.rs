@@ -76,12 +76,10 @@ pub const CALL_WITH: [(&str, &str); 1] = [("version", "${{ needs.version.outputs
 
 /// The `if:` of [`CALLER_JOB`] and of [`JOB`]: the farm is configured and the file runs in this
 /// repository.
-pub const FARM_IF: &str =
-    "${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' }}";
+pub const FARM_IF: &str = "${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}";
 
 /// The `if:` of [`HOSTED_JOB`]: the negation of [`FARM_IF`].
-pub const HOSTED_IF: &str =
-    "${{ vars.FARM_ADDRESS == '' || github.repository != 'komira-ai/hostkeeper' }}";
+pub const HOSTED_IF: &str = "${{ vars.FARM_ADDRESS == '' || github.repository != 'komira-ai/hostkeeper' || vars.RELEASE_FARM_DOWN == 'true' }}";
 
 /// How the `if:` of every job after the two compile jobs ([`after_compile`]) starts: the job
 /// never runs after a failure or a cancel, but a skipped job it needs does not stop it. Followed

@@ -71,11 +71,34 @@ holds that), and its run is one of those a release waits for: `release plan` and
 commit without a successful push run of `ci.yml`, `artifacts.yml` and `blackbox.yml`, and the
 completion of a run of `blackbox.yml` starts `release.yml` as theirs does.
 
-There is no way past it. A red run holds its commit until a run of the same commit succeeds (a
-re-run of the job), or for good; a newer commit whose own run passes is released over it. A run
-that has not completed holds every newer commit with it. A farm outage is a red run like any
-other, answered by running the job again once the farm answers: a release cannot go out while the
-farm cannot test it.
+A red run holds its commit until a run of the same commit succeeds (a re-run of the job), or for
+good; a newer commit whose own run passes is released over it. A run that has not completed holds
+every newer commit with it. No flag, input or variable makes the planner release past a red or
+missing run.
+
+### Farm-down mode: for a farm outage only
+
+While the farm cannot answer, a release cannot wait for it, and the farm's own network install
+(`pxe`) can need a release to come back. One switch answers that, and it is off by default: the
+repository variable `RELEASE_FARM_DOWN`. GitHub compares strings without regard to case, so the
+mode is on when the variable is `true` (or `True`); unset, empty or any other value is the farm
+path above, unchanged.
+
+In the mode, `blackbox.yml` runs the same `buck2 build //:blackbox` on its GitHub-hosted runner
+with local execution (`-c buildrules_re.mode=local`, which buildrules refuses beside any
+remote-execution setting): it does not join the farm's network and does not check its workers. The
+run is still the gate, because a test target's `.passed` marker exists only if every test of it
+passed. The run's step summary says plainly that the suites ran on a GitHub-hosted runner, not on
+the farm. In `artifacts.yml`, `compile-macos-farm` is skipped and `compile-macos` (a GitHub-hosted
+Mac) compiles the macOS programs, so `sign-code` and every job after it go on with that build
+alone, and its summary says so; no check compares the two builds. The release planner and
+`REQUIRED_WORKFLOWS` do not change: `blackbox` must still succeed.
+
+Every run in the mode says so in its summary, and a run in the mode is not a run on the farm.
+Switch the variable off (delete it or set it to anything but `true`) as soon as the farm answers
+again; a commit released in the mode stays released. The workflow lint
+(`crates/xtask/tests/workflows/blackbox.rs`, `mac_farm.rs`) allows exactly this switch: the five
+steps of `blackbox.yml` and the two conditions of the compile jobs, and nothing wider.
 
 What waits to join `//:blackbox`, each on a runner capability that does not exist yet:
 
@@ -174,6 +197,7 @@ what the step may legitimately add (a download's retries, a run again):
 | the upload of a stale table's patch | not run in those runs | 10 |
 | the job | 110.8 min | 180 (was 120) |
 | `blackbox.yml`: each step it shares with `farm.yml`, and `buck2 build //:blackbox` (a part of `//:ci`, measured with it) | as above | as above (the build 150) |
+| `blackbox.yml`, farm-down mode: `buck2 build //:blackbox` locally on the runner | 1.8 min on a 28-core workstation with a cold output cache (the build alone; a 4-core hosted runner is not measured: inferred a few times that) | 150 |
 | `blackbox.yml`: the job | not run before (inferred: under `farm.yml`'s) | 180 |
 | `mac-farm.yml`: checkout, `rustup`, `cargo xtask --help`, the tailnet join, the upload | 0.35 min | 10 |
 | `mac-farm.yml`: `release set-version` (builds xtask first) | 1.27 min | 15 |

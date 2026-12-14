@@ -58,19 +58,26 @@ fn exactly_one_compile_job_runs_and_a_fork_never_reaches_the_farm() {
     assert_eq!(lint(FILE, &workflow(FILE)), Vec::<String>::new());
     for address in ["", "grpc://farm.example:8980"] {
         for repository in ["komira-ai/hostkeeper", "someone/hostkeeper"] {
-            let context = Context {
-                names: BTreeMap::from([
-                    ("vars.FARM_ADDRESS".to_owned(), address.to_owned()),
-                    ("github.repository".to_owned(), repository.to_owned()),
-                ]),
-                cancelled: false,
-                failed: false,
-            };
-            let farm = holds(FARM_IF, &context).expect("the farm's condition");
-            let hosted = holds(HOSTED_IF, &context).expect("the hosted condition");
-            assert_ne!(farm, hosted, "{address:?} in {repository}");
-            let configured = !address.is_empty() && repository == "komira-ai/hostkeeper";
-            assert_eq!(farm, configured, "{address:?} in {repository}");
+            for down in ["", "false", "true"] {
+                let context = Context {
+                    names: BTreeMap::from([
+                        ("vars.FARM_ADDRESS".to_owned(), address.to_owned()),
+                        ("github.repository".to_owned(), repository.to_owned()),
+                        ("vars.RELEASE_FARM_DOWN".to_owned(), down.to_owned()),
+                    ]),
+                    cancelled: false,
+                    failed: false,
+                };
+                let farm = holds(FARM_IF, &context).expect("the farm's condition");
+                let hosted = holds(HOSTED_IF, &context).expect("the hosted condition");
+                assert_ne!(farm, hosted, "{address:?} in {repository}, down {down:?}");
+                let configured =
+                    !address.is_empty() && repository == "komira-ai/hostkeeper" && down != "true";
+                assert_eq!(
+                    farm, configured,
+                    "{address:?} in {repository}, down {down:?}"
+                );
+            }
         }
     }
 }
