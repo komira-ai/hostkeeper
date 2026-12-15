@@ -28,12 +28,12 @@ fn set(platform: &str, arch: &str, iso_url: &str, bytes: u64, sha: &str) -> Stri
     )
 }
 
-const ARM_URL: &str = "https://cd.example/ubuntu/releases/24.04/release/u-arm64.iso";
+const ARM_URL: &str = "https://cd.example/ubuntu/releases/26.04/release/u-arm64.iso";
 
 /// Pins whose arm64 ISO is `ISO` at [`ARM_URL`].
 fn pins() -> String {
     format!(
-        "ubuntu = \"24.04.5\"\n{}{}",
+        "ubuntu = \"26.04.1\"\n{}{}",
         set(
             "linux-arm64",
             "arm64",
@@ -44,7 +44,7 @@ fn pins() -> String {
         set(
             "linux-x86_64",
             "amd64",
-            "https://rel.example/24.04/u-amd64.iso",
+            "https://rel.example/26.04/u-amd64.iso",
             9,
             OTHER
         ),
@@ -75,7 +75,7 @@ fn run_in(
 
 const MIRROR: &str = "https://mirror.example/ubuntu-cdimage";
 const MIRROR_URL: &str =
-    "https://mirror.example/ubuntu-cdimage/ubuntu/releases/24.04/release/u-arm64.iso";
+    "https://mirror.example/ubuntu-cdimage/ubuntu/releases/26.04/release/u-arm64.iso";
 
 #[test]
 fn the_pinned_url_is_tried_first_then_each_mirror_with_the_pinned_size_as_limit() {
@@ -270,13 +270,13 @@ fn the_committed_pins_give_each_platform_its_iso_and_a_url_with_a_path() {
     let (url, pin) = netboot.iso("linux-x86_64").expect("x86-64 ISO");
     assert_eq!(
         url,
-        "https://releases.ubuntu.com/24.04/ubuntu-24.04.5-live-server-amd64.iso"
+        "https://releases.ubuntu.com/26.04/ubuntu-26.04.1-live-server-amd64.iso"
     );
-    assert_eq!(pin.name, "ubuntu-24.04.5-live-server-amd64.iso");
-    assert_eq!(pin.bytes, Some(4_080_486_400));
+    assert_eq!(pin.name, "ubuntu-26.04.1-live-server-amd64.iso");
+    assert_eq!(pin.bytes, Some(2_927_861_760));
     assert_eq!(
         pin.sha256.to_string(),
-        "97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8"
+        "cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927"
     );
     let (url, _) = netboot.iso("linux-arm64").expect("arm64 ISO");
     assert!(

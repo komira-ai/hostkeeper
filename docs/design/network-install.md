@@ -33,7 +33,7 @@ operator:
    (item N14, **Built**).
 
 The machine is then racked and powered on, as every machine is. Its firmware tries network boot, it installs Ubuntu
-24.04 and the hostkeeper deb of its platform, reboots, and its daemon posts an enrollment request. That request shows
+26.04 and the hostkeeper deb of its platform, reboots, and its daemon posts an enrollment request. That request shows
 up in the pending list, matched to the record. The machine's console shows the key hash of the request.
 
 2. The operator compares that key hash with the one in the UI, approves the request, and the coordinator installs the
@@ -279,7 +279,7 @@ The runbook's first step checks which of the two the router does. This is Questi
 
 ## 4. What a bare machine boots into
 
-**Recommendation: the Ubuntu 24.04 live-server installer, driven by autoinstall, with a NoCloud seed that
+**Recommendation: the Ubuntu 26.04 live-server installer, driven by autoinstall, with a NoCloud seed that
 `pxe` generates for each machine.** The installer writes the root file system, installs the hostkeeper
 deb, writes `hostkeeper.toml`, and reboots. The daemon starts from the installed disk and enrolls.
 
@@ -329,7 +329,9 @@ deb, writes `hostkeeper.toml`, and reboots. The daemon starts from the installed
     that matches several still writes one. Only that disk is written. This is Question 5, answered (a). That the
     default leaves out removable disks is **[V]**: the 24.04 match has no key for it, so a removable disk that reports
     itself not rotational and is the smallest would be taken; the runbook's board check (item N12) lists each board model's disks.
-  - One local operator account, `operator`, with its password locked, the SSH public keys given by
+  - One local operator account, `operator`, with its password locked and no group of its own name (`no_user_group`:
+    the system has a group `operator` already, and on Ubuntu 26.04 cloud-init's `useradd` fails on it, so the account
+    is never made), the SSH public keys given by
     `--ssh-authorized-keys` (a file of public keys; a private key block in it is refused, and so is a file with none),
     and sudo without a password, which is the only way a locked password can run as root (a reinstall's `efibootmgr
     --bootnext`, section 8). The installer installs the SSH server, with password login off.
@@ -401,8 +403,8 @@ The image carries only public facts: the coordinator's LAN address, `ca_sha256`,
    `packaging/netboot/pins.toml`, and `cargo xtask release netboot` renders them into `netboot.json`, refusing pins
    that miss a platform, a file or a key or hold one of the wrong form. What was checked when the pins were taken
    (`packaging/netboot/README.md` has the detail and how to check a changed pin):
-   - The arm64 ISO is not beside the amd64 one. The amd64 ISO is on `releases.ubuntu.com/24.04/`, the arm64 ISO on
-     `cdimage.ubuntu.com/ubuntu/releases/24.04/release/`, and each is listed in the `SHA256SUMS` of its own directory,
+   - The arm64 ISO is not beside the amd64 one. The amd64 ISO is on `releases.ubuntu.com/26.04/`, the arm64 ISO on
+     `cdimage.ubuntu.com/ubuntu/releases/26.04/release/`, and each is listed in the `SHA256SUMS` of its own directory,
      which Canonical signs in `SHA256SUMS.gpg` with its CD image key.
    - The four smaller files are inside the ISO, so its checksum covers them. The kernel and the initrd are the ISO's
      `casper/vmlinuz` and `casper/initrd`, those of its default boot entry. The shim is
@@ -412,7 +414,13 @@ The image carries only public facts: the coordinator's LAN address, `ca_sha256`,
      in the pool; the ISO's own `grub<x64|aa64>.efi` is the CD GRUB, not this one. The two debs are the files the
      Ubuntu archive's signed package indexes list, with the same SHA-256.
    - Canonical's `netboot/` directories and `-netboot-` tarballs are in no signed checksum, so they are not a source.
-     The arm64 kernel and initrd there are not those of the arm64 ISO, whose live system needs its own kernel.
+     The ISO's live system needs the ISO's own kernel.
+   - Checked on the 26.04.1 boot set (the **[V]** marks of this document were taken on 24.04): the amd64 kernel and
+     initrd, booted with the menu's `ip=dhcp url=... autoinstall ds=nocloud` line, take their address with `dhcpcd`
+     (the 24.04 initrd used klibc's `ipconfig`), fetch the ISO from a `url=` that ends in `.iso` (casper ignores any
+     other `url=`, so the served ISO keeps its Canonical name), read the seed, install, run both `late-commands`
+     and reboot into the installed system, where `hostkeeper.service` is enabled and running. cloud-init 26.1 there
+     refused the seed's account before the seed named `no_user_group` (section 4's account item).
    `netboot.json` is attested by the release workflow, like every release asset, with a bundle of its own
    (`netboot.json.sigstore.json`, `.github/workflows/artifacts.yml`, **Built**).
    - `pxe update-hook prepare` (the former `fetch`, the package's `prepare` step) downloads the boot set and the hostkeeper deb of
@@ -432,7 +440,7 @@ The image carries only public facts: the coordinator's LAN address, `ca_sha256`,
      is refused before an ISO is downloaded; downloads each ISO, stopped one byte past its pinned size; and only
      once the ISO matches its pin takes the kernel and initrd out of it, and the shim and GRUB out of the debs of
      its pool, by their Rock Ridge paths (`data.tar.xz` for `shim-signed`, `data.tar.zst` for `grub2-signed`, as
-     the 24.04.5 ISOs carry them). Each file is written under its served name, the deb as
+     the 26.04.1 ISOs carry them). Each file is written under its served name, the deb as
      `deb/hostkeeper_<arch>.deb`, and the seal, `seal.json`, last: every file with its size and SHA-256, and the
      commit and ref each attestation confirmed (`crates/hostkeeper-pxe/src/seal.rs`). On any refusal the directory
      is removed and `prepare` fails, so the version that is serving keeps serving.
@@ -645,7 +653,7 @@ by hand. A machine that is retired instead of reinstalled is denied by host id, 
 ## 10. v1 scope, and later
 
 **In v1:** `linux-x86_64` and `linux-arm64` machines with UEFI firmware, new machines only, booted from a NIC on the
-farm LAN, installed with Ubuntu 24.04, in router mode or proxy mode (section 3). The expected setup is a board that
+farm LAN, installed with Ubuntu 26.04, in router mode or proxy mode (section 3). The expected setup is a board that
 tries network boot before its disk; a person picks network boot once on a board that does not.
 
 **Later, not designed here:**
@@ -781,21 +789,28 @@ The workflow lint knows the jobs and their runners.
   - the real `pxe`, with a boot set the job fetched by pinned URL and SHA-256 before the test;
   - the real coordinator, with `--lan-listen` on the bridge address.
 - It waits on progress events, never on time. Each event is a line on the guest's serial console, read as a stream, a
-  line of `pxe`'s log, or an answer from `hk`. Each wait ends on its event or on the guest's
-  exit, and the job's `timeout-minutes` is the only bound.
+  line of `pxe`'s log, or an answer from `hk`. Each wait ends on its event, on the guest's exit, or on its own bound,
+  a count of looks with a pause between two (40 minutes of them under KVM, where the longest step, from the seed's
+  fetch to the installed system's login prompt, takes about ten; 4 hours for the arm64 guest QEMU emulates, whose job
+  is bounded at 330 minutes), and a wait that spends its bound fails naming its step and what
+  it last saw: the last lines of the source it waited on, or the last answer. So a step that never comes fails at
+  that step, not at the job's `timeout-minutes`.
 - In order, it checks that:
   - in proxy mode: the fake DHCP saw the guest's DISCOVER, and `pxe` sent its proxy offer;
   - the seed was fetched;
   - the reboot after the install got no proxy offer and booted the disk;
-  - a pending request appears, `matched` to the record, with claims equal to the guest's UUID and serial;
-  - the console line shows that request's key hash;
-  - `Approve` by that hash succeeds;
+  - the record approves the guest: it is open, unused and names the host group, so the coordinator approves the
+    guest's matching request itself (section 3, and [enrollment.md](../operations/enrollment.md), "The window"),
+    and the record becomes used by that request;
+  - the console shows the approval;
   - the first heartbeat arrives;
   - an assigned fixture service reports installed.
   It then switches the fake DHCP and `pxe` to router mode and reboots the enrolled guest: `pxe`
   serves it the shim and its local-disk menu, and its heartbeat comes back from the same disk. Last, it reinstalls the
-  guest in router mode with `--reinstall` and checks the install menu, the `duplicate_claim`, the `--replace`
-  approval, and that the old certificate's heartbeat is refused. Then it retires the host (`Hosts.Retire`), restarts
+  guest in router mode with `--reinstall` and checks the install menu; then, the record being used, that a pending
+  request appears, `matched` to the record, with claims equal to the guest's UUID and serial, flagged
+  `duplicate_claim`; that the console line shows its key hash; that an approval by that hash without `--replace` is
+  refused and the `--replace` approval succeeds; and that the old certificate's heartbeat is refused. Then it retires the host (`Hosts.Retire`), restarts
   the coordinator, and network-boots the guest again without `--reinstall`: `pxe` sends no answer in proxy
   mode and serves the local-disk menu in router mode, and the guest's disk is untouched.
 - It needs `/dev/kvm` on the hosted `ubuntu-24.04` runner **[V]**. Without it, the job fails with that reason; it does
@@ -824,8 +839,13 @@ The workflow lint knows the jobs and their runners.
     theirs; the host's own namespace holds the coordinator's private and LAN listeners and the release channel, at
     the LAN's `.1`. The protocol ports (67, 68, 69, 80) are fixed, each inside its own namespace. `serve` drops to the
     owner of the build directory, the runner's user.
-  - **The fixture service** is the first-boot tests' fixture package, attested by the rig's signer. The one stand-in
-    is on the installed guest: before its approval the test gives it the release channel's CA and the signer's
+  - **The fixture service** is the first-boot tests' fixture program in a package of its own, attested by the rig's
+    signer. Its entry names no hook, so the daemon's built-in steps install it and the built-in `cutover` starts its
+    unit (with a hook, `cutover` is the hook's, and the fixture's starts nothing, so the unit would start only at the
+    next boot and the host would never serve); the test checks over SSH that the unit is active once the host reports
+    the service installed. The one stand-in
+    is on the installed guest: before the fixture service is ordered to it (its desired version set, on the first
+    install; its approval, on the reinstall) the test gives it the release channel's CA and the signer's
     trusted root, beside its own `gh` (the deb's), by the seed's `operator` account over SSH, and restarts the daemon
     so that it reads the CA bundle again. A Sigstore attestation of a package built by the test cannot be made
     without the network.
@@ -897,7 +917,9 @@ the number of manual steps.
   (present, not the agent itself) healthy with no update under way, kept with the host's enrollment behind the
   `Records` port as `first_heartbeat_unix` is, and cleared by an approval. So every event but power-on and the
   install's start is by the coordinator's clock; an interval that ends before it starts prints `out of order`.
-  `net_install.rs` keeps the files of the guest's first install beside `hostkeeper-pxe.log`; the runbook's "Measure
+  `net_install.rs` keeps the files of the guest's first install beside `hostkeeper-pxe.log`. Its guest is approved by
+  its record, so its request never waits in that list, and its report prints pending `not reached`: no person
+  waited; the runbook's "Measure
   the first machine" is the real machine's procedure.
 
 ## 12. Tasks

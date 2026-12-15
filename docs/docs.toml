@@ -60,6 +60,7 @@ name = "Coordinator"
 pages = [
     "docs/enrollment-coordinator.md",
     "docs/gateway.md",
+    "docs/mcp.md",
     "docs/operator-cli.md",
     "docs/ui-serving.md",
 ]
@@ -106,6 +107,18 @@ pages = [
 name = "hk"
 kind = "command"
 
+# The MCP server of the site, `:docs_mcp` (the program and its catalog side by side), on the PATH of every block by the name
+# docs/mcp.md gives it.
+[[binding]]
+name = "hk-mcp"
+kind = "command"
+
+# The catalog of `:docs_mcp`, on the PATH of every block as a file of its own, which docs/mcp.md's block gives the server with
+# `--catalog`.
+[[binding]]
+name = "hk-mcp.catalog.json"
+kind = "command"
+
 # The languages of blocks that are shown and not run, each with why. A block of sh runs under busybox, or is parsed alone when it is
 # `sh no_run`; a block of toml or json is checked as one whole document; text is only shown.
 [code]
@@ -115,3 +128,43 @@ skip = { dockerfile = "An excerpt of a container file a page explains; the docs 
 # the root BUCK runs crates/hostkeeper-doc-examples on them).
 [examples]
 roots = ["docs/examples"]
+
+# The API of the site: the protos of every service the descriptor set of crates/hostkeeper-proto (`:proto_descriptors`) holds, and hk,
+# the command line that calls them. `:docs_mcp` makes the MCP server from them (docs/mcp.md): a tool for each method the protos class as
+# a read or a write (`(buildrules.mcp.access)`, crates/hostkeeper-proto/tests/mcp_access.rs), each run as `hk <service> <method>`.
+[api]
+protos = [
+    "crates/hostkeeper-proto/proto/hostkeeper/agent/v1/agent.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/local/v1/admin.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/accounts.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/console.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/enrollment.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/hardware.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/hostgroups.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/layout.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/maintenance.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/mdm.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/operator.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/repositories.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/rollouts.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/ssh.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/xcode.proto",
+]
+cli = "hk"
+
+# The server's name, which a client puts before each tool's (`mcp__hostkeeper__releases_converge` in Claude Code), and the page it hands
+# a client when a session opens (at most 4096 bytes).
+[api.mcp]
+server_name = "hostkeeper"
+instructions = "docs/mcp-instructions.md"
+
+# The methods of the set that are no operator's: the daemon's link to the coordinator, and the local admin socket of a host's daemon.
+# Neither is called through hk's gateway, so neither is classed for MCP.
+[api.excluded]
+"Admin/Abort" = "The local admin socket of a host's daemon, reached on that host alone, never through the coordinator's gateway."
+"Admin/ClearRecord" = "The local admin socket of a host's daemon, reached on that host alone, never through the coordinator's gateway."
+"Admin/Status" = "The local admin socket of a host's daemon, reached on that host alone, never through the coordinator's gateway."
+"Coordinator/Enroll" = "The daemon's link to the coordinator, called by a host with its certificate, never by an operator through hk."
+"Coordinator/Heartbeat" = "The daemon's link to the coordinator, called by a host with its certificate, never by an operator through hk."
+"Coordinator/Poll" = "The daemon's link to the coordinator, called by a host with its certificate, never by an operator through hk."
+"Coordinator/Renew" = "The daemon's link to the coordinator, called by a host with its certificate, never by an operator through hk."

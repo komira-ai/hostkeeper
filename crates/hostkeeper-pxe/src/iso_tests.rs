@@ -44,7 +44,7 @@ fn files_are_found_by_their_rock_ridge_paths() {
         ("casper/vmlinuz", b"the kernel"),
         ("casper/initrd", &big),
         (
-            "pool/main/s/shim-signed/shim-signed_1.58+15.8-0ubuntu1_amd64.deb",
+            "pool/main/s/shim-signed/shim-signed_1.59+15.8-0ubuntu2_amd64.deb",
             b"a deb",
         ),
         ("pool/main/g/grub2-signed/grub~1.deb", b"another"),
@@ -56,7 +56,7 @@ fn files_are_found_by_their_rock_ridge_paths() {
     assert_eq!(
         read(
             &iso,
-            "pool/main/s/shim-signed/shim-signed_1.58+15.8-0ubuntu1_amd64.deb"
+            "pool/main/s/shim-signed/shim-signed_1.59+15.8-0ubuntu2_amd64.deb"
         )
         .expect("found"),
         b"a deb"

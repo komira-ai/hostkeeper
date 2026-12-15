@@ -215,7 +215,7 @@ pub fn install_menu(
         "\
 set timeout=0
 set default=0
-menuentry \"Install Ubuntu 24.04 and hostkeeper ({platform})\" {{
+menuentry \"Install Ubuntu 26.04 and hostkeeper ({platform})\" {{
 \tlinux {device}{kernel} ip=dhcp url={iso} autoinstall ds=nocloud\\;s={seed}
 \tinitrd {device}{initrd}
 }}

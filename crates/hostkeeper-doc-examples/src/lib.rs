@@ -10,7 +10,9 @@
 //! | `host-prerequisites.toml` | `hostkeeper_coordinator::prerequisites::HostPrerequisites::from_file` | the coordinator, `--host-prerequisites-file` |
 //!
 //! A file is known by its name alone; any other name is refused, so an example added under the
-//! root is checked only once this table says how. The daemon config is read as text, with no rule
+//! root is checked only once this table says how. The one other file of the root, `mcp.json`,
+//! the MCP client settings docs/mcp.md shows, is no program's input here: the end-to-end test of
+//! the MCP server (the root BUCK's `//:mcp_examples`) starts the server from it. The daemon config is read as text, with no rule
 //! of owner or mode: those hold the host's file, not an example.
 //!
 //! The program, `hostkeeper-doc-examples FILE...`, checks each file and writes one line on stderr

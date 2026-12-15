@@ -375,3 +375,46 @@ fn the_walk_of_the_needs_follows_any_depth_and_ends_on_a_cycle() {
     .expect("the fixture parses");
     assert_eq!(after_compile(&doc), ["a", "b", "c"]);
 }
+
+/// Catches farm-down mode changing more than the one job, or the farm path changing by default.
+/// With the repository variable `RELEASE_FARM_DOWN` unset, empty or any value but `true` (GitHub compares strings without regard to case),
+/// a push to main with the farm configured runs the farm path as before: only compile-macos is
+/// skipped. With it exactly `true`, only compile-macos-farm is skipped, and every job after the
+/// compile jobs runs, compile-macos's programs signed and packaged alone.
+#[test]
+fn farm_down_mode_skips_the_farm_compile_job_alone_and_only_when_exactly_true() {
+    let text = artifacts_yml();
+    let run = |down: Option<&str>| {
+        let mut names = push_to_main("grpc://farm.example:8980");
+        if let Some(down) = down {
+            names.push(("vars.RELEASE_FARM_DOWN", down.to_owned()));
+        }
+        play_owned(&text, &names, &[])
+    };
+    for down in [None, Some(""), Some("false"), Some("1"), Some("true ")] {
+        let outcomes = run(down);
+        assert_eq!(
+            ended(&outcomes, Outcome::Skipped),
+            [HOSTED_JOB],
+            "variable {down:?}"
+        );
+    }
+    let outcomes = run(Some("true"));
+    assert_eq!(ended(&outcomes, Outcome::Skipped), [CALLER_JOB]);
+    assert_eq!(ended(&outcomes, Outcome::Failed), Vec::<&str>::new());
+    for name in AFTER {
+        assert_eq!(outcomes[name], Outcome::Succeeded, "{name}");
+    }
+    // With the farm not configured the mode changes nothing: compile-macos ran already.
+    let mut names = push_to_main("");
+    names.push(("vars.RELEASE_FARM_DOWN", "true".to_owned()));
+    let outcomes = play_owned(&text, &names, &[]);
+    assert_eq!(ended(&outcomes, Outcome::Skipped), [CALLER_JOB]);
+    // A failed compile in the mode still stops everything after it.
+    let mut names = push_to_main("grpc://farm.example:8980");
+    names.push(("vars.RELEASE_FARM_DOWN", "true".to_owned()));
+    let outcomes = play_owned(&text, &names, &[HOSTED_JOB]);
+    for name in AFTER {
+        assert_eq!(outcomes[name], Outcome::Skipped, "{name}");
+    }
+}

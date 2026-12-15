@@ -10,7 +10,7 @@
 //!    "deb":{"bytes":N,"commit":"<hex>","name":"deb/hostkeeper_amd64.deb","sha256":"<64 hex>","source_ref":"refs/heads/main"},
 //!    "grub":{"bytes":N,"name":"hostkeeper/grubx64.efi","sha256":"<64 hex>"},
 //!    "initrd":{...},"iso":{...},"kernel":{...},"shim":{...}}},
-//!  "seal":1,"ubuntu":"24.04.5","version":"X.Y.Z"}
+//!  "seal":1,"ubuntu":"26.04.1","version":"X.Y.Z"}
 //! ```
 //!
 //! It is one line of JSON, every object's keys sorted, and it changes additively only: `seal`

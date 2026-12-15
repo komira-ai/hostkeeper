@@ -9,6 +9,7 @@
 //! refuses to start on an entry its loader refuses; that it installs from them, by the fixture
 //! service the guest is ordered.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::guest::Ssh;
@@ -26,8 +27,8 @@ pub const ENTRY: &str = "komira-hk";
 /// Where the installed host keeps them.
 pub const HOST_DIR: &str = "/etc/hostkeeper/repositories";
 
-/// The files of the directory, `(name, bytes)`, in name order: the keyring `keyring` (binary, as
-/// the loader requires) and the entry `entry`, the text of `<ENTRY>.sources`.
+/// The files of the directory, `(name, bytes)`: the keyring `keyring` (binary, as the loader
+/// requires) and the entry `entry`, the text of `<ENTRY>.sources`.
 pub fn files(entry: &str, keyring: &[u8]) -> Vec<(String, Vec<u8>)> {
     vec![
         (KEYRING.to_owned(), keyring.to_vec()),
@@ -50,8 +51,9 @@ pub fn assert_installed(ssh: &Ssh, files: &[(String, Vec<u8>)]) {
     let listing = ssh
         .output(&format!("sudo ls -A {HOST_DIR}"), b"")
         .expect("the host's repository directory");
-    let want: Vec<String> = files.iter().map(|(name, _)| name.clone()).collect();
-    let found: Vec<String> = String::from_utf8_lossy(&listing)
+    // Compared as sets of names: `ls` sorts by the guest's collation, which need not be ours.
+    let want: BTreeSet<String> = files.iter().map(|(name, _)| name.clone()).collect();
+    let found: BTreeSet<String> = String::from_utf8_lossy(&listing)
         .lines()
         .map(str::to_owned)
         .collect();

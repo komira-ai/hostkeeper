@@ -7,8 +7,10 @@ check a node. The memory protection that makes such a failure less likely is
 
 ## What fails
 
-A node installed from the network runs Ubuntu 24.04, whose systemd-networkd is version 255. The
-farm's nodes name their LAN interface `eno1`, and Ubuntu's installer, given no network section
+A node installed from the network runs Ubuntu 26.04, whose systemd-networkd is version 259. The
+failure below, and the way out of it, were found and tested on networkd 255 (Ubuntu 24.04, which
+the privileged jobs run); they were not measured on 259, and the sections that follow name
+networkd 255 where they mean that measurement. The farm's nodes name their LAN interface `eno1`, and Ubuntu's installer, given no network section
 by the seed (`crates/hostkeeper-pxe-seed`), writes a netplan file that defines the interface under
 its own name; netplan names the network file it generates after that id
 (`10-netplan-<id>.network`), so networkd configures the interface from

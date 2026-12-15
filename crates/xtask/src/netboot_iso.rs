@@ -4,8 +4,8 @@
 //! `sha256` of `[<platform>.iso]`), from that URL or a mirror of it.
 //!
 //! A mirror is a base URL that stands for the pinned URL's `https://<host>`: the ISO
-//! `https://releases.ubuntu.com/24.04/<iso>` is
-//! `https://mirrors.edge.kernel.org/ubuntu-releases/24.04/<iso>` on the mirror
+//! `https://releases.ubuntu.com/26.04/<iso>` is
+//! `https://mirrors.edge.kernel.org/ubuntu-releases/26.04/<iso>` on the mirror
 //! `https://mirrors.edge.kernel.org/ubuntu-releases`. The pinned URL is tried first, then each
 //! mirror in the order given (`mirrored::fetch`: bounded rounds, the size and SHA-256 checked,
 //! a `.part` file renamed into place), so an outage of Canonical's names does not stop the job.

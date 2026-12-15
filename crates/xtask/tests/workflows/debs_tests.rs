@@ -121,7 +121,7 @@ fn a_host_of_canonicals_is_refused_in_any_value_and_only_as_a_host() {
     // Catches: a step that fetches from Canonical's names by a run, an env value or an action's
     // input, and a host of Canonical's taken from a longer name that only contains one.
     for value in [
-        "https://releases.ubuntu.com/24.04/x.iso",
+        "https://releases.ubuntu.com/26.04/x.iso",
         "http://archive.ubuntu.com/ubuntu",
         "ubuntu.com",
         "https://launchpad.net/~x",
