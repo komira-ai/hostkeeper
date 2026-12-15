@@ -6,7 +6,8 @@ buildrules' `proto_descriptors` takes its `dump` as a program (`RunInfo`) whose 
 `RunInfo` that runs it with no argument of its own.
 
 With `exe`, `bin` may have more default outputs than one: the program is the one named `exe`, and the others stay beside it as hidden
-inputs of every action that runs it. That is how the docs site's MCP server is a program (the root BUCK, `:hk_mcp`): `:docs_mcp` makes
+inputs of every action that runs it. hostkeeper-proto's `dump_descriptors` and `dump_operator_api` are two executables of one `:bin`, each named by `exe`.
+That is how the docs site's MCP server is a program (the root BUCK, `:hk_mcp`): `:docs_mcp` makes
 the executable and the catalog it reads from beside itself, and an action that runs the executable must have the catalog there too.
 """
 

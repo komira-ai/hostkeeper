@@ -34,7 +34,9 @@
 //!
 //! The program `dump_descriptors` ([`dump`]) writes [`FILE_DESCRIPTOR_SET`] to a file, byte for
 //! byte; the Buck2 target `:proto_descriptors` of this package runs it, and the set it writes is a
-//! build output, never a file of the tree.
+//! build output, never a file of the tree. `dump_operator_api` writes the operator API's set
+//! ([`api_set`]): the files of `hostkeeper.operator.v1`, and the files they import without their
+//! services, which the target `:operator_api` keeps for the docs site's reference pages.
 //!
 //! The protos change additively only. `proto/compat/baseline.binpb` is the descriptor set of
 //! the last release, and a test of this crate fails when the current descriptors remove,
@@ -93,7 +95,12 @@ pub const FILE_DESCRIPTOR_SET: &[u8] =
 /// The command table `hk` and the UI client are generated from, itself generated from the descriptors.
 pub mod ctl;
 
-/// `dump_descriptors --out FILE`, the program that writes [`FILE_DESCRIPTOR_SET`] to a file.
+/// The operator API's descriptor set, made from [`FILE_DESCRIPTOR_SET`]: what the reference pages
+/// of `hostkeeper.operator.v1` are written from.
+pub mod api_set;
+
+/// `dump_descriptors --out FILE`, the program that writes [`FILE_DESCRIPTOR_SET`] to a file, and
+/// `dump_operator_api --out FILE`, which writes the operator API's set.
 pub mod dump;
 
 /// The bounds of a heartbeat's maintenance report, and the check of them.

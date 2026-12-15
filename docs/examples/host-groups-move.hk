@@ -1,0 +1,4 @@
+# Moves the enrolled host web-04 into the host group web-canary, with the reason the audit log
+# keeps (host_move). A write: the host is in the new group from this call, and is moving until
+# its packages match the group's.
+hk host-groups move --node-id web-04 --host-group web-canary --reason "canary for 0.3"

@@ -1951,8 +1951,14 @@ version = "0.1.0"
 dependencies = [
  "hostkeeper-config",
  "hostkeeper-coordinator",
+ "hostkeeper-hk",
+ "hostkeeper-proto",
  "hostkeeper-testkit",
+ "prost-reflect",
+ "rcgen",
+ "rustls",
  "thiserror",
+ "toml",
 ]
 
 [[package]]

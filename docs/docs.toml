@@ -124,30 +124,38 @@ kind = "command"
 [code]
 skip = { dockerfile = "An excerpt of a container file a page explains; the docs build has no container engine.", ini = "A systemd-networkd excerpt an administrator writes on a host; systemd reads it there, not the docs build.", jsonc = "JSON with comments, which no JSON reader takes; the comments explain each key of the record.", mermaid = "Sequence diagrams of the design notes, which GitHub draws; the site's diagram language has no sequence.", proto = "Message excerpts; the protos themselves are under crates/hostkeeper-proto, which its build compiles.", rust = "Excerpts that use this workspace's crates; the docs build has no Cargo workspace to compile them in.", sql = "Schema excerpts of the design notes; the docs build has no database to run them in.", yaml = "Workflow excerpts for a caller's repository; the docs build has no Actions runner to run them in." }
 
-# The example files the pages link to, each read by the parser of the program that takes it (the doc_examples target config_examples of
-# the root BUCK runs crates/hostkeeper-doc-examples on them).
+# The example files the pages and the skill link to, each read by the parser of the program that takes it (the doc_examples targets
+# config_examples and skill_examples of the root BUCK run crates/hostkeeper-doc-examples on them; an `.hk` example is run against a fake
+# gateway and its request held to its `.hk.expected`, written by hand).
 [examples]
 roots = ["docs/examples"]
 
-# The API of the site: the protos of every service the descriptor set of crates/hostkeeper-proto (`:proto_descriptors`) holds, and hk,
-# the command line that calls them. `:docs_mcp` makes the MCP server from them (docs/mcp.md): a tool for each method the protos class as
-# a read or a write (`(buildrules.mcp.access)`, crates/hostkeeper-proto/tests/mcp_access.rs), each run as `hk <service> <method>`.
+# The API of the site, hostkeeper.operator.v1: the files of the package, whose descriptor set is the operator API's
+# (//crates/hostkeeper-proto:operator_api: those files and what they import, with no other package's services), and hk, the command line
+# that calls its methods. The build writes its pages under /reference/api/, each element with its comment or named by
+# docs/api-undocumented.txt, a list that may only shrink; `:docs_mcp` makes the MCP server from it (docs/mcp.md): a tool for each method
+# the protos class as a read or a write (`(buildrules.mcp.access)`, crates/hostkeeper-proto/tests/mcp_access.rs), each run as
+# `hk <service> <method>`. Every method has its page; `[api.excluded]` names, each with its reason, the methods no tool made from the API
+# may offer, the MCP server included (//:reference_pages holds every method to a page or a reason).
 [api]
 protos = [
-    "crates/hostkeeper-proto/proto/hostkeeper/agent/v1/agent.proto",
-    "crates/hostkeeper-proto/proto/hostkeeper/local/v1/admin.proto",
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/accounts.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/alert_notes.proto",
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/console.proto",
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/enrollment.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/entry.proto",
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/hardware.proto",
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/hostgroups.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/hosts_orders.proto",
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/layout.proto",
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/maintenance.proto",
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/mdm.proto",
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/operator.proto",
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/repositories.proto",
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/rollouts.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/services_repository.proto",
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/ssh.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/waits.proto",
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/xcode.proto",
 ]
 cli = "hk"
@@ -158,13 +166,27 @@ cli = "hk"
 server_name = "hostkeeper"
 instructions = "docs/mcp-instructions.md"
 
-# The methods of the set that are no operator's: the daemon's link to the coordinator, and the local admin socket of a host's daemon.
-# Neither is called through hk's gateway, so neither is classed for MCP.
 [api.excluded]
-"Admin/Abort" = "The local admin socket of a host's daemon, reached on that host alone, never through the coordinator's gateway."
-"Admin/ClearRecord" = "The local admin socket of a host's daemon, reached on that host alone, never through the coordinator's gateway."
-"Admin/Status" = "The local admin socket of a host's daemon, reached on that host alone, never through the coordinator's gateway."
-"Coordinator/Enroll" = "The daemon's link to the coordinator, called by a host with its certificate, never by an operator through hk."
-"Coordinator/Heartbeat" = "The daemon's link to the coordinator, called by a host with its certificate, never by an operator through hk."
-"Coordinator/Poll" = "The daemon's link to the coordinator, called by a host with its certificate, never by an operator through hk."
-"Coordinator/Renew" = "The daemon's link to the coordinator, called by a host with its certificate, never by an operator through hk."
+"Mdm/ConfirmEnrollment" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/CreatePushRequest" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/GetAbmPublicKey" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/ListDevices" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/ListEnrollmentRequests" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/ListSecrets" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/ListSettings" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutAbmToken" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutName" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutPushCertificate" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutPushReply" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutSecret" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutSetting" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/Status" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/Verify" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+
+# The skill of the site, docs/skill.md, which no section lists: the build assembles its bundle, with the command reference of `hk` as
+# references/cli.md and the example files it links, and the site serves it under /skills/.
+[skill]
+name = "hostkeeper"
+use_when = "Use when operating a hostkeeper fleet through its coordinator with the hk command line: reading hosts, releases and convergence, or changing desired versions, host groups, holds and maintenance."
+text = "docs/skill.md"
+include = ["cli"]

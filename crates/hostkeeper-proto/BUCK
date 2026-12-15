@@ -27,10 +27,18 @@ cargo_package(
     ]
 ]
 
-# `dump_descriptors` (src/bin/dump_descriptors.rs, the package's one binary) as a program.
+# `dump_descriptors` (src/bin/dump_descriptors.rs) and `dump_operator_api` (src/bin/dump_operator_api.rs), the
+# package's two binaries, each as a program.
 program(
     name = "dump_descriptors",
     bin = ":bin",
+    exe = "dump_descriptors",
+)
+
+program(
+    name = "dump_operator_api",
+    bin = ":bin",
+    exe = "dump_operator_api",
 )
 
 # descriptors.binpb: FILE_DESCRIPTOR_SET, every file under proto/hostkeeper with its imports,
@@ -40,5 +48,15 @@ program(
 proto_descriptors(
     name = "proto_descriptors",
     dump = ":dump_descriptors",
+    visibility = ["PUBLIC"],
+)
+
+# descriptors.binpb of the operator API (src/api_set.rs): the files of hostkeeper.operator.v1 as
+# FILE_DESCRIPTOR_SET holds them, and the files they import without their services, written by
+# `dump_operator_api --out descriptors.binpb` as above. The docs site (the root BUCK's `docs`)
+# writes its pages under /reference/api/ from it. An output of the build, never a file of the tree.
+proto_descriptors(
+    name = "operator_api",
+    dump = ":dump_operator_api",
     visibility = ["PUBLIC"],
 )

@@ -102,7 +102,9 @@ pub type Layer = (
 /// observer and the placement roots), so it needs both as normal dependencies.
 /// The checker of the documentation's example files (`hostkeeper-doc-examples`) reads each file
 /// with the reader of the program that takes it: the daemon config's (`hostkeeper-config`) and the
-/// coordinator's readers of its operator keys and host prerequisites files.
+/// coordinator's readers of its operator keys and host prerequisites files; it runs an `hk`
+/// example through `hostkeeper-hk`'s command line, and checks the API reference pages against
+/// `hostkeeper-proto`'s descriptor set.
 pub const LAYERS: &[Layer] = &[
     (BINARY, &[DAEMON], &[LAUNCHD]),
     (
@@ -139,7 +141,7 @@ pub const LAYERS: &[Layer] = &[
         ],
         &[COORDINATOR, HELLO, OIDC, TLS],
     ),
-    (DOC_EXAMPLES, &[CONFIG, COORDINATOR], &[]),
+    (DOC_EXAMPLES, &[CONFIG, COORDINATOR, HK, PROTO], &[]),
     (ENROLL, &[CONFIG, PROTO, STEPS], &[COORDINATOR, ENROLLMENT]),
     (ENROLLMENT, &[], &[]),
     (HELLO, &[], &[HOOK]),
