@@ -93,7 +93,9 @@ pub type Layer = (
 /// `hostkeeper-console`, and its tests script that crate's BMC tool port with the double of its
 /// feature `testing`.
 /// The contract crate's tests use the coordinator, the daemon and the crates of their wire, each
-/// test binary running one of the two against stand-ins for the rest; the two are its programs,
+/// test binary running one of the two against stand-ins for the rest; the two are its programs
+/// (with a third, `hostkeeper-contract-mcp`, the MCP server's end-to-end test, which needs no
+/// workspace crate),
 /// test builds the suites start by path (`hostkeeper-contract-coordinator`, the coordinator's
 /// binary on a clock the suite sets, trusting a root of its own (`hostkeeper-oidc`'s `Roots`), and `hostkeeper-contract-daemon`, the daemon's heartbeat loop
 /// over the fakes of its ports, with the config, the launchd crate's platform, the link, the

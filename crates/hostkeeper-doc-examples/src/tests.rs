@@ -80,6 +80,7 @@ fn committed_examples_are_accepted_each_by_its_reader() {
         [
             "host-prerequisites.toml",
             "hostkeeper.toml",
+            "mcp.json",
             "operator-keys.toml"
         ]
     );
