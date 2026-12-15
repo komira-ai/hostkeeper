@@ -2,6 +2,7 @@
 load("@buildrules//rules/docs:defs.bzl", "doc_examples", "docs_site")
 load("//:buildrules.bzl", "cargo_workspace")
 load("//:cargo_tests.bzl", "cargo_tests")
+load("//crates/hostkeeper-proto:program.bzl", "program")
 
 cargo_workspace(path = ".")
 
@@ -52,10 +53,19 @@ _READ_BY_CRATES = [
 # Blocks of sh run under the pinned busybox. The example files under docs/examples/ (docs.toml's `[examples] roots`), which the pages
 # link to, are each read by the parser of the program that takes it (`:config_examples`). Every action runs on the farm's linux x86_64
 # workers.
+#
+# docs.toml's `[api.mcp]` makes `:docs_mcp`, the site's MCP server (docs/mcp.md): `docs-mcp`, a copy of buildrules' protomcp, and
+# `docs-mcp.catalog.json` beside it, the tools `protodoc catalog` makes from the descriptor set of `[api] protos` (`descriptors`; the
+# protos themselves, `protos`, are read by `:docs_manifest`). `:hk_mcp` is that program with its catalog beside it, the tool `hk-mcp` of
+# docs/mcp.md's blocks; `:mcp_examples` runs the end-to-end test of it, a build action `:docs` waits for.
 docs_site(
     name = "docs",
     manifest = "docs/docs.toml",
-    tools = {"hk": "//crates/hostkeeper-hk:hk"},
+    tools = {
+        "hk": "//crates/hostkeeper-hk:hk",
+        "hk-mcp": ":hk_mcp",
+        "hk-mcp.catalog.json": ":hk_mcp_catalog",
+    },
     interpreters = {"sh": "buildrules//rules/pins:busybox"},
     pages = [
         "AGENTS.md",
@@ -64,9 +74,64 @@ docs_site(
         "README.md",
         "SECURITY.md",
     ] + glob(["docs/**/*.md"]),
-    examples = [":config_examples"],
+    protos = ["//crates/hostkeeper-proto:proto"],
+    descriptors = "//crates/hostkeeper-proto:proto_descriptors",
+    examples = [
+        ":config_examples",
+        ":mcp_examples",
+    ],
     example_roots = ["docs/examples"],
     visibility = ["PUBLIC"],
+)
+
+# The MCP server `:docs_mcp` makes as a program: `docs-mcp`, with `docs-mcp.catalog.json` beside it in every action that runs it
+# (protomcp started with no --catalog reads `<its own path>.catalog.json`).
+program(
+    name = "hk_mcp",
+    bin = ":docs_mcp",
+    exe = "docs-mcp",
+)
+
+# The catalog of `:docs_mcp` as a target of its own: the tool `hk-mcp.catalog.json` of docs/mcp.md's blocks, which the block names
+# with `--catalog`, and the `--catalog` of `:mcp_examples`. Each action that reads the catalog has it as a declared input by its own
+# path, not a file found beside the server's path (which, on the farm, the actions that ran the server did not have: FileNotFound).
+program(
+    name = "hk_mcp_catalog",
+    bin = ":docs_mcp",
+    exe = "docs-mcp.catalog.json",
+)
+
+# The end-to-end test of the MCP server (crates/hostkeeper-contract/tests/bin/mcp.rs): it starts the server the way the `.mcp.json`
+# example names it (`hk-mcp serve --call hk`), with `hk-mcp` this server and `hk` the operator's command line of this commit, over a
+# stand-in gateway of its own on loopback, and runs its cases and the protocol sessions; the instructions page is what the catalog
+# must carry. A build action on the farm's linux x86_64 workers, which `:docs` waits for.
+doc_examples(
+    name = "mcp_examples",
+    srcs = [
+        "docs/examples/mcp.json",
+        "docs/mcp-instructions.md",
+    ],
+    run = ":mcp_contract",
+    args = [
+        "check",
+        "--mcp-json",
+        "docs/examples/mcp.json",
+        "--instructions",
+        "docs/mcp-instructions.md",
+        "--catalog",
+        "$(location :hk_mcp_catalog)",
+        "--program",
+        "hk-mcp=$(exe :hk_mcp)",
+        "--program",
+        "hk=$(exe //crates/hostkeeper-hk:hk)",
+    ],
+)
+
+# The program of that test, one of the binaries of crates/hostkeeper-contract.
+program(
+    name = "mcp_contract",
+    bin = "//crates/hostkeeper-contract:bin",
+    exe = "hostkeeper-contract-mcp",
 )
 
 # The example files of the documentation, each read by the reader of the program that takes it: the daemon config by the daemon's, the

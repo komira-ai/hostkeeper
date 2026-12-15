@@ -789,21 +789,28 @@ The workflow lint knows the jobs and their runners.
   - the real `pxe`, with a boot set the job fetched by pinned URL and SHA-256 before the test;
   - the real coordinator, with `--lan-listen` on the bridge address.
 - It waits on progress events, never on time. Each event is a line on the guest's serial console, read as a stream, a
-  line of `pxe`'s log, or an answer from `hk`. Each wait ends on its event or on the guest's
-  exit, and the job's `timeout-minutes` is the only bound.
+  line of `pxe`'s log, or an answer from `hk`. Each wait ends on its event, on the guest's exit, or on its own bound,
+  a count of looks with a pause between two (40 minutes of them under KVM, where the longest step, from the seed's
+  fetch to the installed system's login prompt, takes about ten; 4 hours for the arm64 guest QEMU emulates, whose job
+  is bounded at 330 minutes), and a wait that spends its bound fails naming its step and what
+  it last saw: the last lines of the source it waited on, or the last answer. So a step that never comes fails at
+  that step, not at the job's `timeout-minutes`.
 - In order, it checks that:
   - in proxy mode: the fake DHCP saw the guest's DISCOVER, and `pxe` sent its proxy offer;
   - the seed was fetched;
   - the reboot after the install got no proxy offer and booted the disk;
-  - a pending request appears, `matched` to the record, with claims equal to the guest's UUID and serial;
-  - the console line shows that request's key hash;
-  - `Approve` by that hash succeeds;
+  - the record approves the guest: it is open, unused and names the host group, so the coordinator approves the
+    guest's matching request itself (section 3, and [enrollment.md](../operations/enrollment.md), "The window"),
+    and the record becomes used by that request;
+  - the console shows the approval;
   - the first heartbeat arrives;
   - an assigned fixture service reports installed.
   It then switches the fake DHCP and `pxe` to router mode and reboots the enrolled guest: `pxe`
   serves it the shim and its local-disk menu, and its heartbeat comes back from the same disk. Last, it reinstalls the
-  guest in router mode with `--reinstall` and checks the install menu, the `duplicate_claim`, the `--replace`
-  approval, and that the old certificate's heartbeat is refused. Then it retires the host (`Hosts.Retire`), restarts
+  guest in router mode with `--reinstall` and checks the install menu; then, the record being used, that a pending
+  request appears, `matched` to the record, with claims equal to the guest's UUID and serial, flagged
+  `duplicate_claim`; that the console line shows its key hash; that an approval by that hash without `--replace` is
+  refused and the `--replace` approval succeeds; and that the old certificate's heartbeat is refused. Then it retires the host (`Hosts.Retire`), restarts
   the coordinator, and network-boots the guest again without `--reinstall`: `pxe` sends no answer in proxy
   mode and serves the local-disk menu in router mode, and the guest's disk is untouched.
 - It needs `/dev/kvm` on the hosted `ubuntu-24.04` runner **[V]**. Without it, the job fails with that reason; it does
@@ -832,8 +839,13 @@ The workflow lint knows the jobs and their runners.
     theirs; the host's own namespace holds the coordinator's private and LAN listeners and the release channel, at
     the LAN's `.1`. The protocol ports (67, 68, 69, 80) are fixed, each inside its own namespace. `serve` drops to the
     owner of the build directory, the runner's user.
-  - **The fixture service** is the first-boot tests' fixture package, attested by the rig's signer. The one stand-in
-    is on the installed guest: before its approval the test gives it the release channel's CA and the signer's
+  - **The fixture service** is the first-boot tests' fixture program in a package of its own, attested by the rig's
+    signer. Its entry names no hook, so the daemon's built-in steps install it and the built-in `cutover` starts its
+    unit (with a hook, `cutover` is the hook's, and the fixture's starts nothing, so the unit would start only at the
+    next boot and the host would never serve); the test checks over SSH that the unit is active once the host reports
+    the service installed. The one stand-in
+    is on the installed guest: before the fixture service is ordered to it (its desired version set, on the first
+    install; its approval, on the reinstall) the test gives it the release channel's CA and the signer's
     trusted root, beside its own `gh` (the deb's), by the seed's `operator` account over SSH, and restarts the daemon
     so that it reads the CA bundle again. A Sigstore attestation of a package built by the test cannot be made
     without the network.
@@ -905,7 +917,9 @@ the number of manual steps.
   (present, not the agent itself) healthy with no update under way, kept with the host's enrollment behind the
   `Records` port as `first_heartbeat_unix` is, and cleared by an approval. So every event but power-on and the
   install's start is by the coordinator's clock; an interval that ends before it starts prints `out of order`.
-  `net_install.rs` keeps the files of the guest's first install beside `hostkeeper-pxe.log`; the runbook's "Measure
+  `net_install.rs` keeps the files of the guest's first install beside `hostkeeper-pxe.log`. Its guest is approved by
+  its record, so its request never waits in that list, and its report prints pending `not reached`: no person
+  waited; the runbook's "Measure
   the first machine" is the real machine's procedure.
 
 ## 12. Tasks

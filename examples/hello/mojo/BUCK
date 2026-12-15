@@ -129,17 +129,17 @@ pack_deb(
 program(
     name = "hello_vm_driver",
     bin = "//crates/hostkeeper-privileged:bin",
-    binary = "hostkeeper-hello-vm-driver",
+    exe = "hostkeeper-hello-vm-driver",
 )
 
 program(
     name = "hostkeeper_program",
     bin = "//crates/hostkeeper:bin",
-    binary = "hostkeeper",
+    exe = "hostkeeper",
 )
 
 program(
     name = "xtask",
     bin = "//crates/xtask:bin",
-    binary = "xtask",
+    exe = "xtask",
 )
