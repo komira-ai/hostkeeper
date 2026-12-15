@@ -11,9 +11,12 @@
 //! | `<name>.hk` | `hostkeeper_hk::run`, against the fake gateway ([`gateway`]) | `hk`, one command ([`hk_example`]) |
 //!
 //! A file is known by its name alone; any other name is refused, so an example added under the
-//! root is checked only once this table says how. The daemon config is read as text, with no rule
-//! of owner or mode: those hold the host's file, not an example. An `hk` example is run, and the
-//! request `hk` sent compared with its `<name>.hk.expected`, written by hand.
+//! root is checked only once this table says how. The one other file of the root, `mcp.json`,
+//! the MCP client settings docs/mcp.md shows, is no program's input here: the end-to-end test of
+//! the MCP server (the root BUCK's `//:mcp_examples`) starts the server from it. The daemon config
+//! is read as text, with no rule of owner or mode: those hold the host's file, not an example. An
+//! `hk` example is run, and the request `hk` sent compared with its `<name>.hk.expected`, written
+//! by hand.
 //!
 //! The program, `hostkeeper-doc-examples FILE...`, checks each file and writes one line on stderr
 //! for each one refused, naming the file and why. Exit status: 0 when every file is accepted, 1

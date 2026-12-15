@@ -95,6 +95,7 @@ fn committed_examples_are_accepted_each_by_its_reader() {
             "host-groups-move.hk.expected",
             "host-prerequisites.toml",
             "hostkeeper.toml",
+            "mcp.json",
             "operator-keys.toml",
             "releases-converge.hk",
             "releases-converge.hk.expected",

@@ -60,6 +60,7 @@ name = "Coordinator"
 pages = [
     "docs/enrollment-coordinator.md",
     "docs/gateway.md",
+    "docs/mcp.md",
     "docs/operator-cli.md",
     "docs/ui-serving.md",
 ]
@@ -106,10 +107,36 @@ pages = [
 name = "hk"
 kind = "command"
 
-# The operator API, hostkeeper.operator.v1: the files of the package, whose pages the build writes under /reference/api/ from the operator
-# API's descriptor set (//crates/hostkeeper-proto:operator_api), each element with its comment or named by docs/api-undocumented.txt, a
-# list that may only shrink; `cli` is the program of the command reference. Every method has its page; `[api.excluded]` names, each with
-# its reason, the methods no tool made from the API may offer (//:reference_pages holds every method to a page or a reason).
+# The MCP server of the site, `:docs_mcp` (the program and its catalog side by side), on the PATH of every block by the name
+# docs/mcp.md gives it.
+[[binding]]
+name = "hk-mcp"
+kind = "command"
+
+# The catalog of `:docs_mcp`, on the PATH of every block as a file of its own, which docs/mcp.md's block gives the server with
+# `--catalog`.
+[[binding]]
+name = "hk-mcp.catalog.json"
+kind = "command"
+
+# The languages of blocks that are shown and not run, each with why. A block of sh runs under busybox, or is parsed alone when it is
+# `sh no_run`; a block of toml or json is checked as one whole document; text is only shown.
+[code]
+skip = { dockerfile = "An excerpt of a container file a page explains; the docs build has no container engine.", ini = "A systemd-networkd excerpt an administrator writes on a host; systemd reads it there, not the docs build.", jsonc = "JSON with comments, which no JSON reader takes; the comments explain each key of the record.", mermaid = "Sequence diagrams of the design notes, which GitHub draws; the site's diagram language has no sequence.", proto = "Message excerpts; the protos themselves are under crates/hostkeeper-proto, which its build compiles.", rust = "Excerpts that use this workspace's crates; the docs build has no Cargo workspace to compile them in.", sql = "Schema excerpts of the design notes; the docs build has no database to run them in.", yaml = "Workflow excerpts for a caller's repository; the docs build has no Actions runner to run them in." }
+
+# The example files the pages and the skill link to, each read by the parser of the program that takes it (the doc_examples targets
+# config_examples and skill_examples of the root BUCK run crates/hostkeeper-doc-examples on them; an `.hk` example is run against a fake
+# gateway and its request held to its `.hk.expected`, written by hand).
+[examples]
+roots = ["docs/examples"]
+
+# The API of the site, hostkeeper.operator.v1: the files of the package, whose descriptor set is the operator API's
+# (//crates/hostkeeper-proto:operator_api: those files and what they import, with no other package's services), and hk, the command line
+# that calls its methods. The build writes its pages under /reference/api/, each element with its comment or named by
+# docs/api-undocumented.txt, a list that may only shrink; `:docs_mcp` makes the MCP server from it (docs/mcp.md): a tool for each method
+# the protos class as a read or a write (`(buildrules.mcp.access)`, crates/hostkeeper-proto/tests/mcp_access.rs), each run as
+# `hk <service> <method>`. Every method has its page; `[api.excluded]` names, each with its reason, the methods no tool made from the API
+# may offer, the MCP server included (//:reference_pages holds every method to a page or a reason).
 [api]
 protos = [
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/accounts.proto",
@@ -132,6 +159,12 @@ protos = [
     "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/xcode.proto",
 ]
 cli = "hk"
+
+# The server's name, which a client puts before each tool's (`mcp__hostkeeper__releases_converge` in Claude Code), and the page it hands
+# a client when a session opens (at most 4096 bytes).
+[api.mcp]
+server_name = "hostkeeper"
+instructions = "docs/mcp-instructions.md"
 
 [api.excluded]
 "Mdm/ConfirmEnrollment" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
@@ -157,14 +190,3 @@ name = "hostkeeper"
 use_when = "Use when operating a hostkeeper fleet through its coordinator with the hk command line: reading hosts, releases and convergence, or changing desired versions, host groups, holds and maintenance."
 text = "docs/skill.md"
 include = ["cli"]
-
-# The languages of blocks that are shown and not run, each with why. A block of sh runs under busybox, or is parsed alone when it is
-# `sh no_run`; a block of toml or json is checked as one whole document; text is only shown.
-[code]
-skip = { dockerfile = "An excerpt of a container file a page explains; the docs build has no container engine.", ini = "A systemd-networkd excerpt an administrator writes on a host; systemd reads it there, not the docs build.", jsonc = "JSON with comments, which no JSON reader takes; the comments explain each key of the record.", mermaid = "Sequence diagrams of the design notes, which GitHub draws; the site's diagram language has no sequence.", proto = "Message excerpts; the protos themselves are under crates/hostkeeper-proto, which its build compiles.", rust = "Excerpts that use this workspace's crates; the docs build has no Cargo workspace to compile them in.", sql = "Schema excerpts of the design notes; the docs build has no database to run them in.", yaml = "Workflow excerpts for a caller's repository; the docs build has no Actions runner to run them in." }
-
-# The example files the pages and the skill link to, each read by the parser of the program that takes it (the doc_examples targets
-# config_examples and skill_examples of the root BUCK run crates/hostkeeper-doc-examples on them; an `.hk` example is run against a fake
-# gateway and its request held to its `.hk.expected`, written by hand).
-[examples]
-roots = ["docs/examples"]

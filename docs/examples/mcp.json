@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "hostkeeper": {
+      "type": "stdio",
+      "command": "hk-mcp",
+      "args": ["serve", "--call", "hk"]
+    }
+  }
+}

@@ -2,10 +2,14 @@
 //! of the guest's serial console, of `pxe`'s log and of the router's DHCP, and the end
 //! of a program that was not told to stop.
 //!
-//! Every wait ends on its event or fails on the end of the guest (or of a program the test still
-//! needs); nothing here reads a clock or bounds a wait by time, and the job's `timeout-minutes` is
-//! the only bound. A wait on an answer of the operator API ([`Bus::until`]) asks again after a
-//! pause, and ends the same way.
+//! Every wait ends on its event, fails on the end of the guest (or of a program the test still
+//! needs), or fails when its own bound is spent: it looks at most [`LOOKS`] times
+//! ([`EMULATED_LOOKS`] for a guest QEMU emulates), with a pause
+//! between two looks, and the failure names the event and what the wait last saw (the last lines
+//! of the source it waited on, or the last answer of the operator API). So a wait for an event
+//! that never comes fails at that step, never only at the job's `timeout-minutes`. Nothing here
+//! reads a clock: a wait counts its looks. A wait on an answer of the operator API
+//! ([`Bus::until`]) asks once per look.
 
 use std::fmt;
 use std::fs::File;
@@ -17,8 +21,21 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-/// The pause between two asks of [`Bus::until`].
-const PAUSE: Duration = Duration::from_millis(500);
+/// The pause between two looks of a wait.
+pub const PAUSE: Duration = Duration::from_millis(500);
+
+/// The most looks of one wait of a guest under KVM (the x86-64 test): 40 minutes of pauses. Its
+/// longest step, from the seed's fetch to the installed system's login prompt, takes about ten
+/// minutes on the hosted runner.
+pub const LOOKS: u32 = 4800;
+
+/// The most looks of one wait of a guest QEMU emulates (TCG, the arm64 test, whose job's bound is
+/// 330 minutes): 4 hours of pauses, since an emulated guest loads the whole ISO into memory
+/// before its seed's fetch, and no step of it has been timed.
+pub const EMULATED_LOOKS: u32 = 28_800;
+
+/// The lines of the source a wait was on that its failure shows, the last ones.
+const SHOWN: usize = 20;
 
 /// Where a line came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,20 +76,32 @@ pub struct Bus {
     sender: Sender<Event>,
     receiver: Receiver<Event>,
     seen: Vec<Event>,
+    /// The most looks of one wait.
+    looks: u32,
+    /// The pause between two looks.
+    pause: Duration,
 }
 
 impl Default for Bus {
+    /// A bus whose waits look at most [`LOOKS`] times, [`PAUSE`] apart.
     fn default() -> Self {
+        Bus::bounded(LOOKS, PAUSE)
+    }
+}
+
+impl Bus {
+    /// A bus whose waits look at most `looks` times, `pause` apart.
+    pub fn bounded(looks: u32, pause: Duration) -> Bus {
         let (sender, receiver) = channel();
         Bus {
             sender,
             receiver,
             seen: Vec::new(),
+            looks,
+            pause,
         }
     }
-}
 
-impl Bus {
     /// A sender for a source that pushes its own lines (the router's DHCP).
     pub fn sender(&self) -> Sender<Event> {
         self.sender.clone()
@@ -159,7 +188,8 @@ impl Bus {
     }
 
     /// Waits for a line of `source` after `from` that `matches`, and gives the mark after it
-    /// and the line. `what` names the event for the failure.
+    /// and the line. `what` names the event for the failure, which shows the last lines of
+    /// `source` after `from` when the wait's looks are spent.
     pub fn wait(
         &mut self,
         from: Mark,
@@ -167,9 +197,9 @@ impl Bus {
         what: &str,
         matches: impl Fn(&str) -> bool,
     ) -> (Mark, String) {
-        self.drain();
         let mut looked = from;
-        loop {
+        for look in 1..=self.looks {
+            self.drain();
             if let Some(found) = self.find(looked, source, &matches) {
                 let Event::Line(_, line) = &self.seen[found.0 - 1] else {
                     unreachable!("find gives the mark after a line")
@@ -179,11 +209,16 @@ impl Bus {
             }
             self.assert_alive(what);
             looked = Mark(self.seen.len());
-            match self.receiver.recv() {
-                Ok(event) => self.seen.push(event),
-                Err(_) => panic!("{what}: not reached, and every source has ended"),
+            if look < self.looks {
+                thread::sleep(self.pause);
             }
         }
+        let lines = self.lines_since(from, source);
+        let last = &lines[lines.len().saturating_sub(SHOWN)..];
+        panic!(
+            "{what}: not reached in {} looks; the last lines of {source} were: {last:?}",
+            self.looks
+        );
     }
 
     /// Whether a line of `source` after `from` and before `to` `matches`.
@@ -212,10 +247,12 @@ impl Bus {
     }
 
     /// Asks `look` until it gives a value, with a pause between two asks; fails the test,
-    /// naming `what` and the last answer, if a program it needs has ended.
+    /// naming `what` and the last answer, if a program it needs has ended or the wait's looks
+    /// are spent.
     pub fn until<T>(&mut self, what: &str, mut look: impl FnMut() -> Result<T, String>) -> T {
-        loop {
-            let last = match look() {
+        let mut last = String::new();
+        for asked in 1..=self.looks {
+            last = match look() {
                 Ok(value) => {
                     println!("reached: {what}");
                     return value;
@@ -228,8 +265,14 @@ impl Bus {
                     panic!("{what}: not reached, because {why}; the last answer was: {last}");
                 }
             }
-            thread::sleep(PAUSE);
+            if asked < self.looks {
+                thread::sleep(self.pause);
+            }
         }
+        panic!(
+            "{what}: not reached in {} looks; the last answer was: {last}",
+            self.looks
+        );
     }
 }
 
