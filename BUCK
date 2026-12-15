@@ -91,9 +91,9 @@ program(
     exe = "docs-mcp",
 )
 
-# The catalog of `:docs_mcp` as a tool of its own, `hk-mcp.catalog.json` of docs/mcp.md's blocks: the block names it by that path with
-# `--catalog`, so the file the server reads is a declared input of the block's action by its own path, not a file found beside the
-# server's resolved path (which, on the farm, the docs_blocks action of docs/mcp.md did not have: protomcp said FileNotFound).
+# The catalog of `:docs_mcp` as a target of its own: the tool `hk-mcp.catalog.json` of docs/mcp.md's blocks, which the block names
+# with `--catalog`, and the `--catalog` of `:mcp_examples`. Each action that reads the catalog has it as a declared input by its own
+# path, not a file found beside the server's path (which, on the farm, the actions that ran the server did not have: FileNotFound).
 program(
     name = "hk_mcp_catalog",
     bin = ":docs_mcp",
@@ -117,6 +117,8 @@ doc_examples(
         "docs/examples/mcp.json",
         "--instructions",
         "docs/mcp-instructions.md",
+        "--catalog",
+        "$(location :hk_mcp_catalog)",
         "--program",
         "hk-mcp=$(exe :hk_mcp)",
         "--program",

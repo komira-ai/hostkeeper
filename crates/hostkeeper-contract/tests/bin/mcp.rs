@@ -3,14 +3,15 @@
 //! protos), over the real `hk`, against a stand-in gateway of this program's own.
 //!
 //! ```text
-//! hostkeeper-contract-mcp check --mcp-json FILE --instructions FILE --program NAME=PATH...
+//! hostkeeper-contract-mcp check --mcp-json FILE --instructions FILE --catalog FILE \
+//!     --program NAME=PATH...
 //! hostkeeper-contract-mcp environment
 //! ```
 //!
 //! `check` reads the `.mcp.json` example of the docs (`docs/examples/mcp.json`): its one server's
 //! `command` and `args` are how every case starts the server, and each `--program NAME=PATH`
-//! gives the file a name of it stands for (`hk-mcp`, the server, a copy of protomcp with its
-//! catalog beside it at `PATH.catalog.json`; `hk`, the command line `--call` names). It copies the
+//! gives the file a name of it stands for (`hk-mcp`, the server, a copy of protomcp; `hk`, the
+//! command line `--call` names); `--catalog` is the server's catalog. It copies the
 //! server and its catalog into a directory of its own under the names the example gives them,
 //! puts `hk` beside them, writes `hk`'s settings file under a home of its own (the endpoint of
 //! the stand-in gateway, its CA and a token file), and then runs each case and each protocol
@@ -46,7 +47,7 @@ use serde_json::{Map, Value, json};
 
 /// The usage line a refused command line prints.
 const USAGE: &str = "usage: hostkeeper-contract-mcp check --mcp-json FILE --instructions FILE \
-                     --program NAME=PATH... | hostkeeper-contract-mcp environment";
+                     --catalog FILE --program NAME=PATH... | hostkeeper-contract-mcp environment";
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();

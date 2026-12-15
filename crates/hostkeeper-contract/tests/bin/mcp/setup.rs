@@ -23,6 +23,8 @@ pub struct Flags {
     pub mcp_json: PathBuf,
     /// `--instructions`: the instructions page `[api.mcp]` of docs.toml names.
     pub instructions: PathBuf,
+    /// `--catalog`: the catalog of the server, which setup puts beside the server's copy.
+    pub catalog: PathBuf,
     /// `--program NAME=PATH`, each: the file a name of the example stands for.
     pub programs: BTreeMap<String, PathBuf>,
 }
@@ -32,6 +34,7 @@ impl Flags {
     pub fn parse(args: &[OsString]) -> Result<Flags, String> {
         let mut mcp_json = None;
         let mut instructions = None;
+        let mut catalog = None;
         let mut programs = BTreeMap::new();
         let mut words = args.iter();
         while let Some(flag) = words.next() {
@@ -44,6 +47,7 @@ impl Flags {
                 "--instructions" if instructions.is_none() => {
                     instructions = Some(PathBuf::from(value));
                 }
+                "--catalog" if catalog.is_none() => catalog = Some(PathBuf::from(value)),
                 "--program" => {
                     let value = value.to_string_lossy();
                     let (name, path) = value
@@ -63,6 +67,7 @@ impl Flags {
         Ok(Flags {
             mcp_json: mcp_json.ok_or("--mcp-json is missing")?,
             instructions: instructions.ok_or("--instructions is missing")?,
+            catalog: catalog.ok_or("--catalog is missing")?,
             programs,
         })
     }
@@ -122,8 +127,9 @@ impl Setup {
         let bin = root.join("bin");
         make_dir(&bin, 0o755)?;
         // The server and its catalog side by side under the example's name: protomcp started
-        // with no --catalog reads `<its own path>.catalog.json`.
-        let catalog_from = PathBuf::from(format!("{}.catalog.json", server.display()));
+        // with no --catalog reads `<its own path>.catalog.json`. The catalog is read from the
+        // path `--catalog` gives, the build's own input, not looked for beside `server`.
+        let catalog_from = flags.catalog.clone();
         let catalog_text = read_text(&catalog_from)?;
         let catalog: Value = serde_json::from_str(&catalog_text)
             .map_err(|e| format!("{}: not JSON: {e}", catalog_from.display()))?;
