@@ -1,0 +1,2 @@
+POST /hostkeeper.operator.v1.Releases/Converge
+{"service":"hello","hostGroup":"lab"}

@@ -19,12 +19,14 @@ _READ_BY_CRATES = [
     "docs/deploy/coordinator",
     "docs/deploy/verify-a-release.md",
     "docs/design/models/coordinator-multi-instance.md",
+    "docs/docs.toml",
     "docs/examples",
     "docs/gateway.md",
     "docs/macos.md",
     "docs/operations/console.md",
     "docs/operations/network-install.md",
     "docs/operator-cli.md",
+    "docs/reference",
     "docs/report/results/README.md",
     "packaging/container/Dockerfile",
     "packaging/coordinator/serve.toml.template",
@@ -51,13 +53,18 @@ _READ_BY_CRATES = [
 # is the site, written into buck-out only once every check passed (farm.yml builds it, with check-dist on it and its publish bundle, which
 # no build runs). The tool `hk` is the operator's command line of this commit, on the PATH of every block; README.md runs `hk --help`.
 # Blocks of sh run under the pinned busybox. The example files under docs/examples/ (docs.toml's `[examples] roots`), which the pages
-# link to, are each read by the parser of the program that takes it (`:config_examples`). Every action runs on the farm's linux x86_64
-# workers.
+# link to, are each read by the parser of the program that takes it (`:config_examples`), and the `hk` examples the skill links are run
+# (`:skill_examples`). The reference: `:docs_api` writes the pages of the operator API, hostkeeper.operator.v1, from its descriptor set
+# (docs.toml's `[api] protos`, which the manifest check reads from hostkeeper-proto's proto/), every element with its comment or named by
+# docs/api-undocumented.txt, a list written by hand that may only shrink, each method page naming its command (`hk <service> <method>`);
+# `:docs_cli` writes the command reference of `hk` from its help; render puts them under /reference/api/ and /reference/cli/. The skill,
+# docs/skill.md (docs.toml's `[skill]`), is assembled by `:docs_skill` with that command reference and served under /skills/.
+# `:reference_pages` holds the API pages to the protos and to a page written by hand. Every action runs on the farm's linux x86_64 workers.
 #
 # docs.toml's `[api.mcp]` makes `:docs_mcp`, the site's MCP server (docs/mcp.md): `docs-mcp`, a copy of buildrules' protomcp, and
-# `docs-mcp.catalog.json` beside it, the tools `protodoc catalog` makes from the descriptor set of `[api] protos` (`descriptors`; the
-# protos themselves, `protos`, are read by `:docs_manifest`). `:hk_mcp` is that program with its catalog beside it, the tool `hk-mcp` of
-# docs/mcp.md's blocks; `:mcp_examples` runs the end-to-end test of it, a build action `:docs` waits for.
+# `docs-mcp.catalog.json` beside it, the tools `protodoc catalog` makes from the same descriptor set of `[api] protos` (`descriptors`, the
+# operator API's; the protos themselves, `protos`, are read by `:docs_manifest`). `:hk_mcp` is that program with its catalog beside it, the
+# tool `hk-mcp` of docs/mcp.md's blocks; `:mcp_examples` runs the end-to-end test of it, a build action `:docs` waits for.
 docs_site(
     name = "docs",
     manifest = "docs/docs.toml",
@@ -74,13 +81,19 @@ docs_site(
         "README.md",
         "SECURITY.md",
     ] + glob(["docs/**/*.md"]),
-    protos = ["//crates/hostkeeper-proto:proto"],
-    descriptors = "//crates/hostkeeper-proto:proto_descriptors",
     examples = [
         ":config_examples",
         ":mcp_examples",
+        ":reference_pages",
+        ":skill_examples",
     ],
     example_roots = ["docs/examples"],
+    protos = ["//crates/hostkeeper-proto:proto"],
+    descriptors = "//crates/hostkeeper-proto:operator_api",
+    allow_undocumented = "docs/api-undocumented.txt",
+    api_cli_style = "hk",
+    cli = "hk",
+    skill = True,
     visibility = ["PUBLIC"],
 )
 
@@ -148,6 +161,44 @@ doc_examples(
         "docs/examples/host-prerequisites.toml",
         "docs/examples/hostkeeper.toml",
         "docs/examples/operator-keys.toml",
+    ],
+)
+
+# The `hk` examples the skill links (docs/skill.md), each one command: run in process against a fake gateway, the request `hk` sends
+# held to the `.hk.expected` beside it, written by hand (crates/hostkeeper-doc-examples, its module hk_example).
+doc_examples(
+    name = "skill_examples",
+    srcs = [
+        "docs/examples/host-groups-move.hk",
+        "docs/examples/host-groups-move.hk.expected",
+        "docs/examples/releases-converge.hk",
+        "docs/examples/releases-converge.hk.expected",
+    ],
+    run = "//crates/hostkeeper-doc-examples:checker",
+    args = [
+        "docs/examples/host-groups-move.hk",
+        "docs/examples/releases-converge.hk",
+    ],
+)
+
+# The pages of the operator API that `:docs_api` wrote, held to the protos and to a page written by hand (crates/hostkeeper-doc-examples,
+# its module reference): every method of hostkeeper.operator.v1 has its page or a reason in docs.toml's `[api.excluded]`; no page is of
+# another package's service; and the page of Releases/Converge is, byte for byte, docs/reference/releases_converge.md.golden, the page
+# buildrules' protodoc holds itself to.
+doc_examples(
+    name = "reference_pages",
+    srcs = [
+        "docs/docs.toml",
+        "docs/reference/releases_converge.md.golden",
+    ],
+    run = "//crates/hostkeeper-doc-examples:reference",
+    args = [
+        "--docs",
+        "docs/docs.toml",
+        "--api",
+        "$(location :docs_api)",
+        "--golden",
+        "Releases/Converge.md=docs/reference/releases_converge.md.golden",
     ],
 )
 

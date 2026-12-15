@@ -1,7 +1,8 @@
 //! The program `hostkeeper-doc-examples` as the docs site's build runs it: the committed example
 //! files are accepted, exit 0 and nothing on stderr; no file at all is usage, exit 2. The program
-//! reads no environment variable, so each run keeps the test's environment (and with it the
-//! profile file a coverage run names, which counts the lines of `main.rs`).
+//! reads no setting from the environment (an `hk` example's run takes only the system's temporary
+//! directory), so each run keeps the test's environment (and with it the profile file a coverage
+//! run names, which counts the lines of `main.rs`).
 
 use std::path::Path;
 use std::process::Command;

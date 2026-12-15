@@ -16,6 +16,8 @@ request's JSON Schema before anything runs, and its result is the coordinator's 
 - A stream, a call held open (`Releases.WaitConverged`), a method that switches every host at once (`Releases.Force`), and a method
   whose request or answer holds a secret (`ApiTokens.Create`, `Users.ResetPassword`, the MDM secrets) are never tools. The test
   `crates/hostkeeper-proto/tests/mcp_access.rs` holds the class of every method and why.
+- The `Mdm` service, which no longer serves (every method answers `UNIMPLEMENTED`), has no tools: docs/docs.toml's `[api.excluded]`
+  names each of its methods with that reason.
 
 The server's first line on stderr says how many tools it lists, and whether the writes are among them. Started with no request on
 its standard input, it says that line and ends; here is the part of it after the counts, without and with `--allow-writes` (a server

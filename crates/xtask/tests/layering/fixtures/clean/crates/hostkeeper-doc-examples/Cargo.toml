@@ -6,3 +6,5 @@ edition = "2024"
 [dependencies]
 hostkeeper-config = { path = "../hostkeeper-config" }
 hostkeeper-coordinator = { path = "../hostkeeper-coordinator" }
+hostkeeper-hk = { path = "../hostkeeper-hk" }
+hostkeeper-proto = { path = "../hostkeeper-proto" }

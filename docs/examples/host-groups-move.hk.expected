@@ -1,0 +1,2 @@
+POST /hostkeeper.operator.v1.HostGroups/Move
+{"nodeId":"web-04","hostGroup":"web-canary","reason":"canary for 0.3"}

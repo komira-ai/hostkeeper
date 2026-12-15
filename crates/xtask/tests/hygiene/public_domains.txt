@@ -132,6 +132,22 @@ yaml.org
 =o.v1.update.target
 =hostkeeper.release.v1.force.target
 =hostkeeper.release.v1.order.target
+# Full names of operator API elements with no proto comment, listed in docs/api-undocumented.txt,
+# that end in a word the IANA list delegates (`group`, `host`, `id`, `live`, `name`, `open`,
+# `report`, `target`). Protobuf names, not hosts.
+=hostkeeper.operator.v1.assignment.host
+=hostkeeper.operator.v1.failureack.report
+=hostkeeper.operator.v1.gethostresponse.host
+=hostkeeper.operator.v1.haltrecord.target
+=hostkeeper.operator.v1.hostgroupstate.group
+=hostkeeper.operator.v1.minversion.host
+=hostkeeper.operator.v1.open
+=hostkeeper.operator.v1.putlayoutnameresponse.name
+=hostkeeper.operator.v1.removelayoutdevicerequest.id
+=hostkeeper.operator.v1.removelayoutrackrequest.id
+=hostkeeper.operator.v1.removelayoutrowrequest.id
+=hostkeeper.operator.v1.removelayoutsledrequest.id
+=hostkeeper.operator.v1.servicehost.live
 # systemd targets in packaging/linux/hostkeeper.service and its test, and in the repository
 # installer's tests of a unit's enablement (`target` is a top-level domain), not hosts.
 =default.target

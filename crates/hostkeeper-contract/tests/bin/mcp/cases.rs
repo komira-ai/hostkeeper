@@ -31,6 +31,7 @@ pub const CASES: &[(&str, Case)] = &[
         "token_stdin_refused_with_request",
         token_stdin_refused_with_request,
     ),
+    ("no_mdm_tool", no_mdm_tool),
     ("secret_method_has_no_tool", secret_method_has_no_tool),
 ];
 
@@ -251,6 +252,32 @@ fn token_stdin_refused_with_request(setup: &Setup) -> Result<(), String> {
     if !ended.contains(BOTH_READ_STDIN) {
         return Err(format!("hk's refusal is not on stderr: {ended}"));
     }
+    expect_seen(setup, &[])
+}
+
+/// The method names of the Mdm service, and the names its tools would have (`mdm_<method>`).
+const MDM_METHOD_PREFIX: &str = "hostkeeper.operator.v1.Mdm/";
+const MDM_TOOL_PREFIX: &str = "mdm_";
+
+/// Catches a tool of the Mdm service, which no longer serves: the coordinator's MDM was removed,
+/// every Mdm call is answered `UNIMPLEMENTED`, so a tool of it could only fail, and docs.toml's
+/// `[api.excluded]` names each of its methods. The catalog has no tool of an Mdm method and none
+/// named `mdm_*`, and a server with `--allow-writes` lists none.
+fn no_mdm_tool(setup: &Setup) -> Result<(), String> {
+    for tool in setup.tools() {
+        let method = tool["method"].as_str().unwrap_or_default();
+        let name = tool["name"].as_str().unwrap_or_default();
+        if method.starts_with(MDM_METHOD_PREFIX) || name.starts_with(MDM_TOOL_PREFIX) {
+            return Err(format!("the catalog has the tool {name} of {method}"));
+        }
+    }
+    let mut server = Server::start(setup, &["--allow-writes"], &[])?;
+    server.initialize()?;
+    let listed = server.list(1)?;
+    if let Some(name) = listed.iter().find(|name| name.starts_with(MDM_TOOL_PREFIX)) {
+        return Err(format!("{name} is listed"));
+    }
+    ended_cleanly(server)?;
     expect_seen(setup, &[])
 }
 

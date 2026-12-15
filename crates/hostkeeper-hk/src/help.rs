@@ -31,13 +31,13 @@ A secret field (`(hostkeeper.secret)`) is never a flag: it is read with `--<fiel
 stdin. No token or secret is ever written to a file or put in an argument list or in the \
 environment of a program hk runs: it is read into memory and sent in the request.
 
-The answer, the gateway's JSON, goes to stdout or to `--response-file`; diagnostics go to \
-stderr. A refusal prints `refused: <reason>` when its reason is a token of `[a-z0-9_]{1,64}`. \
-A call refused `invalid_request` makes one more call, with no token, to the coordinator's \
-`GET /v1/version?at_least=<this hk's release>`: when that says the coordinator is older (`409`, \
-or `404` from a coordinator before the route), hk says so on stderr, with the coordinator's \
-version when it gave one, and the reason it prints is `coordinator_older`; any other answer, or \
-none, leaves `invalid_request`.
+The answer, the gateway's JSON, goes to stdout or to `--response-file`; diagnostics go to stderr. \
+A refusal prints `refused: <reason>` when its reason is a token of `[a-z0-9_]{1,64}`. A call \
+refused `invalid_request` makes one more call, with no token, to the coordinator's `GET \
+<endpoint>/v1/version?at_least=<this hk's release>`: when that says the coordinator is older \
+(`409`, or `404` from a coordinator before the route), hk says so on stderr, with the \
+coordinator's version when it gave one, and the reason it prints is `coordinator_older`; any other \
+answer, or none, leaves `invalid_request`.
 
 Four commands are not gateway calls: the SSH tunnel is built into hk. `hk ssh <host-id> \
 [--identity FILE] [--reason TEXT] [-- ssh args]` gets a one-host SSH certificate and runs ssh to \
@@ -50,31 +50,30 @@ ssh-status <host-id>` shows the host keys pinned for a host and the certificate 
 certificates and the pins in `$HOME/.hostkeeper/ssh`, and read the token from its file. `hk \
 ssh-known-host` is run by ssh itself, as the `KnownHostsCommand` of `hk ssh`, and not by hand.
 
-`hk xcode add [--mac NODE-ID] [<version> | <archive.xip>]` is a method of the service `xcode` \
-that is not a gateway call: on macOS, or with `--mac` on a system without macOS's programs, it \
-brings an Xcode release into the coordinator's Xcode store. With \
-no argument it takes the newest `Xcode_<version>.xip` in `$HOME/Downloads` (or the release \
-waiting in the store, downloaded); given a version it takes that release's archive from \
-`$HOME/Downloads` or downloads it with `xcodes download <version>` in the operator's own \
-session (a two-factor prompt is answered at the terminal); given a file, it takes the file. An \
-archive the store holds ends the run with exit 0; Apple's signature must be on it \
-(`pkgutil --check-signature`: exit 0, `signed Apple Software`, a chain ending at Apple Root CA), \
-its version and build are read from the app `xip --expand` makes (or from the record an earlier \
-run kept), and it is uploaded unmodified and streamed with its progress on stderr: `GET \
-/v1/xcode/<sha256>/upload` says how much of it the store holds, and the rest goes in one `PUT \
-/v1/xcode/<sha256>?version=<version>&build=<build>` with a `Content-Range`, so that a broken \
-connection, an `offset_mismatch` or a `partial_locked` is tried again from the offset the store \
-reports (five tries in all, after waits of 2, 4, 8 and 16 seconds), and a run that stops (`the \
-upload stopped at 7.31 of 11.92 GB; run hk xcode add again to continue`, exit 1) is continued by \
-the next run; a coordinator that cannot resume (its query answers 405) gets the whole archive in \
-one request; a step that fails uploads nothing. Off macOS there is no `pkgutil`, `xip` or \
-`codesign` to run, and `--mac NODE-ID` (or `xcode_mac` of the settings file) names a farm Mac \
-that checks the archive in their place, as a maintenance run of the kind `probe` that names the \
-archive in the store (`hk` waits for the Mac's turn, saying each step, and an archive that fails \
-is removed from the store); on macOS `--mac` is a usage error. It needs \
---endpoint, --ca-file and --token-file (or the settings file), and takes no other credential; \
-`hk xcode add --help` says each step. `hk xcode-push <version> | <archive.xip>` is a second name \
-for it for one release.
+`hk xcode add [--mac NODE-ID] [<version> | <archive.xip>]` is a method of the service `xcode` that \
+is not a gateway call: on macOS, or with `--mac` on a system without macOS's programs, it brings \
+an Xcode release into the coordinator's Xcode store. With no argument it takes the newest \
+`Xcode_<version>.xip` in `$HOME/Downloads` (or the release waiting in the store, downloaded); \
+given a version it takes that release's archive from `$HOME/Downloads` or downloads it with \
+`xcodes download <version>` in the operator's own session (a two-factor prompt is answered at the \
+terminal); given a file, it takes the file. An archive the store holds ends the run with exit 0; \
+Apple's signature must be on it (`pkgutil --check-signature`: exit 0, `signed Apple Software`, a \
+chain ending at Apple Root CA), its version and build are read from the app `xip --expand` makes \
+(or from the record an earlier run kept), and it is uploaded unmodified and streamed with its \
+progress on stderr: `GET <endpoint>/v1/xcode/<sha256>/upload` says how much of it the store holds, \
+and the rest goes in one `PUT <endpoint>/v1/xcode/<sha256>?version=<version>&build=<build>` with a \
+`Content-Range`, so that a broken connection, an `offset_mismatch` or a `partial_locked` is tried \
+again from the offset the store reports (five tries in all, after waits of 2, 4, 8 and 16 \
+seconds), and a run that stops (`the upload stopped at 7.31 of 11.92 GB; run hk xcode add again to \
+continue`, exit 1) is continued by the next run; a coordinator that cannot resume (its query \
+answers 405) gets the whole archive in one request; a step that fails uploads nothing. Off macOS \
+there is no `pkgutil`, `xip` or `codesign` to run, and `--mac NODE-ID` (or `xcode_mac` of the \
+settings file) names a farm Mac that checks the archive in their place, as a maintenance run of \
+the kind `probe` that names the archive in the store (`hk` waits for the Mac's turn, saying each \
+step, and an archive that fails is removed from the store); on macOS `--mac` is a usage error. It \
+needs --endpoint, --ca-file and --token-file (or the settings file), and takes no other \
+credential; `hk xcode add --help` says each step. `hk xcode-push <version> | <archive.xip>` is a \
+second name for it for one release.
 
 `hk xcode verify [--apple-root FILE | --mac NODE-ID] <archive.xip>` is a method of the service \
 `xcode` that is not a gateway call: on macOS it runs every check of the Mac proof's operator \
@@ -101,12 +100,12 @@ file, or a `$HOME/.hostkeeper`, that is a link, that another user owns or that i
 others may write, naming the path; `--token-stdin` and `--github-oidc-audience` leave the \
 file's token file unused. `hk settings --help` says what init does.
 
-`hk tailnet-wait [--attempts N] [--interval-secs S]` is not a gateway call either: run by a CI \
-job right after it joined the tailnet, it asks the coordinator's `GET /v1/version`, with no \
-token, up to N times (6 by default) with S seconds between two tries (10 by default), until \
-any HTTP answer comes; when none does, it runs `tailscale down`, then `tailscale up`, and asks \
-as many times again. It ends 0 at the first answer, with one line saying which try it was, and \
-1 when neither round had one, saying how each ended. It needs --endpoint and --ca-file, takes \
+`hk tailnet-wait [--attempts N] [--interval-secs S]` is not a gateway call either: run by a CI job \
+right after it joined the tailnet, it asks the coordinator's `GET <endpoint>/v1/version`, with no \
+token, up to N times (6 by default) with S seconds between two tries (10 by default), until any \
+HTTP answer comes; when none does, it runs `tailscale down`, then `tailscale up`, and asks as many \
+times again. It ends 0 at the first answer, with one line saying which try it was, and 1 when \
+neither round had one, saying how each ended. It needs --endpoint and --ca-file, takes \
 --timeout-secs for each try, and takes no token; `hk tailnet-wait --help` says each step.";
 
 /// The top-level help; `stamp` is the version, `<version>+<12 hex of the commit>` for a release.
