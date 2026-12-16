@@ -160,8 +160,8 @@ def test_an_answer_is_the_rust_bytes() raises:
 
 
 def test_the_rust_answer_reads_back() raises:
-    var read = decode_proto[HeartbeatResponse](_entry("HeartbeatResponse"))
-    var order = read.order.value().copy()
+    var decoded = decode_proto[HeartbeatResponse](_entry("HeartbeatResponse"))
+    var order = decoded.order.value().copy()
     assert_equal(order.order_id, "o-2")
     assert_equal(order.try_, UInt64(1))
     assert_equal(order._oneof0_case, VERB_UPDATE)
@@ -172,43 +172,43 @@ def test_the_rust_answer_reads_back() raises:
     assert_equal(update.index_digest, "sha256:bb")
     assert_false(Bool(update.target))
     assert_false(Bool(order.install))
-    assert_equal(len(read.features), 1)
-    assert_equal(read.features[0], "halt-v1")
-    assert_equal(len(read.halt_generations), 1)
-    assert_equal(read.halt_generations["hello"], UInt64(4))
-    assert_equal(len(read.acks), 1)
-    assert_equal(read.acks[0].service, "hello")
-    assert_equal(read.acks[0].order_id, "o-1")
-    assert_equal(read.acks[0].order_try, UInt64(2))
-    assert_false(Bool(read.repositories))
-    var facts = read.facts.value().copy()
+    assert_equal(len(decoded.features), 1)
+    assert_equal(decoded.features[0], "halt-v1")
+    assert_equal(len(decoded.halt_generations), 1)
+    assert_equal(decoded.halt_generations["hello"], UInt64(4))
+    assert_equal(len(decoded.acks), 1)
+    assert_equal(decoded.acks[0].service, "hello")
+    assert_equal(decoded.acks[0].order_id, "o-1")
+    assert_equal(decoded.acks[0].order_try, UInt64(2))
+    assert_false(Bool(decoded.repositories))
+    var facts = decoded.facts.value().copy()
     assert_equal(facts.generation, UInt64(5))
     assert_equal(facts.host_id, "host-1")
     assert_equal(facts.host_group, "lab")
     assert_equal(facts.labels["rack"], "r1")
-    assert_equal(read.operator_keys.value().digest, "sha256:cc")
-    assert_equal(read.operator_keys.value().keys[0], "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5")
-    assert_false(Bool(read.prerequisites))
-    assert_false(Bool(read.ssh))
-    assert_equal(len(read.health_written), 1)
-    assert_equal(read.health_written[0], "hello")
+    assert_equal(decoded.operator_keys.value().digest, "sha256:cc")
+    assert_equal(decoded.operator_keys.value().keys[0], "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5")
+    assert_false(Bool(decoded.prerequisites))
+    assert_false(Bool(decoded.ssh))
+    assert_equal(len(decoded.health_written), 1)
+    assert_equal(decoded.health_written[0], "hello")
     # Read and written again, it is the same bytes.
-    assert_equal(encode_proto(read), _entry("HeartbeatResponse"))
+    assert_equal(encode_proto(decoded), _entry("HeartbeatResponse"))
 
 
 def test_an_unknown_verb_reads_as_no_verb() raises:
     # Field 12 of `Order`, which a newer coordinator might add as a verb: the
     # order is read with its id and try and no verb, so the daemon runs
     # nothing for it, and the rest of the answer is read.
-    var read = decode_proto[HeartbeatResponse](_entry("HeartbeatResponseUnknownVerb"))
-    var order = read.order.value().copy()
+    var decoded = decode_proto[HeartbeatResponse](_entry("HeartbeatResponseUnknownVerb"))
+    var order = decoded.order.value().copy()
     assert_equal(order.order_id, "o-3")
     assert_equal(order.try_, UInt64(1))
     assert_equal(order._oneof0_case, 0)
     assert_false(Bool(order.update))
     assert_false(Bool(order.maintain))
-    assert_equal(len(read.features), 1)
-    assert_equal(read.features[0], "halt-v1")
+    assert_equal(len(decoded.features), 1)
+    assert_equal(decoded.features[0], "halt-v1")
 
 
 def main() raises:

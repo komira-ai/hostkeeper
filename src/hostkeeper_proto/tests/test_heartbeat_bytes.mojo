@@ -194,16 +194,16 @@ def _heartbeat() -> HeartbeatRequest:
     )
 
 
-def _assert_is_the_heartbeat(read: HeartbeatRequest) raises:
-    """Asserts that `read` holds every field of `_heartbeat()`."""
-    assert_equal(read.platform.value, Platform.PLATFORM_LINUX_X86_64)
-    assert_equal(read.agent.value().name, "hostkeeper")
-    assert_equal(read.agent.value().version, "1.4.0")
-    assert_equal(len(read.features), 2)
-    assert_equal(read.features[0], "halt-v1")
-    assert_equal(read.features[1], "forced-v1")
-    assert_equal(len(read.services), 1)
-    var service = read.services[0].copy()
+def _assert_is_the_heartbeat(decoded: HeartbeatRequest) raises:
+    """Asserts that `decoded` holds every field of `_heartbeat()`."""
+    assert_equal(decoded.platform.value, Platform.PLATFORM_LINUX_X86_64)
+    assert_equal(decoded.agent.value().name, "hostkeeper")
+    assert_equal(decoded.agent.value().version, "1.4.0")
+    assert_equal(len(decoded.features), 2)
+    assert_equal(decoded.features[0], "halt-v1")
+    assert_equal(decoded.features[1], "forced-v1")
+    assert_equal(len(decoded.services), 1)
+    var service = decoded.services[0].copy()
     assert_equal(service.name, "hello")
     assert_equal(service.version, "2.0")
     assert_equal(service.health.value, Health.HEALTH_HEALTHY)
@@ -228,23 +228,23 @@ def _assert_is_the_heartbeat(read: HeartbeatRequest) raises:
     assert_equal(service.step_secs["prepare"], UInt64(3))
     assert_true(service.promotion_pending)
     assert_equal(service.installer.value(), "deb")
-    assert_equal(read.sent_unix.value(), UInt64(1800000000))
-    assert_equal(read.cert_not_after_unix.value(), UInt64(1800604800))
-    assert_false(Bool(read.last_renew_error))
-    assert_equal(read.trusted_root_age_secs.value(), UInt64(30))
-    assert_equal(read.trusted_root_reason.value, TrustedRootReason.TRUSTED_ROOT_REASON_NONE)
-    assert_equal(len(read.installers), 1)
-    assert_equal(read.installers[0], "deb")
-    assert_equal(read.repositories.value().generation, UInt64(3))
-    assert_equal(read.repositories.value().digest, "sha256:ab")
-    assert_equal(read.facts_generation.value(), UInt64(7))
-    assert_false(Bool(read.prerequisites))
-    assert_equal(read.ssh.value().applied_generation, UInt64(2))
-    assert_equal(read.ssh.value().state, "applied")
-    assert_equal(read.ssh.value().host_key_fingerprints[0], "SHA256:hostkey")
-    assert_equal(read.ssh.value().detail, "ok")
-    assert_equal(read.full_disk_access.value, FullDiskAccess.FULL_DISK_ACCESS_NOT_APPLICABLE)
-    assert_false(Bool(read.health))
+    assert_equal(decoded.sent_unix.value(), UInt64(1800000000))
+    assert_equal(decoded.cert_not_after_unix.value(), UInt64(1800604800))
+    assert_false(Bool(decoded.last_renew_error))
+    assert_equal(decoded.trusted_root_age_secs.value(), UInt64(30))
+    assert_equal(decoded.trusted_root_reason.value, TrustedRootReason.TRUSTED_ROOT_REASON_NONE)
+    assert_equal(len(decoded.installers), 1)
+    assert_equal(decoded.installers[0], "deb")
+    assert_equal(decoded.repositories.value().generation, UInt64(3))
+    assert_equal(decoded.repositories.value().digest, "sha256:ab")
+    assert_equal(decoded.facts_generation.value(), UInt64(7))
+    assert_false(Bool(decoded.prerequisites))
+    assert_equal(decoded.ssh.value().applied_generation, UInt64(2))
+    assert_equal(decoded.ssh.value().state, "applied")
+    assert_equal(decoded.ssh.value().host_key_fingerprints[0], "SHA256:hostkey")
+    assert_equal(decoded.ssh.value().detail, "ok")
+    assert_equal(decoded.full_disk_access.value, FullDiskAccess.FULL_DISK_ACCESS_NOT_APPLICABLE)
+    assert_false(Bool(decoded.health))
 
 
 def test_a_heartbeat_is_the_rust_bytes() raises:
@@ -261,11 +261,11 @@ def test_unknown_fields_of_every_wire_type_are_skipped() raises:
     var with_unknown = _entry("HeartbeatRequestUnknownFields")
     var plain = _entry("HeartbeatRequest")
     assert_true(len(with_unknown) > len(plain))
-    var read = decode_proto[HeartbeatRequest](with_unknown^)
-    _assert_is_the_heartbeat(read)
+    var decoded = decode_proto[HeartbeatRequest](with_unknown^)
+    _assert_is_the_heartbeat(decoded)
     # Nothing of the unknown fields is kept: the heartbeat writes the bytes
     # of the one without them.
-    assert_equal(encode_proto(read), plain)
+    assert_equal(encode_proto(decoded), plain)
 
 
 def main() raises:
