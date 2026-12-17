@@ -34,7 +34,7 @@ from hostkeeper_config import (
 )
 from hostkeeper_proto.release import Container, Hook, InstallerBounds, Manifest, Place
 from proto_codec import encode_proto
-from hostkeeper_config._text import sorted_strings
+from hostkeeper_release._sort import sorted_strings
 
 from hostkeeper_release.installer import Installer
 from hostkeeper_release.limits import (

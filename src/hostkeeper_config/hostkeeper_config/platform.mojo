@@ -50,8 +50,10 @@ struct Platform(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
     def current() -> Platform:
         """The platform of the target this code was compiled for."""
         comptime if CompilationTarget.is_macos():
+            comptime assert not CompilationTarget.is_x86(), "hostkeeper runs on macos-arm64, not on an Intel Mac"
             return Platform.MACOS_ARM64
         else:
+            comptime assert CompilationTarget.is_linux(), "hostkeeper runs on linux-x86_64, linux-arm64 or macos-arm64"
             comptime if CompilationTarget.is_x86():
                 return Platform.LINUX_X86_64
             else:

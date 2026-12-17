@@ -192,6 +192,17 @@ def _assert_syntax(text: String, line: Int) raises:
     assert_equal(String(e), prefix + e.message)
 
 
+# Proves a text that is not TOML is refused with the whole text: the prefix, the
+# line, and komira toml's own message for a key defined twice. Catches a change of
+# the TOML reader's message, or a column or a second prefix written into the
+# refusal, passing unseen.
+def test_a_key_defined_twice_is_refused_with_the_toml_readers_message() raises:
+    var e = _refusal("a = 1\na = 2\n")
+    assert_equal(e.kind, ConfigError.SYNTAX)
+    assert_equal(e.line, 2)
+    assert_equal(String(e), 'the daemon config is not TOML: line 2: "a" is defined twice')
+
+
 def _assert_url_refusals(frm: String, key: String, urls: List[String], whys: List[String]) raises:
     """Each URL, written in place of `frm`, is refused as an invalid `key` for its reason."""
     for i in range(len(urls)):

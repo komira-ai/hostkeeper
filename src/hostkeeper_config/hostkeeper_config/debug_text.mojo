@@ -3,8 +3,11 @@
 # =============================================================================
 #
 # Every refusal text of the Rust crates that quotes its input prints it with
-# `{:?}`; `debug_str` and `debug_char` write the same text. A control character
-# is written as an escape, every other character as itself.
+# `{:?}`; `debug_str` and `debug_char` write it as Rust does for ASCII and the
+# C0 and C1 controls: a control character is written as an escape, every other
+# character as itself. Rust also escapes the other characters it deems
+# unprintable (format characters, line and paragraph separators, combining
+# marks); these write them as themselves.
 # =============================================================================
 
 from hostkeeper_config._text import hex_lower

@@ -2,7 +2,8 @@
 
 Status: **steps H0 and H5 of section 6.2 are in this repository (`src/hostkeeper_wire` and `examples/hello/mojo`,
 section 4), step H1's package (`src/hostkeeper_proto`, section 4, "What step H1 settled") and step H3's packages
-(`src/hostkeeper_config` and `src/hostkeeper_release`, section 4, "What step H3 settled"); nothing else on this page
+(`src/hostkeeper_config`, `src/hostkeeper_release` and the test-only `src/hostkeeper_testkit`, section 4, "What step
+H3 settled"); nothing else on this page
 is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
@@ -560,7 +561,8 @@ operator API) that the generated code calls.
 
 **What step H3 settled.** `src/hostkeeper_config` and `src/hostkeeper_release` port the two crates as they are on main,
 module for module, each error a struct with a kind and the Rust crate's text word for word (its `{:?}` written by
-`hostkeeper_config.debug_str`). Reading `hostkeeper.toml` from disk (`trust.rs`: the owner and mode check, and
+`hostkeeper_config.debug_str`, which escapes as Rust does in ASCII and the C1 controls and writes every other character
+as itself, where Rust escapes the ones it deems unprintable). Reading `hostkeeper.toml` from disk (`trust.rs`: the owner and mode check, and
 `DaemonConfig::load`) is not ported yet: it needs komira's trusted open (K57), and comes with the first step after it;
 `DaemonConfig.parse` reads the text, with every refusal of `daemon.rs` but those of reading the file. A text that is not
 TOML is refused with komira `toml`'s message after the same prefix and line, and a descriptor that is not JSON with

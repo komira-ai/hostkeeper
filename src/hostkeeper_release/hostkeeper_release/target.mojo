@@ -18,7 +18,7 @@
 
 from hostkeeper_config import Platform, ServiceName
 from hostkeeper_proto.release import Blob, Location, Target, TargetList
-from hostkeeper_config._text import sorted_strings
+from hostkeeper_release._sort import sorted_strings
 from proto_codec import encode_proto
 
 from hostkeeper_release.grammar import (

@@ -227,6 +227,12 @@ def test_text_that_is_not_a_json_object_is_refused() raises:
     var not_json = _refusal(_bytes("nope"))
     assert_equal(not_json.kind, DescriptorError.NOT_JSON)
     assert_true(String(not_json).startswith("the descriptor is not JSON: "))
+    # The reason is komira json's message, held whole so a change of it is seen.
+    _expect(
+        _bytes("trux"),
+        DescriptorError.NOT_JSON,
+        "the descriptor is not JSON: JsonError: malformed literal (expected 'true') at line 1, byte column 1",
+    )
     _expect(_bytes("[1]"), DescriptorError.NOT_OBJECT, "the descriptor is not a JSON object")
 
 

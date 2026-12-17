@@ -10,13 +10,17 @@ rule it breaks comes out, with the Rust crate's text word for word.
 - `manifest`, `manifest_error`, `readiness`, `limits`: the rules every manifest keeps (`check_manifest`) and those its
   installer adds (`check_manifest_for`, `check_hook_of`), refusing with `ManifestError`.
 - `receipt`, `staged`: what the daemon checks of an entry on receipt (`check_receipt`) and of the tree its installer
-  staged (`check_staged`, over a `StagedTree` the caller implements).
+  staged (`check_staged`, over a `StagedTree` the caller implements: the Rust crate takes a closure from a path to
+  what is there, which a Mojo public function takes as a trait).
 - `installer`, `grammar`: `Installer` and the grammars of digests, stores, repository and package names and locators.
 - `keyring`, `registry`, `registry_files`, `descriptor`: the fingerprints of an OpenPGP keyring, a repository's rules
   (`check_repository`, `check_repository_set`), the files a host holds for a set and their digest (`render`,
   `repositories_digest`), and the repository descriptor (`check_descriptor`).
 
-Every error is a struct with a `kind` constant and the Rust `Display` text (`String(e)`). The public functions take and
+Every error is a struct with a `kind` constant and the Rust `Display` text (`String(e)`), but one: a descriptor that
+is not JSON is refused with komira `json`'s message after the Rust crate's prefix, where the Rust crate gives
+`serde_json`'s. A quoted input is written by `hostkeeper_config.debug_str` (see that package's README for the
+characters it writes as themselves where Rust escapes them). The public functions take and
 return owned values only; no pointers. The hashes are komira's `crypto`.
 
 ## Examples

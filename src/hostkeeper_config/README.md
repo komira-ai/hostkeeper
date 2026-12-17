@@ -21,11 +21,14 @@ What it holds, by module:
 - `hostkeeper_version`, `platform`, `serial_console`: `HostkeeperVersion` (`major.minor.patch`), the closed set of
   `Platform`s, and the serial console baseline of a Linux server.
 - `ip`, `debug_text`: `IpAddr`, read and written as Rust's `std::net` does, and `debug_str` / `debug_char`, the
-  spelling of Rust's `{:?}`, which every refusal text that quotes its input uses.
+  spelling of Rust's `{:?}`, which every refusal text that quotes its input uses. They escape what Rust escapes in
+  ASCII and the C1 controls; any other character is written as itself, where Rust also escapes the characters it
+  deems unprintable (format characters such as U+200B, line and paragraph separators, combining marks).
 - `url` and `table` are internal: the URL grammar and the reading of a TOML table against its keys.
 
 Every refusal is a struct with a `kind` (a `comptime` constant per Rust variant), the values it carries, and a text word
-for word the Rust `#[error]` text. It is raised with a typed `raises`, so a caller names what it catches. The public
+for word the Rust `#[error]` text, but one: a text that is not TOML is refused with komira `toml`'s message after
+the Rust crate's prefix and line, where the Rust crate gives the `toml` crate's. It is raised with a typed `raises`, so a caller names what it catches. The public
 functions take and return owned values only; no pointers.
 
 ## Examples
