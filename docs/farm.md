@@ -69,11 +69,11 @@ farm-connect, runs in this order:
   its `programs.toml` names another build's), each test of the crate named from the generated
   table (`cargo_tests.bzl`);
 - the Mojo hello under the real daemon (`examples/hello/mojo/BUCK`, `hello_vm`): a `blackbox_test`
-  that books a VM of the farm (2 CPUs, 4 GiB, the farm's Linux base image by the SHA-256 of its
-  manifest, a copy of which is `examples/hello/mojo/vm/manifest.json`), puts one package over the
+  that books a VM of the farm (2 CPUs, 4 GiB, the farm's Linux guest of the service-manager
+  contract, `//crates/hostkeeper-privileged:vm_guest`), puts one package over the
   guest's root (the shipped `hostkeeper`, the Mojo test build `hello_e2e` with its libraries, and
   the tests of `crates/hostkeeper-privileged/tests/hello_vm.rs` with their driver, packed by
-  `cargo xtask pack-deb`) beside Ubuntu's gpg, and runs the driver as root: hello installed,
+  `cargo xtask pack-deb`) beside Ubuntu's gpg (that crate's gzip copies), and runs the driver as root: hello installed,
   updated and rolled back with the checks and failure messages of the Rust hello's privileged
   test (`tests/linux_hello/`).
 
@@ -120,14 +120,20 @@ again; a commit released in the mode stays released. The workflow lint
 (`crates/xtask/tests/workflows/blackbox.rs`, `mac_farm.rs`) allows exactly this switch: the five
 steps of `blackbox.yml` and the two conditions of the compile jobs, and nothing wider.
 
-What waits to join `//:blackbox`, each on a runner capability that does not exist yet:
+What waits to join `//:blackbox`:
 
 - The daemon's service-manager contract (`crates/hostkeeper-privileged/tests/bin/service_manager_contract`):
-  four cases, each as root in a throwaway Linux VM whose PID 1 is systemd. Each is a VM test of the
-  shape of `hello_vm` (`crates/hostkeeper-privileged/BUCK` says what it waits on).
-- A Mac leg. A farm Mac action has no loopback network (both suites bind loopback listeners) and
-  is not root (launchd's system domain, which the daemon drives, needs root); the Mac's device
-  tests stay in `release.yml`'s beta stage until the farm's macOS VM job can run them.
+  four cases, each as root in a throwaway Linux VM whose PID 1 is systemd. Each is a buildrules
+  `blackbox_test` that books a VM of the farm's Linux guest
+  (`//crates/hostkeeper-privileged:service_manager_contract_<case>`, with `_` for `-`), and that
+  is incompatible while `[buildrules_re] vm_properties`, the farm's words for booking a VM, is
+  unset. A `buck2 build` of a VM test runs only the check that its guest image's reference is its
+  manifest's; the case runs under `buck2 test` with that key set, as `blackbox.yml` tests
+  `hello_vm`. The four are not in `//:blackbox` yet; they join it in a change of their own.
+- A Mac leg, which waits on a runner capability that does not exist yet. A farm Mac action has no
+  loopback network (both suites bind loopback listeners) and is not root (launchd's system domain,
+  which the daemon drives, needs root); the Mac's device tests stay in `release.yml`'s beta stage
+  until the farm's macOS VM job can run them.
 
 ## Every build through komira's buck2-farm action
 
@@ -257,11 +263,11 @@ The files of the build, all generated or written once by `buildrules`:
 | file | what | written by |
 |---|---|---|
 | `.buckconfig` | the cells, buildrules and komira pinned by commit, the target and execution platforms | `buildrules init`, then by hand (the worker passthrough below, the komira cell) |
-| `toolchains/`, `platforms/` | the pinned Rust toolchain, komira's Mojo and C/C++ toolchains with the Mojo and mopm pins of komira's `tools/build/cells/toolchains/` (`mojo_pins.bzl`, `mopm_pins.bzl`, copied at the commit `.buckconfig` pins), one linux x86_64 platform in both buildrules' and the prelude's constraints, and the remote execution platform | `buildrules init`, then by hand (the Mojo toolchains and the platform) |
+| `toolchains/`, `platforms/` | the pinned Rust toolchain, komira's toolchains (Mojo, C/C++, the Mojo proto toolchain and its own Rust toolchain, `:komira_rust`) with the Mojo and mopm pins of komira's `tools/build/cells/toolchains/` (`mojo_pins.bzl`, `mopm_pins.bzl`, copied at the commit `.buckconfig` pins), one linux x86_64 platform in both buildrules' and the prelude's constraints, and the remote execution platform | `buildrules init`, then by hand (the Mojo toolchains and the platform) |
 | `BUCK`, `crates/*/BUCK`, `examples/hello/BUCK` | `cargo_workspace` and one `cargo_package` per member | `buildrules init` and `buildrules cargo adopt`, once; then by hand (`//:mojo`, the docs site `//:docs`, its examples `//:config_examples` and `//:mcp_examples`, and the programs `//:hk_mcp`, `//:hk_mcp_catalog` and `//:mcp_contract`) |
 | `docs/tests/BUCK` | the docs site `wrong_flag`, a page red by design that `crates/hostkeeper-hk/tests/readme_help.rs` holds to README.md | by hand |
 | `examples/hello/mojo/BUCK` | the Mojo hello: komira's `mojo_library` and its program's `mojo_binary` | by hand |
-| `src/*/BUCK` | one komira `mojo_library` per Mojo package | by hand |
+| `src/*/BUCK` | one komira `mojo_library` or `mojo_proto_library` per Mojo package | by hand |
 | `buildrules.lock.bzl`, `buildrules.bzl`, `third_party/buildrules/` | Cargo's unit graph of every member, and every crates.io crate as a unit pinned by SHA-256 and size | `buildrules sync`; never edited by hand |
 
 `Cargo.toml`, `Cargo.lock` and `rust-toolchain.toml` stay the source: `//:check` fails every

@@ -212,9 +212,10 @@ doc_examples(
 # repository variable RELEASE_FARM_DOWN), on a GitHub-hosted runner with local execution, where no VM can be booked; the run's summary
 # says the VM test did not run.
 #
-# Not here yet, each waiting on a runner capability that does not exist: the daemon's service-manager contract
-# (crates/hostkeeper-privileged/BUCK says what its four cases wait on), and any Mac leg (a farm Mac action has no loopback network and
-# is not root, and launchd's system domain needs root). Each joins this target once it can run on the farm.
+# Not here yet: the daemon's service-manager contract, four `blackbox_test`s that each book a Linux VM
+# (crates/hostkeeper-privileged/BUCK, `:service_manager_contract_<case>`), VM tests of the shape of `hello_vm` that would run here
+# under the same `buck2 test`, left to a change of their own; and any Mac leg (a farm Mac action has no loopback network and is not
+# root, and launchd's system domain needs root), which waits on a runner capability that does not exist.
 test_suite(
     name = "blackbox",
     tests = cargo_tests("hostkeeper-contract") + [
@@ -238,6 +239,10 @@ filegroup(
     srcs = [
         "//examples/hello/mojo:hello",
         "//examples/hello/mojo:hello_lib",
+        "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_proto:hostkeeper_proto",
+        "//src/hostkeeper_release:hostkeeper_release",
+        "//src/hostkeeper_testkit:hostkeeper_testkit",
         "//src/hostkeeper_wire:hostkeeper_wire",
     ],
 )

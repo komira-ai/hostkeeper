@@ -1,4 +1,4 @@
-load("@buildrules//rules/blackbox:defs.bzl", "blackbox_test", "blackbox_vm_image")
+load("@buildrules//rules/blackbox:defs.bzl", "blackbox_test")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 load("//:cargo_tests.bzl", "cargo_test_binary")
 load("//crates/hostkeeper-proto:program.bzl", "program")
@@ -68,43 +68,23 @@ mojo_binary(
 # (tests/hello_linux.rs) with the same checks and failure messages. `buck2 test` books the VM (`[buildrules_re] vm_properties`, the
 # farm's words for a VM, which CI's farm-connect writes from the organisation's variable; while it is unset the test is incompatible and
 # a wildcard skips it), puts the packages below over the guest's root in their order and runs the driver as root; the test is its status.
-# `buck2 build` runs only the check that the reference below is the SHA-256 of `vm/manifest.json`. Part of the root `//:blackbox`, which
+# `buck2 build` runs only the check that the guest image's reference is the SHA-256 of its manifest. Part of the root `//:blackbox`, which
 # blackbox.yml tests on every push to main and a release waits for (in its farm-down mode, for a farm outage only, the contract suites
 # alone, `//:blackbox_contract`, and the run's summary says this test did not run).
 blackbox_test(
     name = "hello_vm",
-    vm_image = ":guest",
+    vm_image = "//crates/hostkeeper-privileged:vm_guest",
     cpus = 2,
     memory_gib = 4,
     packages = [
         # gpg, which the test's signed apt repository is made with (shared/aptrepo.rs) and the guest image lacks: Ubuntu 24.04's,
-        # whose libraries the image has.
-        {
-            "sha256": "2329ce5333698fe40e6bf2f627842f589cfe1fcd2ab3038c1491f2bfc88546f7",
-            "size": 564966,
-            "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gnupg2/gpg_2.4.4-2ubuntu17_amd64.deb",
-        },
-        {
-            "sha256": "5e65fa0ee8a37e4999fa65e98dd1acac188769db5fa463395b24c7f43d1b0887",
-            "size": 227322,
-            "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gnupg2/gpg-agent_2.4.4-2ubuntu17_amd64.deb",
-        },
-        {
-            "sha256": "b165cb87da51dba16fb091fdd7feba6e50a9a81fd393a1c6a1e8d7d25a6bc95f",
-            "size": 103228,
-            "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gnupg2/gpgconf_2.4.4-2ubuntu17_amd64.deb",
-        },
+        # pinned once beside the guest and written again with gzip there (the runner refuses Ubuntu's zstd members).
+        "//crates/hostkeeper-privileged:guest_gpg",
+        "//crates/hostkeeper-privileged:guest_gpg-agent",
+        "//crates/hostkeeper-privileged:guest_gpgconf",
         ":hello_vm_payload",
     ],
     driver_in_package = "usr/lib/hostkeeper-vm/hostkeeper-hello-vm-driver",
-)
-
-# The guest image: the farm's Linux base image (Ubuntu 24.04 with systemd, apt, dpkg and gpgv), booked by the SHA-256 of its
-# manifest, a copy of which is `vm/manifest.json`.
-blackbox_vm_image(
-    name = "guest",
-    reference = "blackbox@sha256:70fa3e088ecca3930046b211bfde26ad0d10541d8333316331f52ed75934d05e",
-    manifest = "vm/manifest.json",
 )
 
 # What the VM's driver needs, in /usr/lib/hostkeeper-vm: the driver and the test binary of tests/hello_vm.rs, the programs file that

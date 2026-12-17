@@ -73,7 +73,7 @@ and the examples above, and makes the package only once they all pass; the farm 
 program as part of `//:mojo` (`docs/farm.md`). `coverage_held` holds the package's line coverage at komira's 99%.
 
 `hello_vm` is the test of the test build `hello_e2e` under the real hostkeeper daemon: `buck2 test
-//examples/hello/mojo:hello_vm` books a VM of the farm (`vm/manifest.json` is its image's manifest), puts the package
+//examples/hello/mojo:hello_vm` books a VM of the farm's Linux guest (`//crates/hostkeeper-privileged:vm_guest`), puts the package
 `hello_vm_payload` over its root (`vm.bzl`'s `pack_deb`: the daemon, `hello_e2e` and its `lib/`, the test binary of
 `crates/hostkeeper-privileged/tests/hello_vm.rs`, its driver and `vm/programs.toml`) and runs the driver as root. hello
 is installed, updated to a second version and rolled back from a failing one, with the checks of the Rust hello's

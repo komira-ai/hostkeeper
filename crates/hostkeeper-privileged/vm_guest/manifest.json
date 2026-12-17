@@ -1,7 +1,7 @@
 {
   "files": {
     "rootfs.ext4": {
-      "sha256": "e5836b6a42151777de0232a257e18fb73217846563d77e760f8ca8a36b14bed8",
+      "sha256": "abb600695c7ca580d171c49bb27dd4cd6ed3d49f33a3e4457ea526f64f979f2c",
       "size": 448217088
     },
     "vmlinux": {
