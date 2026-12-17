@@ -226,6 +226,7 @@ filegroup(
     srcs = [
         "//examples/hello/mojo:hello",
         "//examples/hello/mojo:hello_lib",
+        "//src/hostkeeper_proto:hostkeeper_proto",
         "//src/hostkeeper_wire:hostkeeper_wire",
     ],
 )

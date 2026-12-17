@@ -58,11 +58,24 @@ fn resolve(from: &str, target: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-/// The targets of the inline links `[text](target)` of `text`, a title after the target left
-/// out.
+/// The lines of `text` outside its fenced code blocks (from a line opening with three backticks
+/// to the next such line), where code such as `decode_proto[T](bytes)` is no link.
+fn prose(text: &str) -> impl Iterator<Item = &str> {
+    let mut fenced = false;
+    text.lines().filter(move |line| {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+            return false;
+        }
+        !fenced
+    })
+}
+
+/// The targets of the inline links `[text](target)` of `text` outside its fenced code blocks, a
+/// title after the target left out.
 fn link_targets(text: &str) -> Vec<&str> {
-    text.split("](")
-        .skip(1)
+    prose(text)
+        .flat_map(|line| line.split("](").skip(1))
         .filter_map(|rest| rest.split(')').next())
         .filter_map(|inside| inside.split_whitespace().next())
         .collect()
@@ -128,9 +141,11 @@ fn broken_links(path: &str, text: &str, tracked: &BTreeSet<String>) -> Vec<Strin
 /// document and a path of the site's reference output pass; a missing file, a missing directory,
 /// a path that climbs out of the repository and another absolute path are refused, each by name.
 /// A Markdown file under a `tests` directory is no document, and a file that is not Markdown is
-/// none either. A link by its address on GitHub to a tracked file (`blob`) or a directory of
-/// tracked files (`tree`), with a fragment or not, passes; one to a file or directory that is not
-/// tracked, a `blob` link to a directory and a `tree` link to a file are refused, each by name.
+/// none either. Code in a fenced block (`decode_proto[T](bytes^)`) is no link, and a link after
+/// the block's closing fence is read again. A link by its address on GitHub to a tracked file
+/// (`blob`) or a directory of tracked files (`tree`), with a fragment or not, passes; one to a file
+/// or directory that is not tracked, a `blob` link to a directory and a `tree` link to a file are
+/// refused, each by name.
 #[test]
 fn docs_have_no_dead_links() {
     let root = repo_root();
@@ -189,6 +204,16 @@ fn docs_have_no_dead_links() {
         ),
         vec![
             "docs/a.md: the link ../crates/hostkeeper-rights leads to no tracked file".to_string()
+        ]
+    );
+    let fenced = "[before](docs/gone.md)\n```mojo\nvar m = decode_proto[A](bytes^)\n  ```\n\
+                  [after](docs/b.md) and `decode_proto[A](inline^)`";
+    assert_eq!(
+        broken_links("README.md", fenced, &tracked),
+        vec![
+            "README.md: the link docs/gone.md leads to no tracked file".to_string(),
+            "README.md: the link docs/b.md leads to no tracked file".to_string(),
+            "README.md: the link inline^ leads to no tracked file".to_string(),
         ]
     );
     let github = format!(

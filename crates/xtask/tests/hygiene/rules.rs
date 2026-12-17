@@ -19,9 +19,9 @@
 //! - [`repositories`]: a token whose SHA-256 is on the deny list of internal repository names.
 //!
 //! In a Rust file a bare dotted name counts only inside a comment or a string, as found by a small
-//! lexical scan of the whole file (`rust_text`), and a name followed by `(` never counts, so
-//! field and method access is not read as a host. A name whose last label is a top-level domain
-//! and also a common file extension (`FILE_SUFFIXES`) is a file name when it has two labels or
+//! lexical scan of the whole file (`rust_text`), and so in a Mojo file (`mojo_text`), and a name
+//! followed by `(` never counts, so field and method access is not read as a host. A name whose
+//! last label is a top-level domain and also a common file extension (`FILE_SUFFIXES`) is a file name when it has two labels or
 //! is part of a path, and a host otherwise. In a TOML file a table header is not
 //! read for bare names.
 
@@ -30,6 +30,7 @@ use std::fmt;
 
 use sha2::{Digest, Sha256};
 
+use crate::mojo_text::mojo_text_mask;
 use crate::rust_text::rust_text_mask;
 use crate::tlds::{FILE_SUFFIXES, is_tld};
 
@@ -820,9 +821,12 @@ fn is_toml_table_header(line: &str) -> bool {
 /// Hosts under a non-example domain that is not on `public`.
 pub fn hostnames(path: &str, text: &str, public: &[String]) -> Vec<Finding> {
     let is_rust = path.ends_with(".rs");
+    let is_mojo = path.ends_with(".mojo");
     let is_toml = path.ends_with(".toml");
     let mask = if is_rust {
         rust_text_mask(text)
+    } else if is_mojo {
+        mojo_text_mask(text)
     } else {
         Vec::new()
     };
@@ -864,7 +868,7 @@ pub fn hostnames(path: &str, text: &str, public: &[String]) -> Vec<Finding> {
             if inside_url || after_at || call || !is_bare_host(&name, before, after) {
                 continue;
             }
-            if is_rust && !mask[line_start + start] {
+            if (is_rust || is_mojo) && !mask[line_start + start] {
                 continue;
             }
             if !is_allowed_host(&name, public) {

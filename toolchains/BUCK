@@ -11,14 +11,12 @@ load(":rust_pins.bzl", "EXTRA_RUST_VERSIONS")
 # Every Rust version buildrules pins, plus the ones buildrules-pins.toml adds (rust_pins.bzl, written by `buildrules sync`).
 rust_toolchains(extra = EXTRA_RUST_VERSIONS)
 
-# komira's Mojo toolchain (`:mojo`, which komira's mojo_library takes) and its C/C++ toolchain (`:cxx`, which a
-# library adopted from buildrules' `mojo_package`, such as komira//src/json:json, links with). Not its Rust
-# toolchain: `:rust` is buildrules' above, the one the Cargo workspace builds with. Not its Mojo proto toolchain,
-# whose plugin is built with komira's own `:rust`; no package here generates Mojo from a `.proto`.
-komira_toolchains(omit = [
-    "proto",
-    "rust",
-])
+# Every komira toolchain, as komira's own toolchains/BUCK declares them: its Mojo toolchain (`:mojo`, which komira's
+# mojo_library takes), its C/C++ toolchain (`:cxx`, which a library adopted from buildrules' `mojo_package`, such as
+# komira//src/json:json, links with), its Mojo proto toolchain (`:mojo_proto`, which src/hostkeeper_proto generates
+# with) and the Rust toolchain that toolchain's plugin is built with, `:komira_rust`. komira never declares `:rust`:
+# that name is buildrules' above, the one the Cargo workspace builds with.
+komira_toolchains()
 
 # The toolchains of the komira libraries built with buildrules' `mojo_package` (komira//src/json): the pinned
 # mopm, and the Mojo toolchain mopm's unit graph names. mojo_pins.bzl and mopm_pins.bzl are komira's

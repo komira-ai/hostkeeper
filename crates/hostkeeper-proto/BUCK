@@ -24,6 +24,43 @@ cargo_package(
         "proto",
         "src/ctl_gen",
         "src/ctl_gen.rs",
+        # The golden of the agent's wire, which the Mojo package src/hostkeeper_proto reads in its tests (its
+        # `test_data`): the bytes prost writes, which komira's encoder is held to and its decoder reads.
+        "tests/fixtures/agent_wire.hex",
+    ]
+]
+
+# Each `.proto` file that the Mojo package src/hostkeeper_proto generates from, by its path here: the `srcs` of its
+# `mojo_proto_library`, which reads a label of another package's file as that file's path in its package.
+# hostkeeper/local/v1/admin.proto is frozen, and neither language generates from it.
+[
+    export_file(
+        name = path,
+        src = path,
+        mode = "reference",
+        visibility = ["//src/hostkeeper_proto:"],
+    )
+    for path in glob(
+        ["proto/hostkeeper/**/*.proto"],
+        exclude = [
+            "proto/hostkeeper/local/v1/admin.proto",
+            "proto/hostkeeper/options.proto",
+        ],
+    )
+]
+
+# The two files of options those import, which declare no message, enum or service, so no Mojo is generated from
+# them: copies named by their import paths, the `srcs` of src/hostkeeper_proto's `proto_srcs`, which stages a file at
+# its path in the outputs of the target that names it and strips no prefix.
+[
+    export_file(
+        name = path,
+        src = "proto/" + path,
+        visibility = ["//src/hostkeeper_proto:"],
+    )
+    for path in [
+        "buildrules/mcp/options.proto",
+        "hostkeeper/options.proto",
     ]
 ]
 
