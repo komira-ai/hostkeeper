@@ -47,8 +47,9 @@
 //! the host's dpkg database, its unit directories and `/etc/apt`, which only a throwaway VM may
 //! have written. Its first check, before a case starts, is that systemd has finished starting
 //! the VM and answers `systemctl is-system-running` with `running` ([`rig::system_running`]):
-//! systemd is the VM's PID 1 and no unit of it failed. Every wait is a bounded number of looks at an explicit condition: a heartbeat
-//! count, a verdict, a file the fixture writes; nothing is asserted about time. A failed check
+//! systemd is the VM's PID 1 and no unit of it failed. Every wait is a bounded number of looks
+//! at an explicit condition: a heartbeat count, a verdict, a file the fixture writes; nothing is
+//! asserted about time. A failed check
 //! panics with what it saw, so the program exits non-zero; it exits 0 when the case held.
 //!
 //! The Mac's case (a force of a service whose job drains on `SIGTERM`, under the real launchd)

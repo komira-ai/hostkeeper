@@ -112,9 +112,10 @@ What waits to join `//:blackbox`:
   unset, as it is in this repository. A `buck2 build` of a VM test runs only the check that its
   guest image's reference is its manifest's; the case runs under `buck2 test` with that key set,
   which `blackbox.yml` does not do yet.
-- A Mac leg, which waits on a runner capability that does not exist yet. A farm Mac action has no loopback network (both suites bind loopback listeners) and
-  is not root (launchd's system domain, which the daemon drives, needs root); the Mac's device
-  tests stay in `release.yml`'s beta stage until the farm's macOS VM job can run them.
+- A Mac leg, which waits on a runner capability that does not exist yet. A farm Mac action has no
+  loopback network (both suites bind loopback listeners) and is not root (launchd's system domain,
+  which the daemon drives, needs root); the Mac's device tests stay in `release.yml`'s beta stage
+  until the farm's macOS VM job can run them.
 
 ## Every build through komira's buck2-farm action
 

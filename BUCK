@@ -209,8 +209,8 @@ doc_examples(
 #
 # Not here yet: the daemon's service-manager contract, four `blackbox_test`s that each book a
 # Linux VM (crates/hostkeeper-privileged/BUCK, `:service_manager_contract_<case>`), which a
-# `buck2 build` of this target would not run (a build of a VM test runs only its image check): a
-# release runs them once blackbox.yml runs `buck2 test` of them with the farm's
+# `buck2 build` of this target would not run (a build of a VM test runs only its image check):
+# they join a release's gate once blackbox.yml runs `buck2 test` of them with the farm's
 # `[buildrules_re] vm_properties`, which it does not; and any Mac leg (a farm Mac action has no
 # loopback network and is not root, and launchd's system domain needs root), which waits on a
 # runner capability that does not exist.
