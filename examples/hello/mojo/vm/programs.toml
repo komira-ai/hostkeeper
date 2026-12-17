@@ -1,0 +1,4 @@
+# The programs the VM test of hello runs (tests/hello_vm.rs of crates/hostkeeper-privileged), by role, where the package
+# :hello_vm_payload puts them; read by that test from beside its binary (shared/programs.rs, `programs_file`).
+daemon = "/usr/lib/hostkeeper-vm/hostkeeper"
+hello = "/usr/lib/hostkeeper-vm/hello/hello_e2e"

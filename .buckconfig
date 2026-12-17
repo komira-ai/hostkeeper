@@ -58,6 +58,11 @@
 # execution platform fails to load, naming the key: nothing falls back to this machine.
 [buildrules_re]
   linux_x86_64_properties = $(config komira_re.linux_x86_64_properties)
+  # The farm's words for booking a VM (holding `{image}`, `{cpus}` and `{memory_gib}`), by which the
+  # VM test of //examples/hello/mojo:hello_vm books its VM. farm-connect writes it under [komira_re]
+  # from the organisation's variable FARM_VM_PROPERTIES (blackbox.yml); this key follows it and holds
+  # no value of its own. Empty, the VM test is incompatible (docs/farm.md).
+  vm_properties = $(config komira_re.vm_properties)
 
 # Batches of blobs to the farm's store stay under 1 MiB each, as in buildrules' own .buckconfig.
 [buck2_re_client]

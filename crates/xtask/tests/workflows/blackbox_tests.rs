@@ -1,19 +1,19 @@
-//! The rules of `blackbox.yml` ([`super::blackbox`]), the build on the farm of the black-box
+//! The rules of `blackbox.yml` ([`super::blackbox`]), the test on the farm of the black-box
 //! suites a release waits for: its name is the one release.yml's `workflow_run` lists; it runs on
 //! every push to main and for nothing else; its one job has no `if:` and holds exactly
 //! `contents: read` and `id-token: write`; nothing in it lets a red build end green or cancels a
-//! commit's run; farm-connect with exactly the variables it is given; the one build of
-//! `//:blackbox` through buck2-farm, after the worker check and with no `if:`; one komira commit
-//! for the actions and the tool's sources; no other buck2 command; the daemon's stop after the
-//! build; and the root BUCK's `//:blackbox`, the suites the build runs. Each rule is shown to
+//! commit's run; farm-connect with exactly the variables it is given, the VM booking's among them;
+//! the one test of `//:blackbox` through buck2-farm, after the worker check and with no `if:`; one
+//! komira commit for the actions and the tool's sources; no other buck2 command; the daemon's stop
+//! after the test; and the root BUCK's `//:blackbox`, the suites the test runs. Each rule is shown to
 //! refuse its defect by putting it into the committed file and reading the problems the lint
 //! reports.
 
 use super::blackbox::{
     BUILD_ARGS, DOWN_IF, FARM_PATH_IF, FILE, IF_PROBLEM, JOB, LOCAL_RUN, NAME, ON_PROBLEM,
-    ORDER_PROBLEM, PERMISSIONS_PROBLEM, PINS_PROBLEM, TARGET, build_problem, connect_problem,
-    down_problem, key_problem, kill_problem, name_problem, outside_problem, target_problem,
-    target_problems, tool_problem,
+    ORDER_PROBLEM, PERMISSIONS_PROBLEM, PINS_PROBLEM, TARGET, VM_INPUT, build_problem,
+    connect_problem, down_problem, key_problem, kill_problem, name_problem, outside_problem,
+    target_problem, target_problems, tool_problem,
 };
 use super::expr::{Context, holds};
 use super::lint::{ID_TOKEN_ALLOWED, entries, entry, lint};
@@ -42,8 +42,8 @@ fn root_buck() -> String {
     std::fs::read_to_string(path).expect("read the root BUCK")
 }
 
-/// The build step's first line.
-const BUILD_STEP: &str = "      - name: buck2 build //:blackbox on the farm, local 0\n";
+/// The test step's first line.
+const BUILD_STEP: &str = "      - name: buck2 test //:blackbox on the farm, local 0\n";
 /// The `if:` line of each step of the farm path.
 const FARM_LINE: &str = "        if: ${{ vars.RELEASE_FARM_DOWN != 'true' }}\n";
 /// The `if:` line of each step of farm-down mode.
@@ -149,12 +149,17 @@ fn a_red_build_cannot_end_in_a_green_run_nor_a_run_be_cancelled() {
 }
 
 #[test]
-fn the_build_is_the_one_buck2_farm_step_of_blackbox_with_no_if() {
-    // Catches: the step building something else than the suites, a second build, or an `if:`
-    // that skips the build (the job then ends green without running a test).
-    assert_eq!(BUILD_ARGS, "build //:blackbox");
+fn the_test_is_the_one_buck2_farm_step_of_blackbox_with_no_if() {
+    // Catches: the step testing something else than the suites, only building them (a build of a
+    // test target runs no test, so the VM test would never run), a second step, or an `if:` that
+    // skips the test (the job then ends green without running a test).
+    assert_eq!(BUILD_ARGS, "test //:blackbox");
     assert_eq!(
-        problems_with("args: build //:blackbox\n", "args: build //:ci\n"),
+        problems_with("args: test //:blackbox\n", "args: test //:ci\n"),
+        [build_problem()]
+    );
+    assert_eq!(
+        problems_with("args: test //:blackbox\n", "args: build //:blackbox\n"),
         [build_problem()]
     );
     assert_eq!(
@@ -194,10 +199,24 @@ fn the_worker_check_comes_between_farm_connect_and_the_build() {
 #[test]
 fn farm_connect_takes_exactly_the_organisations_variables() {
     // Catches: an input added, changed or dropped, such as a secret or a value a commit could
-    // set.
+    // set, or the VM booking dropped (the suite's VM test is then incompatible and the run red)
+    // or written in the file (a worker property set committed).
     assert_eq!(
         problems_with("tls: ${{ vars.FARM_TLS || 'false' }}\n", "tls: 'true'\n"),
         [connect_problem()]
+    );
+    let vm = "          vm-properties: ${{ vars.FARM_VM_PROPERTIES }}\n";
+    assert_eq!(problems_with(vm, ""), [connect_problem()]);
+    assert_eq!(
+        problems_with(
+            vm,
+            "          vm-properties: lease=vm,image={image},cpus={cpus},memory={memory_gib}\n"
+        ),
+        [connect_problem()]
+    );
+    assert_eq!(
+        VM_INPUT,
+        ("vm-properties", "${{ vars.FARM_VM_PROPERTIES }}")
     );
 }
 
@@ -231,7 +250,7 @@ fn the_tool_is_built_from_komiras_sources_before_the_build() {
 fn no_buck2_runs_outside_buck2_farm_and_the_daemon_stops_after_the_build() {
     // Catches: a buck2 build outside the action (no watchdog, no `local: 0` check), or the
     // daemon's stop dropped or run only when the job went well.
-    let run = "\"$RUNNER_TEMP/bin/buck2\" build //:blackbox";
+    let run = "\"$RUNNER_TEMP/bin/buck2\" test //:blackbox";
     assert_eq!(
         problems_with(
             "      # The daemon outlives",
@@ -251,17 +270,41 @@ fn no_buck2_runs_outside_buck2_farm_and_the_daemon_stops_after_the_build() {
 }
 
 #[test]
-fn the_blackbox_target_builds_the_contract_suites() {
-    // Catches: //:blackbox pointed at fewer suites (a single test target, nothing), renamed, or
-    // defined twice, so the run a release waits for builds less than the suites.
+fn the_blackbox_target_tests_the_contract_suites_and_the_mojo_hello_in_a_vm() {
+    // Catches: //:blackbox pointed at fewer suites (the contract's alone, the VM test dropped, a
+    // single test target, nothing), renamed, or defined twice, so the run a release waits for
+    // tests less than the suites, and hello ships without its run under the real daemon; or the
+    // suite's tests named as plain dependencies (`test_deps`), which `buck2 test` builds and never
+    // runs; or //:blackbox_contract, farm-down mode's suite, holding the VM test (which cannot run
+    // off the farm, so every run in the mode would fail), other suites, or no tests to run.
     assert_eq!(target_problems(&root_buck()), Vec::<String>::new());
-    assert!(TARGET.contains("actual = \"//crates/hostkeeper-contract:test\""));
+    assert!(TARGET.contains("cargo_tests(\"hostkeeper-contract\") + ["));
+    assert!(TARGET.contains("\"//examples/hello/mojo:hello_vm\","));
+    assert!(TARGET.contains("    tests = cargo_tests(\"hostkeeper-contract\"),\n"));
     for (from, to) in [
         (
-            "//crates/hostkeeper-contract:test",
-            "//crates/hostkeeper-contract:lint",
+            "cargo_tests(\"hostkeeper-contract\") + [",
+            "cargo_tests(\"hostkeeper-hook\") + [",
+        ),
+        ("        \"//examples/hello/mojo:hello_vm\",\n", ""),
+        (
+            "    tests = cargo_tests(\"hostkeeper-contract\") + [",
+            "    test_deps = cargo_tests(\"hostkeeper-contract\") + [",
         ),
         ("name = \"blackbox\"", "name = \"black-box\""),
+        (
+            "    tests = cargo_tests(\"hostkeeper-contract\"),\n",
+            "    tests = cargo_tests(\"hostkeeper-contract\") + [\"//examples/hello/mojo:hello_vm\"],\n",
+        ),
+        (
+            "    tests = cargo_tests(\"hostkeeper-contract\"),\n",
+            "    test_deps = cargo_tests(\"hostkeeper-contract\"),\n",
+        ),
+        (
+            "    tests = cargo_tests(\"hostkeeper-contract\"),\n",
+            "    tests = cargo_tests(\"hostkeeper-hook\"),\n",
+        ),
+        ("name = \"blackbox_contract\"", "name = \"contract\""),
     ] {
         assert_eq!(
             target_problems(&with_in(&root_buck(), from, to)),
@@ -341,14 +384,14 @@ fn farm_down_mode_changes_exactly_the_five_steps_it_names() {
         [
             "Connect to the farm",
             "buck2 has the farm's workers",
-            "buck2 build //:blackbox on the farm, local 0"
+            "buck2 test //:blackbox on the farm, local 0"
         ]
     );
     assert_eq!(
         down_only,
         [
             "Say that the suites run on this runner, not on the farm",
-            "buck2 build //:blackbox on this runner, farm-down mode"
+            "buck2 test //:blackbox_contract on this runner, farm-down mode"
         ]
     );
     // The job itself, its permissions and its triggers do not depend on the variable.
@@ -363,28 +406,35 @@ fn farm_down_mode_changes_exactly_the_five_steps_it_names() {
 }
 
 #[test]
-fn the_mode_builds_the_same_target_locally_and_says_so() {
-    // Catches: the local build changed to another target, to a mode that is not local, or to a
-    // remote one (the run would pass without running the suites on this runner), and a summary
-    // that does not say the suites ran on a hosted runner and not the farm.
-    assert!(LOCAL_RUN.ends_with(
-        &format!(" {BUILD_ARGS}").replace("build ", "build -c buildrules_re.mode=local ")
-    ));
-    let local =
-        "        run: '\"$RUNNER_TEMP/bin/buck2\" build -c buildrules_re.mode=local //:blackbox'\n";
+fn the_mode_tests_the_contract_suites_locally_and_says_the_vm_test_did_not_run() {
+    // Catches: the local test changed to another target (the whole //:blackbox, whose VM test
+    // cannot be booked off the farm, so every run in the mode would fail; or a target that is not
+    // the contract suites), to a build (which runs no test), to a mode that is not local, or to a
+    // remote one (the run would pass without running the suites on this runner); and a summary
+    // that does not say the suites ran on a hosted runner and not the farm, or that hides that the
+    // VM test did not run.
+    assert_eq!(
+        LOCAL_RUN,
+        "\"$RUNNER_TEMP/bin/buck2\" test -c buildrules_re.mode=local //:blackbox_contract"
+    );
+    let local = "        run: '\"$RUNNER_TEMP/bin/buck2\" test -c buildrules_re.mode=local //:blackbox_contract'\n";
     for to in [
-        "        run: '\"$RUNNER_TEMP/bin/buck2\" build -c buildrules_re.mode=local //:ci'\n",
-        "        run: '\"$RUNNER_TEMP/bin/buck2\" build //:blackbox'\n",
-        "        run: '\"$RUNNER_TEMP/bin/buck2\" build -c buildrules_re.mode=remote //:blackbox'\n",
+        "        run: '\"$RUNNER_TEMP/bin/buck2\" test -c buildrules_re.mode=local //:blackbox'\n",
+        "        run: '\"$RUNNER_TEMP/bin/buck2\" test -c buildrules_re.mode=local //:ci'\n",
+        "        run: '\"$RUNNER_TEMP/bin/buck2\" build -c buildrules_re.mode=local //:blackbox_contract'\n",
+        "        run: '\"$RUNNER_TEMP/bin/buck2\" test //:blackbox_contract'\n",
+        "        run: '\"$RUNNER_TEMP/bin/buck2\" test -c buildrules_re.mode=remote //:blackbox_contract'\n",
     ] {
         let found = problems_with(local, to);
         assert!(found.contains(&down_problem()), "{to}: {found:?}");
     }
-    let says = "farm-down mode: the black-box suites (buck2 build //:blackbox) ran on a GitHub-hosted runner with local execution, not on the farm.";
-    assert_eq!(
-        problems_with(says, "the black-box suites ran."),
-        [down_problem()]
-    );
+    let says = "farm-down mode: the contract suites of the black-box tests (buck2 test //:blackbox_contract) ran on a GitHub-hosted runner with local execution, not on the farm, and the VM test of the Mojo hello did not run.";
+    for to in [
+        "the black-box suites ran.",
+        "farm-down mode: the contract suites of the black-box tests (buck2 test //:blackbox_contract) ran on a GitHub-hosted runner with local execution, not on the farm.",
+    ] {
+        assert_eq!(problems_with(says, to), [down_problem()], "{to}");
+    }
 }
 
 #[test]

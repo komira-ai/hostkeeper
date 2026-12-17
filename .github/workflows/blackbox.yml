@@ -1,9 +1,13 @@
-# The black-box suites a release waits for: `buck2 build //:blackbox` on the build farm, for every
-# push to main. `//:blackbox` (the root BUCK) is the contract tests of hostkeeper-contract: the
-# coordinator's wire (tests/coordinator_wire) and the daemon's heartbeat (tests/daemon_heartbeat),
-# each the real component through its external interface beside stand-ins for the others, run as
-# build actions on the farm. A test target's `.passed` marker exists only if every test of it
-# passed, so the build fails when one test fails.
+# The black-box suites a release waits for: `buck2 test //:blackbox` on the build farm, for every
+# push to main. `//:blackbox` (the root BUCK) is a test suite: the contract tests of
+# hostkeeper-contract, the coordinator's wire (tests/coordinator_wire) and the daemon's heartbeat
+# (tests/daemon_heartbeat), each the real component through its external interface beside
+# stand-ins for the others; and the Mojo hello installed, updated and rolled back by the real
+# daemon as root in a VM of the farm (examples/hello/mojo/BUCK, `hello_vm`). The run fails when
+# one test fails. The VM test books its VM by the farm's words for it, the organisation's variable
+# FARM_VM_PROPERTIES, which farm-connect writes as `[komira_re] vm_properties`; while it is unset
+# the suite is incompatible and the run fails by its name, so no commit is released without the
+# VM test, but in farm-down mode (below).
 #
 # release.yml releases a commit only once this workflow, ci and artifacts each have a successful
 # push run on main for it (`release plan` and `release locate`, REQUIRED_WORKFLOWS of
@@ -14,24 +18,25 @@
 #
 # One switch changes where the suites run, and it is for a farm outage alone: the repository
 # variable RELEASE_FARM_DOWN. It is off by default: unset, empty or any value but exactly `true`
-# is the farm path described below. While it is exactly `true`, the same `buck2 build
-# //:blackbox` runs on this job's GitHub-hosted runner with local execution (`-c
+# is the farm path described below. While it is exactly `true`, `buck2 test //:blackbox_contract`
+# (the root BUCK: the contract suites of `//:blackbox` without the VM test, which only the farm can
+# book a VM for) runs on this job's GitHub-hosted runner with local execution (`-c
 # buildrules_re.mode=local`, which buildrules refuses beside any remote-execution setting), the
 # job does not join the farm's network and the farm's workers are not checked, and the run's step
-# summary says that the suites ran on a GitHub-hosted runner and not on the farm. The run is still
-# the gate: a test target's `.passed` marker exists only if every test of it passed, so a failing
-# test fails the build and the run. Switch the variable off when the farm answers again: it is a
-# remedy for the outage, and a run in the mode is not a run on the farm. No input and no other
-# variable changes the job, and the planner and REQUIRED_WORKFLOWS stay as they are.
+# summary says that the contract suites ran on a GitHub-hosted runner and not on the farm, and that
+# the VM test of the Mojo hello did not run. The run is still the gate for those suites: a failing
+# test fails the run. Switch the variable off when the farm answers again: it is a remedy for the
+# outage, and a run in the mode is not a run on the farm. No input and no other variable changes
+# the job, and the planner and REQUIRED_WORKFLOWS stay as they are.
 #
-# It runs on a push to main alone: no pull request (ci.yml stays the pull-request gate, farm.yml
-# builds the same tests there, advisory), no `paths` filter (a commit without a run of this
-# workflow is never released), and no `workflow_dispatch` (the planner reads push runs alone). No
-# run cancels another: each commit needs its own.
+# It runs on a push to main alone: no pull request (ci.yml stays the pull-request gate; farm.yml
+# builds there, advisory, and runs no test of this suite, the VM test included), no `paths` filter
+# (a commit without a run of this workflow is never released), and no `workflow_dispatch` (the
+# planner reads push runs alone). No run cancels another: each commit needs its own.
 #
 # On the farm path, the farm is reached as farm.yml reaches it: komira's farm-connect action,
 # pinned by commit, joins the farm's private network with this job's OIDC token (the one use of its
-# `id-token: write`) and writes the farm's buckconfig from the organisation's variables; the build
+# `id-token: write`) and writes the farm's buckconfig from the organisation's variables; the test
 # is a step of komira's buck2-farm action at the same commit (its watchdog ends and runs again a
 # run hung on a dead connection to the farm, and it fails a run whose summary does not say
 # `local: 0`), with the tool assert_remote built here from komira's sources at that commit. The
@@ -146,7 +151,7 @@ jobs:
       - name: Say that the suites run on this runner, not on the farm
         if: ${{ vars.RELEASE_FARM_DOWN == 'true' }}
         timeout-minutes: 5
-        run: 'printf ''%s\n\n%s\n'' "## blackbox: farm-down mode" "farm-down mode: the black-box suites (buck2 build //:blackbox) ran on a GitHub-hosted runner with local execution, not on the farm. The repository variable RELEASE_FARM_DOWN is true; switch it off when the farm answers again." >> "$GITHUB_STEP_SUMMARY"'
+        run: 'printf ''%s\n\n%s\n'' "## blackbox: farm-down mode" "farm-down mode: the contract suites of the black-box tests (buck2 test //:blackbox_contract) ran on a GitHub-hosted runner with local execution, not on the farm, and the VM test of the Mojo hello did not run. The repository variable RELEASE_FARM_DOWN is true; switch it off when the farm answers again." >> "$GITHUB_STEP_SUMMARY"'
       - name: Connect to the farm
         if: ${{ vars.RELEASE_FARM_DOWN != 'true' }}
         timeout-minutes: 30
@@ -158,27 +163,29 @@ jobs:
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
+          vm-properties: ${{ vars.FARM_VM_PROPERTIES }}
       # `buck2 audit config` of the worker property set that .buckconfig hands to buildrules
       # (crates/xtask/src/farm.rs): it reads buck2's configuration and builds nothing.
       - name: buck2 has the farm's workers
         if: ${{ vars.RELEASE_FARM_DOWN != 'true' }}
         timeout-minutes: 10
         run: cargo xtask farm-workers --buck2 "$RUNNER_TEMP/bin/buck2"
-      - name: buck2 build //:blackbox on the farm, local 0
+      - name: buck2 test //:blackbox on the farm, local 0
         if: ${{ vars.RELEASE_FARM_DOWN != 'true' }}
         timeout-minutes: 150
         uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
-          args: build //:blackbox
-      # The same build as the farm path's, executed on this runner. buildrules' local mode refuses
-      # a remote-execution endpoint or worker set, so nothing runs remotely; a failing test fails
-      # the build, as on the farm.
-      - name: buck2 build //:blackbox on this runner, farm-down mode
+          args: test //:blackbox
+      # The contract suites alone, executed on this runner: buildrules' local mode refuses a
+      # remote-execution endpoint or worker set, so nothing runs remotely, and a VM is booked only on
+      # the farm, so the VM test of the Mojo hello does not run in this mode (the summary says so).
+      # A failing test fails the run, as on the farm.
+      - name: buck2 test //:blackbox_contract on this runner, farm-down mode
         if: ${{ vars.RELEASE_FARM_DOWN == 'true' }}
         timeout-minutes: 150
-        run: '"$RUNNER_TEMP/bin/buck2" build -c buildrules_re.mode=local //:blackbox'
+        run: '"$RUNNER_TEMP/bin/buck2" test -c buildrules_re.mode=local //:blackbox_contract'
       # The daemon outlives the steps that started it: stop it however the job went.
       - name: Stop buck2's daemon
         if: ${{ always() && steps.buck2-check.outcome == 'success' }}

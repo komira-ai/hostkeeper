@@ -7,7 +7,8 @@
 # answers are the Rust program's, byte for byte in their bodies:
 #
 #   GET /readyz    200 "ready\n", or 503 "not ready\n" with `--fail-ready`
-#   GET /version   200 "<version>\n"
+#   GET /version   200 "<version>\n" (`served_version`, or the version
+#                  `serve_as` is given)
 #   other GET      404 "not found\n"
 #   other method   405 "method not allowed\n"
 #
@@ -55,6 +56,15 @@ def text_response(status: Int, body: String) -> HttpResponse:
 def answer(is_get: Bool, path: String, fail_ready: Bool) -> HttpResponse:
     """The answer to a request with this method (`GET` or not) and path (its
     query already cut off)."""
+    return answer_as(is_get, path, served_version(fail_ready), fail_ready)
+
+
+def answer_as(
+    is_get: Bool, path: String, version: String, fail_ready: Bool
+) -> HttpResponse:
+    """`answer` with `version` as the body of `GET /version`, whatever the
+    build: the test build `hello-e2e` (`hello/packaged.mojo`) answers the
+    version of its package's file this way."""
     if not is_get:
         return text_response(405, "method not allowed\n")
     if path == "/readyz":
@@ -62,22 +72,27 @@ def answer(is_get: Bool, path: String, fail_ready: Bool) -> HttpResponse:
             return text_response(503, "not ready\n")
         return text_response(200, "ready\n")
     if path == "/version":
-        return text_response(200, served_version(fail_ready) + "\n")
+        return text_response(200, version + "\n")
     return text_response(404, "not found\n")
 
 
 struct Hello(RequestDispatcher):
     """The dispatcher `http_server` hands each parsed request to."""
 
+    var version: String
+    """The body of `GET /version`, without its line end."""
     var fail_ready: Bool
 
-    def __init__(out self, fail_ready: Bool):
+    def __init__(out self, version: String, fail_ready: Bool):
+        self.version = version
         self.fail_ready = fail_ready
 
     def dispatch[
         RT: Runtime
     ](mut self, mut reactor: Reactor[RT.Sink], var req: HttpRequest) raises -> HttpResponse:
-        return answer(req.method == HttpMethod.get(), req.path, self.fail_ready)
+        return answer_as(
+            req.method == HttpMethod.get(), req.path, self.version, self.fail_ready
+        )
 
 
 comptime _Rt = BlockingRuntime[NoopSink]
@@ -97,6 +112,11 @@ def serve(port: Int, fail_ready: Bool) -> Int:
     status: 1, since the server only ever stops on a failure. Says on standard
     error where it serves (the port the system chose for port 0), or why it
     cannot listen."""
+    return serve_as(port, served_version(fail_ready), fail_ready)
+
+
+def serve_as(port: Int, version: String, fail_ready: Bool) -> Int:
+    """`serve`, answering `GET /version` with `version` (`answer_as`)."""
     var server: HttpServer[]
     try:
         server = listen(port)
@@ -112,10 +132,10 @@ def serve(port: Int, fail_ready: Bool) -> Int:
     except:
         pass
     print(
-        "hello ", served_version(fail_ready), ": serving on 127.0.0.1:", bound,
+        "hello ", version, ": serving on 127.0.0.1:", bound,
         sep="", file=FileDescriptor(2),
     )
-    var dispatcher = Hello(fail_ready)
+    var dispatcher = Hello(version, fail_ready)
     try:
         while True:
             _ = server.serve_one_iteration_dispatch[Hello, _Rt](

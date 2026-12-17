@@ -1,6 +1,7 @@
 //! The programs under test of the privileged tests, each taken by path
 //! (`hostkeeper_testkit::programs`): the program cargo built for its role, which only forwards to
-//! the shipped program's command line, unless the crate's programs file names another build's.
+//! the shipped program's command line, unless the crate's programs file, or one beside the test
+//! binary ([`programs_file`]), names another build's.
 //!
 //! - `coordinator`: `hostkeeper-coordinator` (`hostkeeper-privileged-coordinator`);
 //! - `daemon`: `hostkeeper` (`hostkeeper-device-daemon`);
@@ -23,6 +24,20 @@ use hostkeeper_testkit::programs::{ProgramError, program};
 /// there. Nothing of the repository writes it; a run that judges another build writes it first.
 pub const PROGRAMS_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/programs.toml");
 
+/// The name of the programs file a test binary reads from its own directory in place of
+/// [`PROGRAMS_FILE`], when it is there: the VM test's package (`tests/hello_vm.rs`) puts its
+/// binary and this file side by side, as no path a build baked into the binary is in the guest.
+pub const BESIDE_THE_TEST: &str = "programs.toml";
+
+/// The programs file a test reads: [`BESIDE_THE_TEST`] in the directory of `exe` when it is a
+/// file there, else [`PROGRAMS_FILE`].
+pub fn programs_file(exe: &Path) -> PathBuf {
+    exe.parent()
+        .map(|dir| dir.join(BESIDE_THE_TEST))
+        .filter(|beside| beside.is_file())
+        .unwrap_or_else(|| PathBuf::from(PROGRAMS_FILE))
+}
+
 /// The roles of the privileged tests, each with the program cargo built for it.
 pub const ROLES: [(&str, &str); 4] = [
     (
@@ -42,12 +57,14 @@ pub fn by_file(file: &Path, role: &str) -> Result<PathBuf, ProgramError> {
     program(file, &ROLES, role)
 }
 
-/// The path of the program under test `role`, by [`PROGRAMS_FILE`].
+/// The path of the program under test `role`, by the programs file of this test binary
+/// ([`programs_file`]).
 ///
 /// # Panics
 /// When there is none: the test fails with the refusal, which names the role and the path.
 pub fn under_test(role: &str) -> String {
-    by_file(Path::new(PROGRAMS_FILE), role)
+    let exe = std::env::current_exe().unwrap_or_else(|e| panic!("the test binary's path: {e}"));
+    by_file(&programs_file(&exe), role)
         .unwrap_or_else(|why| panic!("{why}"))
         .display()
         .to_string()

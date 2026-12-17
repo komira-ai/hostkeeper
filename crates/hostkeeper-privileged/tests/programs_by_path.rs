@@ -12,7 +12,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use hostkeeper_testkit::Scratch;
-use programs::{ROLES, by_file};
+use programs::{BESIDE_THE_TEST, PROGRAMS_FILE, ROLES, by_file, programs_file};
 
 fn scratch(name: &str) -> Scratch {
     Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a scratch directory")
@@ -98,4 +98,23 @@ fn a_daemon_that_is_missing_is_refused_by_name() {
             missing.display()
         )
     );
+}
+
+/// Proves: a programs file beside the test binary is the one its tests read, and with none there
+/// (or a directory of that name) the crate's is.
+///
+/// Catches: the VM test's package, whose programs file sits beside its binary, judged against the
+/// paths the build baked in, which are not in the guest; and a test binary on a CI host reading
+/// a file that is no programs file.
+#[test]
+fn a_programs_file_beside_the_test_binary_is_read_in_place_of_the_crates() {
+    let dir = scratch("programs-beside");
+    let exe = dir.path().join("hello_vm");
+    assert_eq!(programs_file(&exe), PathBuf::from(PROGRAMS_FILE));
+    fs::create_dir(dir.path().join(BESIDE_THE_TEST)).expect("a directory of that name");
+    assert_eq!(programs_file(&exe), PathBuf::from(PROGRAMS_FILE));
+    fs::remove_dir(dir.path().join(BESIDE_THE_TEST)).expect("removed");
+    fs::write(dir.path().join(BESIDE_THE_TEST), "").expect("the file");
+    assert_eq!(programs_file(&exe), dir.path().join(BESIDE_THE_TEST));
+    assert_eq!(programs_file(Path::new("/")), PathBuf::from(PROGRAMS_FILE));
 }
