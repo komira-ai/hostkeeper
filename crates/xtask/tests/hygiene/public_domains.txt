@@ -54,6 +54,10 @@ ubuntu.com
 launchpad.net
 launchpadcontent.net
 canonical.com
+# Launchpad's file store, which keeps every build's files after the archive's pool drops them: the
+# service-manager contract's guest packages of an update the pool no longer holds are pinned from
+# it (crates/hostkeeper-privileged/BUCK).
+launchpadlibrarian.net
 
 # Mirrors of Canonical's archive and release sites run by others, which the network-install jobs
 # fetch the pinned packages (.github/debs) and the pinned ISOs from when Canonical's names do not
