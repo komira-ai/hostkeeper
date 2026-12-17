@@ -1,6 +1,6 @@
 """The parts of the service-manager contract's VM tests (BUCK): the driver of one case, and a guest package written again with gzip.
 
-`contract_driver(name, bin, case)`: the contract (`tests/bin/service_manager_contract/`) as the driver of one case's `blackbox_test`. buildrules'
+`contract_driver(name, bin, case_name)`: the contract (`tests/bin/service_manager_contract/`) as the driver of one case's `blackbox_test`. buildrules'
 black-box runner runs a driver with one argument, the root the packages were put onto (`/` in a VM), so the case is in the name the program is
 started by: the driver is a directory that holds the contract under the name `hostkeeper-service-manager-contract-<case>`, which the program reads
 its case from, and beside it the two programs it runs, `hostkeeper-selfupdate-daemon` and `hostkeeper-slot-service`, which it finds beside its own
@@ -25,11 +25,11 @@ def _driver_impl(ctx):
             ", ".join(missing),
             ", ".join(sorted(outputs.keys())),
         ))
-    driver = "{}-{}".format(_CONTRACT, ctx.attrs.case)
+    driver = "{}-{}".format(_CONTRACT, ctx.attrs.case_name)
     files = {driver: outputs[_CONTRACT]}
     for name in _BESIDE:
         files[name] = outputs[name]
-    directory = ctx.actions.copied_dir(ctx.label.name, files)
+    directory = ctx.actions.copied_dir("driver", files)
     return [
         DefaultInfo(default_output = directory),
         RunInfo(args = cmd_args(directory.project(driver), hidden = [directory])),
@@ -37,17 +37,17 @@ def _driver_impl(ctx):
 
 contract_driver = rule(
     impl = _driver_impl,
-    doc = "The contract as the driver of the case `case`: `hostkeeper-service-manager-contract-<case>` in a directory with the two programs it runs.",
+    doc = "The contract as the driver of the case `case_name`: `hostkeeper-service-manager-contract-<case>` in a directory with the two programs it runs.",
     attrs = {
         # This package's binaries (`:bin`): the contract and the two programs among its default outputs.
         "bin": attrs.dep(),
         # The case, as the contract's `--case` names it.
-        "case": attrs.string(),
+        "case_name": attrs.string(),
     },
 )
 
 def _deb_gzip_impl(ctx):
-    out = ctx.actions.declare_output(ctx.label.name + ".deb")
+    out = ctx.actions.declare_output("package.deb")
     ctx.actions.run(
         cmd_args(ctx.attrs._xtask[RunInfo], "deb-gzip", "--deb", ctx.attrs.deb, "--out", out.as_output()),
         category = "deb_gzip",

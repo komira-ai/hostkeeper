@@ -101,8 +101,9 @@ program(
     exe = "xtask",
 )
 
-# The cases, as the contract's `--case` names them; each is the driver `:<case>_driver` and the test
-# `:service_manager_contract_<case>` (the name with `_` for `-`). Sorted.
+# The cases, as the contract's `--case` names them; each is the driver
+# `:service_manager_contract_<case>_driver` and the test `:service_manager_contract_<case>`
+# (the name with `_` for `-`). Sorted.
 _CASES = [
     "force-over-half-done",
     "hookless-force",
@@ -114,7 +115,7 @@ _CASES = [
     contract_driver(
         name = "service_manager_contract_{}_driver".format(case.replace("-", "_")),
         bin = ":bin",
-        case = case,
+        case_name = case,
     )
     for case in _CASES
 ]
