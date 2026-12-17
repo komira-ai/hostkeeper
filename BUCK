@@ -207,10 +207,13 @@ doc_examples(
 # (tests/coordinator_wire) and the daemon's heartbeat (tests/daemon_heartbeat), each the real
 # component through its external interface beside stand-ins for the others.
 #
-# Not here yet, each waiting on a runner capability that does not exist: the daemon's
-# service-manager contract (crates/hostkeeper-privileged/BUCK says what its four cases wait on: a
-# Linux VM job), and any Mac leg (a farm Mac action has no loopback network and is not root, and
-# launchd's system domain needs root). Each joins this target once it can run on the farm.
+# Not here yet: the daemon's service-manager contract, four `blackbox_test`s that each book a
+# Linux VM (crates/hostkeeper-privileged/BUCK, `:service_manager_contract_<case>`), which a
+# `buck2 build` of this target would not run (a build of a VM test runs only its image check): a
+# release runs them once blackbox.yml runs `buck2 test` of them with the farm's
+# `[buildrules_re] vm_properties`, which it does not; and any Mac leg (a farm Mac action has no
+# loopback network and is not root, and launchd's system domain needs root), which waits on a
+# runner capability that does not exist.
 alias(
     name = "blackbox",
     actual = "//crates/hostkeeper-contract:test",

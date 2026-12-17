@@ -121,6 +121,30 @@ pub fn refusal(case: &str) -> Option<String> {
         })
 }
 
+/// What `systemctl is-system-running` answers while systemd is still starting the system.
+const STARTING: &[&str] = &["initializing", "starting"];
+
+/// The first check of every case: systemd, the VM's PID 1, has finished starting the system and
+/// answers `systemctl is-system-running` with `running`, so no unit of the VM failed. Looks while
+/// it answers that it is still starting, at most [`LOOKS`] times; fails the case with any other
+/// answer.
+pub fn system_running() {
+    let mut said = String::new();
+    wait_until("systemd finishes starting the VM", || {
+        // It exits non-zero for every answer but `running`, so its answer is read, not its status.
+        let out = Command::new(SYSTEMCTL)
+            .arg("is-system-running")
+            .output()
+            .unwrap_or_else(|e| panic!("run {SYSTEMCTL} is-system-running: {e}"));
+        said = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        !STARTING.contains(&said.as_str())
+    });
+    assert_eq!(
+        said, "running",
+        "{SYSTEMCTL} is-system-running: the VM's systemd is not `running`"
+    );
+}
+
 /// Looks with `done` until it holds, at most [`LOOKS`] times; fails the case naming `what`.
 #[track_caller]
 pub fn wait_until(what: &str, mut done: impl FnMut() -> bool) {

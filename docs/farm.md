@@ -102,12 +102,17 @@ again; a commit released in the mode stays released. The workflow lint
 (`crates/xtask/tests/workflows/blackbox.rs`, `mac_farm.rs`) allows exactly this switch: the five
 steps of `blackbox.yml` and the two conditions of the compile jobs, and nothing wider.
 
-What waits to join `//:blackbox`, each on a runner capability that does not exist yet:
+What waits to join `//:blackbox`:
 
 - The daemon's service-manager contract (`crates/hostkeeper-privileged/tests/bin/service_manager_contract`):
-  four cases, each as root in a throwaway Linux VM whose PID 1 is systemd. They wait for the
-  farm's Linux VM job (`crates/hostkeeper-privileged/BUCK` names the steps).
-- A Mac leg. A farm Mac action has no loopback network (both suites bind loopback listeners) and
+  four cases, each as root in a throwaway Linux VM whose PID 1 is systemd. Each is a buildrules
+  `blackbox_test` that books a VM of the farm's Linux guest
+  (`//crates/hostkeeper-privileged:service_manager_contract_<case>`, with `_` for `-`), and that
+  is incompatible while `[buildrules_re] vm_properties`, the farm's words for booking a VM, is
+  unset, as it is in this repository. A `buck2 build` of a VM test runs only the check that its
+  guest image's reference is its manifest's; the case runs under `buck2 test` with that key set,
+  which `blackbox.yml` does not do yet.
+- A Mac leg, which waits on a runner capability that does not exist yet. A farm Mac action has no loopback network (both suites bind loopback listeners) and
   is not root (launchd's system domain, which the daemon drives, needs root); the Mac's device
   tests stay in `release.yml`'s beta stage until the farm's macOS VM job can run them.
 

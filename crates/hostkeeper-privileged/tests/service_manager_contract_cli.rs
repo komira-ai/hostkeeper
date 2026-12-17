@@ -1,11 +1,16 @@
 //! The command line of the service-manager contract's program, `hostkeeper-service-manager-contract`
 //! (`tests/bin/service_manager_contract/`), run as the user that is not root that the
-//! pull-request set runs as: what it takes, the cases it names, and its refusal of a host it may
-//! not change, for every case, before anything else. The cases themselves need root in a
+//! pull-request set runs as: what it takes in both its forms (`--case <case>`, and the black-box
+//! runner's, the case in the name it is started by and the guest's root as its one argument), the
+//! cases it names, and its refusal of a host it may not change, for every case, before anything
+//! else. The cases themselves need root in a
 //! throwaway VM (`BUCK` says what they wait on); this file runs none of them, and it fails, never
 //! skips, when it is run as root, so a root shell never starts a case through it.
 
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+
+use hostkeeper_testkit::Scratch;
 
 /// The program under test, built by cargo with the crate's tests.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_hostkeeper-service-manager-contract");
@@ -21,24 +26,44 @@ const CASES: &[&str] = &[
 
 /// The program run with `args`, from a user that is not root.
 fn run(args: &[&str]) -> Output {
+    run_as(Path::new(PROGRAM), args)
+}
+
+/// The program at `program` (a copy of it under another name, or itself) run with `args`, from a
+/// user that is not root.
+fn run_as(program: &Path, args: &[&str]) -> Output {
     assert!(
         !rustix::process::geteuid().is_root(),
         "this test runs as a user that is not root, as the pull-request set does: as root the \
          program would start a case on this host"
     );
-    Command::new(PROGRAM)
+    Command::new(program)
         .args(args)
         .output()
-        .unwrap_or_else(|e| panic!("run {PROGRAM}: {e}"))
+        .unwrap_or_else(|e| panic!("run {}: {e}", program.display()))
+}
+
+/// The usage the program prints for a command line it refuses: both forms, each listing every
+/// case.
+fn usage() -> String {
+    let cases = CASES.join("|");
+    format!("usage: {NAME} --case <{cases}>\n       {NAME}-<{cases}> /\n")
+}
+
+/// A copy of the program named `name` in `dir`, as the black-box runner's driver directory holds
+/// it.
+fn copy_named(dir: &Path, name: &str) -> PathBuf {
+    let copy = dir.join(name);
+    std::fs::copy(PROGRAM, &copy).unwrap_or_else(|e| panic!("copy {PROGRAM}: {e}"));
+    copy
 }
 
 /// Proves: a command line that names no case the program has (no arguments, `--case` alone, an
-/// unknown case, a case without `--case`, a case with a word after it) is a usage error, exit 2,
-/// whose one line lists every case, and the program says nothing else and checks nothing of the
-/// host.
+/// unknown case, a case without `--case`, a case with a word after it, and the root alone when
+/// the program's own name names no case) is a usage error, exit 2, whose usage gives both forms,
+/// each listing every case, and the program says nothing else and checks nothing of the host.
 #[test]
 fn a_command_line_without_one_known_case_is_a_usage_error_naming_every_case() {
-    let usage = format!("usage: {NAME} --case <{}>\n", CASES.join("|"));
     let lines: &[&[&str]] = &[
         &[],
         &["--case"],
@@ -46,12 +71,63 @@ fn a_command_line_without_one_known_case_is_a_usage_error_naming_every_case() {
         &["hookless-force"],
         &["--case", "hookless-force", "again"],
         &["--case", "HOOKLESS-FORCE"],
+        &["/"],
+        &["--case", "hookless-force", "/"],
     ];
     for args in lines {
         let out = run(args);
         assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");
-        assert_eq!(String::from_utf8_lossy(&out.stderr), usage, "{args:?}");
+        assert_eq!(String::from_utf8_lossy(&out.stderr), usage(), "{args:?}");
         assert_eq!(String::from_utf8_lossy(&out.stdout), "", "{args:?}");
+    }
+}
+
+/// Proves: started by the name `hostkeeper-service-manager-contract-<case>` with the guest's root
+/// `/` as its one argument, as buildrules' black-box runner starts a VM test's driver, the program
+/// runs the case its name names, which it refuses here, exit 3, naming that case; started so with
+/// a root that is not `/`, with no argument or with two, or by a name that names no case (an
+/// unknown case, the case without its `-`, the case in capitals), it is a usage error, exit 2.
+///
+/// Catches: a driver whose case is lost on the way to the guest (every VM test running one case,
+/// or none), and the cases run against a root other than the guest's, where its packages are not.
+#[test]
+fn started_by_a_case_name_with_the_guest_root_the_program_runs_that_case() {
+    let scratch = Scratch::under(
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        "contract-runner-form",
+    )
+    .expect("create the scratch directory");
+    for &case in CASES {
+        let driver = copy_named(scratch.path(), &format!("{NAME}-{case}"));
+        let out = run_as(&driver, &["/"]);
+        assert_eq!(out.status.code(), Some(3), "{case}: {out:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            format!(
+                "{NAME}: {case}: refused: it runs only as root (effective uid 0), in a throwaway \
+                 VM\n"
+            ),
+            "{case}"
+        );
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "", "{case}");
+        for args in [&["/srv"][..], &[], &["/", "/"]] {
+            let out = run_as(&driver, args);
+            assert_eq!(out.status.code(), Some(2), "{case} {args:?}: {out:?}");
+            assert_eq!(
+                String::from_utf8_lossy(&out.stderr),
+                usage(),
+                "{case} {args:?}"
+            );
+        }
+    }
+    for name in [
+        format!("{NAME}-no-such-case"),
+        format!("{NAME}hookless-force"),
+        format!("{NAME}-HOOKLESS-FORCE"),
+    ] {
+        let out = run_as(&copy_named(scratch.path(), &name), &["/"]);
+        assert_eq!(out.status.code(), Some(2), "{name}: {out:?}");
+        assert_eq!(String::from_utf8_lossy(&out.stderr), usage(), "{name}");
     }
 }
 

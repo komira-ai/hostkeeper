@@ -19,9 +19,14 @@
 //!
 //! ```text
 //! hostkeeper-service-manager-contract --case <case>
+//! hostkeeper-service-manager-contract-<case> /
 //! ```
 //!
-//! A command line that names no case below exits 2 with the usage, which lists the cases.
+//! The second form is how buildrules' black-box runner runs it as the driver of one case's VM
+//! test (`crates/hostkeeper-privileged/BUCK`): the runner gives a driver one argument, the root
+//! the test's packages were put onto, which in a VM is the guest's own, `/`; so the case is in
+//! the name the program is started by, and the root must be `/`, where the cases act. A command
+//! line that names no case below in either form exits 2 with the usage, which lists the cases.
 //!
 //! The cases (each says what it checks in [`cases`] and [`os_updates`]):
 //!
@@ -40,7 +45,9 @@
 //! service manager or `systemd-detect-virt --vm` finds no VM, and a host that is not fresh
 //! (the slot service's state directory or the case's directory is there already): it writes to
 //! the host's dpkg database, its unit directories and `/etc/apt`, which only a throwaway VM may
-//! have written. Every wait is a bounded number of looks at an explicit condition: a heartbeat
+//! have written. Its first check, before a case starts, is that systemd has finished starting
+//! the VM and answers `systemctl is-system-running` with `running` ([`rig::system_running`]):
+//! systemd is the VM's PID 1 and no unit of it failed. Every wait is a bounded number of looks at an explicit condition: a heartbeat
 //! count, a verdict, a file the fixture writes; nothing is asserted about time. A failed check
 //! panics with what it saw, so the program exits non-zero; it exits 0 when the case held.
 //!
@@ -62,6 +69,8 @@ const PROGRAM: &str = "hostkeeper-service-manager-contract";
 const EXIT_USAGE: u8 = 2;
 /// The exit status of a host this program refuses to run a case on ([`rig::refusal`]).
 const EXIT_REFUSED: u8 = 3;
+/// The root the black-box runner gives the driver of a VM test: the guest's own.
+const GUEST_ROOT: &str = "/";
 
 /// A case: the name `--case` takes, and what runs it.
 type Case = (&'static str, fn(&Programs));
@@ -103,21 +112,42 @@ impl Programs {
     }
 }
 
-fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let case = match args.as_slice() {
-        [flag, name] if flag == "--case" => CASES.iter().find(|(case, _)| *case == name.as_str()),
+/// The case of the command line `args` of the program started by the name `started_as`: the
+/// case `--case` names, or the case the name `hostkeeper-service-manager-contract-<case>` names
+/// when the one argument is the guest's root (the black-box runner's form). `None` for any other
+/// command line.
+fn chosen(started_as: &str, args: &[String]) -> Option<&'static Case> {
+    let find = |name: &str| CASES.iter().find(|(case, _)| *case == name);
+    match args {
+        [flag, name] if flag == "--case" => find(name),
+        [root] if root == GUEST_ROOT => Path::new(started_as)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_prefix(PROGRAM))
+            .and_then(|rest| rest.strip_prefix('-'))
+            .and_then(find),
         _ => None,
-    };
-    let Some((name, run)) = case else {
-        let names: Vec<&str> = CASES.iter().map(|(case, _)| *case).collect();
-        eprintln!("usage: {PROGRAM} --case <{}>", names.join("|"));
+    }
+}
+
+fn main() -> ExitCode {
+    let mut args = std::env::args();
+    let started_as = args.next().unwrap_or_default();
+    let args: Vec<String> = args.collect();
+    let Some((name, run)) = chosen(&started_as, &args) else {
+        let names = CASES
+            .iter()
+            .map(|(case, _)| *case)
+            .collect::<Vec<_>>()
+            .join("|");
+        eprintln!("usage: {PROGRAM} --case <{names}>\n       {PROGRAM}-<{names}> {GUEST_ROOT}");
         return ExitCode::from(EXIT_USAGE);
     };
     if let Some(why) = rig::refusal(name) {
         eprintln!("{PROGRAM}: {name}: refused: {why}");
         return ExitCode::from(EXIT_REFUSED);
     }
+    rig::system_running();
     let exe = std::env::current_exe().unwrap_or_else(|e| panic!("{PROGRAM}: its own path: {e}"));
     run(&Programs::beside(&exe));
     println!("{PROGRAM}: {name}: held");
