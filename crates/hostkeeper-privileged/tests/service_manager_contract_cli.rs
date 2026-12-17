@@ -29,7 +29,7 @@ fn run(args: &[&str]) -> Output {
     run_as(Path::new(PROGRAM), args)
 }
 
-/// The program at `program` (a copy of it under another name, or itself) run with `args`, from a
+/// The program at `program` (a link to it under another name, or itself) run with `args`, from a
 /// user that is not root.
 fn run_as(program: &Path, args: &[&str]) -> Output {
     assert!(
@@ -50,12 +50,14 @@ fn usage() -> String {
     format!("usage: {NAME} --case <{cases}>\n       {NAME}-<{cases}> /\n")
 }
 
-/// A copy of the program named `name` in `dir`, as the black-box runner's driver directory holds
-/// it.
-fn copy_named(dir: &Path, name: &str) -> PathBuf {
-    let copy = dir.join(name);
-    std::fs::copy(PROGRAM, &copy).unwrap_or_else(|e| panic!("copy {PROGRAM}: {e}"));
-    copy
+/// The program under the name `name` in `dir`, as the black-box runner's driver directory holds
+/// it: a link to it, since the program reads its case from the name it is started by. A link, not
+/// a copy, so that no file is open for writing when another test thread starts a process (which
+/// would make the copy's start fail as busy).
+fn named(dir: &Path, name: &str) -> PathBuf {
+    let link = dir.join(name);
+    std::os::unix::fs::symlink(PROGRAM, &link).unwrap_or_else(|e| panic!("link {PROGRAM}: {e}"));
+    link
 }
 
 /// Proves: a command line that names no case the program has (no arguments, `--case` alone, an
@@ -98,7 +100,7 @@ fn started_by_a_case_name_with_the_guest_root_the_program_runs_that_case() {
     )
     .expect("create the scratch directory");
     for &case in CASES {
-        let driver = copy_named(scratch.path(), &format!("{NAME}-{case}"));
+        let driver = named(scratch.path(), &format!("{NAME}-{case}"));
         let out = run_as(&driver, &["/"]);
         assert_eq!(out.status.code(), Some(3), "{case}: {out:?}");
         assert_eq!(
@@ -125,7 +127,7 @@ fn started_by_a_case_name_with_the_guest_root_the_program_runs_that_case() {
         format!("{NAME}hookless-force"),
         format!("{NAME}-HOOKLESS-FORCE"),
     ] {
-        let out = run_as(&copy_named(scratch.path(), &name), &["/"]);
+        let out = run_as(&named(scratch.path(), &name), &["/"]);
         assert_eq!(out.status.code(), Some(2), "{name}: {out:?}");
         assert_eq!(String::from_utf8_lossy(&out.stderr), usage(), "{name}");
     }
