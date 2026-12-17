@@ -14,8 +14,8 @@
 // The reasons come from two places, so that what one says is never lost to the other:
 // - every alert of Alerts.List of a kind that says the host is not healthy (a halt, a duplicate
 //   identity, a failed canary, a silent host, a trusted root, a failed prerequisite, a hardware
-//   fault, a capacity regressed, a failing storage, an unexpected reboot, a missing BMC) that names
-//   the host (`hostId`), and
+//   fault, a capacity regressed, a failing storage, an unexpected reboot, a source not monitored, a
+//   missing BMC) that names the host (`hostId`), and
 // - the host's own services as Hosts.Get or Hosts.List answers them: a halt the host holds or
 //   reported, a failed last update, a service that reports itself unhealthy.
 // An alert that is acknowledged is still derived, so it stays a reason; two findings of one kind
@@ -72,16 +72,17 @@ function haltReport(view) {
 // The kinds of alert that say a host is not healthy. The others that name a host are an
 // operator's state or wait for an operator (a hold on a bad version, an exclusion with abandon, an
 // enrollment or a renewal waiting for approval): the alerts strip shows them, and they are no
-// reason here. A kind this page does not know is no reason either. The five kinds the coordinator
-// derives from a host's hardware event log and capacity reports (a hardware fault, a capacity
-// regressed, a failing storage, an unexpected reboot, a missing BMC) are reasons, and so is a host
-// the job server refuses every job that waits for it; the kinds of a service that is unhealthy or
-// of a host that is not monitored are not yet.
+// reason here. A kind this page does not know is no reason either. The kinds the coordinator
+// derives from a host's hardware event log, capacity reports and source states (a hardware fault,
+// a capacity regressed, a failing storage, an unexpected reboot, a source of hardware events not
+// monitored, a missing BMC) are reasons, and so is a host the job server refuses every job that
+// waits for it; the kinds of a service that is unhealthy are not yet.
 const HEALTH_ALERTS = [
   "ALERT_KIND_HALT", "ALERT_KIND_DUPLICATE", "ALERT_KIND_FAILED_CANARY", "ALERT_KIND_SILENT_HOST",
   "ALERT_KIND_HOST_REFUSES_JOBS",
   "ALERT_KIND_TRUSTED_ROOT", "ALERT_KIND_PREREQUISITE_FAILED", "ALERT_KIND_HARDWARE_FAULT",
   "ALERT_KIND_CAPACITY_REGRESSED", "ALERT_KIND_STORAGE_FAILING", "ALERT_KIND_UNEXPECTED_REBOOT",
+  "ALERT_KIND_HOST_NOT_MONITORED",
   "ALERT_KIND_BMC_MISSING",
 ];
 

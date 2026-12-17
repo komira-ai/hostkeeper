@@ -59,12 +59,17 @@ impl HealthReports {
             .clone()
     }
 
-    /// Keeps `health` as the last of `host`.
-    pub(crate) fn note(&self, host: &HostId, health: agent::HostHealth) {
-        self.reports
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(host.clone(), health);
+    /// Keeps `health` as the last of `host`. A health that lists no source (a heartbeat that left
+    /// them out to keep its bound) keeps the sources of the health before it: it says nothing of
+    /// them, and a source not monitored is not monitored until a health says it is read.
+    pub(crate) fn note(&self, host: &HostId, mut health: agent::HostHealth) {
+        let mut reports = self.reports.lock().unwrap_or_else(PoisonError::into_inner);
+        if health.sources.is_empty()
+            && let Some(before) = reports.get_mut(host)
+        {
+            health.sources = std::mem::take(&mut before.sources);
+        }
+        reports.insert(host.clone(), health);
     }
 
     /// Forgets the health of `host`, which is gone.
