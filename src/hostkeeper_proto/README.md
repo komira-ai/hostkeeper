@@ -82,8 +82,7 @@ field-number order: `HeartbeatRequest` declares `ssh`, field 13, after fields 14
 `crates/hostkeeper-proto`'s `.proto` files with `strip_import_prefix = "proto"`; the two files of options they import
 are staged for protoc by the `proto_srcs` `:options`, not generated. The generated files are committed in
 `generated/hostkeeper_proto/`; `:hostkeeper_proto_fresh` holds them to the generator byte for byte, and the package is
-not built while they differ. They do not compile yet: the design page, section 4, "What step H1 settled", says what
-komira lacks. After a change to a `.proto` file, regenerate them with
+not built while they differ. After a change to a `.proto` file, regenerate them with
 
     buck2 run komira//tools/build/gen:regen -- hostkeeper//src/hostkeeper_proto:hostkeeper_proto
 

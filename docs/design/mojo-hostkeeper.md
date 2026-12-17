@@ -1,8 +1,8 @@
 # hostkeeper in Mojo: the package map, the threads, the build and the switch
 
 Status: **steps H0 and H5 of section 6.2 are in this repository (`src/hostkeeper_wire` and `examples/hello/mojo`,
-section 4), and step H1's package (`src/hostkeeper_proto`), which does not compile until komira escapes one field name
-and reads two map types (section 4, "What step H1 settled"); nothing else on this page is built.** The owner approved
+section 4), and step H1's package (`src/hostkeeper_proto`, section 4, "What step H1 settled"); nothing else on this page
+is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
 switches. Until then the Rust tree gets its normal work, and the Mojo port follows
@@ -551,12 +551,10 @@ in `generated/hostkeeper_proto/` and held to the generator by `:hostkeeper_proto
 are held to the bytes prost writes by one fixture, `crates/hostkeeper-proto/tests/fixtures/agent_wire.hex`, read by the
 Rust and the Mojo tests.
 
-The package does not compile yet, for two reasons in komira, at the pinned commit as at its main: the plugin writes the
-field `class` (of `UpdateResult` and `ConsoleProbeFinding`) unescaped, and `class` is a Mojo keyword; and `proto_codec`
-reads no map of strings to `uint64` or `uint32` (`ServiceBeat.step_secs`, `HeartbeatResponse.halt_generations` and
-three maps of the operator API), which the generated code calls. Both are in the heartbeat's own messages. When komira
-holds both, the pin moves again and `generated/hostkeeper_proto/` is regenerated; the tests already read the field as
-`class_`, the spelling the plugin gives the keywords it escapes (`Order.try_`, `Order.abort_`).
+The pinned komira writes the field `class` (of `UpdateResult` and `ConsoleProbeFinding`), a Mojo keyword, as `class_`,
+the spelling it gives the keywords it escapes (`Order.try_`, `Order.abort_`), and its `proto_codec` reads the maps of
+strings to `uint64` and `uint32` (`ServiceBeat.step_secs`, `HeartbeatResponse.halt_generations` and three maps of the
+operator API) that the generated code calls.
 
 ## 5. The formats and the switch
 
