@@ -622,8 +622,8 @@ struct UpdateResult(Serializable, Copyable, Movable):
     var outcome: Outcome
     # field #3 `phase`
     var phase: FailurePhase
-    # field #4 `class`
-    var class: FailureClass
+    # field #4 `class_`
+    var class_: FailureClass
     # field #5 `reason`
     var reason: String
     # field #6 `started_unix`
@@ -653,7 +653,7 @@ struct UpdateResult(Serializable, Copyable, Movable):
         self.target = copy.target.copy()
         self.outcome = copy.outcome.copy()
         self.phase = copy.phase.copy()
-        self.class = copy.class.copy()
+        self.class_ = copy.class_.copy()
         self.reason = copy.reason.copy()
         self.started_unix = copy.started_unix.copy()
         self.order_try = copy.order_try.copy()
@@ -670,8 +670,8 @@ struct UpdateResult(Serializable, Copyable, Movable):
             enc.write_enum_field[Outcome](2, "outcome", self.outcome)
         if not E.OMITS_IMPLICIT_DEFAULTS or self.phase.number() != 0:
             enc.write_enum_field[FailurePhase](3, "phase", self.phase)
-        if not E.OMITS_IMPLICIT_DEFAULTS or self.class.number() != 0:
-            enc.write_enum_field[FailureClass](4, "class", self.class)
+        if not E.OMITS_IMPLICIT_DEFAULTS or self.class_.number() != 0:
+            enc.write_enum_field[FailureClass](4, "class", self.class_)
         if not E.OMITS_IMPLICIT_DEFAULTS or self.reason.byte_length() > 0:
             enc.write_string_field(5, "reason", self.reason)
         if self.started_unix:
@@ -692,11 +692,11 @@ struct UpdateResult(Serializable, Copyable, Movable):
     @staticmethod
     def decode[D: WireDecoder](mut dec: D) raises -> Self:
         """Decode a fresh Self from `dec`."""
-        dec.expect_fields("hostkeeper.agent.v1.UpdateResult", "target,outcome,phase,class,reason,startedUnix|started_unix,orderTry|order_try,orderId|order_id,forced,detail,logTail|log_tail")
+        dec.expect_fields("hostkeeper.agent.v1.UpdateResult", "target,outcome,phase,class|class_,reason,startedUnix|started_unix,orderTry|order_try,orderId|order_id,forced,detail,logTail|log_tail")
         var target: String = String("")
         var outcome: Outcome = Outcome(0)
         var phase: FailurePhase = FailurePhase(0)
-        var class: FailureClass = FailureClass(0)
+        var class_: FailureClass = FailureClass(0)
         var reason: String = String("")
         var started_unix: Optional[UInt64] = None
         var order_try: Optional[UInt64] = None
@@ -714,8 +714,8 @@ struct UpdateResult(Serializable, Copyable, Movable):
                 outcome = dec.read_enum[Outcome]()
             elif _pb_field.field_no == 3 or _pb_field.json_name == "phase":
                 phase = dec.read_enum[FailurePhase]()
-            elif _pb_field.field_no == 4 or _pb_field.json_name == "class":
-                class = dec.read_enum[FailureClass]()
+            elif _pb_field.field_no == 4 or _pb_field.json_name == "class" or _pb_field.json_name == "class_":
+                class_ = dec.read_enum[FailureClass]()
             elif _pb_field.field_no == 5 or _pb_field.json_name == "reason":
                 reason = dec.read_string()
             elif _pb_field.field_no == 6 or _pb_field.json_name == "startedUnix" or _pb_field.json_name == "started_unix":
@@ -732,7 +732,7 @@ struct UpdateResult(Serializable, Copyable, Movable):
                 dec.read_into_repeated_string(log_tail)
             else:
                 dec.skip()
-        return Self(target^, outcome^, phase^, class^, reason^, started_unix^, order_try^, order_id^, forced, detail^, log_tail^)
+        return Self(target^, outcome^, phase^, class_^, reason^, started_unix^, order_try^, order_id^, forced, detail^, log_tail^)
 
 
 # proto message StepRun (.hostkeeper.agent.v1.StepRun)

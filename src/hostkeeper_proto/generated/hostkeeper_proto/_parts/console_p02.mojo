@@ -724,8 +724,8 @@ struct ProbeConsoleRequest(Serializable, Copyable, Movable):
 struct ConsoleProbeFinding(Serializable, Copyable, Movable):
     """Generated message struct for proto `ConsoleProbeFinding`."""
 
-    # field #1 `class`
-    var class: ConsoleProbeClass
+    # field #1 `class_`
+    var class_: ConsoleProbeClass
     # field #2 `evidence`
     var evidence: String
 
@@ -740,33 +740,33 @@ struct ConsoleProbeFinding(Serializable, Copyable, Movable):
     # synthesize a trivial copy for some layouts, and `List.copy()` would
     # then share String buffers between the copy and the original.
     def __init__(out self, *, copy: Self):
-        self.class = copy.class.copy()
+        self.class_ = copy.class_.copy()
         self.evidence = copy.evidence.copy()
 
     def encode[E: WireEncoder](self, mut enc: E) raises:
         """Encode this message's fields into `enc`."""
-        if not E.OMITS_IMPLICIT_DEFAULTS or self.class.number() != 0:
-            enc.write_enum_field[ConsoleProbeClass](1, "class", self.class)
+        if not E.OMITS_IMPLICIT_DEFAULTS or self.class_.number() != 0:
+            enc.write_enum_field[ConsoleProbeClass](1, "class", self.class_)
         if not E.OMITS_IMPLICIT_DEFAULTS or self.evidence.byte_length() > 0:
             enc.write_string_field(2, "evidence", self.evidence)
 
     @staticmethod
     def decode[D: WireDecoder](mut dec: D) raises -> Self:
         """Decode a fresh Self from `dec`."""
-        dec.expect_fields("hostkeeper.operator.v1.ConsoleProbeFinding", "class,evidence")
-        var class: ConsoleProbeClass = ConsoleProbeClass(0)
+        dec.expect_fields("hostkeeper.operator.v1.ConsoleProbeFinding", "class|class_,evidence")
+        var class_: ConsoleProbeClass = ConsoleProbeClass(0)
         var evidence: String = String("")
         while True:
             var _pb_field = dec.next_field()
             if _pb_field.end:
                 break
-            if _pb_field.field_no == 1 or _pb_field.json_name == "class":
-                class = dec.read_enum[ConsoleProbeClass]()
+            if _pb_field.field_no == 1 or _pb_field.json_name == "class" or _pb_field.json_name == "class_":
+                class_ = dec.read_enum[ConsoleProbeClass]()
             elif _pb_field.field_no == 2 or _pb_field.json_name == "evidence":
                 evidence = dec.read_string()
             else:
                 dec.skip()
-        return Self(class^, evidence^)
+        return Self(class_^, evidence^)
 
 
 # proto message ProbeConsoleResponse (.hostkeeper.operator.v1.ProbeConsoleResponse)
