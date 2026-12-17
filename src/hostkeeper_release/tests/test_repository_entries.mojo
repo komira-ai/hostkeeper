@@ -136,7 +136,7 @@ def _assert_targets_accepted(
         raise Error(String("refused: ") + String(e))
 
 
-def _one(key: String, var list: TargetList) -> Dict[String, TargetList]:
+def _one(key: String, var list: TargetList) raises -> Dict[String, TargetList]:
     var keys = List[String]()
     keys.append(key)
     var lists = List[TargetList]()
@@ -157,21 +157,21 @@ def _only(var first: Target) -> TargetList:
     return TargetList(entries^)
 
 
-def _from_repository(name: String) -> Target:
+def _from_repository(name: String) raises -> Target:
     """The repository entry with `repository` set to `name`."""
     var e = repository_entry()
     e.repository = Optional[String](name)
     return e^
 
 
-def _at_version(version: String) -> Target:
+def _at_version(version: String) raises -> Target:
     """The repository entry at the package version `version`."""
     var e = repository_entry()
     e.package_version = Optional[String](version)
     return e^
 
 
-def _of_package(package: Optional[String]) -> Target:
+def _of_package(package: Optional[String]) raises -> Target:
     """The repository entry whose manifest names the package `package`."""
     var e = repository_entry()
     var m = e.manifest.take()
@@ -572,8 +572,10 @@ def test_of_several_broken_rules_the_first_in_the_sections_order_is_the_answer()
     var answers = List[String]()
     while True:
         var refusal = Optional[EntryError]()
+        var _a0 = web()
+        var _a1 = LINUX()
         try:
-            check_entry(web(), LINUX(), current)
+            check_entry(_a0, _a1, current)
         except e:
             refusal = Optional[EntryError](e)
         if not refusal:
@@ -701,7 +703,7 @@ def test_an_entry_written_by_the_release_before_is_an_artifact_entry_and_passes_
         _assert_accepted_on(web(), platforms[i], read, installer)
 
 
-def _macos_repository_entry() -> Target:
+def _macos_repository_entry() raises -> Target:
     """The `macos-pkg` repository entry a release names by version: the
     repository, the package version, the pin, the file's size and a Mac
     manifest; no location and no attestation."""

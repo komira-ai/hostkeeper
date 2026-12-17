@@ -27,8 +27,10 @@ def _with(after: UInt64, max: Optional[UInt32]) -> Manifest:
 def _refusal(m: Manifest) raises -> ManifestError:
     """The error `m` is refused with; raises when it is taken."""
     var caught = Optional[ManifestError]()
+    var _a0 = web()
+    var _a1 = LINUX()
     try:
-        check_manifest(web(), LINUX(), m)
+        check_manifest(_a0, _a1, m)
     except e:
         caught = Optional[ManifestError](e)
     if not caught:
@@ -55,10 +57,10 @@ def test_a_manifest_without_readiness_passes_and_asks_no_restart() raises:
 # in the message.
 # Catches either end of the range off by one, or the value missing from the message.
 def test_restart_after_secs_takes_60_to_3600_and_refuses_the_values_beside_them() raises:
-    var oks = List[UInt64](60, 3600)
+    var oks: List[UInt64] = [60, 3600]
     for i in range(len(oks)):
         _assert_passes(_with(oks[i], Optional[UInt32]()), String(oks[i]))
-    var bads = List[UInt64](0, 59, 3601)
+    var bads: List[UInt64] = [0, 59, 3601]
     for i in range(len(bads)):
         var bad = bads[i]
         var e = _refusal(_with(bad, Optional[UInt32]()))
@@ -74,10 +76,10 @@ def test_restart_after_secs_takes_60_to_3600_and_refuses_the_values_beside_them(
 # the message.
 # Catches either end of the range off by one, or the value missing from the message.
 def test_max_restarts_per_hour_takes_1_to_12_and_refuses_the_values_beside_them() raises:
-    var oks = List[UInt32](1, 12)
+    var oks: List[UInt32] = [1, 12]
     for i in range(len(oks)):
         _assert_passes(_with(300, Optional[UInt32](oks[i])), String(oks[i]))
-    var bads = List[UInt32](0, 13)
+    var bads: List[UInt32] = [0, 13]
     for i in range(len(bads)):
         var bad = bads[i]
         var e = _refusal(_with(300, Optional[UInt32](bad)))

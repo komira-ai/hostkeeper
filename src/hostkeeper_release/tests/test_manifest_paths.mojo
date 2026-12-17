@@ -52,14 +52,15 @@ def _one_place(kind: String, source: String, path: String) -> Manifest:
 
 
 def _one(unit: String) -> List[String]:
-    return List[String](unit)
+    return [unit]
 
 
 def _refusal(platform: Platform, m: Manifest) raises -> ManifestError:
     """The error `m` is refused with on `platform`; raises when it is taken."""
     var caught = Optional[ManifestError]()
+    var _a0 = web()
     try:
-        check_manifest(web(), platform, m)
+        check_manifest(_a0, platform, m)
     except e:
         caught = Optional[ManifestError](e)
     if not caught:
@@ -107,11 +108,11 @@ def _starts_with(text: String, prefix: String) -> Bool:
 # Catches a run unit of another service, without a unit suffix, of a kind a package may
 # not carry, a template, or with a bad instance passing; a unit of the service refused.
 def test_on_linux_a_run_entry_is_a_systemd_unit_of_the_service() raises:
-    var good = List[String]("web.service", "web-cache.timer", "web@9301.service", "web.socket")
+    var good = ["web.service", "web-cache.timer", "web@9301.service", "web.socket"]
     for i in range(len(good)):
         _assert_passes(LINUX(), _with_run(_one(good[i])), good[i])
     var long = String("web-") + _repeat("a", 250) + ".service"
-    var bads = List[String](
+    var bads = [
         "api.service",
         "webx.service",
         "web",
@@ -122,8 +123,8 @@ def test_on_linux_a_run_entry_is_a_systemd_unit_of_the_service() raises:
         "web@a b.service",
         "web@a@b.service",
         long,
-    )
-    var whys = List[String](
+    ]
+    var whys = [
         NOT_THE_SERVICES,
         NOT_THE_SERVICES,
         NOT_A_UNIT,
@@ -134,7 +135,7 @@ def test_on_linux_a_run_entry_is_a_systemd_unit_of_the_service() raises:
         BAD_INSTANCE,
         BAD_INSTANCE,
         TOO_LONG,
-    )
+    ]
     for i in range(len(bads)):
         _assert_refused(
             LINUX(),
@@ -156,17 +157,17 @@ def test_on_linux_a_run_entry_is_a_systemd_unit_of_the_service() raises:
 # Catches a run entry that is not a launchd label of the service passing, or a label of
 # the service refused.
 def test_on_macos_a_run_entry_is_a_launchd_label_of_the_service() raises:
-    var good = List[String]("web", "web.worker", "web.a-b_c")
+    var good = ["web", "web.worker", "web.a-b_c"]
     for i in range(len(good)):
         _assert_passes(Platform.MACOS_ARM64, _with_run(_one(good[i])), good[i])
-    var bads = List[String]("api.worker", "web-worker", "web.", "web@1", "")
-    var reasons = List[String](
+    var bads = ["api.worker", "web-worker", "web.", "web@1", ""]
+    var reasons = [
         OTHER_LABEL,
         OTHER_LABEL,
         OTHER_LABEL,
         "it has a character outside `A-Za-z0-9._-`",
         "it is empty",
-    )
+    ]
     for i in range(len(bads)):
         _assert_refused(
             Platform.MACOS_ARM64,
@@ -182,8 +183,8 @@ def test_on_macos_a_run_entry_is_a_launchd_label_of_the_service() raises:
 # Catches a place source that leaves the tree or names an absolute path passing, a kind
 # other than unit or file passing.
 def test_a_place_source_is_relative_and_a_kind_is_unit_or_file() raises:
-    var bads = List[String]("../etc/shadow", "files/./web.conf", "/etc/passwd", "")
-    var whys = List[String](DOT_COMPONENT, DOT_COMPONENT, EMPTY_COMPONENT, EMPTY_PATH)
+    var bads = ["../etc/shadow", "files/./web.conf", "/etc/passwd", ""]
+    var whys = [DOT_COMPONENT, DOT_COMPONENT, EMPTY_COMPONENT, EMPTY_PATH]
     for i in range(len(bads)):
         _assert_refused(
             LINUX(),
@@ -215,11 +216,11 @@ def test_a_place_source_is_relative_and_a_kind_is_unit_or_file() raises:
 # bad instance passing; a unit or a template of the service refused. On macOS, a placed
 # unit that is not the plist of a label of the service passing.
 def test_a_placed_unit_is_a_unit_file_of_the_service_for_its_platform() raises:
-    var linux_good = List[String]("web.service", "web@.service", "web-cache.timer")
+    var linux_good = ["web.service", "web@.service", "web-cache.timer"]
     for i in range(len(linux_good)):
         _assert_passes(LINUX(), _one_place("unit", "units/u", linux_good[i]), linux_good[i])
-    var linux_bad = List[String]("api.service", "web", "web.plist", "web@a/b.service")
-    var linux_why = List[String](NOT_THE_SERVICES, NOT_A_UNIT, NOT_A_UNIT, BAD_INSTANCE)
+    var linux_bad = ["api.service", "web", "web.plist", "web@a/b.service"]
+    var linux_why = [NOT_THE_SERVICES, NOT_A_UNIT, NOT_A_UNIT, BAD_INSTANCE]
     for i in range(len(linux_bad)):
         _assert_refused(
             LINUX(),
@@ -228,14 +229,14 @@ def test_a_placed_unit_is_a_unit_file_of_the_service_for_its_platform() raises:
             String("the unit place path ") + _q(linux_bad[i]) + " " + linux_why[i],
             linux_bad[i],
         )
-    var mac_good = List[String]("web.plist", "web.worker.plist")
+    var mac_good = ["web.plist", "web.worker.plist"]
     for i in range(len(mac_good)):
         _assert_passes(Platform.MACOS_ARM64, _one_place("unit", "units/u", mac_good[i]), mac_good[i])
-    var mac_bad = List[String]("api.plist", "web.service")
-    var mac_why = List[String](
+    var mac_bad = ["api.plist", "web.service"]
+    var mac_why = [
         String(LABEL) + OTHER_LABEL,
         String(LABEL) + "a plist file is named `<label>.plist`",
-    )
+    ]
     for i in range(len(mac_bad)):
         _assert_refused(
             Platform.MACOS_ARM64,
@@ -259,7 +260,7 @@ def test_a_placed_file_is_absolute_and_outside_every_refused_prefix() raises:
     var prefixes = refused_prefixes()
     for i in range(len(prefixes)):
         var prefix = prefixes[i]
-        var paths = List[String](prefix, prefix + "/web/a.conf")
+        var paths = [prefix, prefix + "/web/a.conf"]
         for j in range(len(paths)):
             # `/var/lib/hostkeeper` and `/var/lib/updater` come before `/var/lib`.
             _assert_refused(
@@ -297,8 +298,8 @@ def test_a_placed_file_is_absolute_and_outside_every_refused_prefix() raises:
         String(ManifestError.reserved_path("/usr/bin/web", "/usr")),
         'the file place path "/usr/bin/web" is /usr or below it, where a package may not place a file',
     )
-    var bads = List[String]("etc/web/a.conf", "/etc/web/../a", "-/etc/a")
-    var whys = List[String](NOT_ABSOLUTE, DOT_COMPONENT, String("starts with '-', a systemd prefix"))
+    var bads = ["etc/web/a.conf", "/etc/web/../a", "-/etc/a"]
+    var whys = [NOT_ABSOLUTE, DOT_COMPONENT, String("starts with '-', a systemd prefix")]
     for i in range(len(bads)):
         _assert_refused(
             LINUX(),

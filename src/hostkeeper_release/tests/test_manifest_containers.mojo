@@ -32,7 +32,7 @@ def _with(containers: List[Container], run: List[String]) -> Manifest:
 
 
 def _one(unit: String) -> List[String]:
-    return List[String](unit)
+    return [unit]
 
 
 def _single(c: Container) -> List[Container]:
@@ -44,8 +44,10 @@ def _single(c: Container) -> List[Container]:
 def _refusal(m: Manifest) raises -> ManifestError:
     """The error `m` is refused with; raises when it is taken."""
     var caught = Optional[ManifestError]()
+    var _a0 = web()
+    var _a1 = LINUX()
     try:
-        check_manifest(web(), LINUX(), m)
+        check_manifest(_a0, _a1, m)
     except e:
         caught = Optional[ManifestError](e)
     if not caught:
@@ -84,8 +86,8 @@ def _unit(unit: String) -> Container:
 def test_a_container_unit_is_a_service_of_the_service_in_run_and_no_other_containers() raises:
     _assert_passes(_check_one(_unit("web.service")))
     _assert_passes(_check_one(_unit("web-api@1.service")))
-    var bads = List[String]("api.service", "web-api", "web@.service", "web@a b.service")
-    var whys = List[String](NOT_THE_SERVICES, NOT_A_UNIT, BAD_INSTANCE, BAD_INSTANCE)
+    var bads = ["api.service", "web-api", "web@.service", "web@a b.service"]
+    var whys = [NOT_THE_SERVICES, NOT_A_UNIT, BAD_INSTANCE, BAD_INSTANCE]
     for i in range(len(bads)):
         # Not in run either: the unit's own rule is the answer.
         _assert_refused(
@@ -133,7 +135,7 @@ def test_a_container_unit_is_a_service_of_the_service_in_run_and_no_other_contai
 
 def _port(host: UInt32, inside: UInt32) -> Container:
     var c = container()
-    c.ports = List[Port](Port(host, inside, False))
+    c.ports = [Port(host, inside, False)]
     return c^
 
 
@@ -142,10 +144,10 @@ def _port(host: UInt32, inside: UInt32) -> Container:
 # Catches a privileged or out-of-range host port passing, a container port of 0 or out of
 # range passing, or a port at either end of its range refused.
 def test_a_host_port_is_1024_to_65535_and_a_container_port_1_to_65535() raises:
-    var host_ok = List[UInt32](1024, 65535)
+    var host_ok: List[UInt32] = [1024, 65535]
     for i in range(len(host_ok)):
         _assert_passes(_check_one(_port(host_ok[i], 80)), String(host_ok[i]))
-    var host_bad = List[UInt32](0, 80, 1023, 65536)
+    var host_bad: List[UInt32] = [0, 80, 1023, 65536]
     for i in range(len(host_bad)):
         _assert_refused(
             _check_one(_port(host_bad[i], 80)),
@@ -155,10 +157,10 @@ def test_a_host_port_is_1024_to_65535_and_a_container_port_1_to_65535() raises:
             + ", not 1024 to 65535",
             String(host_bad[i]),
         )
-    var inside_ok = List[UInt32](1, 65535)
+    var inside_ok: List[UInt32] = [1, 65535]
     for i in range(len(inside_ok)):
         _assert_passes(_check_one(_port(8080, inside_ok[i])), String(inside_ok[i]))
-    var inside_bad = List[UInt32](0, 65536)
+    var inside_bad: List[UInt32] = [0, 65536]
     for i in range(len(inside_bad)):
         _assert_refused(
             _check_one(_port(8080, inside_bad[i])),
@@ -172,7 +174,7 @@ def test_a_host_port_is_1024_to_65535_and_a_container_port_1_to_65535() raises:
 
 def _volume(host_path: String, container_path: String) -> Container:
     var c = container()
-    c.volumes = List[Volume](Volume(host_path, container_path, True))
+    c.volumes = [Volume(host_path, container_path, True)]
     return c^
 
 
@@ -181,10 +183,10 @@ def _volume(host_path: String, container_path: String) -> Container:
 # Catches a volume outside the service's data directory, beside it (`/var/lib/webx`), or
 # with `..` passing; a relative container path passing; the data directory itself refused.
 def test_a_volume_host_path_is_under_the_services_data_directory() raises:
-    var good = List[String]("/var/lib/web", "/var/lib/web/data", "/var/lib/web/a/b")
+    var good = ["/var/lib/web", "/var/lib/web/data", "/var/lib/web/a/b"]
     for i in range(len(good)):
         _assert_passes(_check_one(_volume(good[i], "/data")), good[i])
-    var outside = List[String]("/var/lib/api/data", "/var/lib/webx", "/etc/web", "/")
+    var outside = ["/var/lib/api/data", "/var/lib/webx", "/etc/web", "/"]
     for i in range(len(outside)):
         _assert_refused(
             _check_one(_volume(outside[i], "/data")),
@@ -192,8 +194,8 @@ def test_a_volume_host_path_is_under_the_services_data_directory() raises:
             String("the volume host path ") + _q(outside[i]) + " is not /var/lib/web or below it",
             outside[i],
         )
-    var bads = List[String]("/var/lib/web/../api", "/var/lib/web/./data", "var/lib/web")
-    var whys = List[String](DOT_COMPONENT, DOT_COMPONENT, NOT_ABSOLUTE)
+    var bads = ["/var/lib/web/../api", "/var/lib/web/./data", "var/lib/web"]
+    var whys = [DOT_COMPONENT, DOT_COMPONENT, NOT_ABSOLUTE]
     for i in range(len(bads)):
         _assert_refused(
             _check_one(_volume(bads[i], "/data")),

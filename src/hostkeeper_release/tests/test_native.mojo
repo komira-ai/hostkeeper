@@ -69,8 +69,10 @@ def _entry_error(entry: Target) raises -> EntryError:
     """The coordinator's refusal of `entry`; raises when it is taken."""
     var installer = _installer_of(entry)
     var caught = Optional[EntryError]()
+    var _a0 = web()
+    var _a1 = platform_of(installer.as_str())
     try:
-        check_entry(web(), platform_of(installer.as_str()), entry)
+        check_entry(_a0, _a1, entry)
     except e:
         caught = Optional[EntryError](e)
     if not caught:
@@ -84,8 +86,10 @@ def _entry_taken(entry: Target) raises:
 
 def _check_for_error(installer: Installer, manifest: Manifest) raises -> ManifestError:
     var caught = Optional[ManifestError]()
+    var _a0 = web()
+    var _a1 = platform_of(installer.as_str())
     try:
-        check_manifest_for(web(), platform_of(installer.as_str()), installer, manifest)
+        check_manifest_for(_a0, _a1, installer, manifest)
     except e:
         caught = Optional[ManifestError](e)
     if not caught:
@@ -356,7 +360,7 @@ def test_a_macos_pkg_entry_carries_no_attestation() raises:
         assert_equal(String(missing), "the entry has no attestation", name)
 
 
-def _own(installer: Installer) -> Target:
+def _own(installer: Installer) raises -> Target:
     """hostkeeper's own entry for `installer`: its unit or label, no health URL, package `hostkeeper`."""
     var own = entry_of(installer.as_str())
     own.manifest.value().health_url = Optional[String]()
@@ -386,7 +390,7 @@ def _archive() -> Target:
     return _own_unlisted(ARCHIVE_INSTALLER)
 
 
-def _one_list(platform: String, var entries: List[Target]) -> Dict[String, TargetList]:
+def _one_list(platform: String, var entries: List[Target]) raises -> Dict[String, TargetList]:
     """The targets of hostkeeper's release with one list, of `entries`, for `platform`."""
     var keys = List[String]()
     keys.append(platform)

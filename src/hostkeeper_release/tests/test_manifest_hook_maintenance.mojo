@@ -50,8 +50,11 @@ def _pair(drain: Optional[String], resume: Optional[String]) -> Hook:
 def _refusal(h: Hook) raises -> ManifestError:
     """The error the rules every manifest keep refuse `h` with; raises when it is taken."""
     var caught = Optional[ManifestError]()
+    var _a0 = web()
+    var _a1 = LINUX()
+    var _a2 = _with_hook(h)
     try:
-        check_manifest(web(), LINUX(), _with_hook(h))
+        check_manifest(_a0, _a1, _a2)
     except e:
         caught = Optional[ManifestError](e)
     if not caught:
@@ -103,8 +106,8 @@ def _no_boot(h: Hook) -> Hook:
 # additive grammar) refused by the rules every manifest keeps or by the rules of the
 # installer.
 def test_a_drain_and_resume_pair_passes_under_their_own_words_or_free_names() raises:
-    var drains = List[String]("drain", "quiesce")
-    var resumes = List[String]("resume", "unquiesce")
+    var drains = ["drain", "quiesce"]
+    var resumes = ["resume", "unquiesce"]
     for i in range(len(drains)):
         var label = drains[i] + " " + resumes[i]
         var given = _pair(_some(drains[i]), _some(resumes[i]))
@@ -129,7 +132,7 @@ def test_a_drain_and_resume_pair_passes_under_their_own_words_or_free_names() ra
 # Catches `drain` or `resume` accepted as the name of the boot step, which would run the
 # maintenance step at every daemon start.
 def test_a_boot_step_cannot_be_named_drain_or_resume() raises:
-    var bads = List[String]("drain", "resume")
+    var bads = ["drain", "resume"]
     for i in range(len(bads)):
         var h = hook()
         h.boot = _some(bads[i])
@@ -172,8 +175,8 @@ def test_drain_and_resume_come_together() raises:
 # Catches a name outside the drain or resume grammar passing: another step's word, the other
 # maintenance step's word, a capital, or an empty name.
 def test_a_drain_or_resume_name_is_its_own_word_or_a_free_name() raises:
-    var fields = List[String]("drain", "drain", "drain", "resume", "resume")
-    var names = List[String]("resume", "cleanup", "Drain", "drain", "")
+    var fields = ["drain", "drain", "drain", "resume", "resume"]
+    var names = ["resume", "cleanup", "Drain", "drain", ""]
     var hooks = List[Hook]()
     hooks.append(_pair(_some("resume"), _some("resume")))
     hooks.append(_pair(_some("cleanup"), _some("resume")))
@@ -223,9 +226,9 @@ def test_no_step_is_named_by_two_of_boot_drain_and_resume() raises:
     hooks.append(first^)
     hooks.append(second^)
     hooks.append(third^)
-    var firsts = List[String]("boot", "boot", "drain")
-    var seconds = List[String]("drain", "resume", "resume")
-    var names = List[String]("quiesce", "unquiesce", "x")
+    var firsts = ["boot", "boot", "drain"]
+    var seconds = ["drain", "resume", "resume"]
+    var names = ["quiesce", "unquiesce", "x"]
     for i in range(len(hooks)):
         _assert_refused(
             hooks[i],

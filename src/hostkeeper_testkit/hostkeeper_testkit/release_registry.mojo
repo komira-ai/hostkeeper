@@ -104,8 +104,8 @@ def v4_print(body: List[UInt8]) raises -> String:
     var message = List[UInt8]()
     message.append(UInt8(0x99))
     message.extend(_big_endian(len(body), 2))
-    message.extend(body)
-    var hashed = sha1(message)
+    message.extend(body.copy())
+    var hashed = sha1(Span(message))
     var out = List[UInt8]()
     for i in range(20):
         out.append(hashed[i])
@@ -117,8 +117,8 @@ def v6_print(body: List[UInt8]) -> String:
     var message = List[UInt8]()
     message.append(UInt8(0x9B))
     message.extend(_big_endian(len(body), 4))
-    message.extend(body)
-    var hashed = sha256(message)
+    message.extend(body.copy())
+    var hashed = sha256(Span(message))
     var out = List[UInt8]()
     for i in range(32):
         out.append(hashed[i])
@@ -138,7 +138,7 @@ def old(tag: UInt8, width: UInt8, body: List[UInt8]) -> List[UInt8]:
     var out = List[UInt8]()
     out.append(UInt8(0x80 | (Int(tag) << 2) | kind))
     out.extend(_big_endian(len(body), bytes))
-    out.extend(body)
+    out.extend(body.copy())
     return out^
 
 
@@ -156,7 +156,7 @@ def new_packet(tag: UInt8, body: List[UInt8]) -> List[UInt8]:
     else:
         out.append(UInt8(255))
         out.extend(_big_endian(n, 4))
-    out.extend(body)
+    out.extend(body.copy())
     return out^
 
 

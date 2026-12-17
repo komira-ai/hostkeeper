@@ -26,8 +26,10 @@ from hostkeeper_testkit.release_manifests import (
 def _check_for(installer: Installer, manifest: Manifest) raises -> ManifestError:
     """The error the installer's rules refuse `manifest` with; raises when none."""
     var caught = Optional[ManifestError]()
+    var _a0 = web()
+    var _a1 = platform_of(installer.as_str())
     try:
-        check_manifest_for(web(), platform_of(installer.as_str()), installer, manifest)
+        check_manifest_for(_a0, _a1, installer, manifest)
     except e:
         caught = Optional[ManifestError](e)
     if not caught:

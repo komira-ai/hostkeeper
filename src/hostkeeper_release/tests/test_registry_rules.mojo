@@ -128,43 +128,43 @@ def _set_of(first: Repository, second: Repository) -> List[Repository]:
     return out^
 
 
-def _named(name: String) -> Repository:
+def _named(name: String) raises -> Repository:
     var e = repository("komira")
     e.name = name.copy()
     return e^
 
 
-def _kinded(kind: String) -> Repository:
+def _kinded(kind: String) raises -> Repository:
     var e = repository("komira")
     e.kind = kind.copy()
     return e^
 
 
-def _at(uri: String) -> Repository:
+def _at(uri: String) raises -> Repository:
     var e = repository("komira")
     e.uri = uri.copy()
     return e^
 
 
-def _suited(suites: List[String]) -> Repository:
+def _suited(suites: List[String]) raises -> Repository:
     var e = repository("komira")
     e.suites = suites.copy()
     return e^
 
 
-def _composed(components: List[String]) -> Repository:
+def _composed(components: List[String]) raises -> Repository:
     var e = repository("komira")
     e.components = components.copy()
     return e^
 
 
-def _printed(fingerprints: List[String]) -> Repository:
+def _printed(fingerprints: List[String]) raises -> Repository:
     var e = repository("komira")
     e.fingerprints = fingerprints.copy()
     return e^
 
 
-def _ringed(keyring: List[UInt8]) -> Repository:
+def _ringed(keyring: List[UInt8]) raises -> Repository:
     var e = repository("komira")
     e.keyring = keyring.copy()
     return e^

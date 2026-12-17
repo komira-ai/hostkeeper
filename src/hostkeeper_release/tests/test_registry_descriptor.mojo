@@ -68,7 +68,7 @@ def _text() -> String:
     )
 
 
-def _added() -> Repository:
+def _added() raises -> Repository:
     """An entry as `Add` makes it: the base `https://repo.example.com`, apt under `debian`."""
     var e = repository("komira")
     e.uri = "https://repo.example.com/debian"
@@ -109,7 +109,7 @@ def _same(a: Repository, b: Repository) raises:
     assert_equal(a.base_uri, b.base_uri)
 
 
-def _without_descriptor() -> Repository:
+def _without_descriptor() raises -> Repository:
     var e = _added()
     e.descriptor = List[UInt8]()
     e.base_uri = String()

@@ -25,7 +25,7 @@ from hostkeeper_testkit.release_manifests import (
 )
 
 
-def _daemon(running: String) -> Daemon:
+def _daemon(running: String) raises -> Daemon:
     var listed = List[Installer]()
     listed.append(Installer.APT)
     return Daemon(LINUX(), version(running), listed^)
@@ -38,8 +38,9 @@ def _check(target: Target, running: String) raises -> Installer:
 def _refusal_by(target: Target, daemon: Daemon) raises -> ReceiptError:
     """The error the daemon refuses `target` with; raises when it is taken."""
     var caught = Optional[ReceiptError]()
+    var service = web()
     try:
-        _ = check_receipt(web(), target, daemon)
+        _ = check_receipt(service, target, daemon)
     except e:
         caught = Optional[ReceiptError](e)
     if not caught:

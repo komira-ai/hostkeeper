@@ -46,8 +46,10 @@ def _q(value: String) -> String:
 def _refusal(m: Manifest) raises -> ManifestError:
     """The error `m` is refused with on Linux; raises when it is taken."""
     var caught = Optional[ManifestError]()
+    var _a0 = web()
+    var _a1 = LINUX()
     try:
-        check_manifest(web(), LINUX(), m)
+        check_manifest(_a0, _a1, m)
     except e:
         caught = Optional[ManifestError](e)
     if not caught:
@@ -184,7 +186,7 @@ def test_each_count_limit_takes_its_limit_and_refuses_one_more() raises:
 # a leading zero, a `v`) is refused with the bad text quoted, and the good one reads as 0.4.0.
 # Catches a min_hostkeeper that is not a version passing, or one passing as absent.
 def test_a_min_hostkeeper_that_is_not_major_minor_patch_is_refused() raises:
-    var bads = List[String]("", "1.2", "1.2.3-rc1", "01.2.3", "v1.2.3")
+    var bads = ["", "1.2", "1.2.3-rc1", "01.2.3", "v1.2.3"]
     for i in range(len(bads)):
         var bad = bads[i]
         var m = bare_manifest()
@@ -206,7 +208,7 @@ def test_a_min_hostkeeper_that_is_not_major_minor_patch_is_refused() raises:
 # Catches a key of the daemon's namespace passing, a key merely beginning with the word
 # refused, or a param with no value passing.
 def test_a_param_in_the_updater_namespace_or_without_a_value_is_refused() raises:
-    var keys = List[String]("updater", "updater.staged_release", "updater.")
+    var keys = ["updater", "updater.staged_release", "updater."]
     for i in range(len(keys)):
         var key = keys[i]
         var m = placed_manifest()
@@ -241,11 +243,11 @@ def _with_url(url: String, run: List[String]) -> Manifest:
 
 
 def _one(unit: String) -> List[String]:
-    return List[String](unit)
+    return [unit]
 
 
 def _two(first: String, second: String) -> List[String]:
-    return List[String](first, second)
+    return [first, second]
 
 
 # Proves loopback literals (127.0.0.1, [::1], its long form, a `{port}` placeholder with
@@ -255,20 +257,20 @@ def _two(first: String, second: String) -> List[String]:
 # Catches a health URL to another host, by another scheme, or not a URL, passing; a loopback
 # spelling refused; a `{port}` passing with a run unit that has no port.
 def test_a_health_url_must_be_http_to_a_loopback_literal() raises:
-    var good = List[String](
+    var good = [
         "http://127.0.0.1:8080/healthz",
         "http://[::1]:8080/healthz",
         "http://[0:0:0:0:0:0:0:1]/",
         "http://127.0.0.1:{port}/healthz",
-    )
+    ]
     for i in range(len(good)):
         _assert_passes(_with_url(good[i], _one("web@8080.service")), good[i])
-    var not_loopback = List[String](
+    var not_loopback = [
         "http://localhost:8080/",
         "http://192.0.2.10:8080/",
         "https://127.0.0.1:8080/",
         "http://127.0.0.2/",
-    )
+    ]
     for i in range(len(not_loopback)):
         var url = not_loopback[i]
         _assert_refused(

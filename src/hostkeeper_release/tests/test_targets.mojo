@@ -59,7 +59,7 @@ def _repeat(text: String, count: Int) -> String:
     return out^
 
 
-def _one(key: String, var list: TargetList) -> Dict[String, TargetList]:
+def _one(key: String, var list: TargetList) raises -> Dict[String, TargetList]:
     var keys = List[String]()
     keys.append(key)
     var lists = List[TargetList]()
@@ -69,7 +69,7 @@ def _one(key: String, var list: TargetList) -> Dict[String, TargetList]:
 
 def _two(
     k1: String, var l1: TargetList, k2: String, var l2: TargetList
-) -> Dict[String, TargetList]:
+) raises -> Dict[String, TargetList]:
     var keys = List[String]()
     keys.append(k1)
     keys.append(k2)
@@ -86,7 +86,7 @@ def _three(
     var l2: TargetList,
     k3: String,
     var l3: TargetList,
-) -> Dict[String, TargetList]:
+) raises -> Dict[String, TargetList]:
     var keys = List[String]()
     keys.append(k1)
     keys.append(k2)
@@ -131,8 +131,9 @@ def _assert_targets_accepted(
 
 def _entry_refusal(platform: Platform, entry: Target) raises -> EntryError:
     var caught = Optional[EntryError]()
+    var _a0 = web()
     try:
-        check_entry(web(), platform, entry)
+        check_entry(_a0, platform, entry)
     except e:
         caught = Optional[EntryError](e)
     if not caught:
@@ -684,7 +685,7 @@ def test_every_location_names_a_store_and_a_locator_of_the_grammar() raises:
     )
 
 
-def _locators_of(total: Int) -> Target:
+def _locators_of(total: Int) raises -> Target:
     """An entry whose locators, the artifact's and the attestation's, are
     `total` bytes in all."""
     var entry = named("deb")

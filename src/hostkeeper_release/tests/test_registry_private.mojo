@@ -64,7 +64,7 @@ def _one(entry: Repository) -> List[Repository]:
     return out^
 
 
-def _private(name: String) -> Repository:
+def _private(name: String) raises -> Repository:
     """A valid private entry of the registry: suites testing and stable, naming
     its credential."""
     var e = repository(name)
@@ -73,7 +73,7 @@ def _private(name: String) -> Repository:
     return e^
 
 
-def _sent(name: String) -> Repository:
+def _sent(name: String) raises -> Repository:
     """A valid private entry as a host is sent it: one suite, no credential."""
     var e = _private(name)
     e.credential_file = String()
@@ -81,7 +81,7 @@ def _sent(name: String) -> Repository:
     return e^
 
 
-def _with_credential(path: String) -> Repository:
+def _with_credential(path: String) raises -> Repository:
     var e = _private("lab")
     e.credential_file = path.copy()
     return e^

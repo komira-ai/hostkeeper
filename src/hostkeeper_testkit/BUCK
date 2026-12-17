@@ -26,5 +26,8 @@ mojo_library(
         "//src/hostkeeper_proto:hostkeeper_proto",
     ],
     test_srcs = ["tests/test_fixtures.mojo"],
-    visibility = ["//src/hostkeeper_release:"],
+    visibility = [
+        "//:mojo",
+        "//src/hostkeeper_release:",
+    ],
 )

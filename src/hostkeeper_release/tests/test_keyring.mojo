@@ -319,7 +319,7 @@ def test_a_key_packet_needs_a_body_of_a_known_version_and_size() raises:
             + ", not 4 or 6",
         )
         assert_equal(error.at, 0)
-        assert_equal(error.version, Int(versions[i]))
+        assert_equal(error.number, Int(versions[i]))
     var biggest = v4_body(1, 65535 - 6)
     assert_equal(len(biggest), 65535)
     var found = keyring_keys(old(6, 4, biggest))

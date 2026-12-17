@@ -1,7 +1,8 @@
 # hostkeeper in Mojo: the package map, the threads, the build and the switch
 
 Status: **steps H0 and H5 of section 6.2 are in this repository (`src/hostkeeper_wire` and `examples/hello/mojo`,
-section 4), and step H1's package (`src/hostkeeper_proto`, section 4, "What step H1 settled"); nothing else on this page
+section 4), step H1's package (`src/hostkeeper_proto`, section 4, "What step H1 settled") and step H3's packages
+(`src/hostkeeper_config` and `src/hostkeeper_release`, section 4, "What step H3 settled"); nothing else on this page
 is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
@@ -328,7 +329,8 @@ The main letter is the unit's own fate: most (d) rows use komira packages too, a
 The Mojo code of this repository goes under `src/`, one package per layer, as on the sibling pages. Each package has a
 README with examples that run as tests, a BUCK file and its own coverage floor. This is a starting list; a step may split
 a package. The layering of `crates/xtask/tests/layering` carries over: the pure packages read no clock and open no
-socket, and `hostkeeper_config`, `hostkeeper_release` and the hook package depend on no other hostkeeper package.
+socket; `hostkeeper_config` and the hook package depend on no other hostkeeper package, and `hostkeeper_release`, as
+the Rust crate does, on `hostkeeper_config` and `hostkeeper_proto` alone.
 
 | Layer | Packages |
 |---|---|
@@ -555,6 +557,16 @@ The pinned komira writes the field `class` (of `UpdateResult` and `ConsoleProbeF
 the spelling it gives the keywords it escapes (`Order.try_`, `Order.abort_`), and its `proto_codec` reads the maps of
 strings to `uint64` and `uint32` (`ServiceBeat.step_secs`, `HeartbeatResponse.halt_generations` and three maps of the
 operator API) that the generated code calls.
+
+**What step H3 settled.** `src/hostkeeper_config` and `src/hostkeeper_release` port the two crates as they are on main,
+module for module, each error a struct with a kind and the Rust crate's text word for word (its `{:?}` written by
+`hostkeeper_config.debug_str`). Reading `hostkeeper.toml` from disk (`trust.rs`: the owner and mode check, and
+`DaemonConfig::load`) is not ported yet: it needs komira's trusted open (K57), and comes with the first step after it;
+`DaemonConfig.parse` reads the text, with every refusal of `daemon.rs` but those of reading the file. A text that is not
+TOML is refused with komira `toml`'s message after the same prefix and line, and a descriptor that is not JSON with
+komira `json`'s. The hashes of the keyring fingerprints and of a repository set's digest are komira `crypto`'s. The
+release tests' fixtures (`support.rs`, `real.rs`) are the test-only package `src/hostkeeper_testkit`, which the release
+package names in `test_deps`.
 
 ## 5. The formats and the switch
 

@@ -49,8 +49,10 @@ def _with_hook(h: Hook) -> Manifest:
 def _refusal(m: Manifest) raises -> ManifestError:
     """The error the rules every manifest keeps refuse `m` with; raises when it is taken."""
     var caught = Optional[ManifestError]()
+    var _a0 = web()
+    var _a1 = LINUX()
     try:
-        check_manifest(web(), LINUX(), m)
+        check_manifest(_a0, _a1, m)
     except e:
         caught = Optional[ManifestError](e)
     if not caught:
@@ -128,7 +130,7 @@ def _with_step(step: String, value: UInt64) -> Hook:
 
 def _program(program: String) -> Hook:
     var h = hook()
-    h.command = List[String](program, "update-hook")
+    h.command = [program, "update-hook"]
     return h^
 
 
@@ -140,10 +142,10 @@ def _program(program: String) -> Hook:
 # passing for an entry that is not native; a plain relative program refused; or the rule
 # applied by the rules every manifest keeps, which do not know the installer.
 def test_a_hook_program_is_a_relative_path_of_plain_names() raises:
-    var bads = List[String](
+    var bads = [
         "..", "bin/../../etc/shadow", ".", "./bin/web", "/bin/sh", "bin//web", "", "bin/web hook"
-    )
-    var whys = List[String](
+    ]
+    var whys = [
         DOT_COMPONENT,
         DOT_COMPONENT,
         DOT_COMPONENT,
@@ -152,7 +154,7 @@ def test_a_hook_program_is_a_relative_path_of_plain_names() raises:
         EMPTY_COMPONENT,
         EMPTY_PATH,
         "holds ' ', which is outside the characters a path may use",
-    )
+    ]
     for i in range(len(bads)):
         var e = _hook_of_refusal(False, _with_hook(_program(bads[i])))
         assert_equal(e.kind, ManifestError.HOOK_PROGRAM, msg=bads[i])
@@ -174,7 +176,7 @@ def test_a_hook_program_is_a_relative_path_of_plain_names() raises:
     _assert_passes(_program("/bin/sh"))
     # The arguments are the hook's own; only the program is a path.
     var args = hook()
-    args.command = List[String]("bin/web", "../anything", "/x")
+    args.command = ["bin/web", "../anything", "/x"]
     _assert_hook_of_passes(args)
 
 
@@ -192,9 +194,9 @@ def test_an_empty_command_passes_and_a_boot_step_is_named_as_an_additive_step() 
     var with_boot = builtin.copy()
     with_boot.boot = Optional[String]("restore")
     _assert_passes(with_boot)
-    var bads = List[String](
+    var bads = [
         "prepare", "uninstall", "Restore", "re-store", "", _repeat("a", 65)
-    )
+    ]
     for i in range(len(bads)):
         var h = hook()
         h.boot = Optional[String](bads[i])
@@ -204,7 +206,7 @@ def test_an_empty_command_passes_and_a_boot_step_is_named_as_an_additive_step() 
             String("hook.boot ") + _q(bads[i]) + BOOT_RULE,
             bads[i],
         )
-    var goods = List[String]("restore", "warm_cache_2", _repeat("a", 64))
+    var goods = ["restore", "warm_cache_2", _repeat("a", 64)]
     for i in range(len(goods)):
         var h = hook()
         h.boot = Optional[String](goods[i])
@@ -223,7 +225,7 @@ def test_every_step_bound_but_prepare_is_above_0() raises:
     b.uninstall = Optional[UInt64]()
     no_uninstall.timeout_secs = Optional[StepBounds](b^)
     _assert_passes(no_uninstall)
-    var steps = List[String]("cutover", "verify", "rollback", "cleanup", "uninstall")
+    var steps = ["cutover", "verify", "rollback", "cleanup", "uninstall"]
     for i in range(len(steps)):
         _assert_refused(
             _with_step(steps[i], 0),
@@ -319,7 +321,7 @@ def test_a_rollback_window_is_absent_or_above_0() raises:
     _assert_passes(one)
 
 
-def _with_bound(field: String, secs: UInt64) -> Manifest:
+def _with_bound(field: String, secs: UInt64) raises -> Manifest:
     """The apt fixture with the installer bound `field` set to `secs`."""
     var b = bounds()
     if field == "stage_secs":
@@ -338,9 +340,9 @@ def _with_bound(field: String, secs: UInt64) -> Manifest:
 # Catches an installer bound of 0 or over 3600 passing, or 1 or 3600 refused, for any of
 # the three.
 def test_each_installer_bound_is_1_to_3600() raises:
-    var fields = List[String]("stage_secs", "activate_secs", "remove_secs")
-    var values = List[UInt64](0, 1, MAX_INSTALLER_SECS, MAX_INSTALLER_SECS + 1)
-    var accepted = List[Bool](False, True, True, False)
+    var fields = ["stage_secs", "activate_secs", "remove_secs"]
+    var values: List[UInt64] = [0, 1, MAX_INSTALLER_SECS, MAX_INSTALLER_SECS + 1]
+    var accepted = [False, True, True, False]
     for f in range(len(fields)):
         for v in range(len(values)):
             var label = fields[f] + " " + String(values[v])
