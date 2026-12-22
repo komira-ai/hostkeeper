@@ -19,7 +19,7 @@
 //!     "kernel":{"bytes":N,"iso_path":"casper/vmlinuz","name":"vmlinuz-linux-arm64","sha256":"<64 hex>"},
 //!     "shim":{"bytes":N,"deb_path":"usr/lib/...","iso_path":"pool/...deb","name":"hostkeeper/shimaa64.efi","sha256":"<64 hex>"}},
 //!   "linux-x86_64":{... "hostkeeper/grubx64.efi" ... "hostkeeper/shimx64.efi" ...}},
-//!  "ubuntu":"24.04.5","version":"X.Y.Z"}
+//!  "ubuntu":"26.04.1","version":"X.Y.Z"}
 //! ```
 //!
 //! It is written canonically: compact JSON with every object's keys sorted. It changes additively

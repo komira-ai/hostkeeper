@@ -15,7 +15,7 @@ change keeps their routes open and takes them out of the menu; that change turns
 Before: a top bar of twelve buttons (Fleet, Host, Rollout, Host groups, Release, Holds, Enrollment, Inventory, Audit, Users, API tokens,
 MDM setup), Fleet a table of hosts. After: a side menu, and Home a picture of the lab.
 
-```
+```text
 +-----------+-------------------------------------------------------------+
 | hostkeeper|  Lab / Row 2                         user  Theme  Sign out  |   top bar (breadcrumb of the page)
 | MANAGE    +-------------------------------------------------------------+

@@ -95,6 +95,7 @@ export namespace hostkeeper_agent_v1 {
     commandLineTools?: hostkeeper_agent_v1.CommandLineToolsState;
     mdmConflicts?: string[];
   }
+  export interface MaintainRefusal { runId?: string; orderId?: string; orderTry?: string; refusal?: string; detail?: string; }
   export interface MaintenanceHost { osName?: string; osVersion?: string; osBuild?: string; hardwareSerial?: string; runningKernel?: string; newestKernel?: string; bootId?: string; bootUnix?: string; }
   export type MaintenanceKind =
     | "MAINTENANCE_KIND_UNSPECIFIED"
@@ -118,6 +119,7 @@ export namespace hostkeeper_agent_v1 {
     lookFailed?: string;
     probe?: hostkeeper_agent_v1.MaintenanceProbe;
     onDemand?: hostkeeper_agent_v1.MaintenanceKind[];
+    refused?: hostkeeper_agent_v1.MaintainRefusal;
   }
   export interface MaintenanceRunState { runId?: string; orderId?: string; step?: hostkeeper_agent_v1.MaintenanceStep; applied?: hostkeeper_agent_v1.MaintenanceKind[]; haltedReason?: string; }
   export type MaintenanceStep =

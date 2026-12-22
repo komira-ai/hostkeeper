@@ -1,7 +1,7 @@
 # The SSH user CA, who may sign, and the tunnels
 
 What the coordinator does with `--ssh-ca-secret-file` set (build items C2 and C4 of
-[ssh-through-coordinator.md](../design/ssh-through-coordinator.md)): it signs short-lived OpenSSH user
+[ssh-through-coordinator.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/ssh-through-coordinator.md)): it signs short-lived OpenSSH user
 certificates for the operators the owner lists, one host each, revokes them, and carries an operator's ssh
 connection to a host's sshd through its private listener (the `Ssh/Tunnel` stream, below). The clients of the
 tunnel (the ssh commands of `hk` and its proxy, C5) and the daemon's sshd setup and its report of the host keys
@@ -13,7 +13,7 @@ answers `not_configured`.
 
 ## Make the CA key (once, on the owner's machine)
 
-```
+```sh no_run
 hostkeeper-coordinator ssh-ca init --out ./fleet-ca
 ```
 
@@ -24,7 +24,7 @@ run by hand, once, because N coordinator instances that each made a key at start
 Load the file as a Swarm secret, read-only in every instance, and make the sealed offline copy (and
 check it with `hostkeeper-coordinator check-ca ssh`) as [ca-backup.md](ca-backup.md) says:
 
-```
+```sh no_run
 docker secret create hostkeeper-ssh-ca ./fleet-ca/ssh_user_ca
 ```
 
@@ -38,7 +38,7 @@ hosts are told to trust that CA's public key: from `--ssh-cp-ca-public-file` (on
 line, read once at start) or, when the coordinator holds the private key, from it; when both are given they must be
 one key, or the start is refused:
 
-```
+```sh no_run
 hostkeeper-coordinator ssh-ca sign --ca-key-file ./cp-ca/ssh_user_ca --public-key-file ~/.ssh/id_ed25519.pub \
     --host-id nuc --operator alice --ttl-s 3600
 ```
@@ -218,8 +218,8 @@ longer than the drain is cut: `rsync` resumes, `scp` does not. **The stop grace 
 at least `--ssh-drain-s`**, or the runtime kills the process in the middle of the drain and the tunnels left
 are closed as `instance_lost` by another instance's poll. `docs/deploy/coordinator/compose.yaml` sets
 `stop_grace_period: 11m` (the default drain, 600 s, and a minute to write the closes). A Swarm service whose
-spec is kept outside this repository needs the same by hand: `--stop-grace-period 11m` on `docker service
-create` or `update`, or `stop_grace_period` in its stack file, and a larger value whenever `--ssh-drain-s` is
+spec is kept outside this repository needs the same by hand: `--stop-grace-period 11m` on `docker service create`
+or `update`, or `stop_grace_period` in its stack file, and a larger value whenever `--ssh-drain-s` is
 raised.
 
 ## Remote SSH from the UI

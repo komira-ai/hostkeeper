@@ -54,7 +54,7 @@ section 3.4).
 
 **What a release's targets name.** One entry per platform, for every service, `hostkeeper` included:
 
-```json
+```text
 "targets": {
   "linux-x86_64": { "entries": [
     { "installer": "apt", "repository": "komira-stable", "package_version": "1.6.0-1", "digest": "<64 hex>",
@@ -85,8 +85,7 @@ distribution with no entry it can install shows `no_build_for_host`, as today; n
 
 **The hook is the manifest's command.** The entry's `hook.command` names the hook. Its first element is the absolute
 path (the grammar of `hostkeeper_config::names::check_path`) of a file the package installs; the elements after it are
-leading arguments. A tierstore entry with `["/usr/bin/tierstore", "update-hook"]` runs `/usr/bin/tierstore update-hook
-<step> [<version dir>] --params <file>`, in a transient unit under the step's bound: the contract of
+leading arguments. A tierstore entry with `["/usr/bin/tierstore", "update-hook"]` runs `/usr/bin/tierstore update-hook <step> [<version dir>] --params <file>`, in a transient unit under the step's bound: the contract of
 `crates/hostkeeper-hook` is unchanged (the steps `prepare`, `cutover`, `verify`, `rollback`, `cleanup`, `uninstall`,
 `boot`, `drain` and `resume`, the exit codes, the last line, the params file). A service ships no wrapper for it. An empty `command` gets the
 built-in steps (packages-lifecycle.md section 6.3), and `hook.boot`, `hook.drain` and `hook.resume` need a command, for every installer. The hook's
@@ -186,7 +185,7 @@ packages are published.**
   and the file is never rewritten. Host setup keeps writing both while a release that requires them may run.
 - What stays elsewhere: `pxe` (`pxe update-hook prepare`) checks the attestation of `netboot.json` and of the `.deb` it seeds
   (network-install.md), on the hop before any key is on the new host, against `[trusted_signers]`. So the pinned `gh`,
-  `packaging/sigstore/trusted_root.json` and its refresh workflow `trusted-root.yml` stay, for it (hostkeeper's `.deb` keeps carrying them; `pxe` uses them from `/usr/lib/hostkeeper/`).
+  `packaging/sigstore/trusted_root.json` and its daily check against the live root, `trusted-root.yml`, stay, for it (hostkeeper's `.deb` keeps carrying them; `pxe` uses them from `/usr/lib/hostkeeper/`).
 - A `macos-pkg` entry carries no attestation, and A18 makes the coordinator refuse one, as it refuses one on a
   repository entry (section 2.2): an attestation nobody checks must not look checked. No daemon listed `macos-pkg`
   when A18 shipped, so nothing that shipped changed; a Mac's daemon lists it from the release that runs its steps

@@ -1,0 +1,49 @@
+[package]
+name = "hostkeeper-doc-examples"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "The checkers of the documentation, run by the docs site's build: each file under docs/examples/ read by the parser of the program that takes it (an hk example run against a fake gateway), and the operator API's reference pages held to the protos and to a page written by hand. Not shipped."
+
+[dependencies]
+# The daemon config's reader (`DaemonConfig::parse`): docs/examples/hostkeeper.toml.
+hostkeeper-config = { path = "../hostkeeper-config" }
+# The coordinator's readers of its operator keys file and its host prerequisites file
+# (`OperatorKeys::from_file`, `HostPrerequisites::from_file`): docs/examples/operator-keys.toml
+# and docs/examples/host-prerequisites.toml.
+hostkeeper-coordinator = { path = "../hostkeeper-coordinator" }
+# `hk`, run in this process on an hk example (`hostkeeper_hk::run`).
+hostkeeper-hk = { path = "../hostkeeper-hk" }
+# The command table `hk` runs with, and the descriptor set the reference check reads the operator
+# API's methods from.
+hostkeeper-proto = { path = "../hostkeeper-proto" }
+# Decodes that set.
+prost-reflect.workspace = true
+# The CA and the certificate of the fake gateway, made for each run.
+rcgen.workspace = true
+# The fake gateway's TLS.
+rustls.workspace = true
+thiserror.workspace = true
+# docs/docs.toml's `[api.excluded]`.
+toml.workspace = true
+
+[[bin]]
+name = "hostkeeper-doc-examples"
+path = "src/main.rs"
+
+[[bin]]
+name = "hostkeeper-doc-reference"
+path = "src/bin/hostkeeper-doc-reference.rs"
+
+[dev-dependencies]
+hostkeeper-testkit = { path = "../hostkeeper-testkit" }
+
+[lints]
+workspace = true
+
+[package.metadata.buildrules]
+# The Buck2 build's policy for this package (docs/farm.md): none of its own; it takes
+# [workspace.metadata.buildrules] of the root Cargo.toml.

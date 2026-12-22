@@ -19,7 +19,7 @@ hardware's shape every time a server is racked, when the shape belongs to the tr
 
 Cluster is the lab (one, always C0). Rows and racks are fixtures added rarely. A **sled** is what goes in a rack:
 
-```
+```text
 Sled { id sled-<n>, rack, u (lowest U, 1 is the bottom), height_u 1..60, slots 1..8, label (optional, 0..32 chars) }
 ```
 

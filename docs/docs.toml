@@ -1,0 +1,192 @@
+# The documentation site of hostkeeper: README.md and the pages of docs/, written by hand (the docs_site `docs` of the root BUCK; the docs
+# tools of buildrules, rules/docs/README.md and tools/docs/README.md there). Every path is relative to the repository. `docblocks manifest`
+# (//:docs_manifest) holds this file to the pages the build is given: each Markdown file under docs/ is listed by one section or is under an
+# exclude, once. An excluded page is checked like any other (its blocks run or are checked, its links resolve) and is not published: the
+# site has no page of it, so a published page links to it by its address on GitHub.
+schema = 1
+name = "hostkeeper"
+summary = "A host lifecycle system: one daemon per host runs each service's own update hook, and one coordinator rolls versions out by host group."
+domain = "hostkeeper.dev"
+repo = "https://github.com/komira-ai/hostkeeper"
+license = "Apache-2.0"
+lang = "en"
+home = "README.md"
+
+[pages]
+roots = ["docs"]
+# Checked, not published. Each is a page or a directory of pages:
+exclude = [
+    # The rules every change is written and reviewed against, and how to meet them here: for contributors, read beside the code.
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    # The checked-in copy of the shared core of AGENTS.md, which `cargo test -p xtask --test agents_md` holds to AGENTS.md; it has no H1.
+    "docs/agents",
+    # The runbooks of the project's own deployment: its control plane, its package repositories and its release pipeline.
+    "docs/deploy",
+    # The design notes: how and why a part is built as it is, with its open items, for the people who change it.
+    "docs/design",
+    # The farm lane of this repository's CI.
+    "docs/farm.md",
+    # The scripts only the repository's owner runs, by hand.
+    "docs/operations/held",
+    # The records of the proof of the maintenance design on one Mac, and of the first maintenance runs on the project's own hosts.
+    "docs/operations/mac-proof-owner-session.md",
+    "docs/operations/mac-proof.md",
+    "docs/operations/maintenance-first-linux-run.md",
+    "docs/operations/maintenance-first-mac-run.md",
+    # The runbook of one move of the project's own farm, from hostkeeper's archives to native packages.
+    "docs/operations/move-to-native.md",
+    # The result files of the technical report, which its page names cell by cell.
+    "docs/report",
+]
+
+# README.md holds a block the build runs: `hk --help` and its output, compared byte for byte.
+[[section]]
+name = "Overview"
+pages = ["README.md"]
+blocks = "run"
+
+[[section]]
+name = "Hosts"
+pages = [
+    "docs/service-observation.md",
+    "docs/tree-digest.md",
+    "docs/admin.md",
+    "docs/macos.md",
+]
+
+[[section]]
+name = "Coordinator"
+pages = [
+    "docs/enrollment-coordinator.md",
+    "docs/gateway.md",
+    "docs/mcp.md",
+    "docs/operator-cli.md",
+    "docs/ui-serving.md",
+]
+
+[[section]]
+name = "Services"
+pages = [
+    "docs/conformance.md",
+    "docs/hello.md",
+]
+
+[[section]]
+name = "Operations"
+pages = [
+    "docs/operations/enrollment.md",
+    "docs/operations/network-install.md",
+    "docs/operations/hostgroups.md",
+    "docs/operations/rollout-plans.md",
+    "docs/operations/holds-and-force.md",
+    "docs/operations/maintenance.md",
+    "docs/operations/self-update-after-bootstrap.md",
+    "docs/operations/coordinator-state.md",
+    "docs/operations/ca-backup.md",
+    "docs/operations/repository-keys.md",
+    "docs/operations/operator-keys.md",
+    "docs/operations/ssh-ca.md",
+    "docs/operations/ssh-host-setup.md",
+    "docs/operations/console.md",
+    "docs/operations/host-network.md",
+    "docs/operations/host-prerequisites.md",
+    "docs/operations/mac-bootstrap.md",
+    "docs/operations/mac-full-disk-access.md",
+    "docs/operations/xcode-releases.md",
+]
+
+[[section]]
+name = "Project"
+pages = [
+    "SECURITY.md",
+    "MIGRATION.md",
+]
+
+[[binding]]
+name = "hk"
+kind = "command"
+
+# The MCP server of the site, `:docs_mcp` (the program and its catalog side by side), on the PATH of every block by the name
+# docs/mcp.md gives it.
+[[binding]]
+name = "hk-mcp"
+kind = "command"
+
+# The catalog of `:docs_mcp`, on the PATH of every block as a file of its own, which docs/mcp.md's block gives the server with
+# `--catalog`.
+[[binding]]
+name = "hk-mcp.catalog.json"
+kind = "command"
+
+# The languages of blocks that are shown and not run, each with why. A block of sh runs under busybox, or is parsed alone when it is
+# `sh no_run`; a block of toml or json is checked as one whole document; text is only shown.
+[code]
+skip = { dockerfile = "An excerpt of a container file a page explains; the docs build has no container engine.", ini = "A systemd-networkd excerpt an administrator writes on a host; systemd reads it there, not the docs build.", jsonc = "JSON with comments, which no JSON reader takes; the comments explain each key of the record.", mermaid = "Sequence diagrams of the design notes, which GitHub draws; the site's diagram language has no sequence.", proto = "Message excerpts; the protos themselves are under crates/hostkeeper-proto, which its build compiles.", rust = "Excerpts that use this workspace's crates; the docs build has no Cargo workspace to compile them in.", sql = "Schema excerpts of the design notes; the docs build has no database to run them in.", yaml = "Workflow excerpts for a caller's repository; the docs build has no Actions runner to run them in." }
+
+# The example files the pages and the skill link to, each read by the parser of the program that takes it (the doc_examples targets
+# config_examples and skill_examples of the root BUCK run crates/hostkeeper-doc-examples on them; an `.hk` example is run against a fake
+# gateway and its request held to its `.hk.expected`, written by hand).
+[examples]
+roots = ["docs/examples"]
+
+# The API of the site, hostkeeper.operator.v1: the files of the package, whose descriptor set is the operator API's
+# (//crates/hostkeeper-proto:operator_api: those files and what they import, with no other package's services), and hk, the command line
+# that calls its methods. The build writes its pages under /reference/api/, each element with its comment or named by
+# docs/api-undocumented.txt, a list that may only shrink; `:docs_mcp` makes the MCP server from it (docs/mcp.md): a tool for each method
+# the protos class as a read or a write (`(buildrules.mcp.access)`, crates/hostkeeper-proto/tests/mcp_access.rs), each run as
+# `hk <service> <method>`. Every method has its page; `[api.excluded]` names, each with its reason, the methods no tool made from the API
+# may offer, the MCP server included (//:reference_pages holds every method to a page or a reason).
+[api]
+protos = [
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/accounts.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/alert_notes.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/console.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/enrollment.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/entry.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/hardware.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/hostgroups.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/hosts_orders.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/layout.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/maintenance.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/mdm.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/operator.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/repositories.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/rollouts.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/services_repository.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/ssh.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/waits.proto",
+    "crates/hostkeeper-proto/proto/hostkeeper/operator/v1/xcode.proto",
+]
+cli = "hk"
+
+# The server's name, which a client puts before each tool's (`mcp__hostkeeper__releases_converge` in Claude Code), and the page it hands
+# a client when a session opens (at most 4096 bytes).
+[api.mcp]
+server_name = "hostkeeper"
+instructions = "docs/mcp-instructions.md"
+
+[api.excluded]
+"Mdm/ConfirmEnrollment" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/CreatePushRequest" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/GetAbmPublicKey" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/ListDevices" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/ListEnrollmentRequests" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/ListSecrets" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/ListSettings" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutAbmToken" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutName" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutPushCertificate" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutPushReply" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutSecret" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/PutSetting" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/Status" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+"Mdm/Verify" = "No longer served: the coordinator's MDM was removed, and every Mdm method answers UNIMPLEMENTED."
+
+# The skill of the site, docs/skill.md, which no section lists: the build assembles its bundle, with the command reference of `hk` as
+# references/cli.md and the example files it links, and the site serves it under /skills/.
+[skill]
+name = "hostkeeper"
+use_when = "Use when operating a hostkeeper fleet through its coordinator with the hk command line: reading hosts, releases and convergence, or changing desired versions, host groups, holds and maintenance."
+text = "docs/skill.md"
+include = ["cli"]

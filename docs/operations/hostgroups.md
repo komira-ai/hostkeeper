@@ -3,7 +3,7 @@
 A host group is a name, the ordered list of the packages its hosts run, and one rollout policy.
 Every enrolled host is in one group or is unassigned (there is no built-in group), a host runs exactly the
 packages its group lists, at the group's desired version of each, and an unassigned host is ordered none. This page is what the coordinator does with groups.
-The design is [hostgroups.md](../design/hostgroups.md). A fleet that was placed by roles and a
+The design is [hostgroups.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/hostgroups.md). A fleet that was placed by roles and a
 rollout file moves through the operator API, by [Moving a fleet from roles to host groups](#moving-a-fleet-from-roles-to-host-groups).
 `hk` is [operator-cli.md](../operator-cli.md).
 
@@ -34,9 +34,7 @@ nor resets it, so an incident's minimum is never undone by putting the group's f
 ## How the coordinator places hosts
 
 `serve` always places by groups, whether or not the coordinator holds a group yet: it refuses
-`--rollout-file` (`--rollout-file is not read by serve: start serve without it and place hosts with
-the operator API: HostGroups.Put each group, HostGroups.Move each host, Services.SetRepository and
-Services.SetMinVersion where needed, Releases.SetDesired per group (docs/operations/hostgroups.md)`)
+`--rollout-file` (`--rollout-file is not read by serve: start serve without it and place hosts with the operator API: HostGroups.Put each group, HostGroups.Move each host, Services.SetRepository and Services.SetMinVersion where needed, Releases.SetDesired per group (docs/operations/hostgroups.md)`)
 and has no rollout file, role or assignment to place by. A coordinator holds no group of its own
 making ([below](#there-is-no-built-in-group)): a host is in one of the groups an operator put, or is unassigned. The coordinator
 decides at each heartbeat:
@@ -87,7 +85,7 @@ state (the ops file's `repository` key of the service; on the database, the colu
 an audit entry, `set_repository`, naming the service, with the reason `repository <name>: <yours>`
 (or `repository komira (the default): <yours>` when cleared).
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     services set-repository --service hello-config-web --repository acme-private \
     --reason "the web config comes from the private repository"
@@ -105,7 +103,7 @@ hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-
   (`repository_unknown` otherwise), so set a config package's repository before its first release.
 - `Repositories.Remove` of a repository is refused (`in_use`) while a package names it, and
   `komira` itself while any group lists a package on the default; clear or move those packages
-  first, then remove it ([package-repositories.md](../deploy/package-repositories.md)).
+  first, then remove it ([package-repositories.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/package-repositories.md)).
 
 A package's minimum version in a group is the one `Services.SetMinVersion` set for it (with the
 group's name as the `role` of the minimum): nothing else floors a package, since there is no
@@ -113,7 +111,7 @@ rollout file. A host's own minimum stands before it.
 
 ## The calls
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     host-groups put --request web.json --reason "the web tier"
 ```
@@ -176,7 +174,7 @@ no field to type one into). The packages of a farm that already runs through gro
 and each package its groups list) are registered by being listed: nothing is added to
 see them.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     services put --service js-agent --repository komira --reason "the agent the web group will run"
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
@@ -202,8 +200,7 @@ hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-
 
 **Move.** The entry is `host_move`, about the host (`node_id`) and the new group (`host_group`),
 with the reason `from <old> to <new>: <yours>`, or `into <new>: <yours>` for a host that was in
-none; a move out of a group into none names no group and has the reason `from <old> to no group:
-<yours>`. The answer names the group the host was in. `unknown_host` is a host that is not enrolled
+none; a move out of a group into none names no group and has the reason `from <old> to no group: <yours>`. The answer names the group the host was in. `unknown_host` is a host that is not enrolled
 or is denied, and the checks run in the order of the table.
 
 ## There is no built-in group
@@ -249,7 +246,7 @@ then unassigned, and ordered nothing, until `Move` ([enrollment.md](enrollment.m
 - `hk enrollment approve --host-group <group>`: the operator's approval. It names no
   `--services` (`services_retired`), and the group is optional (so is `--reason`).
 - A Mac approved by an inventory record goes into the record's group; the MDM nonce and
-  `--mac-serial-allowlist` are read by nothing and accepted and ignored for one release ([coordinator-mdm.md](../design/coordinator-mdm.md)).
+  `--mac-serial-allowlist` are read by nothing and accepted and ignored for one release ([coordinator-mdm.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/coordinator-mdm.md)).
 
 `--role` is read as the group's name where `--host-group` is left out, so scripts that name roles
 keep working once the groups have the roles' names. The approval's audit entry names the group,
@@ -269,14 +266,14 @@ In the console a host is moved on its Host page, whose **Host group**
 dropdown lists the groups held and a blank, Unassigned; the Host groups page lists each group's hosts, each a
 link to that page, and has no form that moves one.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     host-groups move --node-id web-17 --host-group web --reason "racked for the web tier"
 ```
 
 Out of its group, into none:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     host-groups move --node-id web-17 --host-group "" --reason "no longer a web server"
 ```
@@ -370,8 +367,7 @@ not, while it waits out its deferral, is ordered again or waits for another orde
 config package listed after it is ordered, and the service's next install finds its files. Updates
 are not ordered by the list.
 A later package whose every host left to order waits `install_order` (behind an earlier package
-that failed its install on one host, say: on that host for good, and, under `failed_hosts =
-FAILED_HOSTS_STOP`, on the others too while they wait `stage_failed`) has nothing to order: it takes no place of `--live-rollouts` and holds no other service of any group, and its plan
+that failed its install on one host, say: on that host for good, and, under `failed_hosts = FAILED_HOSTS_STOP`, on the others too while they wait `stage_failed`) has nothing to order: it takes no place of `--live-rollouts` and holds no other service of any group, and its plan
 says `nothing_to_order` ([rollout-plans.md](rollout-plans.md#across-services---live-rollouts)).
 
 The uninstall of a package waits, told `uninstall_order`, while a package whose intent was
@@ -430,7 +426,7 @@ group's policy. A group with no hosts is converged. A package a group lists that
 version in that group orders nothing, and the status shows the pair `no_desired`; when no group
 has a desired version, `WaitConverged` answers `no_desired` at once.
 
-An entry of the CI allow-list may name `host_groups` ([ci-client.md](../deploy/ci-client.md)), a
+An entry of the CI allow-list may name `host_groups` ([ci-client.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/ci-client.md)), a
 list of host group names. Without the key, a token of the entry deploys its services to any group
 that lists them. With it, the token deploys to those groups alone, and `host_groups = []` names
 none. A set that names a group outside the list is refused `forbidden` (gRPC `PermissionDenied`,
@@ -449,7 +445,7 @@ a canary group is not rolled on to the next one.
 Promotion from one group to the next is a sequence of deployments the caller makes: set the
 canary group, `WaitConverged` on it, then set the next.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     releases set-desired --service hello --host-group web-canary --request desired.json
 ```
@@ -472,7 +468,7 @@ version, and the `targets` of the release).
 | `min_up` | 0 | 0 to 10000 |
 | `live_rollouts` | the coordinator's `--live-rollouts` | 1 to 16; can only lower the coordinator's number |
 | `maintenance` | every key at its default | the keys of [Maintenance](#maintenance) below |
-| `self_heal_paused` | false | true pauses the group's self-healing: no readiness restart (a force of the running version), no automatic retry of a halt (a force of the desired version) and no halt that clears itself ([host-updates.md](../design/host-updates.md), section 3.9); a hold of a host's service pauses it there alone |
+| `self_heal_paused` | false | true pauses the group's self-healing: no readiness restart (a force of the running version), no automatic retry of a halt (a force of the desired version) and no halt that clears itself ([host-updates.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/host-updates.md), section 3.9); a hold of a host's service pauses it there alone |
 
 A key left out takes its default. A group put before `failed_hosts` existed reads as
 `FAILED_HOSTS_CONTINUE`: one failed host no longer holds its stage. A group that relied on one
@@ -509,7 +505,7 @@ whole, so a `Put` that leaves `maintenance` out sets every key back to its defau
 reads `batch` (unless the run names its own) and `min_serving` to decide when each host of the group
 starts its turn, and `linux_scope`, `macos_major`, `drain_deadline_secs` (unless the run names its
 own) and `return_secs` for the `maintain` order it sends the host
-([maintenance-updates.md](../design/maintenance-updates.md), section 5.1). A Mac reports the newest
+([maintenance-updates.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/maintenance-updates.md), section 5.1). A Mac reports the newest
 major upgrade of macOS it is offered; `Schedule`, the alert `updates_due` and `Hosts.Get` count it
 as due only when its group's `macos_major` is true ([macos.md](../macos.md), Maintenance facts). A run also reads two keys of the policy itself: a
 host whose turn is done holds its batch place until it has sent the group's `bake_beats` healthy
@@ -580,13 +576,12 @@ below is safe at every step.
    [Moving a host](#moving-a-host)).
 4. **Set what the rollout file held per package.** `hk services set-repository` for each
    package whose repository is not `komira` (put the registry's entries in place first,
-   [package-repositories.md](../deploy/package-repositories.md)), and `hk services
-   set-min-version` for each minimum a group needs
+   [package-repositories.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/package-repositories.md)), and `hk services set-min-version` for each minimum a group needs
    ([Where a package's repository and minimum version come from](#where-a-packages-repository-and-minimum-version-come-from)).
 5. **Set the desired versions.** `hk releases set-desired --host-group <group>` for each
    package of each group ([Deployments](#deployments-a-version-is-set-in-a-group)), and point CI at
    the groups with the `host_group` of its release step
-   ([github-actions.md](../deploy/github-actions.md)).
+   ([github-actions.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/github-actions.md)).
 6. **Bring the Mac allowlist back.** Once the groups exist, give each entry of
    `--mac-serial-allowlist` its `host_group` and remove its `services`, and start the coordinator
    with the file again.

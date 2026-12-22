@@ -667,8 +667,9 @@ fn the_maintenance_fields_have_their_numbers_and_types() {
         .iter()
         .map(|name| message(&now, name).fields().count())
         .collect();
-    // `MaintenanceReport` holds 11 since `probe` and `on_demand` (additions_maintenance_probe.rs).
-    assert_eq!(counts, [11, 8, 5, 6, 4, 3, 6, 5, 11, 4]);
+    // `MaintenanceReport` holds 12 since `probe`, `on_demand` and `refused`
+    // (additions_maintenance_probe.rs).
+    assert_eq!(counts, [12, 8, 5, 6, 4, 3, 6, 5, 11, 4]);
 }
 
 /// The values of the enum `name` of `pool`, by name and number.

@@ -38,7 +38,7 @@ A second try of a release the store already holds expands the archive again and 
 
 **After.**
 
-```
+```text
 $ hk xcode add
 hk: ~/Downloads/Xcode_27.2.xip: the newest Xcode archive in ~/Downloads
 hk: sha256 3f1c…e09a, 11.92 GB; the store holds no archive of these bytes
@@ -88,7 +88,7 @@ and `aea`, each by its Apple path in `Mac::system`, and tests replace each with 
 `confirm`) go through the Built transport. It runs on macOS; on another system its checks are made by a farm Mac (section
 2.8).
 
-```
+```text
 hk xcode add [<version> | <path to .xip>]
 ```
 
@@ -236,8 +236,8 @@ So "when" is: in the run that already takes the Mac's Xcode, or when an operator
 own, as the maintenance design rules (an install drains a build Mac). `hk xcode add` does not store the run itself; section 9
 asks the owner whether a flag should.
 
-**A summary that cannot be made does not undo the upload.** If any call of the summary fails, `hk` prints `summary unavailable:
-<why>; the archive is stored` on stderr, and the `hk hosts list` and `hk maintenance list` lines to read it by hand, and still
+**A summary that cannot be made does not undo the upload.** If any call of the summary fails, `hk` prints `summary unavailable: <why>; the archive is stored`
+on stderr, and the `hk hosts list` and `hk maintenance list` lines to read it by hand, and still
 exits 0.
 
 ### 2.6 Exit codes and refusals
@@ -274,7 +274,7 @@ The owner downloads Xcode on the lead's Linux box (`docs/operations/mac-proof-ow
 `xip` or `codesign`, so `hk xcode add` and `hk xcode verify` used to refuse to run there, and the archive went in through the
 `PUT` route by hand. Now both verbs run there, and the checks those programs make run on a farm Mac, through hostkeeper:
 
-```
+```text
 hk xcode add [--mac <node-id>] [<version> | <path to .xip>]
 hk xcode verify [--mac <node-id>] <path to .xip>
 ```
@@ -329,8 +329,8 @@ today's tests of the route stay as they are.
   `Content-Length` must equal `<last> - <first> + 1` (else `400 bad_request`). Then:
   - the partial upload of this SHA-256 is one file, `.partial-<sha256>` (0600), with a record beside it,
     `.partial-<sha256>.json`, of the version, build, size and the operator who started it;
-  - `<first>` must equal the bytes the partial already holds (0 for a new one), else `409 {"error": "offset_mismatch",
-    "received": <n>}`. A size, version or build other than the partial's is `409 partial_differs`;
+  - `<first>` must equal the bytes the partial already holds (0 for a new one), else `409 {"error": "offset_mismatch", "received": <n>}`.
+    A size, version or build other than the partial's is `409 partial_differs`;
   - the bytes are appended and synced. A part accepted while bytes are still due answers `202 {"received": <n>}`. A request cut
     off keeps what it wrote, synced, and has nobody to answer;
   - when the last byte is in, the whole file is hashed again in one read (the hash of a prefix written by an earlier request is
@@ -395,7 +395,7 @@ candidates:
 
 The button opens a panel:
 
-```
+```text
 Add Xcode 27.3 (27C21)
 
 On the Mac signed in to the Apple developer account, in Terminal:
@@ -424,7 +424,7 @@ First time on this Mac: install hk (docs/deploy/verify-a-release.md), then
 
 ### 5.1 One command for MP-X1 to MP-X6
 
-```
+```sh no_run
 hk xcode verify ~/Downloads/Xcode_27.2.xip
 ```
 
@@ -454,7 +454,7 @@ both cases.
 
 `~/.hostkeeper/xcode/<sha256>.json` (mode 0600), and the same JSON on stdout:
 
-```
+```text
 {"record": "hk-xcode-verify-v1", "hk": "<hk version>", "macos": {…}, "programs": {…},
  "archive": {"name", "size", "sha256", "kind"}, "signature": {"exit", "stdout", "stderr", "status", "chain", "apple_root"},
  "tamper": {…}, "toc": {…},

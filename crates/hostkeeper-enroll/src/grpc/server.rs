@@ -27,6 +27,10 @@ pub(super) struct Pki {
     pub server_key_pem: String,
     /// The same key as PKCS#8 DER.
     pub server_key_der: Vec<u8>,
+    /// A server's certificate of the same CA for another name, `other.example`, followed by the
+    /// CA, and its key: the chain of a server of the pinned CA that is not the coordinator.
+    pub elsewhere_chain_pem: String,
+    pub elsewhere_key_pem: String,
     /// A host certificate (`host:test-client`) and its key as PKCS#8 DER, the form the store keeps.
     pub client_cert_pem: String,
     pub client_cert_der: Vec<u8>,
@@ -55,6 +59,11 @@ pub(super) fn pki() -> Pki {
     let server = server
         .signed_by(&server_key, &*ca)
         .expect("the server certificate");
+    let (elsewhere, elsewhere_key) =
+        certificate("hostkeeper test elsewhere", &["other.example"], false);
+    let elsewhere = elsewhere
+        .signed_by(&elsewhere_key, &*ca)
+        .expect("the certificate elsewhere");
     let (client, client_key) = certificate("host:test-client", &[], false);
     let client = client
         .signed_by(&client_key, &*ca)
@@ -67,6 +76,8 @@ pub(super) fn pki() -> Pki {
         leaf_der: server.der().to_vec(),
         server_key_pem: server_key.serialize_pem(),
         server_key_der: server_key.serialize_der(),
+        elsewhere_chain_pem: format!("{}{}", elsewhere.pem(), ca.pem()),
+        elsewhere_key_pem: elsewhere_key.serialize_pem(),
         client_cert_pem: client.pem(),
         client_cert_der: client.der().to_vec(),
         client_key_der: client_key.serialize_der(),

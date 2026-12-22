@@ -11,12 +11,12 @@ A host certificate names its host as `CN=host:<id>` and carries two subjectAltNa
 critical: the URI of the fixed host role `host`, the coordinator's `--host-role-uri-prefix` (by
 default `urn:hostkeeper:host-role:`) followed by `host`, so `urn:hostkeeper:host-role:host`, and
 one DNS name, the host id, which a server that trusts this CA reads the host from
-([docs/design/host-identity.md](design/host-identity.md)); its extended key usage is `clientAuth`
+([docs/design/host-identity.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/host-identity.md)); its extended key usage is `clientAuth`
 alone. A certificate issued before the DNS name existed has none until the host renews it, which a
 daemon that knows the DNS name does at its start ([operations](operations/enrollment.md#renewal)). The role
 means nothing and is the same for every host: the coordinator reads who a host is from its host
 id and its key, and which host group it is in from its enrollment record
-([docs/design/hostgroups.md](design/hostgroups.md) section 1.2), never from its certificate. A
+([docs/design/hostgroups.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/hostgroups.md) section 1.2), never from its certificate. A
 certificate issued by a release before names no host role and keeps working until it is renewed,
 read for its host id alone; its renewal carries the URI and the DNS name.
 
@@ -64,7 +64,7 @@ nothing that is served: the temporary file is removed, the old file stays as it 
 listener keeps serving the old certificate. The failure is logged at error level ("cannot renew
 the coordinator's server certificate") and shown in `GET /v1/status`, which with enrollment has
 
-```json
+```text
 "server_certificate": { "not_after": 1807776000, "renewal_error": "No space left on device (os error 28)" }
 ```
 
@@ -129,7 +129,7 @@ the protobuf messages (`Coordinator::enrollment_list`, `Coordinator::enrollment_
 coordinator's gRPC serving registers them. Both take the operator token only: a CI token is
 `forbidden` and no token or any other `unauthorized`, before the request is looked at.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment list --limit 50
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \

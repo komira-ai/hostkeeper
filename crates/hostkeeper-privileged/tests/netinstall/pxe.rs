@@ -28,8 +28,11 @@ use crate::support::channel::Channel;
 use crate::support::pair::{Coordinator, put, sha256_hex};
 use crate::support::run;
 
-/// The boot server program, built by cargo with these tests.
-pub const PXE: &str = env!("CARGO_BIN_EXE_hostkeeper-privileged-pxe");
+/// The boot server program under test (role `pxe`): by default the program cargo built with these
+/// tests, which forwards to `pxe`'s command line.
+pub fn pxe() -> String {
+    crate::support::programs::under_test("pxe")
+}
 
 /// What the job left under `target/net-install/` for the test.
 pub fn job_dir() -> PathBuf {
@@ -243,7 +246,7 @@ pub fn prepare(
     ]
     .map(String::from)
     .to_vec();
-    let out = run(PXE, &args);
+    let out = run(&pxe(), &args);
     assert!(
         out.status.success(),
         "pxe update-hook prepare: {}{}",
@@ -344,7 +347,7 @@ pub fn serve(
         Source::Pxe,
         &format!("pxe serve --mode {}", mode.flag()),
         &lan.pxe_ns,
-        PXE,
+        &pxe(),
         &args,
         // The file keeps its name from before the program was `pxe`: the job's report and its
         // artifacts name it.

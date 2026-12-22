@@ -1,0 +1,23 @@
+# The docs_site fixture wrong_flag (buildrules' rules/docs/README.md, "docs_site"), written by hand with one defect: its one page is
+# README.md's block that runs `hk --help` with the flag misspelt `--hlep`, and README.md's output fence. `hk` refuses the flag with exit 2,
+# so :wrong_flag_blocks_docs_tests_wrong_flag_index is red with `exit 2, expected 0`, and so is :wrong_flag, the site, which is written only
+# once every check passed. Red by design, so no CI target builds it: build it by name. The test readme_help of hostkeeper-hk
+# (crates/hostkeeper-hk/tests/readme_help.rs) holds this page to README.md's block and `hk --hlep` to exit 2 in cargo's tests. This is a
+# package of its own, so its page is not a page of the repository's site (//:docs).
+load("@buildrules//rules/docs:defs.bzl", "docs_site")
+
+docs_site(
+    name = "wrong_flag",
+    manifest = "wrong_flag/docs.toml",
+    tools = {"hk": "//crates/hostkeeper-hk:hk"},
+    interpreters = {"sh": "buildrules//rules/pins:busybox"},
+    pages = ["wrong_flag/index.md"],
+)
+
+# Read by hostkeeper-hk's test readme_help (its extra_srcs); exported by reference, so it stays at its path.
+export_file(
+    name = "wrong_flag/index.md",
+    src = "wrong_flag/index.md",
+    mode = "reference",
+    visibility = ["//crates/hostkeeper-hk:"],
+)

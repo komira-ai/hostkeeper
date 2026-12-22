@@ -1,0 +1,54 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The checks of a release in Mojo (docs/design/mojo-hostkeeper.md, step H3): the port of crates/hostkeeper-release.
+# The targets the coordinator checks of a set, the manifest rules every entry keeps and those its installer adds,
+# what the daemon checks of an entry on receipt and of the tree its installer staged, and the package repositories:
+# a repository's rules, the files a host holds for a set and their digest, the fingerprints of an OpenPGP keyring and
+# the repository descriptor. A pure package: a message goes in and the first rule it breaks comes out. The hashes are
+# komira's `crypto` over aws-lc (Decision D15: no cryptographic code is written in Mojo).
+#
+# `buck2 build //src/hostkeeper_release:hostkeeper_release` runs every test of `test_srcs` and the examples of
+# README.md, and makes the package only once they all pass.
+mojo_library(
+    name = "hostkeeper_release",
+    srcs = glob(["hostkeeper_release/*.mojo"]),
+    # Nothing publishes this package: it is built into the programs of this repository.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "komira//src/awslc:awslc",
+        "komira//src/crypto:crypto",
+        "komira//src/encoding:encoding",
+        "komira//src/json:json",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/toml:toml",
+        "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_proto:hostkeeper_proto",
+    ],
+    # The fixtures the tests share (valid releases to break one rule at a time, keyrings built packet by packet):
+    # reach the welded tests only, never the package.
+    test_deps = ["//src/hostkeeper_testkit:hostkeeper_testkit"],
+    test_srcs = [
+        "tests/test_descriptor.mojo",
+        "tests/test_grammar.mojo",
+        "tests/test_installers.mojo",
+        "tests/test_keyring.mojo",
+        "tests/test_manifest_containers.mojo",
+        "tests/test_manifest_hook.mojo",
+        "tests/test_manifest_hook_maintenance.mojo",
+        "tests/test_manifest_paths.mojo",
+        "tests/test_manifest_readiness.mojo",
+        "tests/test_manifest_shape.mojo",
+        "tests/test_native.mojo",
+        "tests/test_receipt.mojo",
+        "tests/test_registry_descriptor.mojo",
+        "tests/test_registry_private.mojo",
+        "tests/test_registry_render.mojo",
+        "tests/test_registry_rules.mojo",
+        "tests/test_repository_entries.mojo",
+        "tests/test_staged.mojo",
+        "tests/test_targets.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

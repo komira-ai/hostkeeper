@@ -1,15 +1,27 @@
-# The Sigstore trusted root hostkeeper's package carries, held against the live one. The daemon
-# checks every package's attestation against the root its own package brought
-# (`files/trusted_root.json`, from packaging/sigstore/trusted_root.json) or the host's own copy,
-# whichever was written last, so a key that Sigstore rotates
-# reaches the hosts with the next release of hostkeeper made after the committed root changes,
-# while the old root still verifies that release. This workflow fetches the live root with the
-# runner's `gh` (`gh attestation trusted-root`, as docs/deploy/verify-a-release.md does) once a
-# day and fails when its bytes are not the committed file's: the red run is the notice to commit
-# the new root, and the failed run keeps the live root as its artifact `trusted-root`. The
-# comparison is of bytes, so a new `gh` on the runner that writes the same root differently turns
-# the run red too; the run prints the `gh` version, and the fix is the same: commit the live
-# output. It changes nothing and holds no write scope.
+# The Sigstore trusted root every package of a release carries, held against the live one, with
+# the difference kept in one GitHub issue.
+#
+# Every package of a release (the deb and the rpm of each Linux platform, the Mac's installer
+# pkg) carries the committed root, packaging/sigstore/trusted_root.json; no release fetches a root
+# of its own, so a rotation of a Sigstore or GitHub key never stops a release, and every platform
+# ships the same bytes. Once a day this workflow fetches the live root with the runner's `gh`
+# (`gh attestation trusted-root`, which fetches the roots of Sigstore's public-good instance and of
+# GitHub's through their TUF repositories and checks them against the TUF root gh embeds), and
+# `cargo xtask trusted-root` (crates/xtask/src/trusted_root.rs) compares the two files' bytes:
+# when they differ it opens the issue "The committed Sigstore trusted root is not the live one",
+# or rewrites its body (the two SHA-256s and the lines that differ) when that changed; when they
+# are the same again it comments and closes it. The run is green whatever it finds: the issue is
+# the signal. It fails only when a root could not be fetched or read, is not a trusted root, or
+# the GitHub API failed, and then leaves the issue as it is. The live root is kept as the run's
+# artifact `trusted-root`. The fix is a pull request that refreshes the committed root
+# (docs/deploy/verify-a-release.md, "Refreshing the trusted root").
+#
+# The comparison is of bytes, so a new `gh` on the runner that writes the same root differently
+# opens the issue too; the fix is the same.
+#
+# `issues: write` is the one write scope, held by the one job, under the `if:` the workflow lint
+# (crates/xtask/tests/workflows/trusted_root.rs) requires for it: a run of main. A run of another
+# ref, by hand, runs no job.
 name: trusted-root
 
 on:
@@ -19,27 +31,43 @@ on:
 
 permissions: {}
 
+# One run at a time, never cancelled, so two runs never race to open the issue.
+concurrency:
+  group: trusted-root
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    if: ${{ github.ref == 'refs/heads/main' }}
+    timeout-minutes: 20
     permissions:
       contents: read
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: rustup toolchain install
+      # xtask is compiled before any step holds the token.
+      - name: Compile xtask
+        run: cargo xtask --help
       - run: gh --version
       - name: The live trusted root
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh attestation trusted-root > "$RUNNER_TEMP/trusted_root.json"
-      - name: The committed root is the live one
-        run: cmp packaging/sigstore/trusted_root.json "$RUNNER_TEMP/trusted_root.json"
-      - name: Keep the live root of a failed comparison
-        if: failure()
+      - name: Keep the live root
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: trusted-root
           path: ${{ runner.temp }}/trusted_root.json
           if-no-files-found: ignore
+      - name: Open, update or close the trusted-root issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: cargo xtask trusted-root --repo "$GITHUB_REPOSITORY" --committed packaging/sigstore/trusted_root.json --live "$RUNNER_TEMP/trusted_root.json"

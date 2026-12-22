@@ -1,0 +1,21 @@
+# The docs.toml of the docs_site fixture wrong_flag (docs/tests/BUCK), written by hand with one defect in its page. The build binds `hk`,
+# the operator's command line of this commit, as a tool.
+schema = 1
+name = "hostkeeper-wrong-flag"
+summary = "A docs_site fixture with one defect."
+domain = "docs.example.org"
+license = "Apache-2.0"
+lang = "en"
+home = "docs/tests/wrong_flag/index.md"
+
+[pages]
+roots = ["docs/tests/wrong_flag"]
+
+[[section]]
+name = "Start"
+pages = ["docs/tests/wrong_flag/index.md"]
+blocks = "run"
+
+[[binding]]
+name = "hk"
+kind = "command"

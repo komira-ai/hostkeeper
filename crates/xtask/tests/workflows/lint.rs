@@ -59,8 +59,9 @@
 //!   job, its rights, farm-connect's inputs, every buck2 build on the farm through komira's
 //!   buck2-farm action, and the checks between the builds);
 //! - it is one of [`step_bounds::FILES`], the workflows that reach the build farm, and a job of it
-//!   has no `timeout-minutes`, or a step has none or one that is not under its job's
-//!   ([`step_bounds::problems`]);
+//!   has no `timeout-minutes`, or a step has none or one that is not under its job's, or a step
+//!   [`step_bounds::UNCACHED`] sizes from its uncached run is missing, is not a build of the
+//!   pinned buildrules cell alone, or is bound under its floor ([`step_bounds::problems`]);
 //! - it is [`mac_farm::FILE`] and breaks a rule of its own ([`mac_farm::file_problems`]: its one
 //!   trigger, `workflow_call`, its one job, its rights and its steps);
 //! - it is neither [`PRIVILEGED_WORKFLOW`] nor [`net_install::FILE`], it does not run for a pull
@@ -129,6 +130,7 @@ use super::release_red;
 use super::release_ref;
 use super::set_desired;
 use super::step_bounds;
+use super::trusted_root;
 use super::xtask_calls;
 use super::yaml::{self, Node, Value};
 
@@ -158,6 +160,9 @@ pub struct Allowed {
 ///   [`cp_deploy`] holds the rest of its shape.
 /// - `advisories.yml` / `advisories`: `issues`, to open, rewrite or close the one issue that
 ///   lists the security advisories against the dependencies, on a run of main.
+/// - `trusted-root.yml` / `compare`: `issues`, to open, rewrite or close the one issue that
+///   says the committed Sigstore trusted root is not the live one, on a run of main
+///   ([`trusted_root::ISSUE_IF`]); [`trusted_root`] holds the rest of its shape.
 /// - `artifacts.yml` / `compile-macos-farm` and `mac-farm.yml` / `compile`, the job it calls:
 ///   `id-token`, for the tailnet join to the build farm alone, where the farm is configured and
 ///   the file runs in this repository ([`mac_farm::FARM_IF`]); [`mac_farm`] holds the called
@@ -208,6 +213,12 @@ pub const WRITE_ALLOWED: &[Allowed] = &[
         job: advisories::JOB,
         scope: "issues",
         condition: advisories::ISSUE_IF,
+    },
+    Allowed {
+        file: trusted_root::FILE,
+        job: trusted_root::JOB,
+        scope: "issues",
+        condition: trusted_root::ISSUE_IF,
     },
     Allowed {
         file: "artifacts.yml",
@@ -514,7 +525,7 @@ pub fn lint(file: &str, text: &str) -> Vec<String> {
         problems.extend(mac_farm::file_problems(&doc));
     }
     if step_bounds::FILES.contains(&file) {
-        problems.extend(step_bounds::problems(&doc));
+        problems.extend(step_bounds::problems(file, &doc));
     }
     if net_install_file {
         problems.extend(net_install::problems(&doc));

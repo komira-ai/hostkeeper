@@ -15,6 +15,9 @@
 //!   `targets` that deploy them (`release`).
 //! - `advisories`: the security advisories against the dependencies in `Cargo.lock`, kept in
 //!   one GitHub issue that it opens, rewrites and closes (`advisories`).
+//! - `trusted-root`: the Sigstore trusted root every package of a release carries, held against
+//!   the live one, with the difference kept in one GitHub issue that it opens, rewrites and
+//!   closes (`trusted_root`).
 //! - `netinstall-report`: the measurement of network install (item N11 of
 //!   `docs/design/network-install.md`): one machine's events from power-on to serving and the
 //!   intervals between them, from the times `hostkeeper-pxe` and the coordinator recorded
@@ -31,6 +34,9 @@
 //! - `debs`: the Debian packages a CI job installs with `dpkg`, pinned by version and SHA-256 in a
 //!   file of `.github/debs/`, kept from the actions cache or fetched from the pinned mirrors in
 //!   turn (`debs`), so that no job runs `apt-get`.
+//! - `deb-gzip`: a Debian package with its zstd members written again as gzip, for buildrules'
+//!   black-box runner, which refuses zstd; the guest packages of the service-manager contract's
+//!   VM tests go through it (`deb_gzip`).
 //! - `netboot-iso`: the Ubuntu ISO of a network-install job, by its pin in
 //!   `packaging/netboot/pins.toml`, from the pinned URL or the mirrors given in turn
 //!   (`netboot_iso`).
@@ -55,6 +61,7 @@ mod advisories;
 mod channels;
 mod coordinator_update;
 mod db_backup;
+mod deb_gzip;
 mod debs;
 mod farm;
 mod install;
@@ -65,6 +72,7 @@ mod netinstall_report;
 mod release;
 mod repository;
 mod stamp;
+mod trusted_root;
 
 #[cfg(feature = "test-support")]
 pub use release::test_support;
@@ -92,11 +100,15 @@ enum Error {
     #[error(transparent)]
     Advisories(#[from] advisories::Error),
     #[error(transparent)]
+    TrustedRoot(#[from] trusted_root::Error),
+    #[error(transparent)]
     NetinstallReport(#[from] netinstall_report::Error),
     #[error(transparent)]
     DbBackup(#[from] db_backup::Error),
     #[error(transparent)]
     Channels(#[from] channels::Error),
+    #[error(transparent)]
+    DebGzip(#[from] deb_gzip::Error),
     #[error(transparent)]
     Debs(#[from] debs::Error),
     #[error(transparent)]
@@ -187,6 +199,20 @@ enum Verb {
         #[arg(long)]
         repo: release::contract::Repo,
     },
+    /// Compare the Sigstore trusted root every package of a release carries with the live one
+    /// and keep the difference in one issue: open it, rewrite its body, or comment and close it
+    /// when they are the same again. Exits 0 whatever it finds.
+    TrustedRoot {
+        /// The repository of the issue, `<owner>/<repo>` (on Actions, `github.repository`).
+        #[arg(long)]
+        repo: release::contract::Repo,
+        /// The committed root (`packaging/sigstore/trusted_root.json`).
+        #[arg(long)]
+        committed: PathBuf,
+        /// The live root, as `gh attestation trusted-root` printed it.
+        #[arg(long)]
+        live: PathBuf,
+    },
     /// The measurement of network install: one machine's events from power-on to serving and
     /// the intervals between them, with the person's wait apart from the machine's time, from
     /// the log of `pxe serve` and the operator API's answers about its request and
@@ -203,6 +229,17 @@ enum Verb {
     Channels {
         #[command(subcommand)]
         verb: channels::Verb,
+    },
+    /// Write the Debian package `--deb` to `--out` with each zstd member (`data.tar.zst`,
+    /// `control.tar.zst`) as gzip, every other member as it is: a package buildrules' black-box
+    /// runner unpacks. One line saying what it renamed.
+    DebGzip {
+        /// The package.
+        #[arg(long)]
+        deb: PathBuf,
+        /// The file the package is written to.
+        #[arg(long)]
+        out: PathBuf,
     },
     /// Make `--dir` hold exactly the Debian packages the pins file pins for this host's
     /// architecture: keep each file already there whose SHA-256 is its pin's, fetch each missing
@@ -292,6 +329,15 @@ fn run(cli: Cli) -> Result<Vec<String>, Error> {
             let ports = release::ports::Adapters::ports(&adapters);
             Ok(advisories::sync(ports.advisories, ports.runs, &repo)?)
         }
+        Verb::TrustedRoot {
+            repo,
+            committed,
+            live,
+        } => {
+            let adapters = release::real::connect();
+            let ports = release::ports::Adapters::ports(&adapters);
+            Ok(trusted_root::sync(&committed, &live, ports.runs, &repo)?)
+        }
         Verb::NetinstallReport(flags) => Ok(netinstall_report::run(&flags)?),
         Verb::DbBackup(flags) => Ok(db_backup::run(&flags)?),
         Verb::Channels { verb } => Ok(channels::run(verb, &release::real::exec())?),
@@ -299,6 +345,7 @@ fn run(cli: Cli) -> Result<Vec<String>, Error> {
             verb,
             &channels::host::ExecHost(&release::real::exec()),
         )?),
+        Verb::DebGzip { deb, out } => Ok(vec![deb_gzip::run(&deb, &out)?]),
         Verb::Debs {
             pins,
             dir,
@@ -352,9 +399,11 @@ pub fn main() -> ExitCode {
                 Error::Install(_)
                 | Error::Release(_)
                 | Error::Advisories(_)
+                | Error::TrustedRoot(_)
                 | Error::NetinstallReport(_)
                 | Error::DbBackup(_)
                 | Error::Channels(_)
+                | Error::DebGzip(_)
                 | Error::Debs(_)
                 | Error::NetbootIso(_)
                 | Error::Farm(_)

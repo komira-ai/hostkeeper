@@ -1,14 +1,16 @@
 # Host prerequisites: the Command Line Tools on a Mac
 
 How a Mac gets Apple's Command Line Tools for Xcode (the compiler, the linker and the SDK every
-macOS build needs) with no command typed on it ([design/host-prerequisites.md](../design/host-prerequisites.md)).
+macOS build needs) with no command typed on it ([design/host-prerequisites.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/host-prerequisites.md)).
 The coordinator holds one file that lists the host prerequisites of each host group; each host's
 daemon, which runs as root, makes sure of the ones that apply to its platform. No password, no
 account name and no sudoers rule is involved, and nobody logs in to the Mac.
 
 ## Give the coordinator the file
 
-Write the file, one table per host group:
+Write the file, one table per host group, as in
+[the example file](../examples/host-prerequisites.toml), which the coordinator's own reader of the file
+accepts:
 
 ```toml
 [host-groups."mac-build"]
@@ -45,7 +47,7 @@ deadline. The install downloads from Apple, so the Mac needs a route to it.
 
 ## Check a host
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     hosts get --node-id <id>
 ```

@@ -53,8 +53,8 @@ fn a_sealed_directory_opens_with_every_file_by_its_served_name() {
             "hostkeeper/shimx64.efi",
             "initrd-linux-arm64",
             "initrd-linux-x86_64",
-            "ubuntu-24.04.5-live-server-amd64.iso",
-            "ubuntu-24.04.5-live-server-arm64.iso",
+            "ubuntu-26.04.1-live-server-amd64.iso",
+            "ubuntu-26.04.1-live-server-arm64.iso",
             "vmlinuz-linux-arm64",
             "vmlinuz-linux-x86_64",
         ]

@@ -68,8 +68,7 @@ use hostkeeper_wire::identity::{
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::accounts::AccountStore;
-use crate::audit_file::wall_clock;
-use crate::backup::{Backup, Restore, backup, finish, restore};
+use crate::backup::{Backup, Restore};
 use crate::desired::DesiredStore;
 use crate::enrollment::{Setup, StoreAt, os_random, setup};
 use crate::fleet::{CLOCK_SKEW_AFTER, QUIET_START};
@@ -91,7 +90,7 @@ use crate::proxy_protocol::{Proxies, ProxySource};
 use crate::service::{Clock, Coordinator};
 use crate::ssh_tunnel::run_poll;
 use crate::store::Spent;
-use crate::transfer::{Export, export};
+use crate::transfer::Export;
 use crate::ui::UiDir;
 use crate::verdict_file::VerdictFile;
 
@@ -125,6 +124,11 @@ mod listen;
 /// The stop: the drain delay, then the end of the connections.
 #[path = "config_stop.rs"]
 mod stop;
+
+/// The start and the binary on a clock: the coordinator's own, or one its caller gives.
+#[path = "config_clocked.rs"]
+mod clocked;
+pub use clocked::main_with_clock;
 
 /// The addresses `serve` bound, the line it prints for them, and the socket it binds with.
 #[path = "config_bound.rs"]
@@ -555,6 +559,17 @@ pub fn build(flags: &Serve, roots: Roots) -> Result<Parts, StartError> {
 /// # Errors
 /// [`StartError`], as [`build`].
 pub fn build_with(flags: &Serve, roots: Roots, lock: &dyn StateLock) -> Result<Parts, StartError> {
+    build_on(flags, roots, lock, None)
+}
+
+/// [`build_with`], the coordinator's clock `clock` when there is one, and otherwise the time
+/// since the start ([`clocked`]).
+fn build_on(
+    flags: &Serve,
+    roots: Roots,
+    lock: &dyn StateLock,
+    clock: Option<Clock>,
+) -> Result<Parts, StartError> {
     if flags.rollout_file.is_some() {
         return Err(StartError::RolloutFileRetired);
     }
@@ -633,8 +648,10 @@ pub fn build_with(flags: &Serve, roots: Roots, lock: &dyn StateLock) -> Result<P
         key: flags.tls_key.clone(),
         client_ca,
     };
-    let origin = Instant::now();
-    let clock: Clock = Arc::new(move || origin.elapsed());
+    let clock = clock.unwrap_or_else(|| {
+        let origin = Instant::now();
+        Arc::new(move || origin.elapsed())
+    });
     let mut coordinator = Coordinator::new(desired, Arc::new(verifier), tokens, clock)
         .with_legacy_service(legacy.map(str::to_owned))
         // The allow-list's entries are each package's trusted publishers until the state holds
@@ -925,23 +942,7 @@ where
     Next: Future<Output = io::Result<Stream>> + Send,
     Stream: AsyncRead + AsyncWrite + Remote + Unpin + Send + 'static,
 {
-    let parts = build(&flags, roots)?;
-    let coordinator = Arc::clone(&parts.coordinator);
-    let (health, graceful) = (Serving::default(), Graceful::default());
-    let print = |bound: Bound| println!("{}", start_line(&bound));
-    let serving = run_as(parts, bind, print, health.clone(), graceful.clone());
-    let delay = Duration::from_secs(flags.drain_delay_secs);
-    stop::stopped(&coordinator, stop, delay, health, &graceful, serving).await
-}
-
-/// Builds the runtime and runs the coordinator on it until a signal, serving
-/// [`DEFAULT_UI_DIR`] when `--ui-dir` is absent and that path is a directory.
-fn runtime(flags: Serve) -> Result<(), StartError> {
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?;
-    let flags = flags.with_default_ui_dir(Path::new(DEFAULT_UI_DIR));
-    runtime.block_on(start(flags, Roots::System, bind_tcp, signalled()))
+    clocked::start_on(flags, roots, bind, stop, None).await
 }
 
 /// The binary: flags in, exit code out. Bad flags are exit 2; a failed start, backup, restore,
@@ -951,39 +952,5 @@ fn runtime(flags: Serve) -> Result<(), StartError> {
 /// `--ui-dir` serves [`DEFAULT_UI_DIR`] when it is a directory ([`Serve::with_default_ui_dir`]).
 #[must_use]
 pub fn main(args: Vec<OsString>) -> ExitCode {
-    let args = match config_file::expand(args, config_file::read_file) {
-        Ok(args) => args,
-        Err(why) => {
-            eprintln!("hostkeeper-coordinator: {why}");
-            return ExitCode::from(2);
-        }
-    };
-    let cli = match Cli::try_parse_from(args) {
-        Ok(cli) => cli,
-        Err(usage) => {
-            let _ = usage.print();
-            return ExitCode::from(if usage.use_stderr() { 2 } else { 0 });
-        }
-    };
-    let _ = tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .try_init();
-    match cli.command {
-        Command::Serve(flags) => match runtime(flags) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(why) => {
-                eprintln!("hostkeeper-coordinator: {why}");
-                ExitCode::from(1)
-            }
-        },
-        Command::Backup(flags) => finish(backup(&flags, &FileLock)),
-        Command::Restore(flags) => finish(restore(&flags, &FileLock)),
-        Command::Export(flags) => finish(export(&flags, &FileLock, &wall_clock())),
-        Command::SshCa(ssh) => finish(crate::ssh_ca::run(
-            &ssh.command,
-            wall_clock()(),
-            &os_random(),
-        )),
-        Command::CheckCa(check) => finish(crate::ca_check::run(&check.command)),
-    }
+    clocked::main_on(args, None, Roots::System)
 }

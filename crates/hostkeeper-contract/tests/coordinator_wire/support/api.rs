@@ -1,14 +1,12 @@
-//! The operator's and CI's side of the coordinator: the generated gRPC clients over TLS to the
-//! private listener with a bearer token, and one-call helpers for what the scenarios do with
-//! them (put a host group, set a package's desired version, read why a host is not ordered, halt,
-//! exclude, schedule maintenance).
+//! The operator's side of the coordinator: the generated gRPC clients over TLS to the private
+//! listener with a bearer token, and one-call helpers for what the scenarios do with them (put a
+//! host group, set a package's desired version, read why a host is not ordered, halt, exclude,
+//! schedule maintenance).
 //!
-//! An [`Api`] holds no connection: each call connects anew, as `hk` and CI's job do. CI's token
-//! is a new one for every call, since the coordinator takes each token's id once.
+//! An [`Api`] holds no connection: each call connects anew, as `hk` does.
 
 use std::net::SocketAddr;
 
-use hostkeeper_oidc::testkit::{STATIC_ISSUER, good_claims, keys, mint};
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use hostkeeper_proto::hostkeeper::operator::v1::alerts_client::AlertsClient;
 use hostkeeper_proto::hostkeeper::operator::v1::enrollment_client::EnrollmentClient;
@@ -36,12 +34,7 @@ pub type Wire = InterceptedService<Channel, Bearer>;
 
 /// Adds `authorization: Bearer <token>` to every request.
 #[derive(Clone)]
-pub enum Bearer {
-    /// This token on every request.
-    Token(MetadataValue<Ascii>),
-    /// A token CI would send, made anew for each request.
-    Ci,
-}
+pub struct Bearer(MetadataValue<Ascii>);
 
 /// `Bearer <token>` as a header value.
 fn header_of(token: &str) -> MetadataValue<Ascii> {
@@ -54,17 +47,15 @@ fn header_of(token: &str) -> MetadataValue<Ascii> {
 impl Bearer {
     /// The bearer of the token `token`.
     pub fn of(token: &str) -> Self {
-        Self::Token(header_of(token))
+        Self(header_of(token))
     }
 }
 
 impl Interceptor for Bearer {
     fn call(&mut self, mut request: Request<()>) -> Result<Request<()>, Status> {
-        let value = match self {
-            Self::Token(value) => value.clone(),
-            Self::Ci => header_of(&mint(&keys()[0], &good_claims(STATIC_ISSUER))),
-        };
-        request.metadata_mut().insert("authorization", value);
+        request
+            .metadata_mut()
+            .insert("authorization", self.0.clone());
         Ok(request)
     }
 }
@@ -149,7 +140,7 @@ impl Group {
     }
 }
 
-/// A caller of the private listener: the operator, or CI.
+/// A caller of the private listener: the operator.
 #[derive(Clone)]
 pub struct Api {
     addr: SocketAddr,

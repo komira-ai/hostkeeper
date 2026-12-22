@@ -18,7 +18,7 @@ use hostkeeper_daemon::link_adapters::DaemonMaintain;
 use hostkeeper_daemon::links::Links;
 use hostkeeper_daemon::maintenance_apt::Apt;
 use hostkeeper_daemon::maintenance_collect::{Collector, LinuxScope};
-use hostkeeper_daemon::maintenance_state::{LookAgain, RunReported, run_state};
+use hostkeeper_daemon::maintenance_state::{LastRefusal, LookAgain, RunReported, run_state};
 use hostkeeper_daemon::testing::RecordedWaits;
 use hostkeeper_hook::Verdict;
 use hostkeeper_launchd::{FakeLaunchctl, LaunchctlOutput, PlatformKind};
@@ -509,6 +509,98 @@ fn a_refused_order_is_logged_with_its_refusal_and_runs_nothing() {
     );
     assert_eq!(launched(&rig), Vec::<String>::new());
     assert_eq!(record(&rig), None);
+}
+
+/// Proves: an order the daemon refuses (an action that is not given: `invalid_order`) is in every
+/// report from then on, with the order's run, id and try, the refusal's token and the daemon's
+/// detail, until the daemon is given an order it takes: the same order with its action, whose
+/// turn runs to done, after which no report carries a refusal.
+///
+/// Catches: a refusal that stays in the daemon's log, so that the coordinator shows the turn
+/// staging for ever, or one still reported once the order is taken.
+#[test]
+fn a_refused_order_is_reported_until_an_order_is_taken() {
+    let rig = Rig::new("report-refusal-kept");
+    let daemon = Arc::new(rig.daemon());
+    let (source, _) = source(&rig);
+    let source = source.with_refusals(Arc::clone(daemon.ctx().maintenance.refusals()));
+    let runner = DaemonMaintain::new(Arc::clone(&daemon));
+    let taken = MaintainOrder {
+        id: OrderId::new(ORDER).expect("an order id"),
+        order_try: 1,
+        maintain: terms(&[pb::MaintenanceKind::Linux], None),
+    };
+    let refused = MaintainOrder {
+        maintain: pb::Maintain {
+            action: pb::MaintainAction::Unspecified.into(),
+            ..terms(&[pb::MaintenanceKind::Linux], None)
+        },
+        ..taken.clone()
+    };
+    assert_eq!(source.report().refused, None);
+
+    runner.maintain(&refused);
+    let want = pb::MaintainRefusal {
+        run_id: RUN.to_owned(),
+        order_id: ORDER.to_owned(),
+        order_try: 1,
+        refusal: "invalid_order".to_owned(),
+        detail: format!(
+            "the order's maintain.action {}",
+            hostkeeper_daemon::verb::ACTION_RULE
+        ),
+    };
+    assert_eq!(source.report().refused, Some(want.clone()));
+    assert_eq!(
+        source.report().refused,
+        Some(want),
+        "kept from beat to beat"
+    );
+    assert_eq!(record(&rig), None);
+
+    runner.maintain(&taken);
+    assert_eq!(record(&rig).map(|held| held.step), Some(RunStep::Done));
+    assert_eq!(source.report().refused, None);
+}
+
+/// Proves: a refusal is kept within the report's bounds, each text cut at a character's
+/// boundary: a run id of 70 bytes and an order id of 65 are kept as their first 64, a detail of
+/// 200 two-byte characters as its first 128 (256 bytes), and one whose 256th byte falls inside a
+/// three-byte character as the 255 bytes before it; the report keeps every bound. An answer that
+/// is not a refusal leaves none kept.
+///
+/// Catches: a refusal over a bound, for which the coordinator would drop the whole report (and
+/// with it the run state of the turn), or one cut inside a character.
+#[test]
+fn a_refusal_is_kept_within_the_reports_bounds() {
+    let refusals = LastRefusal::default();
+    let wide = "é".repeat(200);
+    refusals.answered(&"r".repeat(70), &"o".repeat(65), 3, Some(("busy", &wide)));
+    let kept = refusals.last().expect("a refusal kept");
+    assert_eq!(
+        kept,
+        pb::MaintainRefusal {
+            run_id: "r".repeat(64),
+            order_id: "o".repeat(64),
+            order_try: 3,
+            refusal: "busy".to_owned(),
+            detail: "é".repeat(128),
+        }
+    );
+    let report = pb::MaintenanceReport {
+        refused: Some(kept),
+        ..pb::MaintenanceReport::default()
+    };
+    assert_eq!(hostkeeper_proto::maintenance::check_report(&report), Ok(()));
+
+    let odd = format!("{}€", "a".repeat(255));
+    refusals.answered(RUN, ORDER, 1, Some(("busy", &odd)));
+    assert_eq!(
+        refusals.last().map(|refused| refused.detail),
+        Some("a".repeat(255))
+    );
+    refusals.answered(RUN, ORDER, 1, None);
+    assert_eq!(refusals.last(), None);
 }
 
 /// A dispatcher that runs each job where it is started.

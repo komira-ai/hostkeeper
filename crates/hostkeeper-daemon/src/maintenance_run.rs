@@ -49,6 +49,7 @@ use hostkeeper_steps::maintenance::{
 
 use crate::executor::{Ctx, Reply};
 use crate::maintenance_hook::MaintainParams;
+use crate::maintenance_state::LastRefusal;
 use crate::refusal::Refusal;
 
 /// The file, beside the run record, that holds the run's parameters: the `maintain` order's
@@ -69,6 +70,8 @@ pub struct MaintenanceRuns {
     unix: Arc<dyn UnixClock>,
     /// Stops the record's writer where it says, as a crash would: the seam of the tests.
     crash: Option<CrashGate>,
+    /// The daemon's last refusal of a `maintain` order, which its maintenance report carries.
+    refusals: Arc<LastRefusal>,
 }
 
 /// The hold of the one sequencer of a host: let go when dropped.
@@ -89,7 +92,15 @@ impl MaintenanceRuns {
             running: Mutex::new(None),
             unix,
             crash: None,
+            refusals: Arc::new(LastRefusal::default()),
         }
+    }
+
+    /// The daemon's last refusal of a `maintain` order: noted by the runner of the orders
+    /// ([`crate::link_adapters::DaemonMaintain`]), carried by the maintenance report
+    /// ([`crate::maintenance_state::RunReported::with_refusals`]).
+    pub fn refusals(&self) -> &Arc<LastRefusal> {
+        &self.refusals
     }
 
     /// Every record store it makes from now on stopped where `gate` says.

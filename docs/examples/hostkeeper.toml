@@ -1,0 +1,19 @@
+# /etc/hostkeeper/hostkeeper.toml: the daemon config, the host's only configuration and its only trust root (root:root, mode 0644 or
+# stricter). The coordinator to dial and the SHA-256 of the certificate of its enrollment CA, the signers the host trusts, and the
+# bounds of a package; every key of [bounds] may be left out, and then has the value below.
+coordinator = "https://coordinator.example:8443"
+ca_sha256 = "6d1b1e7f0c3a5e9b2c4d8f0a1b3c5d7e9f1a2b4c6d8e0f1a3b5c7d9e1f2a4b6c"
+
+[trusted_signers]
+organisation = "komira-ai"
+workflow = ".github/workflows/release.yml"
+refs = ["refs/tags/*"]
+hosted_runner = true
+
+[bounds]
+max_package_bytes = 536870912
+max_unpacked_bytes = 2147483648
+max_entries = 20000
+fetch_timeout_secs = 2100
+attestation_timeout_secs = 60
+force_start_secs = 60

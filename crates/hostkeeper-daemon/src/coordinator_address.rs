@@ -1,5 +1,6 @@
-//! The coordinator's reach as the daemon makes it ([`host_reach`]), and the file that keeps the
-//! address it was last reached at across a restart ([`ADDRESS_FILE`] in the state directory).
+//! The coordinator's reach as the daemon makes it ([`host_reach`]), the file that keeps the
+//! address it was last reached at across a restart ([`ADDRESS_FILE`] in the state directory), and
+//! the dial of the enrollment client over such a reach ([`ReachDial`]).
 //!
 //! The reach looks the coordinator's name up through a `BackgroundLookup` over the system
 //! resolver that waits `LOOKUP_SECS` (`hostkeeper_link::dial`), and dials the daemon config's
@@ -7,6 +8,14 @@
 //! for the same name and port, is the one remembered at the start: a daemon restarted while its
 //! name cannot be looked up (an update of hostkeeper itself, a reboot) reaches the coordinator
 //! where it last did.
+//!
+//! Enrollment dials the coordinator as the heartbeat does: its client (`GrpcEnroll`, made by
+//! `crate::links::EnrollReach`) is given a [`ReachDial`], the heartbeat link's dialer
+//! ([`Reach::handshake`]) over a reach of its own, so its probe and its calls go to the addresses
+//! the name looks up to, then the address of the file, then `coordinator_ip`, passing an address
+//! that does not answer within its share of the call's bound or whose certificate is refused, and
+//! checking the certificate against the coordinator's name whatever address answered. It writes
+//! nothing to the file: the heartbeat link keeps the address it reaches there.
 //!
 //! The file is a hint and nothing trusts it: the address in it is dialed as any other, and the
 //! coordinator's certificate is checked against its name whatever address answered. A file that
@@ -25,9 +34,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hostkeeper_config::daemon::DaemonConfig;
+use hostkeeper_enroll::{SecureDial, Secured, Securing, TransportError};
 use hostkeeper_link::{
-    BackgroundLookup, EndpointError, LOOKUP_SECS, Log, Lookup, Reach, SystemLookup,
+    BackgroundLookup, EndpointError, GrpcDial, LOOKUP_SECS, LinkError, Log, Lookup, Reach,
+    SystemLookup,
 };
+use rustls::ClientConfig;
 use serde::{Deserialize, Serialize};
 
 use crate::files::write_atomic;
@@ -93,6 +105,38 @@ pub fn write(state_dir: &Path, reach: &Reach, addr: SocketAddr) -> io::Result<()
     };
     let bytes = serde_json::to_vec(&file).map_err(io::Error::other)?;
     write_atomic(state_dir, ADDRESS_FILE, &bytes, &|_| false)
+}
+
+/// The dial of the enrollment client: [`Reach::handshake`] over `reach`, each address dialed
+/// through `dial`. A failure is said as the heartbeat link says it, but for a refused certificate,
+/// which is said without the heartbeat's words.
+pub struct ReachDial {
+    reach: Arc<Reach>,
+    dial: Arc<dyn GrpcDial>,
+}
+
+impl ReachDial {
+    /// The dial of the coordinator `reach` names, its addresses dialed through `dial`.
+    #[must_use]
+    pub fn new(reach: Arc<Reach>, dial: Arc<dyn GrpcDial>) -> ReachDial {
+        ReachDial { reach, dial }
+    }
+}
+
+impl SecureDial for ReachDial {
+    fn secure(&self, config: Arc<ClientConfig>, bound: Duration) -> Securing<'_> {
+        Box::pin(async move {
+            match self
+                .reach
+                .handshake(self.dial.as_ref(), &config, bound)
+                .await
+            {
+                Ok(stream) => Ok(Box::new(stream) as Box<dyn Secured>),
+                Err(LinkError::Untrusted(fault)) => Err(TransportError(fault.to_string())),
+                Err(error) => Err(TransportError(error.to_string())),
+            }
+        })
+    }
 }
 
 #[cfg(test)]

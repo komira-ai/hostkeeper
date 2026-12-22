@@ -395,6 +395,52 @@ fn advisories_reaches_cargo_deny_first_and_fails_with_status_1_when_it_cannot_st
     assert_eq!(stdout(&o), "");
 }
 
+#[test]
+fn trusted_root_reads_both_roots_first_and_fails_with_status_1_when_one_is_missing() {
+    // Catches: `trusted-root` not dispatched to the verb, a GitHub call made before the roots
+    // were read (the PATH holds no program, so a call would fail with another message), a
+    // missing root reported as no difference (status 0, which would close the issue), and a
+    // bad `--repo` accepted.
+    let d = dir("trusted-root");
+    let empty = d.join("empty-path");
+    std::fs::create_dir(&empty).expect("an empty PATH directory");
+    let o = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .current_dir(&d)
+        .env("PATH", &empty)
+        .args([
+            "trusted-root",
+            "--repo",
+            "komira-ai/hostkeeper",
+            "--committed",
+            "committed.json",
+            "--live",
+            "live.json",
+        ])
+        .output()
+        .expect("run xtask");
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(stdout(&o), "");
+    assert_eq!(
+        stderr(&o),
+        "xtask: read committed.json: No such file or directory (os error 2)\n"
+    );
+
+    let o = run(
+        &d,
+        &[
+            "trusted-root",
+            "--repo",
+            "not a repository",
+            "--committed",
+            "c",
+            "--live",
+            "l",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert_eq!(stdout(&o), "");
+}
+
 /// The flags of `netinstall-report` over the files of the directory it runs in, with `mac` as
 /// its `--mac`.
 fn netinstall_report(mac: &str) -> Vec<&str> {
@@ -688,7 +734,7 @@ fn netboot_pins(d: &Path, iso: &[u8]) -> String {
         )
     };
     let text = format!(
-        "ubuntu = \"24.04.5\"\n{}{}",
+        "ubuntu = \"26.04.1\"\n{}{}",
         set(
             "linux-arm64",
             "arm64",
@@ -771,4 +817,68 @@ fn netboot_iso_keeps_a_fetched_iso_with_status_0_and_refuses_a_bad_mirror_with_s
         "{}",
         stderr(&o)
     );
+}
+
+/// An `ar` member `name` holding `body`, padded to an even length.
+fn ar_member(name: &str, body: &[u8]) -> Vec<u8> {
+    let header = format!(
+        "{name:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n",
+        0,
+        0,
+        0,
+        100_644,
+        body.len()
+    );
+    let mut out = header.into_bytes();
+    out.extend_from_slice(body);
+    if body.len() % 2 == 1 {
+        out.push(b'\n');
+    }
+    out
+}
+
+#[test]
+fn deb_gzip_writes_the_gzip_package_with_status_0_and_refuses_a_file_that_is_no_package_with_1() {
+    // Proves: `deb-gzip` reaches its verb with `--deb` and `--out`, writes the package with its
+    // `data.tar.zst` as a `data.tar.gz` of the same tar and prints the one line naming the rename
+    // (status 0); a file that is not a package fails with status 1 naming the file and the reason;
+    // a missing `--out` is a usage error (2). How a package is rewritten is tested in the library
+    // (`deb_gzip/tests.rs`). Catches: a failure that exits 0, so the build action that runs the
+    // verb passes with no package.
+    let d = dir("deb-gzip");
+    let tar = b"the data tar of a package";
+    let zst =
+        ruzstd::encoding::compress_to_vec(&tar[..], ruzstd::encoding::CompressionLevel::Fastest);
+    let mut deb = b"!<arch>\n".to_vec();
+    deb.extend(ar_member("debian-binary", b"2.0\n"));
+    deb.extend(ar_member("data.tar.zst", &zst));
+    std::fs::write(d.join("a.deb"), deb).expect("the package");
+    std::fs::write(d.join("text.deb"), b"text").expect("text");
+
+    let o = run(&d, &["deb-gzip", "--deb", "a.deb", "--out", "a.gz.deb"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "deb-gzip: a.gz.deb: data.tar.zst -> data.tar.gz\n"
+    );
+    let mut gz = b"!<arch>\n".to_vec();
+    gz.extend(ar_member("debian-binary", b"2.0\n"));
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(tar).expect("gzip");
+    gz.extend(ar_member("data.tar.gz", &encoder.finish().expect("gzip")));
+    assert_eq!(
+        std::fs::read(d.join("a.gz.deb")).expect("the written package"),
+        gz
+    );
+
+    let o = run(&d, &["deb-gzip", "--deb", "text.deb", "--out", "b.deb"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        stderr(&o),
+        "xtask: deb-gzip: \"text.deb\" is not a Debian package it can rewrite: it does not start \
+         with the ar magic `!<arch>`\n"
+    );
+
+    let o = run(&d, &["deb-gzip", "--deb", "a.deb"]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
 }

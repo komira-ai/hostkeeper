@@ -123,8 +123,7 @@ Each Mac the coordinator lists in the group `mac-build` reports the prerequisite
 --list offered no Command Line Tools for Xcode`, several failures in a row, and raises `prerequisite_failed` (measured: the
 coordinator's host and alert lists, 2026-11-19; nothing else on a Mac was reachable). By the order of `xcode_clt.rs` this means,
 inferred and not measured, that on each Mac `pkgutil --pkg-info=com.apple.pkg.CLTools_Executables` exited non-zero (no receipt), the daemon made the marker
-`/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress`, `softwareupdate --list` exited 0, and its standard output held no `*
-Label: Command Line Tools for Xcode-<version>` line (Built: `xcode_clt.rs`, `install_label`). The cause is not confirmed; the candidates,
+`/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress`, `softwareupdate --list` exited 0, and its standard output held no `* Label: Command Line Tools for Xcode-<version>` line (Built: `xcode_clt.rs`, `install_label`). The cause is not confirmed; the candidates,
 and the fact that tells each apart:
 
 | # | Cause | Told by |
@@ -164,7 +163,7 @@ account or its password: `xcodes` keeps the session in that Mac's Keychain. **Th
 do with the archive (2.4: expand it, check Apple's signature, move it into place, accept the licence, run the first launch, `xcode-select`)
 runs as root with no sign-in.
 
-```
+```sh no_run
 hk xcode add 27.2             # downloads with xcodes in the operator's own session, then uploads
 hk xcode add ~/Downloads/Xcode_27.2.xip
 ```
@@ -352,8 +351,8 @@ heartbeat's 16 KiB and stored for free in the host's last beat (Built: `fleet_ho
   restarts if needed, puts back"), takes a reason, and calls `Maintenance.Schedule` like the form.
 - **Maintenance page** (New, `ui/pages/maintenance.js`, in the Manage menu): per group, the hosts and what is due; the Xcode store, the release waiting for a push (with the `hk xcode add <version>` line to copy) and, if a fetcher is configured, its state (with "sign in on the fetcher" and a link to its Desktop
 page when it needs one); the
-  runs, each with its hosts and their step (waiting, staging, draining since, applying, rebooting, checking, putting back, done, deferred,
-  halted), refreshed by `ctx.every`. A rebooting host links its **Console** (Linux, Serial over LAN, Built: `ui/pages/serialconsole.js`)
+  runs, each with its hosts and their step (waiting, staging, refused with its daemon's words, draining since, applying, rebooting,
+  checking, putting back, done, deferred, halted), refreshed by `ctx.every`. A rebooting host links its **Console** (Linux, Serial over LAN, Built: `ui/pages/serialconsole.js`)
   or **Desktop** (Mac, Built: `ui/pages/desktop.js`; a Mac's screen returns only after it boots, so the page is opened again then).
 - **Schedule** (a form on the host and Maintenance pages): what (the kinds that are due, all ticked), where (this host, a group, or the
   hosts ticked), when (**now**, or a **window** with a start and an end in the operator's local time, stored as Unix seconds), **batch**
@@ -413,8 +412,7 @@ changes keep it so:
 - **The maintenance hook (Built: the command and its skeleton, `crates/hostkeeper-daemon/src/maintenance_hook.rs`; the `cutover`
   of `linux` and `reboot`, `crates/hostkeeper-daemon/src/maintenance_linux.rs`, and their `verify`,
   `crates/hostkeeper-daemon/src/maintenance_hook/linux.rs`; the `prepare` of `linux`, the stage of step 1,
-  `crates/hostkeeper-daemon/src/maintenance_hook/linux/`; the other kinds' work and steps New).** The OS work is a hook too, a subcommand of hostkeeper's own binary, `hostkeeper maintenance-hook <prepare|cutover|verify>
-  --params <file>`, launched the way the step runner launches a step (Built: `hostkeeper_steps` launchers: a transient systemd unit, a
+  `crates/hostkeeper-daemon/src/maintenance_hook/linux/`; the other kinds' work and steps New).** The OS work is a hook too, a subcommand of hostkeeper's own binary, `hostkeeper maintenance-hook <prepare|cutover|verify> --params <file>`, launched the way the step runner launches a step (Built: `hostkeeper_steps` launchers: a transient systemd unit, a
   launchd job on a Mac, a process group under OpenRC). Its parameters are the `maintain` order's fields as JSON, in a file or on standard
   input (`--params -`), never in an argument. Each kind is the work of a `MaintenanceKind`, found by the host's platform; until a kind's
   work is written its step fails `unsupported_kind`. The stage and the install wait for a held package manager's lock for at most
@@ -482,8 +480,7 @@ drain was never asked for is never held.
   - **The daemon installs it (live today; Built: `crates/hostkeeper-daemon/src/maintenance_hook/macos/apply.rs`,
     where the hook's `cutover` checks the update-account file, FileVault and the listings and keeps its choice in
     `macos-install.json` beside the run record, the hook records the reboot under way, and only then does the kind's own restart run
-    the install; with FileVault on, as the FileVault paragraph below says).** A minor update: `softwareupdate --install <label> --agree-to-license --restart --user
-    <account> --stdinpass`, with the label `--list` named, after the download step 1 made. A major upgrade (only when the group's
+    the install; with FileVault on, as the FileVault paragraph below says).** A minor update: `softwareupdate --install <label> --agree-to-license --restart --user <account> --stdinpass`, with the label `--list` named, after the download step 1 made. A major upgrade (only when the group's
     `macos_major` allows it): step 1 fetches the installer, `softwareupdate --fetch-full-installer --full-installer-version <version>`,
     and step 3 runs that app's `startosinstall --agreetolicense --nointeraction --user <account> --stdinpass`, which restarts the Mac
     itself; the installer app is removed after the check. In both the password goes on the program's standard input.
@@ -527,8 +524,7 @@ drain was never asked for is never held.
   (Built in the daemon: `crates/hostkeeper-daemon/src/maintenance_hook/macos/filevault.rs`. The `cutover` asks `fdesetup status`;
   off, nothing more. On, `fdesetup supportsauthrestart` must say `true` and `fdesetup list` must name the update account, and its
   password must go in a plist (UTF-8, no control character but a tab, neither U+FFFE nor U+FFFF), else `filevault_not_ready` before anything is listed; as it is
-  for FileVault being turned on or off. The plan keeps `"authrestart": true`; the restart runs `softwareupdate --install <label>
-  --agree-to-license --user <account> --stdinpass` and, once it exits 0, `fdesetup authrestart -inputplist`, the plist of `Username`
+  for FileVault being turned on or off. The plan keeps `"authrestart": true`; the restart runs `softwareupdate --install <label> --agree-to-license --user <account> --stdinpass` and, once it exits 0, `fdesetup authrestart -inputplist`, the plist of `Username`
   and `Password` on its standard input alone, failing `filevault_authrestart_failed` by the step and exit code alone. A major upgrade
   chosen on such a Mac fails `filevault_not_ready` until MP-U8 shows `startosinstall` restarts it authenticated.)
 
@@ -595,6 +591,7 @@ group starts.
 | deferred (stage failed, or the drain deadline passed) | no | no | goes on | offered again after the others, while the window is open |
 | halted | yes | yes | halted: no new host | Retry, Put back, or Cancel (the host stays halted and cordoned until Put back) |
 | held for repair (the coordinator's repair run of a host with bad hardware, drained: [host-health-alerts.md](host-health-alerts.md) section 6) | yes, and ordered no package (`cordoned_for_repair`) | no | its own run of one host | Put back with notes, written to the host's hardware log (Retry and Cancel are refused `repair_run`) |
+| put back before it drained (a repair turn waiting, staging, or refused by its daemon: [host-health-alerts.md](host-health-alerts.md) section 6, step 5) | no | no | its own run of one host | done at once with the reason `put back before it drained`; nothing is sent to the host |
 | not applied (`apple-business` path: no target build within `return_secs` of the call) | yes | yes | halted | Retry, Put back, or Cancel |
 | not back (silent past `return_secs`) | yes (hold file) | yes | halted | its return resumes it; the alert clears when it reports |
 | not reached (window ended, or Cancel) | no | no | ended | a new Schedule |

@@ -88,12 +88,17 @@ fn section(doc: &str, n: u8) -> Option<&str> {
     Some(&rest[..rest.find("\n##").unwrap_or(rest.len())])
 }
 
-/// The words of the first command of step `n`'s `sh` blocks for which `is` holds, with the
-/// placeholders named as the workflow names them; or the problem that there is none.
+/// The words of the first command of step `n`'s shell blocks (`sh`, `sh no_run` and `text`, the
+/// last for a command with a placeholder) for which `is` holds, with the placeholders named as the
+/// workflow names them; or the problem that there is none.
 fn command(doc: &str, n: u8, what: &str, is: fn(&[&str]) -> bool) -> Result<Vec<String>, String> {
     section(doc, n)
         .into_iter()
-        .flat_map(|s| s.split("```sh\n").skip(1))
+        .flat_map(|s| {
+            ["```sh\n", "```sh no_run\n", "```text\n"]
+                .into_iter()
+                .flat_map(move |fence| s.split(fence).skip(1))
+        })
         .flat_map(|block| logical_lines(block.split("\n```").next().unwrap_or_default()))
         .find(|line| is(&line.split_whitespace().collect::<Vec<_>>()))
         .map(|line| script_words(&named(&line)))

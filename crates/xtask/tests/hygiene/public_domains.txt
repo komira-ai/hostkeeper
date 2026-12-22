@@ -6,12 +6,20 @@
 # Where the code and its dependencies live.
 github.com
 crates.io
+# The domain of the documentation site docs/docs.toml describes (its key `domain`).
+=hostkeeper.dev
 # The Rust release's toolchain tarballs `cargo xtask mac-farm` sends to a farm Mac
 # (static.rust-lang.org, pinned in crates/xtask/src/mac_farm/toolchain.toml).
 rust-lang.org
 # The Zig release komira builds its CI tools with, which farm.yml downloads (pinned by SHA-256) to
 # build komira's assert_remote.
 ziglang.org
+# The conda channels of the Mojo compiler and its C and C++ runtime that komira's Mojo toolchain
+# pins (toolchains/mojo_pins.bzl, komira's own file copied at the commit .buckconfig pins), each
+# by URL, SHA-256 and size; the farm's workers fetch them, not this repository's code.
+=conda.anaconda.org
+=conda.modular.com
+
 # The page of a RustSec advisory, which the advisories issue links each advisory to.
 rustsec.org
 
@@ -46,6 +54,10 @@ ubuntu.com
 launchpad.net
 launchpadcontent.net
 canonical.com
+# Launchpad's file store, which keeps every build's files after the archive's pool drops them: the
+# service-manager contract's guest packages of an update the pool no longer holds are pinned from
+# it (crates/hostkeeper-privileged/BUCK).
+launchpadlibrarian.net
 
 # Mirrors of Canonical's archive and release sites run by others, which the network-install jobs
 # fetch the pinned packages (.github/debs) and the pinned ISOs from when Canonical's names do not
@@ -124,6 +136,22 @@ yaml.org
 =o.v1.update.target
 =hostkeeper.release.v1.force.target
 =hostkeeper.release.v1.order.target
+# Full names of operator API elements with no proto comment, listed in docs/api-undocumented.txt,
+# that end in a word the IANA list delegates (`group`, `host`, `id`, `live`, `name`, `open`,
+# `report`, `target`). Protobuf names, not hosts.
+=hostkeeper.operator.v1.assignment.host
+=hostkeeper.operator.v1.failureack.report
+=hostkeeper.operator.v1.gethostresponse.host
+=hostkeeper.operator.v1.haltrecord.target
+=hostkeeper.operator.v1.hostgroupstate.group
+=hostkeeper.operator.v1.minversion.host
+=hostkeeper.operator.v1.open
+=hostkeeper.operator.v1.putlayoutnameresponse.name
+=hostkeeper.operator.v1.removelayoutdevicerequest.id
+=hostkeeper.operator.v1.removelayoutrackrequest.id
+=hostkeeper.operator.v1.removelayoutrowrequest.id
+=hostkeeper.operator.v1.removelayoutsledrequest.id
+=hostkeeper.operator.v1.servicehost.live
 # systemd targets in packaging/linux/hostkeeper.service and its test, and in the repository
 # installer's tests of a unit's enablement (`target` is a top-level domain), not hosts.
 =default.target
@@ -254,3 +282,9 @@ span.mini
 # Not a host: the code-signing identifier of `hk` on macOS (crates/xtask/src/release/mac_programs.rs),
 # a reverse-DNS name whose last label is the program's name, which happens to be a country domain.
 =dev.hostkeeper.hk
+
+# Not hosts: the full names of two messages of this repository's protos, which the generated Mojo of
+# src/hostkeeper_proto names in strings (the message `Open` of `hostkeeper.operator.v1`, `Place` of
+# `hostkeeper.release.v1`), and whose last label is a top-level domain.
+=hostkeeper.operator.v1.open
+=hostkeeper.release.v1.place

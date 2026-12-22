@@ -122,7 +122,7 @@ the package's name.
 
 A third party publishing one apt repository for Linux needs this tree, served at `https://packages.acme.example`:
 
-```
+```text
 hostkeeper-repository.json
 apt/acme-archive-keyring.gpg
 apt/dists/stable/InRelease        (and Release, the Packages indexes, the pool, as apt requires)
@@ -314,7 +314,7 @@ notarization.
 
 apt (`stable`; use `testing` to take releases before they are promoted):
 
-```sh
+```sh no_run
 sudo curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
   --output /usr/share/keyrings/komira-archive-keyring.gpg \
   https://packages.komira.ai/apt/komira-archive-keyring.gpg
@@ -334,7 +334,7 @@ so apt trusts that key for this source alone.
 
 dnf (`stable`; `testing` in the URL for the other channel):
 
-```sh
+```sh no_run
 sudo tee /etc/yum.repos.d/komira.repo <<'EOF'
 [komira]
 name=komira-ai packages
@@ -352,7 +352,7 @@ Both the metadata (`repo_gpgcheck`) and each package (`gpgcheck`) are signed by 
 macOS: read the pointer, download the installer and the `SHA256SUMS` of the version, compare the
 digest, then install.
 
-```sh
+```sh no_run
 curl --proto '=https' --tlsv1.2 --fail --silent --show-error https://packages.komira.ai/pkg/hostkeeper/stable.json
 ```
 
@@ -503,7 +503,7 @@ needs the built-in steps or a hook that tolerates it.
 The hook is named in the release manifest's entry, not in the package. `hook.command[0]` is the absolute path of a file
 the package installs, and the elements after it are leading arguments:
 
-```json
+```text
 {
   "installer": "apt",
   "repository": "komira-stable",
@@ -524,7 +524,7 @@ hostkeeper runs `/usr/bin/tierstore update-hook <step> [<version dir>] --params 
 file in the version it staged, so `prepare` runs the version being installed before it is installed. `stage` refuses
 (`manifest_invalid`) a command whose file is not an executable regular file of the package. The contract the hook
 keeps (the steps, the exit codes, the params file) is that of
-[`crates/hostkeeper-hook`](../../crates/hostkeeper-hook/README.md).
+[`crates/hostkeeper-hook`](https://github.com/komira-ai/hostkeeper/blob/main/crates/hostkeeper-hook/README.md).
 
 Without a hook command the built-in steps stop, swap and start the `run` units. A `run` unit needs no `[Install]`
 section: hostkeeper writes the links of one that has `[Install]` targets, and starts any other, or one whose file is
@@ -608,8 +608,7 @@ Every step of `release.yml` is one command on one line (the workflow lint refuse
 - **The token request.** The `channels assume` steps pass the runner's token request URL as
   `--token-url "$ACTIONS_ID_TOKEN_REQUEST_URL"` (an `https` URL); only the bearer
   (`ACTIONS_ID_TOKEN_REQUEST_TOKEN`, secret material) is read from the environment.
-- **The Fedora check.** `check-rpm` runs each program in the container as `docker exec <container>
-  <program> <args>`, with no shell: `test -f` for a file, `find` for the unit's links and for the
+- **The Fedora check.** `check-rpm` runs each program in the container as `docker exec <container> <program> <args>`, with no shell: `test -f` for a file, `find` for the unit's links and for the
   processes (`/proc/<pid>/comm`, read with `grep -l -x`; the image has no `procps-ng`). The
   repository file is written on the runner in `--scratch` (`$RUNNER_TEMP`) and put in the container
   with `docker cp`.

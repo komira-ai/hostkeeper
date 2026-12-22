@@ -487,7 +487,7 @@ fn an_unusable_deferral_file_is_logged_removed_and_ignored() {
     heartbeater.beat_once();
     assert!(std::fs::symlink_metadata(&path).is_err());
 
-    // A directory in its place cannot be removed: said at every heartbeat.
+    // A directory in its place cannot be removed: said once, however many heartbeats try again.
     let rig = Rig::new("deferral-directory");
     rig.install(vec![recorded("x", "1.0")]);
     let path = file_of(&rig);
@@ -512,18 +512,22 @@ fn an_unusable_deferral_file_is_logged_removed_and_ignored() {
                 path.display()
             ),
             not_written.to_owned(),
-            not_written.to_owned(),
         ]
     );
 }
 
 /// Catches a deferral whose write failed letting its target run at once (the loop would forget
-/// the retry time), a failed write not tried again, or not said: the target is held back from
-/// memory, and the file is written at the first heartbeat after the directory is back.
+/// the retry time), a failed write not tried again, not said, or said at every heartbeat: with
+/// no step-record directory of `x` and a state directory that takes no new one, the target is
+/// held back from memory, the failure is said once over three heartbeats, and the file is
+/// written, in a directory made for it, at the first heartbeat after the state directory takes
+/// writes again.
 #[test]
 fn a_deferral_that_cannot_be_written_holds_the_target_back_and_is_written_later() {
     let rig = Rig::with_world("deferral-unwritable", deferring_once());
     rig.world.records.set(vec![recorded("x", "1.0")]);
+    let state = rig.state().to_path_buf();
+    std::fs::set_permissions(&state, std::fs::Permissions::from_mode(0o500)).expect("chmod");
     let mut heartbeater = rig.heartbeater();
     ask(&rig, 1, "2.0");
     heartbeater.beat_once();
@@ -539,12 +543,10 @@ fn a_deferral_that_cannot_be_written_holds_the_target_back_and_is_written_later(
     ask(&rig, 2, "2.0");
     heartbeater.beat_once();
     assert_eq!(rig.world.dispatch.pending(), 0);
-    let not_written =
-        "error: the deferral of x is not written: No such file or directory (os error 2)";
+    let not_written = "error: the deferral of x is not written: Permission denied (os error 13)";
     assert_eq!(
         rig.world.log.lines(),
         [
-            not_written.to_owned(),
             not_written.to_owned(),
             format!(
                 "order o-1 try 2 of x is not run: deferred until unix second {}",
@@ -552,17 +554,23 @@ fn a_deferral_that_cannot_be_written_holds_the_target_back_and_is_written_later(
             ),
         ]
     );
-    rig.make_service_dir("x");
+    std::fs::set_permissions(&state, std::fs::Permissions::from_mode(0o700)).expect("chmod");
     heartbeater.beat_once();
     assert_eq!(
         file(&rig)["retry_after_unix"].as_u64(),
         Some(START_UNIX + 600)
     );
+    assert_eq!(
+        rig.world.log.lines().len(),
+        2,
+        "{:?}",
+        rig.world.log.lines()
+    );
 }
 
 /// Catches a removal that failed being forgotten (the deferral would come back from the file
-/// after a restart) or holding the target back: the target runs, and the file goes once the
-/// directory takes it.
+/// after a restart), holding the target back, or said at every heartbeat: the target runs, the
+/// failure is said once, and the file goes once the directory takes it.
 #[test]
 fn a_deferral_whose_removal_fails_is_removed_later() {
     let rig = Rig::with_world("deferral-unremovable", deferring_once());
@@ -582,14 +590,10 @@ fn a_deferral_whose_removal_fails_is_removed_later() {
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).expect("chmod");
     heartbeater.beat_once();
     assert!(!file_of(&rig).exists());
-    let lines = rig.world.log.lines();
-    assert_eq!(lines.len(), 2, "{lines:?}");
-    for line in lines {
-        assert_eq!(
-            line,
-            "error: the deferral of x is not written: Permission denied (os error 13)"
-        );
-    }
+    assert_eq!(
+        rig.world.log.lines(),
+        ["error: the deferral of x is not written: Permission denied (os error 13)"]
+    );
 }
 
 /// Catches a daemon that died after the executor recorded a deferral and before the loop wrote
@@ -757,4 +761,160 @@ fn a_verdict_given_back_after_a_restart_ends_the_deferral_of_its_target() {
             "forced: {forced_verdict}"
         );
     }
+}
+
+/// Catches the write of a deferral of a service with no step-record directory failing (a service
+/// whose first install deferred before anything made it), a directory made open to others, and
+/// a state directory made where there is none: the write makes the directory, owner only, and
+/// the file reads back; under a state directory that is not there, the write fails and makes
+/// nothing.
+#[test]
+fn a_deferral_of_a_service_with_no_directory_makes_it_owner_only() {
+    let rig = Rig::new("deferral-new-directory");
+    let deferrals = Deferrals::new(rig.state());
+    let web = service("web");
+    deferrals.save(&web, &a_deferral()).expect("written");
+    let mode = std::fs::metadata(rig.service_dir("web"))
+        .expect("the directory")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o700);
+    assert_eq!(deferrals.load(&web).expect("readable"), Some(a_deferral()));
+
+    let gone = rig.state().join("gone");
+    let under_nothing = Deferrals::new(&gone);
+    let error = under_nothing
+        .save(&web, &a_deferral())
+        .expect_err("no state directory");
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+    assert!(std::fs::symlink_metadata(&gone).is_err());
+}
+
+/// Catches a deferred verdict dropped while a coordinator that does not read deferrals still
+/// waits to acknowledge it (it is sent to such a coordinator as a failure): to a coordinator
+/// that advertises `verdict-acks-v1` and not `deferred-v1`, try 1's verdict, shaped as a
+/// failure, is sent first, and try 2's once try 1's is acknowledged.
+#[test]
+fn a_deferred_verdict_is_kept_until_acknowledged_by_a_coordinator_that_does_not_read_deferrals() {
+    let rig = Rig::with_world("deferral-shaped-acked", deferring_once());
+    rig.install(vec![recorded("x", "1.0")]);
+    let mut heartbeater = rig.heartbeater();
+    let features = [Feature::VerdictAcksV1];
+    let first = update("o-1", 1, "x", "2.0");
+    let second = update("o-1", 2, "x", "2.0");
+    rig.world
+        .link
+        .answer(Ok(reply(Some(first.clone()), &features)));
+    heartbeater.beat_once();
+    assert!(rig.world.dispatch.run_next());
+    rig.world
+        .link
+        .answer(Ok(reply(Some(second.clone()), &features)));
+    heartbeater.beat_once();
+    assert!(rig.world.dispatch.run_next());
+    rig.world.link.answer(Ok(hostkeeper_link::Reply {
+        acknowledged: vec![hostkeeper_link::Acknowledged {
+            service: service("x"),
+            order: first.reference(),
+        }],
+        features: features.to_vec(),
+        ..hostkeeper_link::Reply::default()
+    }));
+    heartbeater.beat_once();
+    heartbeater.beat_once();
+    let sent = |at: usize| rig.world.link.beats()[at].services[0].last_update.clone();
+    assert_eq!(
+        sent(1).map(|result| (result.order, result.outcome)),
+        Some((first.reference(), Outcome::Failed))
+    );
+    assert_eq!(
+        sent(2).map(|result| (result.order, result.outcome)),
+        Some((first.reference(), Outcome::Failed))
+    );
+    assert_eq!(sent(3), Some(verdict(&second, Outcome::Succeeded)));
+}
+
+/// Catches a deferred verdict queued while the coordinator did not read deferrals staying ahead
+/// of the verdicts after it once the coordinator does: it is then sent as no verdict and never
+/// acknowledged. Try 1 defers and try 2 succeeds while the replies advertise `verdict-acks-v1`
+/// alone; once a reply advertises `deferred-v1` too, the next heartbeat carries try 2's verdict.
+#[test]
+fn a_deferred_verdict_queued_before_the_coordinator_reads_deferrals_does_not_hide_the_next() {
+    let rig = Rig::with_world("deferral-queued-before", deferring_once());
+    rig.install(vec![recorded("x", "1.0")]);
+    let mut heartbeater = rig.heartbeater();
+    let acks = [Feature::VerdictAcksV1];
+    let second = update("o-1", 2, "x", "2.0");
+    rig.world
+        .link
+        .answer(Ok(reply(Some(update("o-1", 1, "x", "2.0")), &acks)));
+    heartbeater.beat_once();
+    assert!(rig.world.dispatch.run_next());
+    rig.world
+        .link
+        .answer(Ok(reply(Some(second.clone()), &acks)));
+    heartbeater.beat_once();
+    assert!(rig.world.dispatch.run_next());
+    rig.world.link.answer(Ok(reply(
+        None,
+        &[Feature::DeferredV1, Feature::VerdictAcksV1],
+    )));
+    heartbeater.beat_once();
+    heartbeater.beat_once();
+    assert_eq!(
+        rig.world.link.beats()[3].services[0].last_update,
+        Some(verdict(&second, Outcome::Succeeded))
+    );
+}
+
+fn chmod(path: &Path, mode: u32) {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("chmod");
+}
+
+/// Catches a failed write said at every heartbeat, or never again once it was said: a write
+/// that fails is said once over two heartbeats; when it fails another way it is said again,
+/// once; after a write that succeeded, the same failure as before is said again.
+#[test]
+fn a_failed_write_is_said_again_when_it_fails_another_way_or_after_a_write_that_succeeded() {
+    let rig = Rig::with_world("deferral-said-again", deferring_once());
+    rig.install(vec![recorded("x", "1.0")]);
+    let dir = rig.service_dir("x");
+    let temp = dir.join(TEMP_FILE);
+    std::fs::create_dir(&temp).expect("a directory");
+    let mut heartbeater = rig.heartbeater();
+    ask(&rig, 1, "2.0");
+    heartbeater.beat_once();
+    assert!(rig.world.dispatch.run_next());
+    heartbeater.beat_once();
+    heartbeater.beat_once();
+    std::fs::remove_dir(&temp).expect("remove");
+    chmod(&dir, 0o500);
+    heartbeater.beat_once();
+    heartbeater.beat_once();
+    chmod(&dir, 0o700);
+    heartbeater.beat_once();
+    assert_eq!(
+        file(&rig)["retry_after_unix"].as_u64(),
+        Some(START_UNIX + 600)
+    );
+
+    // Try 2 at the retry time succeeds, which ends the deferral; its removal fails as before.
+    chmod(&dir, 0o500);
+    rig.world.clock.advance(600);
+    ask(&rig, 2, "2.0");
+    heartbeater.beat_once();
+    assert!(rig.world.dispatch.run_next());
+    heartbeater.beat_once();
+    heartbeater.beat_once();
+    chmod(&dir, 0o700);
+    heartbeater.beat_once();
+    assert!(!file_of(&rig).exists());
+    // unlink(2) of a directory fails with EISDIR on Linux and with EPERM on macOS.
+    let temp_in_the_way = if cfg!(target_os = "macos") {
+        "error: the deferral of x is not written: Operation not permitted (os error 1)"
+    } else {
+        "error: the deferral of x is not written: Is a directory (os error 21)"
+    };
+    let denied = "error: the deferral of x is not written: Permission denied (os error 13)";
+    assert_eq!(rig.world.log.lines(), [temp_in_the_way, denied, denied]);
 }

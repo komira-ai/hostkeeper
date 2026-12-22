@@ -43,7 +43,7 @@ error instead of counting part of the fleet.
 
 ### Hosts whose daemon is older than a release
 
-```
+```text
 # query: older-daemons
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     hosts list --limit 256 --response-file hosts.json
@@ -60,7 +60,7 @@ jq -r --arg floor <version> 'def triple: split(".") | if length == 3 and all(.[]
 
 ### Hosts that run a service from archives
 
-```
+```text
 # query: archive-hosts
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     hosts list --limit 256 --response-file hosts.json
@@ -80,7 +80,7 @@ A host that runs every service natively, or runs none, is not counted.
 
 ### Hosts that run one service other than natively
 
-```
+```text
 # query: service-not-native
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     hosts list --limit 256 --response-file hosts.json
@@ -93,7 +93,7 @@ A host that does not run `<service>` is not counted.
 
 ### Hosts whose daemon does not announce an installer
 
-```
+```text
 # query: not-announcing
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     hosts list --limit 256 --response-file hosts.json
@@ -107,7 +107,7 @@ not heard since then is shown.
 
 ### One host: whether its daemon announces an installer
 
-```
+```text
 # check: announces
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     hosts get --node-id <id> --response-file host.json
@@ -120,7 +120,7 @@ since the coordinator started.
 
 ### One host: the updates it runs
 
-```
+```text
 # check: busy
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     hosts get --node-id <id> --response-file host.json

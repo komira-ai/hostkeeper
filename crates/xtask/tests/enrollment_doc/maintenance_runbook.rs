@@ -317,18 +317,21 @@ fn the_maintenance_runbook_check_refuses_each_defect() {
         assert!(doc.contains(from), "{from}");
         problems(&doc.replacen(from, to, 1))
     };
-    // A verb the command table does not have, on a command line: the line fails to parse, and
-    // the verb it stood for is called by no line.
-    let line = "    maintenance put-back --run-id run-1796529600-1 --host-id build-03 \\";
-    let found = edit(line, &line.replace("put-back", "putback"));
-    assert_eq!(found.len(), 2, "{found:?}");
-    assert!(
-        found[0].ends_with(
-            "the service maintenance has no method putback; 'hk maintenance --help' lists them"
-        ),
-        "{found:?}"
-    );
-    assert_eq!(found[1], "no command line calls `hk maintenance put-back`");
+    // A verb the command table does not have, on every command line that calls it: each line
+    // fails to parse, and the verb they stood for is called by no line.
+    let line = "    maintenance put-back --run-id";
+    assert_eq!(doc.matches(line).count(), 2, "the runbook's put-back lines");
+    let found = problems(&doc.replace(line, &line.replace("put-back", "putback")));
+    assert_eq!(found.len(), 3, "{found:?}");
+    for parsed in &found[..2] {
+        assert!(
+            parsed.ends_with(
+                "the service maintenance has no method putback; 'hk maintenance --help' lists them"
+            ),
+            "{found:?}"
+        );
+    }
+    assert_eq!(found[2], "no command line calls `hk maintenance put-back`");
     // The same in prose.
     assert_eq!(
         edit("`hk maintenance get`", "`hk maintenance show`"),

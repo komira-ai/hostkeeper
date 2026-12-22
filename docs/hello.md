@@ -33,12 +33,10 @@ package carries none of them. The committed goldens in `examples/hello/package/l
 list the units and jobs of the slots and their modes.
 
 **The native packages.** hello and its failing build are built as a `.deb` for each Linux
-platform (`cargo xtask release deb --service hello`) and a `.pkg` for macOS (`cargo xtask release
-macos-pkg --service hello`), which hostkeeper installs with `apt` and `installer` ([design: native packages only](design/packages-native.md), sections
+platform (`cargo xtask release deb --service hello`) and a `.pkg` for macOS (`cargo xtask release macos-pkg --service hello`), which hostkeeper installs with `apt` and `installer` ([design: native packages only](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/packages-native.md), sections
 10.2 and 10.6). Neither has a maintainer script, which is hello's choice and not a rule. The manifest's hook
 command and bounds, run units, health URL and params are the manifest of the release's entry, not a file of the package:
-the hook command is the absolute path of the program the package installs with `update-hook`, `["/usr/lib/hello/hello",
-"update-hook"]` for the `.deb` and `["/Library/Application Support/hello/bin/hello", "update-hook"]` for the `.pkg`.
+the hook command is the absolute path of the program the package installs with `update-hook`, `["/usr/lib/hello/hello", "update-hook"]` for the `.deb` and `["/Library/Application Support/hello/bin/hello", "update-hook"]` for the `.pkg`.
 
 | `.deb` | `.pkg` | What it is |
 |---|---|---|
@@ -81,7 +79,7 @@ makes that directory, owner only, on its first step.
 1. **Releases.** Each release of this repository carries, per Linux platform,
    `hello_<version>_<deb-arch>.deb` and its attestation, and for macOS
    `hello-<version>-macos-arm64.pkg`. The release workflow puts the `.deb` into the `testing`
-   suite of the project's package repository ([package-repositories.md](deploy/package-repositories.md)),
+   suite of the project's package repository ([package-repositories.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/package-repositories.md)),
    where a host fetches it. It also carries the failing build, version `<version>-fail-ready`, as
    a `.deb` for each Linux architecture (`hello_<version>-fail-ready_<deb-arch>.deb`) with its
    attestation bundle; its `.pkg` is not a release asset.
@@ -133,7 +131,7 @@ automatic rollback once one failed host or 25 percent of the group's hosts have 
 (`rollback_after_failed` with `percent` 25 and `min_hosts` 1); the stages are the default,
 50 and 100 percent. Put it:
 
-```sh
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     host-groups put --request examples/hello/host-group.json --reason "the hello proof"
 ```
@@ -146,7 +144,7 @@ coordinator that already holds groups gets `farm` beside them.
 
 A host already enrolled gets into the group by `Move`:
 
-```sh
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     host-groups move --node-id <host> --host-group farm --reason "a host of the proof"
 ```
@@ -175,7 +173,7 @@ convergence. Hosts and Home show a moved host with the group as its role. The Au
 
 Set the desired version to the first release, `<v1>`:
 
-```sh
+```text
 jq -n --arg version <v1> --slurpfile targets targets.json \
   '{desired: {version: $version}, targets: $targets[0]}' > desired.json
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
@@ -185,7 +183,7 @@ hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-
 `targets.json` holds the JSON of the `targets=` line that `cargo xtask release targets` prints,
 without the prefix:
 
-```sh
+```text
 cargo xtask release targets --service hello --version <v1> --dir <assets> \
   | sed -n 's/^targets=//p' > targets.json
 ```
@@ -209,21 +207,18 @@ confirm.
 - Rollout, section `hello`: `Desired` is `<v1>`. The canary host goes first, then the others by
   the stages of hello's update plan, each baked before the next; a stage's hosts update in
   parallel up to the group's `max_updating` (the whole stage unless the policy sets a number).
-  The plan shows "stage k of n" and why it waits. The role table counts `Updating`, then `At
-  desired`. `State` ends `converged`.
+  The plan shows "stage k of n" and why it waits. The role table counts `Updating`, then `At desired`. `State` ends `converged`.
 - Home: each host shows `hello <v1>, healthy`. Healthy is the daemon's own probe of
   `/readyz` on each running slot.
 - Host, `Last update`: `Verdict` succeeded, the steps prepare, cutover, verify and cleanup.
-  `Assigned services` shows hello with `Installed` and `Desired` both `<v1>`, and `State` `at
-  desired`; while the host is behind it shows `behind`.
+  `Assigned services` shows hello with `Installed` and `Desired` both `<v1>`, and `State` `at desired`; while the host is behind it shows `behind`.
 - Audit: a `set_desired` entry naming the group `farm`, by the token's name.
 
 After the hosts have baked (two healthy beats each), `<v1>` is hello's last good version.
 
 ## 3. Set v2
 
-Repeat step 2 with the next release, `<v2>`, and its digest (in the package page's `Set
-version`, or the other ways).
+Repeat step 2 with the next release, `<v2>`, and its digest (in the package page's `Set version`, or the other ways).
 
 **Watch:** the same pages. On each host the other slot now serves, at `<v2>`, and the one
 that served `<v1>` is stopped. When the hosts have baked, `<v2>` is the last good version.
@@ -314,7 +309,7 @@ example when `job_workflow_ref` does not name the commit of the `uses:` line.
 
 Put the group again without hello, naming the generation `Get` or `List` answered:
 
-```sh
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     host-groups put --request farm.json --reason "end of the hello proof"
 ```

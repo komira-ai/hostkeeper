@@ -1,4 +1,8 @@
 /target
+# The programs file of a gate suite (`crates/hostkeeper-contract`, `crates/hostkeeper-privileged`): a run
+# that judges another build of a program under test writes it, and it is never committed.
+/crates/hostkeeper-contract/programs.toml
+/crates/hostkeeper-privileged/programs.toml
 # The profile an instrumented program writes to its working directory when it runs without the
 # environment cargo-llvm-cov sets: the fixture programs of tests that start a program with an empty
 # environment.

@@ -4,10 +4,10 @@ What an operator does so that the coordinator's **Console** works: a Linux serve
 through its BMC's Serial over LAN (SOL), and its power and boot device through the same BMC, from
 the web app's Console page and host page or from `hk console`; and a Mac's screen on the web app's
 Desktop page ([A Mac's Desktop](#a-macs-desktop)). The design, and the reason for
-every rule below, is [console-broker.md](../design/console-broker.md) (cited here as "the
-design"); the Console page is described in [ui-serving.md](../ui-serving.md), every `hk
-console` command in `hk console --help` and the CLI reference ([operator-cli.md](../operator-cli.md)), and the coordinator's package and its files in
-[package.md](../deploy/coordinator/package.md).
+every rule below, is [console-broker.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/console-broker.md) (cited here as "the
+design"); the Console page is described in [ui-serving.md](../ui-serving.md), every `hk console`
+command in `hk console --help` and the CLI reference ([operator-cli.md](../operator-cli.md)), and the coordinator's package and its files in
+[package.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/coordinator/package.md).
 
 The parts, and where each is set up:
 
@@ -41,21 +41,21 @@ coordinator over the tailnet as for every other page; the BMCs are never exposed
 BMC fails the same way, check this first. From the coordinator's host, as any user, with the
 credential's user and password (the password typed at the prompt, not on the command line):
 
-```sh
+```text
 read -rs IPMI_PASSWORD && export IPMI_PASSWORD
 ipmitool -I lanplus -C 3 -L ADMINISTRATOR -H 192.0.2.12 -U <bmc-user> -E chassis power status
 unset IPMI_PASSWORD
 ```
 
-`Chassis Power is on` (or `off`) says the path and the credential are good. `Unable to establish
-IPMI v2 / RMCP+ session` with no other line is no answer: the address, the cable, or the host
+`Chassis Power is on` (or `off`) says the path and the credential are good. `Unable to establish IPMI v2 / RMCP+ session`
+with no other line is no answer: the address, the cable, or the host
 off the LAN.
 
 **Alternative, only for a coordinator moved off the lab LAN: a Tailscale subnet route with an
 ACL** (the design, section 9.1).
 
-1. A lab host that is always on advertises the lab subnet (`tailscale set
-   --advertise-routes=<lab-subnet>`, with IP forwarding on). A second lab host advertises the same
+1. A lab host that is always on advertises the lab subnet (`tailscale set --advertise-routes=<lab-subnet>`,
+   with IP forwarding on). A second lab host advertises the same
    route, so the path survives one of them being power-cycled. Traffic through the route is
    source-translated, so the BMCs need no route back.
 2. The coordinator's host accepts routes (`tailscale set --accept-routes`).
@@ -73,7 +73,7 @@ each BMC's address rather than being told it once. A BMC is known by its MAC, th
 host's inventory record (`hk enrollment list-records`); a host whose record has none is
 `no_bmc_mac`: add the record's BMC MAC ([enrollment.md](enrollment.md)).
 
-```sh
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment list-records
 ```
@@ -110,7 +110,7 @@ reports its BMC's new address within ten minutes.
 
 The console is off until the coordinator is given the operators file and the credential file; the
 targets file is optional. Each is a flag of `serve`, written as a key of `serve.toml`
-([package.md](../deploy/coordinator/package.md#the-flags-servetoml)): `console-operators-file`,
+([package.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/coordinator/package.md#the-flags-servetoml)): `console-operators-file`,
 `console-targets-file` and `console-bmc-credential-file`. The operators file needs the credential
 file beside it (`serve` refuses it without); with no operators file nobody has console access and
 the other two are not read. The coordinator reads all three again
@@ -174,7 +174,7 @@ password = "<long random>"
 Write it with the editor of your choice into a file made with the right owner and mode first, so
 that it is never readable by others, and never through a command line:
 
-```sh
+```sh no_run
 sudo install --mode=0600 --owner=hostkeeper-coordinator --group=hostkeeper-coordinator \
     /dev/null /etc/hostkeeper-coordinator/console-bmc-credential.toml
 sudoedit /etc/hostkeeper-coordinator/console-bmc-credential.toml
@@ -186,7 +186,7 @@ and the SOL payload allowed. On a host that is up, as root, in-band (no credenti
 a free user slot `<id>` from `ipmitool user list 1`; `user set password` with no password asks for
 it twice at the prompt:
 
-```sh
+```text
 sudo ipmitool user list 1
 sudo ipmitool user set name <id> <bmc-user>
 sudo ipmitool user set password <id>
@@ -202,7 +202,7 @@ file, and the next reload tick takes it.
 defaults that need no key (`console-ipmitool`, `console-ipmi-cipher` 3, `console-ipmi-privilege`
 `administrator`, `console-ipmi-timeout-s` 1, `console-ipmi-retries` 2, `console-attach-s` 30,
 `console-max-sessions` 8, `console-idle-s` 1800, `console-total-s` 28800,
-`console-connect-timeout-s` 5, `console-quiet-s` 10; [package.md](../deploy/coordinator/package.md)
+`console-connect-timeout-s` 5, `console-quiet-s` 10; [package.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/coordinator/package.md)
 says what each does), and restart the coordinator once:
 
 ```toml
@@ -210,7 +210,7 @@ console-operators-file = "/etc/hostkeeper-coordinator/console-operators.toml"
 console-bmc-credential-file = "/etc/hostkeeper-coordinator/console-bmc-credential.toml"
 ```
 
-In the container of the image ([README.md](../deploy/coordinator/README.md)), the files are
+In the container of the image ([README.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/coordinator/README.md)), the files are
 mounted read-only and named by their paths in the container, as its other files are. The
 neighbour table the coordinator reads is its network namespace's: with the container on the
 host's network it is the host's, otherwise it holds no BMC.
@@ -227,7 +227,7 @@ the environment (`-E`), never on the command line.
   `/usr/bin/ipmitool`.
 - **The image** is distroless (no shell, no package manager) and does not carry it either. Build
   an image of your own that does, from the release image you loaded and verified
-  ([README.md](../deploy/coordinator/README.md#the-images)) and the image's own distribution,
+  ([README.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/coordinator/README.md#the-images)) and the image's own distribution,
   Debian 13, each pinned by its digest; run it in place of the release image (its `image:` line),
   with the same command, mounts and user:
 
@@ -256,10 +256,10 @@ Linux server: the BMC carries COM2 over SOL (the design, section 5.2). Three set
 the first two are the BMC's and the firmware's, the third the installed system's (next section).
 
 **The BMC's SOL bit rate, 115.2 kbit/s.** The coordinator reads it at every Console open and sets
-any rate that differs (`sol set volatile-bit-rate 115.2` and `sol set non-volatile-bit-rate
-115.2`), so there is nothing to do by hand. To read it, on the host as root:
+any rate that differs (`sol set volatile-bit-rate 115.2` and `sol set non-volatile-bit-rate 115.2`),
+so there is nothing to do by hand. To read it, on the host as root:
 
-```sh
+```sh no_run
 sudo ipmitool sol info 1
 ```
 
@@ -315,8 +315,8 @@ On a server whose baseline is in place a look writes nothing and changes nothing
 reboots the server, and never edits another file: settings of other files that win over the
 baseline's (step 2 below) stay until an operator takes them out.
 
-Every heartbeat reports where the baseline stands, as `heartbeat.serialConsole` of the host in `hk
-hosts get` (`port`, `state`, `detail`) and as the **Serial console** row of the host page's
+Every heartbeat reports where the baseline stands, as `heartbeat.serialConsole` of the host in `hk hosts get`
+(`port`, `state`, `detail`) and as the **Serial console** row of the host page's
 Overview:
 
 | `state` | What it says, and what to do |
@@ -352,7 +352,7 @@ the getty, and the kernel's lines from the reboot of step 5 on.
    `/etc/default/grub` and then each file of `/etc/default/grub.d/` in name order, so a later line
    wins:
 
-   ```sh
+   ```sh no_run
    grep -n -E '^[^#]*(console=|GRUB_TERMINAL|GRUB_SERIAL_COMMAND)' /etc/default/grub /etc/default/grub.d/*.cfg
    ls /etc/systemd/system/serial-getty@ttyS1.service.d/
    ```
@@ -366,7 +366,7 @@ the getty, and the kernel's lines from the reboot of step 5 on.
    `quiet splash`, which hides the kernel's lines from the Console). A drop-in of the getty other
    than `99_hostkeeper.conf` that sets `ExecStart` is removed. For example:
 
-   ```sh
+   ```sh no_run
    sudo rm /etc/default/grub.d/90-serial-console-ttyS1.cfg
    sudo sed -i -E -e '/^GRUB_CMDLINE_LINUX(_DEFAULT)?=/s/ ?console=[^ "]*//g' \
        -e 's/^(GRUB_TERMINAL|GRUB_SERIAL_COMMAND)=/# &/' /etc/default/grub.d/50-cloudimg-settings.cfg
@@ -379,7 +379,7 @@ the getty, and the kernel's lines from the reboot of step 5 on.
    at 115200 baud (the stock unit's `--keep-baud` moves the port to 9600 at the first Enter, and
    SOL then shows NUL bytes):
 
-   ```sh
+   ```sh no_run
    sudo tee /etc/default/grub.d/99_hostkeeper.cfg >/dev/null <<'EOF'
    GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX console=tty0 console=ttyS1,115200n8"
    GRUB_TERMINAL="console serial"
@@ -404,7 +404,7 @@ the getty, and the kernel's lines from the reboot of step 5 on.
    other `console=`, and GRUB's serial line is unit 1; the getty runs agetty at 115200 with no
    `--keep-baud`:
 
-   ```sh
+   ```sh no_run
    grep -n -E '^[^#]*(console=|GRUB_TERMINAL|GRUB_SERIAL_COMMAND)' /etc/default/grub /etc/default/grub.d/*.cfg
    sudo grep -E '^\s*(linux|serial|terminal_input|terminal_output)\b' /boot/grub/grub.cfg
    systemctl show --property=ExecStart serial-getty@ttyS1.service
@@ -421,7 +421,7 @@ the getty, and the kernel's lines from the reboot of step 5 on.
    login prompt.
 6. **Check after the reboot**, on the server:
 
-   ```sh
+   ```sh no_run
    cat /proc/cmdline
    sudo stty -F /dev/ttyS1 speed
    ```
@@ -434,8 +434,8 @@ the getty, and the kernel's lines from the reboot of step 5 on.
 
 GRUB's menu stays hidden (`GRUB_TIMEOUT_STYLE=hidden`, `GRUB_TIMEOUT=0` on the farm's servers), as
 the seed leaves it: a visible menu would cost its timeout on every boot. To reach the menu for one
-boot, set `GRUB_TIMEOUT_STYLE=menu` and `GRUB_TIMEOUT=5` in `99_hostkeeper.cfg`, run `sudo
-update-grub`, reboot, and take the two lines out again after.
+boot, set `GRUB_TIMEOUT_STYLE=menu` and `GRUB_TIMEOUT=5` in `99_hostkeeper.cfg`, run `sudo update-grub`,
+reboot, and take the two lines out again after.
 
 ## A Serial over LAN session left behind
 
@@ -446,7 +446,7 @@ it did not start, so every later Console open of that host closes `bmc_sol_busy`
 session is ended by hand. First make sure nobody holds it: `hk console list` names no session
 of the host, and nobody in the lab is using SOL on that BMC. Then, on the host as root, in-band:
 
-```sh
+```sh no_run
 sudo ipmitool raw 0x06 0x4a 0x01
 sudo ipmitool sol deactivate
 ```
@@ -464,14 +464,14 @@ file, refusals and `console_open` line, the payload activated, read, deactivated
 ends first (an operator's `hk console close`, the coordinator stopping, the BMC dropping the
 session) writes its own cause, as any stream does. A device that is not reached, or that fails
 before the host sent a byte, is refused with its cause (`bmc_sol_busy`, `device_unreachable`, ...)
-rather than answered `SILENT`, and its close line is by `coordinator`. Afterwards `hk console
-list` names no session of the host. It sends the host no byte, not even Enter: Enter at
+rather than answered `SILENT`, and its close line is by `coordinator`. Afterwards `hk console list`
+names no session of the host. It sends the host no byte, not even Enter: Enter at
 the firmware's setup or GRUB's menu selects an entry, at a shell runs what is typed, and at the
 stock getty moves the port to 9600 baud (step 3 of
 [Moving a server to the serial baseline](#moving-a-server-to-the-serial-baseline)). A host whose console is busy is refused
 `console_busy`, and a payload someone else holds `bmc_sol_busy`; the probe never takes either.
 
-```sh
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     console probe --host-id node-02 --reason "check the console" --wait-secs 30
 ```
@@ -490,8 +490,8 @@ answer names each class in full, `CONSOLE_PROBE_CLASS_` and the name below):
 | `OTHER_OUTPUT` | Bytes came and none of the classes above was found (a shell prompt, NUL bytes of a port at 9600 baud): read the evidence. |
 | `SILENT` | No byte came before the read ended. A getty prints its prompt once, so an idle host at its prompt is silent too, and so is one whose console is not on `ttyS1`: the probe cannot tell them apart, since it types nothing. |
 
-To check BIOS redirection, start the probe with a long wait and quiet time (`--wait-secs 600
---quiet-secs 180`, since the firmware can be silent for a minute), then reboot the host from its
+To check BIOS redirection, start the probe with a long wait and quiet time (`--wait-secs 600 --quiet-secs 180`,
+since the firmware can be silent for a minute), then reboot the host from its
 own shell as in step 5. With `fromBoot` true, a `FIRMWARE_OUTPUT` finding says redirection is on,
 and none says it is off. Without `fromBoot` the probe began after the kernel did, and says nothing
 of the firmware.
@@ -547,7 +547,7 @@ A server with the serial baseline and a Mac set up as above:
    desktop**. The status says "Connected to the coordinator; waiting for the Mac.", then "The Mac asks
    for its own login: type it below." with the fields **Mac user name** and **Mac password**. That is
    the Mac's Screen Sharing answering through the coordinator. Signing in shows the Mac's screen
-   ("The screen of <host> is shown."); a black screen is step 2 of [A Mac's Desktop](#a-macs-desktop).
+   ("The screen of &lt;host&gt; is shown."); a black screen is step 2 of [A Mac's Desktop](#a-macs-desktop).
 6. Press **Close**. Each open and close is in the audit (`console_open`, `console_close` with cause
    `client_left`).
 

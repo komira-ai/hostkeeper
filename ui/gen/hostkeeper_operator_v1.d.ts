@@ -161,6 +161,7 @@ export namespace hostkeeper_operator_v1 {
     record?: hostkeeper_operator_v1.WriteRecord;
     force?: hostkeeper_operator_v1.ForceRecord;
     installerDropped?: string[];
+    inRepair?: string[];
   }
   export type ConvergenceState = "CONVERGENCE_STATE_UNSPECIFIED" | "CONVERGENCE_STATE_CONVERGED" | "CONVERGENCE_STATE_BLOCKED" | "CONVERGENCE_STATE_HALTED" | "CONVERGENCE_STATE_IN_PROGRESS";
   export interface CreateApiTokenRequest { name?: string; owner?: string; }
@@ -447,7 +448,8 @@ export namespace hostkeeper_operator_v1 {
     | "MAINTENANCE_HOST_STEP_HALTED"
     | "MAINTENANCE_HOST_STEP_NOT_BACK"
     | "MAINTENANCE_HOST_STEP_NOT_REACHED"
-    | "MAINTENANCE_HOST_STEP_SKIPPED";
+    | "MAINTENANCE_HOST_STEP_SKIPPED"
+    | "MAINTENANCE_HOST_STEP_REFUSED";
   export interface MaintenancePolicy {
     xcodeKeep?: number;
     xcodeDefault?: string;

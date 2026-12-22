@@ -5,7 +5,10 @@ use hostkeeper_wire::wire::{Heartbeat, Reply, ServiceBeat, ServiceReply};
 use serde_json::{Value, json};
 
 use crate::identity::Identity;
+use crate::maintenance_calls_tests::{host_at, run_of};
+use crate::maintenance_runs::{Kind, Run, Step};
 use crate::membership::{RawSelector, Selector, SelectorError};
+use crate::ops::{AuditEntry, Write};
 use crate::service::FEATURES;
 use crate::services::{Services, ServicesError};
 use crate::testutil::{LEGACY, OPERATOR, Rig, beat, id, kbf_def, role};
@@ -333,6 +336,66 @@ async fn a_host_that_declined_the_version_is_counted_deferred_until_its_wait_end
     assert_eq!(c["hosts"]["deferred"], 1);
     rig.at(2_400);
     assert_eq!(convergence(&rig, "other")["hosts"]["deferred"], 0);
+}
+
+/// Stores the repair run of the host `host`, its turn at `step`, as the coordinator's cordon
+/// leaves it (`docs/design/host-health-alerts.md` section 6), in place of every run held.
+fn repair_turn(rig: &Rig, host: &str, step: Step) {
+    let run = Run {
+        kinds: vec![Kind::Repair],
+        host_ids: vec![host.to_owned()],
+        host_group: String::new(),
+        by: "coordinator".to_owned(),
+        ..run_of(
+            "run-1900000000-1",
+            vec![host_at(host, "", step, 0, &[Kind::Repair])],
+        )
+    };
+    rig.coordinator
+        .ops()
+        .change(
+            Write::BeforeMemory,
+            AuditEntry::new("test", "seed"),
+            |state| {
+                state.maintenance_runs = vec![run];
+            },
+        )
+        .expect("seeded");
+}
+
+/// Proves: a host within the wait that follows its deferral of the desired version is counted
+/// `deferred`, but not while a repair run cordons it (its turn ordered or halted), when the
+/// convergence names it in repair instead; once its turn is done (put back), it is counted
+/// `deferred` again and named in repair no longer.
+///
+/// Catches: a host out for repair counted among the hosts that declined the version, whose
+/// count says they are counted in `roles` too.
+#[tokio::test]
+async fn a_deferred_host_is_not_counted_deferred_while_cordoned_for_repair() {
+    let rig = rig("mem-deferred-repair", DAEMONS, &["other"]).await;
+    let declined = json!({"name": "other", "version": "1.0", "health": "healthy",
+        "deferred": {"target": "3.0", "reason": "drain_bound", "retry_after_secs": 300}});
+    let mut b = beat_of(true, &[]);
+    b.services = Some(serde_json::from_value(json!([declined])).expect("beats"));
+    let reply = rig
+        .coordinator
+        .heartbeat_native(who("d1"), b)
+        .expect("a heartbeat")
+        .reply;
+    assert_eq!(reply, ServiceReply::Nothing);
+    let deferred = |rig: &Rig| convergence(rig, "other")["hosts"]["deferred"].as_u64();
+    assert_eq!(deferred(&rig), Some(1));
+
+    for step in [Step::Staging, Step::Halted] {
+        repair_turn(&rig, "d1", step);
+        let c = convergence(&rig, "other");
+        assert_eq!(c["hosts"]["deferred"].as_u64().unwrap_or(0), 0, "{step:?}");
+        assert_eq!(c["in_repair"], json!(["d1"]), "{step:?}");
+    }
+
+    repair_turn(&rig, "d1", Step::Done);
+    assert_eq!(deferred(&rig), Some(1));
+    assert_eq!(convergence(&rig, "other").get("in_repair"), None);
 }
 
 /// Catches: a selector that names roles selecting every role of the service: a host of a role

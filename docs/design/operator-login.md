@@ -82,7 +82,7 @@ All of this is **Built** and was read from `main`.
 
 ## 3. Components
 
-![Operator login components: the browser with a session cookie, automation with a bearer token, the deploy script that writes the initial-admin file, and inside the coordinator the login routes, session table, limiter, password module, users and tokens store, tokens file and audit log.](diagrams/operator-login-components.svg)
+![Operator login components: the browser with a session cookie, automation with a bearer token, the deploy script that writes the initial-admin file, and inside the coordinator the login routes, session table, limiter, password module, users and tokens store, tokens file and audit log.](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/operator-login-components.svg)
 
 All of it runs in `hostkeeper-coordinator serve`; hostkeeper adds no process, no port and no daemon on a host.
 
@@ -105,7 +105,7 @@ the session table and the limiter's counts are rows, and a restart signs nobody 
 
 ## 4. The first admin
 
-![First admin: the deploy script writes a one-hour password file and prints the password once; the coordinator adopts it into a must-change user; the admin logs in within the hour and sets a new password, after which the file is deleted.](diagrams/operator-login-bootstrap.svg)
+![First admin: the deploy script writes a one-hour password file and prints the password once; the coordinator adopts it into a must-change user; the admin logs in within the hour and sets a new password, after which the file is deleted.](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/operator-login-bootstrap.svg)
 
 **The deploy step (Designed).** `coordinator_docker.sh` (komira-ai/komira, `tools/held/hostkeeper`) gains a step that
 runs when the store has no user and no initial-admin file exists, and, with `--reset-admin <name>`, whenever the
@@ -170,7 +170,7 @@ revoked, and the deploy run mints the way out.
 
 ## 5. Login, session, logout and CSRF
 
-![Login, one call and logout: the browser posts the username and password, the coordinator verifies and sets the cookie and returns a CSRF token; each call carries the cookie and the header; logout drops the session.](diagrams/operator-login-session.svg)
+![Login, one call and logout: the browser posts the username and password, the coordinator verifies and sets the cookie and returns a CSRF token; each call carries the cookie and the header; logout drops the session.](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/diagrams/operator-login-session.svg)
 
 ### 5.1 Login (Designed)
 

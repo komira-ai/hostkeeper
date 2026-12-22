@@ -1,0 +1,31 @@
+load("//:buildrules.bzl", "cargo_package")
+load("//crates/hostkeeper-proto:program.bzl", "program")
+
+# The checkers of the documentation. Its tests read docs/examples/, docs/docs.toml and the golden page
+# of the reference under docs/reference/; the doc_examples targets `config_examples` and `skill_examples`
+# of the root BUCK run its binary `hostkeeper-doc-examples`, as the program `:checker`, and
+# `reference_pages` runs `hostkeeper-doc-reference`, as the program `:reference`.
+cargo_package(
+    path = ".",
+    extra_srcs = [
+        "//:docs/docs.toml",
+        "//:docs/examples",
+        "//:docs/reference",
+    ],
+)
+
+# `hostkeeper-doc-examples` (src/main.rs) as a program.
+program(
+    name = "checker",
+    bin = ":bin",
+    exe = "hostkeeper-doc-examples",
+    visibility = ["//:"],
+)
+
+# `hostkeeper-doc-reference` (src/bin/hostkeeper-doc-reference.rs) as a program.
+program(
+    name = "reference",
+    bin = ":bin",
+    exe = "hostkeeper-doc-reference",
+    visibility = ["//:"],
+)

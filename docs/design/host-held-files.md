@@ -161,7 +161,7 @@ in hand.
 
 **Source 1, operator-supplied (built by track B).** An operator, or CI acting for one, puts the content:
 
-```
+```sh no_run
 js join-token mint --server https://js.example.com:8443 --token-file ./client-token \
     --provider farm --instance-id node-5 --out ./node-5.token
 hk host-files put --host-id node-5 --service js-agent --name token \

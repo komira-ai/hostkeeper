@@ -1,8 +1,9 @@
 #![cfg(target_os = "linux")]
 //! The parts of the network-install rig (`tests/netinstall/`) that need no root, in the
 //! pull-request set: the router's DHCP the end-to-end tests fake ([`netinstall::router::Router`]),
-//! a pure function of a packet and the leases given, and the reading of a serial console into
-//! lines ([`netinstall::events::Lines`]). The end-to-end tests themselves run as root in
+//! a pure function of a packet and the leases given, the reading of a serial console into
+//! lines ([`netinstall::events::Lines`]), and the bound of every wait of the rig
+//! ([`netinstall::events::Bus`]). The end-to-end tests themselves run as root in
 //! net-install.yml only. The rig drives Linux's network namespaces, so this file is Linux's only.
 
 mod e2e;
@@ -11,8 +12,10 @@ mod support;
 
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::time::Duration;
 
-use netinstall::events::{Lines, clean};
+use netinstall::events::{Bus, Event, Lines, Source, clean};
 use netinstall::router::{Boot, Router, Segment};
 
 const MAC_A: [u8; 6] = [0x52, 0x54, 0x00, 0x4e, 0x10, 0x01];
@@ -335,4 +338,179 @@ fn a_serial_console_reads_as_clean_lines_and_its_login_prompt_as_one() {
         ">>Start PXE over IPv4."
     );
     assert_eq!(clean(b"\x1b"), "");
+}
+
+/// The text a wait panicked with, or `None` when it gave a value.
+fn failure<T>(wait: impl FnOnce() -> T) -> Option<String> {
+    match catch_unwind(AssertUnwindSafe(wait)) {
+        Ok(_) => None,
+        Err(panic) => Some(
+            panic
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                .unwrap_or_default(),
+        ),
+    }
+}
+
+/// A bus whose waits look three times, with no pause between two looks.
+fn three_looks() -> Bus {
+    Bus::bounded(3, Duration::ZERO)
+}
+
+/// Catches a wait on the operator API that asks for ever (the network-install test that waited
+/// for a pending request the record had already approved, until the job's bound cancelled it),
+/// one that asks a time more or fewer than its bound, and a failure that does not name the step
+/// and the last answer.
+#[test]
+fn an_answer_that_never_comes_fails_its_wait_with_the_last_answer_after_its_looks() {
+    let mut bus = three_looks();
+    let mut asked = 0;
+    let failed = failure(|| {
+        bus.until(
+            "a pending request matched to the record",
+            || -> Result<(), String> {
+                asked += 1;
+                Err(format!("no request, answer {asked}"))
+            },
+        )
+    });
+    assert_eq!(
+        failed.as_deref(),
+        Some(
+            "a pending request matched to the record: not reached in 3 looks; the last answer \
+             was: no request, answer 3"
+        )
+    );
+    assert_eq!(asked, 3);
+}
+
+/// Catches a bound that spends its last look without asking: an answer that comes on the last
+/// look is the wait's value.
+#[test]
+fn an_answer_on_the_last_look_ends_its_wait() {
+    let mut bus = three_looks();
+    let mut asked = 0;
+    let got = bus.until("the third answer", || {
+        asked += 1;
+        if asked == 3 {
+            Ok(asked)
+        } else {
+            Err(format!("answer {asked}"))
+        }
+    });
+    assert_eq!(got, 3);
+}
+
+/// Catches a wait whose program ended that waits on until its bound, instead of failing at once
+/// with why.
+#[test]
+fn an_ended_program_fails_a_wait_on_the_api_at_once() {
+    let mut bus = three_looks();
+    bus.sender()
+        .send(Event::Ended(Source::Guest, "the guest ended".to_owned()))
+        .expect("the bus receives");
+    let mut asked = 0;
+    let failed = failure(|| {
+        bus.until("the first heartbeat", || -> Result<(), String> {
+            asked += 1;
+            Err("no heartbeat".to_owned())
+        })
+    });
+    assert_eq!(
+        failed.as_deref(),
+        Some(
+            "the first heartbeat: not reached, because the guest ended; the last answer was: no \
+             heartbeat"
+        )
+    );
+    assert_eq!(asked, 1);
+}
+
+/// Catches a wait on a line that blocks for ever when no line comes (the network-install test
+/// whose guest stalled after its seed's fetch), and a failure that does not show the last
+/// lines of the source the wait was on, alone and after the wait's mark.
+#[test]
+fn a_line_that_never_comes_fails_its_wait_with_the_last_lines_of_its_source() {
+    let mut bus = three_looks();
+    let sender = bus.sender();
+    let line = |source, text: &str| {
+        sender
+            .send(Event::Line(source, text.to_owned()))
+            .expect("the bus receives");
+    };
+    line(Source::Guest, "before the mark");
+    let from = bus.mark();
+    line(Source::Guest, "Ubuntu 26.04.1 LTS net-1 ttyS0");
+    line(Source::Pxe, "pxe serve: 1 a line of another source");
+    for n in 0..25 {
+        line(Source::Guest, &format!("line {n}"));
+    }
+    let failed = failure(|| {
+        bus.wait(
+            from,
+            Source::Guest,
+            "the installed system's login prompt",
+            |l| l.ends_with("net-1 login:"),
+        )
+    });
+    let last: Vec<String> = (5..25).map(|n| format!("line {n}")).collect();
+    assert_eq!(
+        failed,
+        Some(format!(
+            "the installed system's login prompt: not reached in 3 looks; the last lines of the \
+             guest's console were: {last:?}"
+        ))
+    );
+
+    // Fewer lines than the failure shows: all of them, from the mark on.
+    let mut bus = three_looks();
+    let from = bus.mark();
+    bus.sender()
+        .send(Event::Line(Source::Guest, "one".to_owned()))
+        .expect("the bus receives");
+    let failed = failure(|| bus.wait(from, Source::Guest, "two", |l| l == "two"));
+    assert_eq!(
+        failed.as_deref(),
+        Some("two: not reached in 3 looks; the last lines of the guest's console were: [\"one\"]")
+    );
+}
+
+/// Catches a wait that misses a line that came before it started, or that takes a line of
+/// another source or one before its mark.
+#[test]
+fn a_wait_finds_its_line_of_its_source_after_its_mark() {
+    let mut bus = three_looks();
+    let sender = bus.sender();
+    let send = |source, text: &str| {
+        sender
+            .send(Event::Line(source, text.to_owned()))
+            .expect("the bus receives");
+    };
+    send(Source::Guest, "net-1 login:");
+    let from = bus.mark();
+    send(Source::Pxe, "net-1 login:");
+    send(Source::Guest, "Ubuntu");
+    send(Source::Guest, "net-1 login:");
+    let (at, line) = bus.wait(from, Source::Guest, "the login prompt", |l| {
+        l.ends_with("login:")
+    });
+    assert_eq!(line, "net-1 login:");
+    assert_eq!(at, bus.mark());
+}
+
+/// Catches a wait on a line that waits until its bound when a program it needs has ended.
+#[test]
+fn an_ended_program_fails_a_wait_on_a_line_at_once() {
+    let mut bus = three_looks();
+    let from = bus.mark();
+    bus.sender()
+        .send(Event::Ended(Source::Pxe, "pxe serve ended".to_owned()))
+        .expect("the bus receives");
+    let failed = failure(|| bus.wait(from, Source::Pxe, "pxe's start", |_| true));
+    assert_eq!(
+        failed.as_deref(),
+        Some("pxe's start: not reached, because pxe serve ended")
+    );
 }

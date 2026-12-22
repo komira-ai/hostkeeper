@@ -1,8 +1,11 @@
-# The farm lane: `buck2 build //:ci` of the Cargo workspace through buildrules (BUCK,
-# buildrules.bzl, .buckconfig), with every action run on the build farm or taken from its cache.
-# `//:ci` is every member's `:lint` (clippy with `-D warnings`) and its `:test` (each test target
-# run as a build action), but for the members whose `[package.metadata.buildrules]` keeps their
-# tests in ci.yml (docs/farm.md says which and why).
+# The farm lane: `buck2 build //:ci //:docs //:mojo`, the Cargo workspace through buildrules (BUCK,
+# buildrules.bzl, .buckconfig) and the Mojo packages of src/ through komira's rules, with every
+# action run on the build farm or taken from its cache. `//:ci` is every member's `:lint` (clippy
+# with `-D warnings`) and its `:test` (each test target run as a build action), but for the members
+# whose `[package.metadata.buildrules]` keeps their tests in ci.yml (docs/farm.md says which and
+# why). `//:docs` is the documentation site (docs/docs.toml), written only once its manifest, its
+# links, every page's blocks (README.md runs `hk --help`) and its example files passed. `//:mojo`
+# is every Mojo package, each built only once its tests and its README's examples passed.
 #
 # It is additive and advisory. ci.yml stays the pull-request gate: its tests run under coverage, the
 # 99% gate is there, and so are the tests the farm cannot run (the tests that read the git checkout,
@@ -36,7 +39,9 @@
 # `cargo xtask install-tool` against its SHA-256 before it is used.
 #
 # Every step has its own `timeout-minutes`, under the job's, sized from the longest successful run
-# of that step (docs/farm.md, "Time limits"); the workflow lint holds that (step_bounds.rs).
+# of that step (docs/farm.md, "Time limits"); the workflow lint holds that (step_bounds.rs). The
+# build of the buildrules command line, which builds a dependency pinned by commit, is sized from
+# its uncached run instead, and the lint holds it at that floor.
 name: farm
 
 on:
@@ -183,8 +188,18 @@ jobs:
       - name: buck2 has the farm's workers
         timeout-minutes: 10
         run: cargo xtask farm-workers --buck2 "$RUNNER_TEMP/bin/buck2"
+      # Sized from its uncached run, not its longest successful one (a cache hit, under 2 min): a
+      # bump of buildrules' pin in .buckconfig builds buildrules and its tests from scratch,
+      # configured for this repository's platform, so buildrules' own CI never warms them. Its one
+      # successful uncached run took 22.75 min (run 47461275138, the pin bump of
+      # komira-ai/hostkeeper#653, `Commands: 74 (cached: 29, remote: 45, local: 0)`); on a full
+      # farm its tests were still queued when the old bound of 30 ended the step (run
+      # 49108772757, attempts 2 to 5: at least 30 min queued). 22.75 + 30 is 53, the floor
+      # step_bounds.rs holds. The job reached this step 1.4 min after its start (runs 47461275138
+      # and 47468693779), so 60 leaves about 118 of the job's 180 for the steps after it, whose
+      # longest, the build of //:ci, took 110 min at most.
       - name: Build the buildrules command line on the farm, local 0
-        timeout-minutes: 30
+        timeout-minutes: 60
         uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
         with:
           buck2: ${{ runner.temp }}/bin/buck2
@@ -197,13 +212,13 @@ jobs:
       - name: The generated build table is fresh
         timeout-minutes: 30
         run: cargo xtask farm-table --buck2 "$RUNNER_TEMP/bin/buck2" --buildrules "$RUNNER_TEMP/buildrules-cli" --patch "$RUNNER_TEMP/buildrules-sync/buildrules-sync.patch" --summary "$GITHUB_STEP_SUMMARY" --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
-      - name: buck2 build //:ci on the farm, local 0
+      - name: buck2 build //:ci //:docs //:mojo on the farm, local 0
         timeout-minutes: 150
         uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
-          args: build //:ci
+          args: build //:ci //:docs //:mojo
       # The daemon outlives the steps that started it: stop it however the job went.
       - name: Stop buck2's daemon
         if: ${{ always() && steps.buck2-check.outcome == 'success' }}

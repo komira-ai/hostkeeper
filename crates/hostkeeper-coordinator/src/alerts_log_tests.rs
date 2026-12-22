@@ -732,3 +732,77 @@ fn a_severity_is_worded_critical_or_warning() {
     assert_eq!(severity_token(proto::AlertSeverity::Critical), "critical");
     assert_eq!(severity_token(proto::AlertSeverity::Warning), "warning");
 }
+
+/// A BMC record of `d1`'s log with `id`, of the component `thermal`, at `severity`, asserted
+/// (`asserted`) or an event, whose code is `code` and subject `subject`.
+fn bmc_record(id: &str, (code, subject): (&str, &str), severity: &str, state: &str) -> Record {
+    Record {
+        component: "thermal".to_owned(),
+        severity: severity.to_owned(),
+        state: state.to_owned(),
+        ..event(id, code, subject, UNIX - 100)
+    }
+}
+
+/// Proves: a fan's record is never a critical alert, whatever severity it was stored at: a
+/// `fan_failed` record a daemon of the release before stored at critical (asserted, not
+/// deasserted) is a warning `hardware_fault`, as is a `fan_threshold` warning; a critical
+/// record of any other code beside them keeps its own severity: a `cpu_thermal_trip` of the
+/// component `cpu`, and a `power_supply_failed` given the fans' component `thermal`, since the
+/// rule is the code's, not the component's; and an operator's acknowledgement of the stored
+/// `fan_failed` at critical still acknowledges the warning it is now.
+///
+/// Catches: an alert of a fan stored before the change, or sent by a daemon not yet updated,
+/// still critical, which would cordon a healthy host for repair again; and a rule wider than the
+/// fans that would let a critical record of another part go below critical.
+#[test]
+fn a_fan_record_is_at_most_a_warning_whatever_severity_it_was_stored_at() {
+    use proto::AlertSeverity::{Critical, Warning};
+    let records = vec![
+        bmc_record("sel:1", ("fan_failed", "FAN3"), "critical", "asserted"),
+        bmc_record("sel:2", ("fan_threshold", "FAN4"), "warning", "asserted"),
+        Record {
+            component: "cpu".to_owned(),
+            ..bmc_record(
+                "sel:3",
+                ("cpu_thermal_trip", "CPU1 Status"),
+                "critical",
+                "event",
+            )
+        },
+        bmc_record(
+            "sel:4",
+            ("power_supply_failed", "PSU2"),
+            "critical",
+            "asserted",
+        ),
+    ];
+    let mut judged: Vec<(String, Option<proto::AlertSeverity>)> = derived(records.clone())
+        .into_iter()
+        .map(|alert| (alert.subject.finding, alert.said.severity))
+        .collect();
+    judged.sort();
+    assert_eq!(
+        judged,
+        [
+            ("cpu_thermal_trip/CPU1 Status".to_owned(), Some(Critical)),
+            ("fan_failed/FAN3".to_owned(), Some(Warning)),
+            ("fan_threshold/FAN4".to_owned(), Some(Warning)),
+            ("power_supply_failed/PSU2".to_owned(), Some(Critical)),
+        ]
+    );
+
+    let acknowledged = note(
+        "note:1",
+        "sel:1",
+        "acknowledge hardware_fault critical - fan_failed/FAN3",
+    );
+    let enrollment = facts(vec![records[0].clone(), acknowledged], None);
+    let fan = derived_over(&OpsState::default(), &enrollment);
+    assert_eq!(
+        fan.iter()
+            .map(|alert| (alert.said.severity, alert.said.acknowledged))
+            .collect::<Vec<_>>(),
+        [(Some(Warning), true)]
+    );
+}

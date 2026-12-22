@@ -1,0 +1,37 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The host's daemon config and the rules a manifest shares, in Mojo (docs/design/mojo-hostkeeper.md, step H3): the
+# port of crates/hostkeeper-config. `hostkeeper.toml` read from its text by a strict loader that refuses every key it
+# does not know, naming the key and its table; the grammars of service names, versions, paths and unit names; the
+# platforms; the serial console baseline; and the manifest's shared rules (health URL, boot, drain and resume steps,
+# refused prefixes). A pure package: it reads no clock, opens no socket and reads no file. Reading the file itself
+# (the owner and mode check of `trust.rs`, `DaemonConfig::load`) comes with komira's trusted open (step K57).
+#
+# `buck2 build //src/hostkeeper_config:hostkeeper_config` runs every test of `test_srcs` and the examples of
+# README.md, and makes the package only once they all pass.
+mojo_library(
+    name = "hostkeeper_config",
+    srcs = glob(["hostkeeper_config/*.mojo"]),
+    # Nothing publishes this package: it is built into the programs of this repository.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: komira's `toml` and its closure.
+    deps = [
+        "komira//src/encoding:encoding",
+        "komira//src/json:json",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/toml:toml",
+    ],
+    test_srcs = [
+        "tests/test_daemon_config.mojo",
+        "tests/test_daemon_refusals.mojo",
+        "tests/test_debug_text.mojo",
+        "tests/test_ip.mojo",
+        "tests/test_manifest_rules.mojo",
+        "tests/test_names.mojo",
+        "tests/test_platform.mojo",
+        "tests/test_serial_console.mojo",
+        "tests/test_unit_names.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

@@ -30,7 +30,7 @@ The lead does each of these, in this order, and checks it, before the session. N
 
 The reads of B1, B2, B4, B5 and B6:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> hosts get --node-id <node-id>
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> xcode list
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> maintenance schedule --kinds probe --host-ids <node-id> --take-last-host true --confirm true --reason "Mac proof: owner session, before"
@@ -51,7 +51,7 @@ probe runs of steps 2 and 3 are refused `host_in_maintenance` and wait for it to
   `Xcode_<version>.xip` of the release the lead names into `~/Downloads`. Not a beta and not a release candidate: the store
   refuses those. When the download has finished, in a terminal on the same box:
 
-  ```
+  ```sh no_run
   hk xcode add
   ```
 
@@ -68,7 +68,7 @@ probe runs of steps 2 and 3 are refused `host_in_maintenance` and wait for it to
 - **The lead, right after.** Reads the record and the run (`hk xcode add` names it), then runs `xcode` on the proof Mac, which
   installs the release:
 
-  ```
+  ```text
   hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> xcode list
   hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> maintenance schedule --kinds xcode --host-ids <node-id> --take-last-host true --confirm true --reason "Mac proof: Xcode from the store"
   ```
@@ -108,7 +108,7 @@ probe runs of steps 2 and 3 are refused `host_in_maintenance` and wait for it to
   against the list (a setting the Mac does not show is a result too). After the removal: a probe run, and `mdmConflicts` must be
   empty again; a name that stays is stale state, recorded and taken up with the owner. Then the lead lifts B3's cordon.
 
-  ```
+  ```text
   hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> maintenance schedule --kinds probe --host-ids <node-id> --take-last-host true --confirm true --reason "Mac proof: owner session, settings read"
   hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> hosts get --node-id <node-id>
   ```
@@ -136,7 +136,7 @@ password, which the built path reads from the Blueprint's hostkeeper settings, `
 - **The lead, right after.** Builds the answer's change. Once the Mac reports `updateAccount` present, an administrator and holding
   a Secure Token, and a `macos` item is due, the lead runs it:
 
-  ```
+  ```text
   hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> maintenance schedule --kinds macos --host-ids <node-id> --take-last-host true --confirm true --reason "minor macOS update, one Mac, drained"
   ```
 

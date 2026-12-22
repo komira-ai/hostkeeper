@@ -12,7 +12,7 @@ document): the deploy stays one instance, stop-first.
 
 ## The flag
 
-```sh
+```text
 hostkeeper-coordinator serve ... --health-listen 127.0.0.1:9100
 ```
 
@@ -20,10 +20,7 @@ hostkeeper-coordinator serve ... --health-listen 127.0.0.1:9100
   `[::ffff:127.0.0.1]`), or the address of one interface of the machine, for example the task's
   address on the overlay network the edge checks at. A wildcard (`0.0.0.0`, `[::]`,
   `[::ffff:0.0.0.0]`) stops the start with
-  `--health-listen: <address> is a wildcard address; the health listener answers with no token and
-  no TLS, so name a loopback address or the address of one interface, or give
-  --health-listen-wildcard in a network namespace whose interfaces are loopback and one private
-  network`.
+  `--health-listen: <address> is a wildcard address; the health listener answers with no token and no TLS, so name a loopback address or the address of one interface, or give --health-listen-wildcard in a network namespace whose interfaces are loopback and one private network`.
 - **`--health-listen-wildcard`** takes a wildcard `--health-listen`. It is off unless given, takes
   no value, and needs `--health-listen` (a usage error, exit 2, otherwise). Use it for a coordinator
   in a network namespace of its own whose interfaces are loopback and one private network, such as a
@@ -133,7 +130,7 @@ Those checks at the edge are row M10's and not built here.
 
 Any HTTP probe that treats `200` as healthy and anything else, or no answer, as not, for example:
 
-```sh
+```sh no_run
 curl --fail --silent --show-error --max-time 5 http://127.0.0.1:9100/healthz
 ```
 

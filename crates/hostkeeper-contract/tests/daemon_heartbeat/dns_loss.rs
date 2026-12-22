@@ -14,19 +14,19 @@
 //! and a mount namespace, to bind a `resolv.conf` of its own over the host's, and waits on one;
 //! nothing here reads or writes a file outside the test's scratch directory.
 //!
-//! Every test beats by hand (`Heartbeater::beat_once`) and judges by progress: the stand-in's
-//! count of the heartbeats it answered, and the beats the daemon says it sent. None waits for
-//! the heartbeat period, and none asserts how long anything took. A hung lookup is given up on
-//! by the daemon's `BackgroundLookup` at [`crate::resolver::HANG_BOUND`]; it never returns
-//! before.
+//! Every test asks the daemon for each beat ([`crate::host::Beating::beat`]) and judges by
+//! progress: the stand-in's count of the heartbeats it answered, and the beats the daemon says it
+//! sent. None waits for the heartbeat period, and none asserts how long anything took. A hung
+//! lookup is given up on by the daemon's `BackgroundLookup` at the bound the daemon's test build
+//! gives a lookup that hangs; it never returns before.
 
 use std::fs;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
 
-use hostkeeper_link::{BeatOutcome, LinkError};
+use hostkeeper_link::LinkError;
 
-use crate::host::{Beating, Host};
+use crate::host::{Beat, Beating, Host};
 use crate::pki::{self, COORDINATOR_NAME, Ca};
 use crate::resolver::{Failure, Resolver};
 use crate::stand_in::{Advertise, Route, StandIn};
@@ -142,12 +142,12 @@ fn keeps_beating(name: &str, loss: Loss, advertise: Advertise) {
     let port = stand_in.addr().port();
     let host = carrying_host(name, &ca);
     let resolver = Resolver::answering(LOOPBACK);
-    let mut daemon = host.start(host.config(port, None), resolver.bounded());
+    let mut daemon = host.start(&host.config(port, None), &resolver);
 
     for beat in 1..=GOOD_BEATS {
         assert_eq!(
             daemon.beat(),
-            BeatOutcome::Sent,
+            Beat::Sent,
             "beat {beat}, while the name looks up"
         );
         assert_eq!(stand_in.heard().len(), beat);
@@ -163,11 +163,7 @@ fn keeps_beating(name: &str, loss: Loss, advertise: Advertise) {
     loss.on(&resolver);
     let total = GOOD_BEATS + FURTHER_BEATS;
     for beat in GOOD_BEATS + 1..=total {
-        assert_eq!(
-            daemon.beat(),
-            BeatOutcome::Sent,
-            "beat {beat}, with the name lost"
-        );
+        assert_eq!(daemon.beat(), Beat::Sent, "beat {beat}, with the name lost");
         assert_eq!(
             stand_in.heard().len(),
             beat,
@@ -286,8 +282,8 @@ fn restarts_into(name: &str, loss: Loss) {
     let config = host.config(port, None);
 
     let looks_up = Resolver::answering(LOOPBACK);
-    let mut first = host.start(config.clone(), looks_up.bounded());
-    assert_eq!(first.beat(), BeatOutcome::Sent);
+    let mut first = host.start(&config, &looks_up);
+    assert_eq!(first.beat(), Beat::Sent);
     assert_eq!(stand_in.heard().len(), 1);
     drop(first);
     assert_eq!(
@@ -297,11 +293,11 @@ fn restarts_into(name: &str, loss: Loss) {
 
     let lost = Resolver::answering(LOOPBACK);
     loss.on(&lost);
-    let mut restarted = host.start(config, lost.bounded());
+    let mut restarted = host.start(&config, &lost);
     for beat in 2..=3 {
         assert_eq!(
             restarted.beat(),
-            BeatOutcome::Sent,
+            Beat::Sent,
             "beat {beat}, of the daemon started with the name lost"
         );
         assert_eq!(stand_in.heard().len(), beat);
@@ -360,13 +356,10 @@ fn a_daemon_that_never_reached_the_coordinator_sends_nothing_when_the_name_does_
     let host = carrying_host("never-nx", &ca);
     let resolver = Resolver::answering(LOOPBACK);
     resolver.fail(Failure::NoSuchName);
-    let mut daemon = host.start(
-        host.config(stand_in.addr().port(), None),
-        resolver.bounded(),
-    );
+    let mut daemon = host.start(&host.config(stand_in.addr().port(), None), &resolver);
 
     let error = LinkError::Transport(io::ErrorKind::Other);
-    assert_eq!(daemon.beat(), BeatOutcome::NotSent(error.clone()));
+    assert_eq!(daemon.beat(), Beat::NotSent(error.to_string()));
     assert_eq!(stand_in.heard().len(), 0);
     assert!(!host.address_file().exists(), "no address was reached");
     assert_eq!(error_lines(&daemon), [format!("error: {error}")]);
@@ -384,13 +377,10 @@ fn a_daemon_that_never_reached_the_coordinator_sends_nothing_when_the_resolver_h
     let host = carrying_host("never-hang", &ca);
     let resolver = Resolver::answering(LOOPBACK);
     resolver.hang();
-    let mut daemon = host.start(
-        host.config(stand_in.addr().port(), None),
-        resolver.bounded(),
-    );
+    let mut daemon = host.start(&host.config(stand_in.addr().port(), None), &resolver);
 
     let error = LinkError::Transport(io::ErrorKind::TimedOut);
-    assert_eq!(daemon.beat(), BeatOutcome::NotSent(error.clone()));
+    assert_eq!(daemon.beat(), Beat::NotSent(error.to_string()));
     assert_eq!(stand_in.heard().len(), 0);
     assert!(!host.address_file().exists(), "no address was reached");
     assert_eq!(error_lines(&daemon), [format!("error: {error}")]);
@@ -410,10 +400,10 @@ fn a_daemon_with_coordinator_ip_reaches_the_coordinator_when_the_name_does_not_e
     let host = carrying_host("configured-nx", &ca);
     let resolver = Resolver::answering(LOOPBACK);
     resolver.fail(Failure::NoSuchName);
-    let mut daemon = host.start(host.config(port, Some(LOOPBACK)), resolver.bounded());
+    let mut daemon = host.start(&host.config(port, Some(LOOPBACK)), &resolver);
 
     for beat in 1..=2 {
-        assert_eq!(daemon.beat(), BeatOutcome::Sent, "beat {beat}");
+        assert_eq!(daemon.beat(), Beat::Sent, "beat {beat}");
         assert_eq!(stand_in.heard().len(), beat);
     }
     assert_eq!(

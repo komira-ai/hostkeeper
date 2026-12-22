@@ -26,7 +26,7 @@ fn heartbeat(report: Option<agent::MaintenanceReport>) -> agent::HeartbeatReques
 
 /// A report that names every kind of fact a report holds: the host, an Xcode, a Mac's update
 /// facts, due items of two kinds, a look, unparsed lines, the run held, a failed look's reason, the
-/// last probe and the kinds run only when named.
+/// last probe, the kinds run only when named and the last refusal of a `maintain` order.
 fn full(due: usize, looked: u64) -> agent::MaintenanceReport {
     agent::MaintenanceReport {
         host: Some(agent::MaintenanceHost {
@@ -93,6 +93,13 @@ fn full(due: usize, looked: u64) -> agent::MaintenanceReport {
             }],
         }),
         on_demand: vec![agent::MaintenanceKind::Probe as i32],
+        refused: Some(agent::MaintainRefusal {
+            run_id: "run-2".to_owned(),
+            order_id: "maintain-run-2".to_owned(),
+            order_try: 1,
+            refusal: "busy".to_owned(),
+            detail: "another turn is running".to_owned(),
+        }),
     }
 }
 

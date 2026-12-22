@@ -74,10 +74,13 @@ fn logical_lines(block: &str) -> Vec<String> {
     lines
 }
 
-/// The words of the first command of the `sh` blocks of `section` that starts with `start`.
+/// The words of the first command of the shell blocks of `section` that starts with `start`: its
+/// `sh`, `sh no_run` and `text` blocks (a command with a placeholder such as `<asset>` cannot be
+/// parsed as shell, so the page shows it as `text`).
 fn command(section: &str, start: &str) -> Option<Vec<String>> {
-    blocks(section, "sh")
+    ["sh", "sh no_run", "text"]
         .into_iter()
+        .flat_map(|kind| blocks(section, kind))
         .flat_map(logical_lines)
         .find(|l| l.trim_start().starts_with(start))
         .map(|l| l.split_whitespace().map(str::to_owned).collect())

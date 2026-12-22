@@ -18,6 +18,7 @@
 //! rule refuses build it from pieces at run time, so that this directory passes its own lint.
 
 mod links;
+mod mojo_text;
 mod retired;
 mod rules;
 mod rust_text;
@@ -650,7 +651,7 @@ fn hygiene_lint_top_level_domain_tables_are_consistent() {
     }
     for suffix in [
         "rs", "md", "sh", "toml", "yml", "yaml", "json", "lock", "txt", "py", "c", "h", "o", "a",
-        "so", "zip", "mov", "pid",
+        "so", "zip", "mov", "pid", "hk",
     ] {
         assert!(
             FILE_SUFFIXES.contains(&suffix),

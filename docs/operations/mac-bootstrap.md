@@ -1,7 +1,7 @@
 # Onboarding a Mac with the bootstrap pkg
 
 How a new Mac gets hostkeeper with no hand work on it
-([design/mac-bootstrap.md](../design/mac-bootstrap.md)). Apple Business installs one small pkg, the
+([design/mac-bootstrap.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/mac-bootstrap.md)). Apple Business installs one small pkg, the
 bootstrap, which installs hostkeeper's own signed pkg and exits; hostkeeper's daemon then enrolls
 through the usual approval ([enrollment.md](enrollment.md), "The Mac path"). The Apple Business steps
 are the owner's; this page says what to put in them and what to watch.
@@ -30,7 +30,7 @@ are the owner's; this page says what to put in them and what to watch.
 
 Add the record that approves it, in the host group it belongs to:
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     enrollment add-record --host-id mac-03 --host-group build --serial <serial>
 ```
@@ -43,8 +43,7 @@ the click with `--replace true` (the old key holds the host id).
 ## What happens, and where to look
 
 On the Mac, `/var/log/hostkeeper-bootstrap.log` holds the bootstrap's lines: the pkg it fetched, each
-failed attempt with its reason, and `installed hostkeeper <version>`, `hostkeeper is installed;
-nothing to do`, or `hostkeeper is installed and its job was not loaded: enabled and loaded it`.
+failed attempt with its reason, and `installed hostkeeper <version>`, `hostkeeper is installed; nothing to do`, or `hostkeeper is installed and its job was not loaded: enabled and loaded it`.
 
 | You see | It means |
 |---|---|

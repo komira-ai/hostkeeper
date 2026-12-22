@@ -5,7 +5,8 @@ use hostkeeper_proto::hostkeeper::agent::v1 as agent;
 use hostkeeper_proto::maintenance::{
     MAX_APPLIED, MAX_DUE, MAX_DUE_LABEL, MAX_DUE_VERSION, MAX_HALTED_REASON, MAX_KERNEL_TEXT,
     MAX_LOOK_FAILED, MAX_MAC_TEXT, MAX_MDM_CONFLICTS, MAX_ON_DEMAND, MAX_OS_TEXT, MAX_PROBE_NAME,
-    MAX_PROBE_OUTPUT, MAX_PROBE_STEPS, MAX_RUN_ID, MAX_XCODE_PATH, MAX_XCODE_VERSION, MAX_XCODES,
+    MAX_PROBE_OUTPUT, MAX_PROBE_STEPS, MAX_REFUSAL, MAX_REFUSAL_DETAIL, MAX_RUN_ID, MAX_XCODE_PATH,
+    MAX_XCODE_VERSION, MAX_XCODES,
 };
 
 /// `n` bytes of text.
@@ -89,6 +90,13 @@ pub fn at_every_bound() -> agent::MaintenanceReport {
             ],
         }),
         on_demand: vec![agent::MaintenanceKind::Probe.into(); MAX_ON_DEMAND],
+        refused: Some(agent::MaintainRefusal {
+            run_id: text(MAX_RUN_ID),
+            order_id: text(MAX_RUN_ID),
+            order_try: u64::MAX,
+            refusal: text(MAX_REFUSAL),
+            detail: text(MAX_REFUSAL_DETAIL),
+        }),
     }
 }
 

@@ -59,14 +59,14 @@ fn with_row(table: &[Layer], name: &str, exact: &'static [&'static str]) -> Vec<
 fn layering_rules_cover_every_surviving_crate() {
     let root = workspace_root();
     let metadata = metadata_of(&root);
-    assert_eq!(rows_cover(&LAYERS, &metadata), Ok(()));
+    assert_eq!(rows_cover(LAYERS, &metadata), Ok(()));
     assert_eq!(check(&root), Ok(()));
 
     let mut grown = metadata.clone();
     packages(&mut grown).push(package("hostkeeper-new", &[]));
     packages(&mut grown).push(package("hostkeeper-rights", &[]));
     assert_eq!(
-        rows_cover(&LAYERS, &grown),
+        rows_cover(LAYERS, &grown),
         refused(
             "hostkeeper-new is a crate of the workspace with no row in LAYERS\n\
              hostkeeper-rights is a crate of the workspace with no row in LAYERS"
@@ -86,7 +86,7 @@ fn layering_rules_cover_every_surviving_crate() {
     let mut shrunk = metadata.clone();
     packages(&mut shrunk).retain(|package| package["name"] != "hostkeeper-ui-tests");
     assert_eq!(
-        rows_cover(&LAYERS, &shrunk),
+        rows_cover(LAYERS, &shrunk),
         refused("LAYERS has a row for hostkeeper-ui-tests, which is not a crate of the workspace")
     );
 
@@ -100,7 +100,7 @@ fn layering_rules_cover_every_surviving_crate() {
         .expect("a package lists its dependencies")
         .push(json!({ "name": "hostkeeper-oidc", "kind": "dev" }));
     assert_eq!(
-        rows_cover(&LAYERS, &more_dev),
+        rows_cover(LAYERS, &more_dev),
         refused(
             "hostkeeper-wire has dev-dependencies on the workspace crates {hostkeeper-oidc}, \
              but its row in LAYERS names {}"
@@ -194,17 +194,17 @@ fn no_crate_depends_on_a_removed_crate() {
 #[test]
 fn launchd_stays_above_steps_and_observe_in_the_rows() {
     for (from, to) in NOT_ABOVE {
-        assert_eq!(reaches_in(&LAYERS, from, to), None, "{from}");
+        assert_eq!(reaches_in(LAYERS, from, to), None, "{from}");
     }
     let through_placed = with_row(
-        &LAYERS,
+        LAYERS,
         "hostkeeper-placed",
         &["hostkeeper-config", "hostkeeper-launchd"],
     );
     for (from, to) in NOT_ABOVE {
         assert_eq!(reaches_in(&through_placed, from, to), None, "{from}");
     }
-    let through_config = with_row(&LAYERS, "hostkeeper-config", &["hostkeeper-launchd"]);
+    let through_config = with_row(LAYERS, "hostkeeper-config", &["hostkeeper-launchd"]);
     for (from, to) in NOT_ABOVE {
         assert_eq!(
             reaches_in(&through_config, from, to),
@@ -331,7 +331,7 @@ fn hostkeeper_steps_and_observe_do_not_depend_on_launchd() {
 fn the_launchd_crate_may_depend_on_the_step_runner() {
     assert_eq!(check(&fixture("clean", vec![])), Ok(()));
     assert_eq!(
-        reaches_in(&LAYERS, "hostkeeper-launchd", "hostkeeper-steps"),
+        reaches_in(LAYERS, "hostkeeper-launchd", "hostkeeper-steps"),
         Some(vec![
             "hostkeeper-launchd".to_string(),
             "hostkeeper-steps".to_string()
@@ -340,6 +340,6 @@ fn the_launchd_crate_may_depend_on_the_step_runner() {
     let dir = fixture("clean", vec![launchd_without("hostkeeper-steps")]);
     assert_eq!(check(&dir), Err(launchd_row_without("hostkeeper-steps")));
     for (from, to) in NOT_ABOVE {
-        assert_eq!(reaches_in(&LAYERS, from, to), None, "{from}");
+        assert_eq!(reaches_in(LAYERS, from, to), None, "{from}");
     }
 }

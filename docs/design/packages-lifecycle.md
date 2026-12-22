@@ -18,7 +18,7 @@ new binary confirms (its section 10.4).
 For every installer but `hostkeeper-archive` (a repository installer adds `apt/`, and `macos-pkg` adds `macos-pkg/`,
 packages-repositories.md sections 4.2 and 4.7):
 
-```
+```text
 /var/lib/hostkeeper/packages/<service>/<version>/     0700, sealed
   target.json        the order's entry (installer, digest, manifest...), as canonical JSON
   artifact           the verified bytes, 0400

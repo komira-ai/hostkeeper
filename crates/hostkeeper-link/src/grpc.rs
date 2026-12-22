@@ -6,7 +6,8 @@
 //!   of the daemon config's `coordinator`, dialed at the addresses of its [`Reach`] in turn
 //!   until one completes the handshake, each dial and handshake within an equal share of the
 //!   call's bound (the lookup is made before the bound starts, and waits as the reach's lookup
-//!   does), its certificate must chain to the CA of the pki
+//!   does; [`Reach::handshake`] is that dialer, which the daemon's enrollment client dials
+//!   through too), its certificate must chain to the CA of the pki
 //!   directory's current generation whose SHA-256 the config pins (one implementation of that
 //!   trust, [`crate::mtls`]'s, with ALPN `h2` here), and the client certificate and key are the
 //!   heartbeat's [`ClientIdentity`]. The CA bundle is read again at every heartbeat.
@@ -150,47 +151,23 @@ impl GrpcMtlsLink {
         GrpcMtlsLink { bound, ..self }
     }
 
-    /// The handshake with `candidate`'s address, the certificate checked against the
-    /// coordinator's name.
-    async fn handshake(
-        &self,
-        config: &Arc<ClientConfig>,
-        candidate: Candidate,
-    ) -> Result<tokio_rustls::client::TlsStream<Box<dyn AsyncConn>>, LinkError> {
-        let sock = self
-            .dial
-            .dial(&candidate.addr.ip().to_string(), candidate.addr.port())
-            .await
-            .map_err(|e| LinkError::Transport(e.kind()))?;
-        TlsConnector::from(Arc::clone(config))
-            .connect(self.reach.endpoint().name.clone(), sock)
-            .await
-            .map_err(|e| failed(&e))
-    }
-
-    /// One heartbeat over a new connection: each of `candidates` dialed and its TLS handshake
-    /// run until one completes, which the reach is told, then the gRPC call on the established
-    /// stream. Nothing is said before the handshake: what answered must be the coordinator. Each
-    /// address's dial and handshake take at most an equal share of the call's bound, so an
-    /// address that never answers leaves the others theirs.
+    /// One heartbeat over a new connection: the TLS stream [`handshaken`] gives over
+    /// `candidates`, then the gRPC call on it. Nothing is said before the handshake: what
+    /// answered must be the coordinator.
     async fn call(
         &self,
         config: Arc<ClientConfig>,
         candidates: Vec<Candidate>,
         request: HeartbeatRequest,
     ) -> Result<HeartbeatResponse, LinkError> {
-        let mut reached = Err(LinkError::Transport(io::ErrorKind::NotFound));
-        let share = self.bound / u32::try_from(candidates.len()).unwrap_or(u32::MAX).max(1);
-        for candidate in candidates {
-            reached = tokio::time::timeout(share, self.handshake(&config, candidate))
-                .await
-                .unwrap_or(Err(LinkError::Transport(io::ErrorKind::TimedOut)));
-            if reached.is_ok() {
-                self.reach.reached(candidate);
-                break;
-            }
-        }
-        let tls = reached?;
+        let tls = handshaken(
+            &self.reach,
+            self.dial.as_ref(),
+            &config,
+            candidates,
+            self.bound,
+        )
+        .await?;
         let mut stream = Some(TokioIo::new(tls));
         let connector = tower::service_fn(move |_: Uri| {
             let stream = stream.take();
@@ -244,6 +221,82 @@ impl CoordinatorLink for GrpcMtlsLink {
         self.note(mapped.dropped);
         Ok(mapped.reply)
     }
+}
+
+impl Reach {
+    /// A TLS stream to the coordinator, its handshake under `config` completed, the coordinator's
+    /// certificate checked against its name whatever address answered: the dialer of the gRPC
+    /// link, given to the daemon's enrollment client too. The addresses of
+    /// [`Reach::candidates`] are dialed through `dial` in turn, each dial and handshake within an
+    /// equal share of `bound` ([`handshaken`]). The lookup runs first, outside `bound`, and
+    /// blocks the thread as long as the reach's lookup waits.
+    ///
+    /// # Errors
+    /// No address to dial ([`LinkError::Transport`] of the lookup's kind), or the error of the
+    /// last address tried: [`LinkError::Transport`] ([`io::ErrorKind::TimedOut`] for one that
+    /// did not complete within its share), or [`LinkError::Untrusted`] when its certificate
+    /// was refused.
+    pub async fn handshake(
+        &self,
+        dial: &dyn GrpcDial,
+        config: &Arc<ClientConfig>,
+        bound: Duration,
+    ) -> Result<Box<dyn AsyncConn>, LinkError> {
+        let candidates = self
+            .candidates()
+            .map_err(|e| LinkError::Transport(e.kind()))?;
+        let tls = handshaken(self, dial, config, candidates, bound).await?;
+        Ok(Box::new(tls))
+    }
+}
+
+/// A TLS stream to the coordinator `reach` names, under `config`: each of `candidates` dialed
+/// through `dial` and its handshake run until one completes, which the reach is told. Each
+/// address's dial and handshake take at most an equal share of `bound`, so an address that never
+/// answers leaves the others theirs.
+///
+/// # Errors
+/// As [`Reach::handshake`], once there are candidates; none is [`io::ErrorKind::NotFound`].
+async fn handshaken(
+    reach: &Reach,
+    dial: &dyn GrpcDial,
+    config: &Arc<ClientConfig>,
+    candidates: Vec<Candidate>,
+    bound: Duration,
+) -> Result<tokio_rustls::client::TlsStream<Box<dyn AsyncConn>>, LinkError> {
+    let mut last = LinkError::Transport(io::ErrorKind::NotFound);
+    let share = bound / u32::try_from(candidates.len()).unwrap_or(u32::MAX).max(1);
+    for candidate in candidates {
+        let reached = tokio::time::timeout(share, handshake(reach, dial, config, candidate))
+            .await
+            .unwrap_or(Err(LinkError::Transport(io::ErrorKind::TimedOut)));
+        match reached {
+            Ok(tls) => {
+                reach.reached(candidate);
+                return Ok(tls);
+            }
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
+}
+
+/// The handshake with `candidate`'s address, the certificate checked against the coordinator's
+/// name.
+async fn handshake(
+    reach: &Reach,
+    dial: &dyn GrpcDial,
+    config: &Arc<ClientConfig>,
+    candidate: Candidate,
+) -> Result<tokio_rustls::client::TlsStream<Box<dyn AsyncConn>>, LinkError> {
+    let sock = dial
+        .dial(&candidate.addr.ip().to_string(), candidate.addr.port())
+        .await
+        .map_err(|e| LinkError::Transport(e.kind()))?;
+    TlsConnector::from(Arc::clone(config))
+        .connect(reach.endpoint().name.clone(), sock)
+        .await
+        .map_err(|e| failed(&e))
 }
 
 /// The kind of the first `io::Error` in the chain of `error` and its sources.

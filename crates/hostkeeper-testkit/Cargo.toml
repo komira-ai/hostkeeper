@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "The test helpers the crates of this workspace share: a scratch directory a test owns, a named pipe, the exit code and last line of each fixture hook behaviour, and the operator's gRPC client of the coordinator's API with the canonical JSON of its replies."
+description = "The test helpers the crates of this workspace share: a scratch directory a test owns, a named pipe, the exit code and last line of each fixture hook behaviour, and the operator's gRPC client of the coordinator's API with the canonical JSON of its replies, and the path of each program a gate suite judges."
 
 # A dev-dependency only: no crate of the workspace depends on it outside its tests
 # (crates/xtask/tests/layering keeps it so). It depends on no crate of the workspace.
@@ -21,6 +21,8 @@ prost.workspace = true
 prost-reflect = { workspace = true, features = ["serde"] }
 serde_json.workspace = true
 thiserror.workspace = true
+# `programs`: the programs file of a gate suite, a TOML table of the paths of its programs.
+toml.workspace = true
 tokio = { workspace = true, features = ["rt"] }
 tonic = { workspace = true, features = ["channel", "tls-ring"] }
 

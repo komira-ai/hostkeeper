@@ -1,0 +1,33 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# What the Mojo tests of this repository share (docs/design/mojo-hostkeeper.md, section 2.3, the test layer). Today:
+# the fixtures of hostkeeper_release's tests, the port of crates/hostkeeper-release/tests/manifest/support.rs and
+# tests/registry/{support,real}.rs: valid manifests and entries for every installer, to break one rule at a time, and
+# OpenPGP packets and keyrings built byte by byte, their fingerprints computed here from the packets with komira's
+# hashes, never with the code under test. Test-only: a library names it in `test_deps`, which reaches that library's
+# welded tests and nothing it ships (komira's tools/build/mojo/test_deps.bzl).
+#
+# `buck2 build //src/hostkeeper_testkit:hostkeeper_testkit` runs the test of `test_srcs`, which holds the fixtures to
+# their definitions and to the fingerprints gpg printed for the real keyring.
+mojo_library(
+    name = "hostkeeper_testkit",
+    srcs = glob(["hostkeeper_testkit/*.mojo"]),
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "komira//src/awslc:awslc",
+        "komira//src/crypto:crypto",
+        "komira//src/encoding:encoding",
+        "komira//src/json:json",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/toml:toml",
+        "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_proto:hostkeeper_proto",
+    ],
+    test_srcs = ["tests/test_fixtures.mojo"],
+    visibility = [
+        "//:mojo",
+        "//src/hostkeeper_release:",
+    ],
+)

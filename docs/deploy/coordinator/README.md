@@ -17,7 +17,7 @@ The coordinator's own flags, refusals and the database store's behaviour are in
 [coordinator-state.md](../../operations/coordinator-state.md). Every command below runs as root in
 the compose directory, `/srv/hostkeeper-coordinator`, which holds:
 
-```
+```text
 /srv/hostkeeper-coordinator/
   compose.yaml            this directory's compose.yaml
   sql/                    this directory's sql/, mounted read-only into postgres at /etc/hostkeeper-db
@@ -39,7 +39,7 @@ The project's name is the directory's, `hostkeeper-coordinator`, so its volumes 
   `hostkeeper-coordinator-<version>-<platform>.image.tar` and its bundle, verify it as
   [verify-a-release.md](../verify-a-release.md) says, and load it:
 
-  ```sh
+  ```text
   docker load --input hostkeeper-coordinator-<version>-linux-x86_64.image.tar
   tar --extract --to-stdout --file hostkeeper-coordinator-<version>-linux-x86_64.image.tar index.json
   ```
@@ -56,7 +56,7 @@ The project's name is the directory's, `hostkeeper-coordinator`, so its volumes 
 Two files, outside any version control. Compose without swarm mounts a secret as a bind mount
 that keeps the file's owner and mode, so each is owned by the user that reads it:
 
-```sh
+```sh no_run
 install --directory --mode=0700 secrets
 (umask 077 && openssl rand -hex 32 > secrets/db-password)
 (umask 077 && printf 'host=127.0.0.1 port=5432 dbname=hostkeeper user=hostkeeper password=%s sslmode=disable application_name=hostkeeper-coordinator\n' \
@@ -106,7 +106,7 @@ write the server certificate and the marker) and the key (the coordinator refuse
 another user owns or others can read). Make the volume without starting anything, and place
 the files in it:
 
-```sh
+```text
 docker compose create coordinator
 volume=$(docker volume inspect --format '{{.Mountpoint}}' hostkeeper-coordinator_hostkeeper-coordinator)
 chown 65532:65532 "$volume" && chmod 0700 "$volume"
@@ -127,7 +127,7 @@ The database is made by explicit steps, never by the image's `POSTGRES_*` variab
    own socket (it has no password, so it cannot log in over TCP, where `scram-sha-256` is
    required):
 
-   ```sh
+   ```sh no_run
    docker compose run --rm --no-deps --user postgres --entrypoint initdb postgres \
      --pgdata=/var/lib/postgresql/data --username=postgres \
      --auth-local=trust --auth-host=scram-sha-256
@@ -138,7 +138,7 @@ The database is made by explicit steps, never by the image's `POSTGRES_*` variab
    the data directory made and only starts the server.
 3. Make the role and its database:
 
-   ```sh
+   ```sh no_run
    docker compose --profile postgres exec -T postgres \
      psql --username=postgres --set=ON_ERROR_STOP=1 --file=/etc/hostkeeper-db/init.sql
    ```
@@ -150,7 +150,7 @@ The database is made by explicit steps, never by the image's `POSTGRES_*` variab
    takes the database's advisory lock and runs the migrations. It holds the lock when its lease
    names it:
 
-   ```sh
+   ```sh no_run
    docker compose --profile postgres exec -T postgres psql --username=hostkeeper --dbname=hostkeeper \
      --command='SET search_path = hostkeeper' --command='SELECT epoch, holder FROM lease'
    ```
@@ -187,7 +187,7 @@ server.
 
 Write the new password into both secret files in place, then set it and restart the coordinator:
 
-```sh
+```sh no_run
 openssl rand -hex 32 > secrets/db-password
 printf 'host=127.0.0.1 port=5432 dbname=hostkeeper user=hostkeeper password=%s sslmode=disable application_name=hostkeeper-coordinator\n' \
   "$(cat secrets/db-password)" > secrets/db-dsn
@@ -223,7 +223,7 @@ To go back, restore the backup.
 `hostkeeper-db-backup.service`, started by `hostkeeper-db-backup.timer` every six hours, runs
 `xtask db-backup` (the installed xtask binary, `/usr/local/libexec/hostkeeper/xtask`), which runs
 
-```sh
+```sh no_run
 docker compose --project-directory /srv/hostkeeper-coordinator --profile postgres \
   exec -T postgres pg_dump --format=custom --username=hostkeeper --dbname=hostkeeper
 ```
@@ -243,7 +243,7 @@ local volume or `etc/`: copy those once, as the move procedure of
 
 Into an empty database only, in one transaction, so a restore that fails leaves nothing behind:
 
-```sh
+```text
 docker compose --profile postgres stop coordinator
 docker compose --profile postgres exec -T postgres dropdb --username=postgres hostkeeper
 docker compose --profile postgres exec -T postgres createdb --username=postgres --owner=hostkeeper hostkeeper
@@ -274,14 +274,14 @@ the counts:
 1. Take a dump now, `systemctl start hostkeeper-db-backup.service`, and at once read the live
    counts:
 
-   ```sh
+   ```sh no_run
    docker compose --profile postgres exec -T postgres psql --username=hostkeeper --dbname=hostkeeper \
      --quiet --tuples-only --no-align --set=ON_ERROR_STOP=1 --file=/etc/hostkeeper-db/counts.sql > live.counts
    ```
 
 2. Restore that dump into `hostkeeper_drill`:
 
-   ```sh
+   ```text
    docker compose --profile postgres exec -T postgres createdb --username=postgres --owner=hostkeeper hostkeeper_drill
    docker compose --profile postgres exec -T postgres \
      pg_restore --single-transaction --exit-on-error --username=hostkeeper --dbname=hostkeeper_drill \
@@ -292,7 +292,7 @@ the counts:
    `dbname=hostkeeper_drill` (owned by 65532, mode 0400), make an empty scratch directory
    `drill/` owned by 65532 with mode 0700, and export the scratch database into it:
 
-   ```sh
+   ```sh no_run
    docker compose run --rm --no-deps -T \
      --volume /srv/hostkeeper-coordinator/secrets/db-dsn-drill:/run/drill-dsn:ro \
      --volume /srv/hostkeeper-coordinator/drill:/drill \
@@ -307,7 +307,7 @@ the counts:
    count (the audit table says which); take both again if one is there.
 5. Drop the scratch database and the scratch files:
 
-   ```sh
+   ```sh no_run
    docker compose --profile postgres exec -T postgres dropdb --username=postgres hostkeeper_drill
    ```
 

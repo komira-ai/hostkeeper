@@ -32,11 +32,10 @@ change (exclusions, labels, halts and their reports, holds, assignments, minimum
 the repository `Services.SetRepository` or `Services.Put` set for a service (a service with one is a registered package, [hostgroups.md](hostgroups.md#the-registry-of-packages)), uninstall intents, the inventory, the marks of last good and bad versions, the plan positions),
 the host groups (each group's packages, policy, generation and desired versions, and each (group,
 package)'s minimum version, marks and plan position), the whole audit log, and the enrollment store. The design is
-[coordinator-storage.md](../design/coordinator-storage.md).
+[coordinator-storage.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/coordinator-storage.md).
 
 - **The connection string** is the one line of the file `--database-dsn-file` names, a libpq
-  string in keyword form: `host=127.0.0.1 port=5432 dbname=hostkeeper user=hostkeeper
-  password=<secret> sslmode=disable`. The file must be a regular file (not a link) owned by the
+  string in keyword form: `host=127.0.0.1 port=5432 dbname=hostkeeper user=hostkeeper password=<secret> sslmode=disable`. The file must be a regular file (not a link) owned by the
   coordinator's user, mode 0600 or 0400, at most 4 KiB. The password is never on the command line or
   in the environment, and no error shows the string or the file's path: an error names the flag.
   This release connects without TLS, so a string with `sslmode` `require`, `verify-ca` or
@@ -67,11 +66,9 @@ package)'s minimum version, marks and plan position), the whole audit log, and t
   - a session holds the lock exclusively (the release before this one, an `import` or an `export`):
     `another coordinator holds the lock of this database`;
   - the database holds a migration this release does not know, and that migration says older
-    releases must not run on it: `the database's schema is newer than this coordinator (migration
-    <n>, <name>)`;
+    releases must not run on it: `the database's schema is newer than this coordinator (migration <n>, <name>)`;
   - a migration fails: it is rolled back whole, and the start names it;
-  - a migration could not have its locks at any of its attempts: `migration <n> (<name>) could not
-    have its locks within its lock timeout in <attempts> attempts, each rolled back: ...`.
+  - a migration could not have its locks at any of its attempts: `migration <n> (<name>) could not have its locks within its lock timeout in <attempts> attempts, each rolled back: ...`.
 - **The writing sessions.** Every write goes through one of the coordinator's writing sessions
   (`--database-pool`, default 4, at least 1), each holding the lock: a write takes a free session,
   and waits only while every one is busy. A Postgres that serves N coordinators needs N x
@@ -233,8 +230,7 @@ package)'s minimum version, marks and plan position), the whole audit log, and t
   (gRPC `ABORTED`) and nothing changes, the operator's audit entry included. The JSON route
   `POST /v1/desired` takes neither, and raises the generation like any set. Migration `0003`
   adds them and says older releases must not run on it: a coordinator of the release before is
-  refused on a database that has it (`the database's schema is newer than this coordinator
-  (migration 3, generations)`). The file store keeps none of them: there a set that names
+  refused on a database that has it (`the database's schema is newer than this coordinator (migration 3, generations)`). The file store keeps none of them: there a set that names
   `--if-generation` or `--write-id` is refused `invalid_request`, and a set identical to the
   state held writes nothing.
 - **Host groups.** Migration `0008` adds the tables of the host groups (`host_groups`,
@@ -245,8 +241,7 @@ package)'s minimum version, marks and plan position), the whole audit log, and t
   database holds a group the coordinator places hosts by groups ([hostgroups.md](hostgroups.md)),
   and one that holds none places no host (there is no built-in group, migration `0018`, below):
   there is no placement by roles. `0008` says older releases must not run on it:
-  a coordinator of the release before is refused on a database that has it (`the database's
-  schema is newer than this coordinator (migration 8, host_groups)`), so going back below this
+  a coordinator of the release before is refused on a database that has it (`the database's schema is newer than this coordinator (migration 8, host_groups)`), so going back below this
   release is restoring the dump taken before it. The tables of placement by roles stay as they
   are, and are not read once a group is held (moving a fleet to groups leaves them, as the ops file
   keeps its `assignments`).
@@ -258,7 +253,7 @@ package)'s minimum version, marks and plan position), the whole audit log, and t
 - **A service's trusted publishers.** Migration `0014` adds the column `services.trusted_publishers`
   (jsonb, `NULL` until an operator's `Services.PutTrustedPublisher` or `Services.RemoveTrustedPublisher`
   first writes the package's list): the GitHub Actions runs that may set the package's desired
-  version ([ci-client.md](../deploy/ci-client.md#trusted-publishers)). A package with `NULL` is
+  version ([ci-client.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/ci-client.md#trusted-publishers)). A package with `NULL` is
   trusted as the allow-list file says; a list the state holds, empty or not, wins over the file.
   Older releases may run on it (`may-run`): they never read the column, and their writes of a
   service's row leave it as it is, so a release that is rolled back reads CI's allow-list as the
@@ -317,8 +312,7 @@ package)'s minimum version, marks and plan position), the whole audit log, and t
   waits for a lock at most 3, and the connection's keepalives drop a peer that is gone. A
   connect or a connection that runs out loses the session. A statement whose wait for a lock, or
   whose run, runs out is refused: its write is rolled back, the log names what it waited for
-  (`a statement of this write ran out its bounded wait (for a lock another transaction held, or
-  for its own run): ...`, then the server's text naming the lock), and the
+  (`a statement of this write ran out its bounded wait (for a lock another transaction held, or for its own run): ...`, then the server's text naming the lock), and the
   session stays, so the next write is made without waiting for a revival (and waits as long
   again while what it waits for is held). The same bounds hold at start, for each
   statement of a migration and of the load.
@@ -349,7 +343,7 @@ package)'s minimum version, marks and plan position), the whole audit log, and t
   kept; there is no rotation.
 - **Backups** of the database are taken with the database's own tools while the coordinator runs:
   `pg_dump` reads one consistent snapshot. The compose deployment
-  ([docs/deploy/coordinator](../deploy/coordinator/README.md)) dumps it every six hours and keeps a
+  ([docs/deploy/coordinator](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/coordinator/README.md)) dumps it every six hours and keeps a
   week of dumps; its runbook has the one-time setup, the restore (into an empty database, then the
   serial counter moved on) and the monthly restore drill.
 
@@ -387,14 +381,14 @@ answers any host or operator.
   and the instances' clocks must agree to within a few seconds ([xcode-releases.md](xcode-releases.md)).
 - **What is not built.** The edge's health checks, the start-first update and the Mac listener
   through the edge are not in this repository: the deploy runs one coordinator and replaces it
-  stop-first ([../deploy/coordinator-health.md](../deploy/coordinator-health.md), section 17 of the design).
+  stop-first ([../deploy/coordinator-health.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/coordinator-health.md), section 17 of the design).
 
 ### Stopping, and the two health routes
 
 `--health-listen` answers two routes, `/healthz` (the process is alive) and `/readyz` (the
 coordinator takes traffic now), and `--drain-delay-secs` (default 15) says how long a stopping
 coordinator keeps serving after it is told to stop; both are the same over either store
-([../deploy/coordinator-health.md](../deploy/coordinator-health.md)). From SIGTERM or SIGINT
+([../deploy/coordinator-health.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/coordinator-health.md)). From SIGTERM or SIGINT
 `/readyz` answers 503 `draining` at once and `/healthz` stays 200, every listener keeps accepting
 for the delay, and then the listeners accept no more, the open connections finish, held
 `Releases.WaitConverged` calls are answered, and the process exits 0 once no connection is open.
@@ -407,7 +401,7 @@ who deploys, against the edge's values; the coordinator does not read them at ru
 
 `export` writes the state a database holds into files of the file store that hold none:
 
-```
+```text
 hostkeeper-coordinator export --database-dsn-file <file> --state-file <file> [--ops-file <file>] \
     [--enrollment-dir <dir>] [--legacy-service <name>] --into-empty
 ```
@@ -434,8 +428,7 @@ hostkeeper-coordinator export --database-dsn-file <file> --state-file <file> [--
   stay in the database.
 - It prints the files it wrote, the rows of every table, and the lines of the audit file.
 
-To go back from the database to the files: stop the coordinator on the database, `export
---into-empty` into new paths, and start the file coordinator on them. Changes made on the
+To go back from the database to the files: stop the coordinator on the database, `export --into-empty` into new paths, and start the file coordinator on them. Changes made on the
 database are kept. CI's spent token ids that are past are not exported, as the file store drops
 them.
 
@@ -446,8 +439,8 @@ The rest of this page is the file store.
 | file | holds | without it |
 |---|---|---|
 | `--state-file` | The desired state of each service (version, limits, minimums) and the package digest of every version CI has set; and, under `host_groups`, each host group (its packages in order, its policy, its generation, who changed it last) with its desired version of each package. `host_groups` is written only while a group is held, and a coordinator before groups refuses the file then. | No service has a desired version until CI sets it again; no host group is held. |
-| `<state-file>.releases` | The release each version was set with by a `SetDesired` with targets: per platform, its artifacts in the order set, and the digest of the release index set with them ([packages.md](../design/packages.md) section 3.6). Written once a version is set with targets. A coordinator before targets does not read it. | `Releases.GetRelease` answers `release_unknown` for every version, and a version can be set again with other targets. |
-| `<state-file>.repositories` | The registry of package repositories ([packages-repositories.md](../design/packages-repositories.md) section 3): each repository with its keyring and the registry generation it was last put at, and the registry's generation. Written whole when an operator's `Repositories.Put` or `Repositories.Remove` changes it. A coordinator before the registry does not read it. | The registry is empty: no host is sent a repository until an operator puts each one again, and a `SetDesired` with a repository entry is refused `repository_unknown`. |
+| `<state-file>.releases` | The release each version was set with by a `SetDesired` with targets: per platform, its artifacts in the order set, and the digest of the release index set with them ([packages.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/packages.md) section 3.6). Written once a version is set with targets. A coordinator before targets does not read it. | `Releases.GetRelease` answers `release_unknown` for every version, and a version can be set again with other targets. |
+| `<state-file>.repositories` | The registry of package repositories ([packages-repositories.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/packages-repositories.md) section 3): each repository with its keyring and the registry generation it was last put at, and the registry's generation. Written whole when an operator's `Repositories.Put` or `Repositories.Remove` changes it. A coordinator before the registry does not read it. | The registry is empty: no host is sent a repository until an operator puts each one again, and a `SetDesired` with a repository entry is refused `repository_unknown`. |
 | `<state-file>.jti` | The ids of CI's OIDC tokens already spent, each with the second until which it is refused. | A CI token spent before the loss can be used again until it expires. |
 | `<state-file>.verdicts` | Per service and host, the last release verdict the coordinator acknowledged, and the verdicts it counts toward an automatic rollback. | A host whose daemon stopped resending its verdict is no longer read as having failed it, so it can be ordered that version again; the count toward an automatic rollback starts again. |
 | `<state-file>.accounts` | The operator's users and API tokens (`docs/design/operator-login.md`, komira-ai/hostkeeper#300, sections 6, 7 and 9): per user, the Argon2id hash of the password, whether the user is enabled, whether it must change its password, the deadline of an initial or reset password, who made the user and when, and when it last signed in; per token, the SHA-256 of the token, who made it and when. Written whole, mode 0600, when a change of a user or a token is made, and only then. A coordinator before the users does not read it; a key this release does not know is skipped, and a value it cannot read stops the start, naming the file. The writers are `--initial-admin-file` (below), a password change at sign-in, and the `Users` and `ApiTokens` calls ("Users and API tokens", below), by the Users and API tokens pages of the web app and by `hk`. | No user and no API token made in the UI exists; the tokens of `--tokens-file` still work. |
@@ -457,7 +450,7 @@ The rest of this page is the file store.
 | `<state-file>.unhealthy` | When each managed service of each host became unhealthy (`docs/design/host-health-alerts.md`, sections 5.1 and 9): `{"hosts": {"<host id>": {"<service>": <unix second>}}}`. Written whole (mode 0600) when a gRPC heartbeat first says a service is unhealthy, or says it no longer is, and read once, when the file is first used; a file that is not there holds no second, and one that is not such a document fails every read and write of it, naming the file. Backed up and restored with the state file; `export` does not move it. | Each unhealthy service is counted again from the host's next heartbeat, so its `service_unhealthy` is raised that much later. |
 | `--xcode-dir` | The private Xcode store ([xcode-releases.md](xcode-releases.md)): per archive, `<sha256>.xip` (the bytes as Apple ships them) and `<sha256>.json` (its version, build, size, who pushed it and when), each mode 0600. An upload sent in parts is also kept as `.partial-<sha256>` (the bytes so far), `.partial-<sha256>.json` (its version, build, size and who started it) and, while a request writes it, `.partial-<sha256>.lock`, each mode 0600, removed after 24 hours without a write. Not written by `backup`, which copies the state files only; with the file store or the database, it is the directory the operator makes and mounts. | The archives are gone; an archive is pushed again, and the alert `xcode_release_waiting` stands until it is. |
 | `<state-file>.lock` | Nothing: the lock `serve` holds while it runs, so a second coordinator on the same files is refused. | Nothing. It is not backed up. |
-| `--ops-file` | What operators changed: exclusions, labels, halts and their clears, holds, assignments, minimum versions, the `repository` key of a service (the repository `Services.SetRepository` set; written only while set; a coordinator before it passes over it), the `trusted_publishers` key of a service (its trusted publishers, [ci-client.md](../deploy/ci-client.md#trusted-publishers); written only once an operator changed the package's list; a coordinator before it refuses the file then), uninstall intents, the host inventory (each record's host group among it), the marks of last good and bad versions, and the audit ring; and, under `host_groups`, each (host group, package)'s minimum version, last good version, halt with its reports and generation, force, and plan position, all in this file (none in the halts file). `host_groups`, and a record's or an entry's `host_group`, are written only when there are any, and a coordinator before groups refuses the file then. The key `maintenance_runs` holds the maintenance runs (`Maintenance.Schedule`, [maintenance-updates.md](../design/maintenance-updates.md)), each with its hosts; it is written only while a run is held, and a coordinator before maintenance runs refuses the file then, as with `host_groups`. | All of it. |
+| `--ops-file` | What operators changed: exclusions, labels, halts and their clears, holds, assignments, minimum versions, the `repository` key of a service (the repository `Services.SetRepository` set; written only while set; a coordinator before it passes over it), the `trusted_publishers` key of a service (its trusted publishers, [ci-client.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/deploy/ci-client.md#trusted-publishers); written only once an operator changed the package's list; a coordinator before it refuses the file then), uninstall intents, the host inventory (each record's host group among it), the marks of last good and bad versions, and the audit ring; and, under `host_groups`, each (host group, package)'s minimum version, last good version, halt with its reports and generation, force, and plan position, all in this file (none in the halts file). `host_groups`, and a record's or an entry's `host_group`, are written only when there are any, and a coordinator before groups refuses the file then. The key `maintenance_runs` holds the maintenance runs (`Maintenance.Schedule`, [maintenance-updates.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/maintenance-updates.md)), each with its hosts; it is written only while a run is held, and a coordinator before maintenance runs refuses the file then, as with `host_groups`. | All of it. |
 | `<ops-file>.audit` | Every change to the ops file, one JSON line each, and the console's audit-only lines (`console_open`, `power_action` and the rest), numbered with the changes, which change nothing and never enter the ops file's ring; a change of a host group says it in its `detail` as `host_group`, which a coordinator before groups passes over. | The audit history. |
 | `<ops-file>.audit.<n>` | The sealed segments of the audit file, the older changes, one JSON line each ([holds-and-force.md](holds-and-force.md#the-audit-file)). Written once the audit file has been rotated. | The audit history before the newest rotation. |
 | `<ops-file>.halts` | The halt reports, who raised each halt, the reports kept while a halt stood, each service's clear generation, and each service's update plan position (`rollouts`: the version it is for, the stages entered, the hosts recorded done, an operator's pause; [rollout-plans.md](rollout-plans.md#what-a-restart-keeps)). Written once there is a halt or a plan that went past its first stage or was paused. | The halt reports and the clear generations: a halted service halts again after its clear. The plan positions: each plan starts at its first stage with no host recorded done, and an operator's pause is gone, so a paused plan goes on until it is paused again. |
@@ -471,7 +464,7 @@ A backup copies the files of a stopped coordinator. It takes the lock `serve` ho
 coordinator running it is refused (`a coordinator holds the lock of these state files`) and nothing
 is written. Stop the coordinator, back up, and start it again:
 
-```
+```text
 hostkeeper-coordinator backup --state-file <file> [--ops-file <file>] [--enrollment-dir <dir>] \
     --out <new directory>
 ```
@@ -511,7 +504,7 @@ is the binary, so `backup ...` is the container's arguments, as `serve ...` is.
    makes it when it is missing.
 2. Restore the snapshot to the paths `serve` will run with:
 
-   ```
+   ```text
    hostkeeper-coordinator restore --from <snapshot> --state-file <file> [--ops-file <file>] \
        [--enrollment-dir <dir>] --into-empty
    ```

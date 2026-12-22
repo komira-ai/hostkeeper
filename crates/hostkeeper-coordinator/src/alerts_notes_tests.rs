@@ -157,7 +157,7 @@ pub(crate) fn hear(rig: &Rig, name: &str) {
 }
 
 /// A record of a fault a daemon read of `component`, `code` and `subject`, as `severity`.
-fn fault(
+pub(crate) fn fault(
     event_id: &str,
     time_unix: u64,
     (component, code, subject): (&str, &str, &str),

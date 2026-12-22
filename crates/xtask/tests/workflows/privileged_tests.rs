@@ -568,6 +568,7 @@ fn the_committed_privileged_yml_passes_and_holds_the_one_sudo() {
     assert_eq!(
         targets["privileged"],
         BTreeSet::from([
+            "hello_linux".to_owned(),
             "install_apt".to_owned(),
             "linux_packages".to_owned(),
             "networkd_failed_link".to_owned(),

@@ -9,13 +9,15 @@
 //! ([`crate::converge`]) over the group's view of the package ([`crate::group_scope`]), its roles
 //! being the group's name; the answer for several is one [`Convergence`]: the worst state of
 //! them (halted, then blocked, then in progress), the roles of all of them one after the other,
-//! and the sums of the hosts they do not count. `WaitConverged` answers `no_desired` at once when
-//! no pair has a desired version. `GET /v1/convergence` makes no group's name, so it reads the
-//! same for every group, in the same shape.
+//! the sums of the hosts they do not count, and the hosts cordoned for repair of each, in group
+//! order (`in_repair`). `WaitConverged` answers `no_desired` at once when no pair has a desired
+//! version. `GET /v1/convergence` makes no group's name, so it reads the same for every group, in
+//! the same shape.
 //!
-//! A group has no hosts when the enrollment store holds none in it and the fleet has heard of
-//! none; a package of such a group with a desired version is converged, whatever the quiet start
-//! says.
+//! A group has no hosts when the enrollment store holds none in it, the fleet has heard of none
+//! and its convergence names none in repair; a package of such a group with a desired version is
+//! converged, whatever the quiet start says. A group whose every host is cordoned for repair has
+//! hosts, none counted: its package is never converged.
 
 use std::sync::Arc;
 
@@ -147,6 +149,10 @@ pub(crate) fn aggregate(
         roles: parts.iter().flat_map(|part| part.roles.clone()).collect(),
         hosts,
         picks,
+        in_repair: parts
+            .iter()
+            .flat_map(|part| part.in_repair.iter().cloned())
+            .collect(),
         commit: crate::BUILD_COMMIT,
     }
 }
@@ -291,7 +297,8 @@ impl Coordinator {
         let counted = convergence.state == State::InProgress
             && desired.is_some()
             && convergence.roles.is_empty()
-            && convergence.hosts.is_none();
+            && convergence.hosts.is_none()
+            && convergence.in_repair.is_empty();
         if counted && !self.group_has_hosts(group, fleet) {
             return Convergence {
                 state: State::Converged,

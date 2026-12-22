@@ -24,8 +24,9 @@
 //!   a 206 is a [`GetError::Status`].
 //! - **How long it may take.** [`Limit::deadline_secs`] on the injected clock, from the start of
 //!   the call, checked before every read; each connection is made with the time left of it
-//!   ([`Transport::connect_within`]), so a read or write that blocks ends at it too, and the
-//!   addresses tried before the one that answered share the same bound.
+//!   ([`Transport::connect_staged`]), so a read or write that blocks ends at it too, and each
+//!   address tried has an equal share of what is left after the lookup for its connect and its
+//!   handshake, so one that never answers leaves the others theirs.
 
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
@@ -161,10 +162,13 @@ impl CoordinatorGet {
         let deadline = self.clock.mono_secs().saturating_add(limit.deadline_secs);
         let config = client_config(&self.ca_bundle, &self.pin, &identity, b"http/1.1")
             .map_err(GetError::Link)?;
-        let mut tls = handshaken(&self.reach, &config, &|host, port| {
-            let left = deadline.saturating_sub(self.clock.mono_secs());
-            self.transport.connect_within(host, port, left)
-        })
+        let mut tls = handshaken(
+            &self.reach,
+            &config,
+            self.transport.as_ref(),
+            self.clock.as_ref(),
+            &|| deadline,
+        )
         .map_err(GetError::Link)?;
         let range = if first == 0 {
             String::new()

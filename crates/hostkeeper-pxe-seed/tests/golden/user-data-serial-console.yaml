@@ -26,6 +26,7 @@ autoinstall:
     users:
       - name: operator
         lock_passwd: true
+        no_user_group: true
         shell: /bin/bash
         sudo: "ALL=(ALL) NOPASSWD:ALL"
         ssh_authorized_keys:

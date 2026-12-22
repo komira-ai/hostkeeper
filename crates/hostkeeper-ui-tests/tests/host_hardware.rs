@@ -623,17 +623,74 @@ return cordon;"#,
 }
 
 #[test]
+fn a_repair_turn_its_daemon_refuses_is_put_back_in_its_own_words() {
+    // Asserts: a cordoned host whose repair turn its daemon refuses shows the turn refused with the
+    // daemon's words and offers Put back; the question says the turn never drained and ends now,
+    // and a yes sends the run, the host and the notes and says the turn ended before it drained.
+    // Catches: a turn that never drained with no way to end it from the host's page.
+    let mut ui = host_ui(&cordoned(), &json!({}));
+    ui.reply(&m("Hardware/Log"), json!({}));
+    ui.reply(&m("Maintenance/List"), runs());
+    ui.reply(
+        &m("Maintenance/Get"),
+        turn("REFUSED", "release_unreadable: hello"),
+    );
+    ui.reply(
+        &m("Maintenance/PutBack"),
+        json!({"entry": {"seq": "16", "action": "maintenance_put_back"}}),
+    );
+    let out = drive(
+        &mut ui,
+        "[true]",
+        r#"
+await click(tree, "tab-hardware");
+const t = last();
+const cordon = view(t).cordon;
+type(t, "put-back-notes", "never drained");
+await click(t, "put-back");
+return cordon;"#,
+    );
+    assert_eq!(
+        out["out"],
+        "Cordoned for repair by run run-7: repair: hardware_fault memory_uncorrectable/DIMM D1. Its turn is refused since 2027-01-15 06:36:40 UTC (release_unreadable: hello). Notes for Put back: what was repaired Put back"
+    );
+    assert_eq!(
+        out["seen"]["questions"],
+        json!([
+            "Put node-1 back into service? Its repair turn never drained: the turn ends now, and it is ordered packages again."
+        ])
+    );
+    assert_eq!(
+        out["seen"]["reports"],
+        json!([
+            "Put node-1 back: its repair turn ended before it drained, and the notes are in its hardware log."
+        ])
+    );
+    let sent: Vec<_> = bodies(&ui)
+        .into_iter()
+        .filter(|(method, _)| method.ends_with("Maintenance/PutBack"))
+        .collect();
+    assert_eq!(
+        sent,
+        [(
+            m("Maintenance/PutBack"),
+            json!({"runId": "run-7", "hostId": "node-1", "reason": "never drained"})
+        )]
+    );
+}
+
+#[test]
 fn put_back_waits_for_a_halted_turn_and_a_cordon_whose_run_cannot_be_found_says_so() {
-    // Asserts: a repair turn still waiting offers no Put back and says it is offered once halted;
+    // Asserts: a repair turn draining offers no Put back and says when it is offered;
     // a cordoned host whose open runs hold no repair run of it, or whose runs cannot be read, says
     // so and offers no Put back; with no hardware alert open the tab says so; a host that is not
     // cordoned reads no run.
-    // Catches: Put back offered before the drain is done (the coordinator refuses not_halted), a
+    // Catches: Put back offered while the drain runs (the coordinator refuses not_halted), a
     // cordon shown as nothing when its run cannot be read.
     let cases = [
         (
-            Some((runs(), turn("WAITING", ""))),
-            "Cordoned for repair by run run-7: repair: hardware_fault memory_uncorrectable/DIMM D1. Its turn is waiting since 2027-01-15 06:36:40 UTC. Put back is offered once the turn is halted: drained, and held for repair.",
+            Some((runs(), turn("DRAINING", ""))),
+            "Cordoned for repair by run run-7: repair: hardware_fault memory_uncorrectable/DIMM D1. Its turn is draining since 2027-01-15 06:36:40 UTC. Put back is offered before the turn drains, and once it is halted: drained, and held for repair.",
         ),
         (
             Some((json!({"runs": [runs()["runs"][0].clone()]}), json!({}))),

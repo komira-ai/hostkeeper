@@ -22,14 +22,8 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::operator_api::{Approval, OperatorApi, must};
+use super::programs::under_test;
 use super::spawn::{Running, poll};
-
-/// The coordinator program, built by cargo with these tests: it forwards to the coordinator's
-/// command line, as the `hostkeeper-coordinator` binary does.
-pub const COORDINATOR: &str = env!("CARGO_BIN_EXE_hostkeeper-privileged-coordinator");
-/// The daemon program, built by cargo with these tests: it forwards to the daemon's command
-/// line, as the `hostkeeper` binary does.
-pub const DAEMON: &str = env!("CARGO_BIN_EXE_hostkeeper-device-daemon");
 
 /// Where the daemon keeps its key and certificates: a path it fixes, with no flag.
 pub const PKI_DIR: &str = "/etc/updater/pki";
@@ -319,7 +313,7 @@ impl Coordinator {
         args.extend(self.extra.iter().cloned());
         // The start lines of the earlier starts, counted before this one can print its own.
         let starts = self.starts();
-        let mut run = Running::start("coordinator", &self.dir, COORDINATOR, &args);
+        let mut run = Running::start("coordinator", &self.dir, &under_test("coordinator"), &args);
         let line = poll("the coordinator's start line", || {
             run.assert_running();
             let out = run.stdout();
@@ -632,7 +626,12 @@ impl Daemon {
             "1",
         ]
         .map(String::from);
-        self.run = Some(Running::start("daemon", &self.dir, DAEMON, &args));
+        self.run = Some(Running::start(
+            "daemon",
+            &self.dir,
+            &under_test("daemon"),
+            &args,
+        ));
     }
 
     /// Kills the daemon (as a crash or a power cut would) and starts it again on the same

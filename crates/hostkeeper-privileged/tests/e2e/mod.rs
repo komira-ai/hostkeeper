@@ -21,6 +21,8 @@
 //!   `pkgbuild` and `productbuild`, `macos_pkg` the files the daemon's package port serves and
 //!   the answer to its signature check), and `mac_host` is the Mac's directories and the
 //!   daemon's job.
+//! - On Linux, `tests/hello_linux.rs` runs hello's `.deb` through the same rig (`aptrepo`,
+//!   `host_root`, `coordinator`, `scenario`), with the program of the role `hello`.
 //!
 //! `tests/tierstore_rig.rs` runs the parts that need no root (the package's shape against the
 //! daemon's tree rules and manifest checks, the held ports) in the pull-request set.
@@ -48,6 +50,12 @@ pub mod host_root;
 #[path = "../shared/operator_api.rs"]
 pub mod operator_api;
 pub mod package;
+#[allow(
+    clippy::duplicate_mod,
+    reason = "the programs under test are shared by the two harnesses, which a test file may use both of"
+)]
+#[path = "../shared/programs.rs"]
+pub mod programs;
 pub mod scenario;
 pub mod signer;
 
@@ -77,9 +85,11 @@ pub const BINARY_NAME: &str = "tierstore-like";
 pub const UNIT_TEMPLATE: &str = "hostkeeper-ci-tierstore@.service";
 /// The fixture program as cargo built it.
 pub const FIXTURE_BINARY: &str = env!("CARGO_BIN_EXE_tierstore-like");
-/// The `hostkeeper` CLI (`daemon`), as cargo built it: `hostkeeper-device-daemon` only
-/// forwards to `hostkeeper_daemon::cli::main`.
-pub const HOSTKEEPER: &str = env!("CARGO_BIN_EXE_hostkeeper-device-daemon");
+/// The `hostkeeper` CLI under test (role `daemon`): by default as cargo built it,
+/// `hostkeeper-device-daemon`, which only forwards to `hostkeeper_daemon::cli::main`.
+pub fn hostkeeper() -> String {
+    programs::under_test("daemon")
+}
 
 /// The organisation of the fixture's signer, the daemon config's `trusted_signers`.
 pub const ORGANISATION: &str = "example-org";

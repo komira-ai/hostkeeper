@@ -80,6 +80,9 @@ prost-reflect = { workspace = true, features = ["serde"] }
 # link and without unsafe code (`mac`); the effective uid, the owner of the facts file
 # (`facts_file`).
 rustix = { workspace = true, features = ["fs", "process"] }
+# The TLS configuration the enrollment client hands its dial (`coordinator_address::ReachDial`),
+# which runs the handshake through the heartbeat link's dialer.
+rustls.workspace = true
 # The host's CA bundle (PEM) read into the DER roots the package fetch's HTTPS client trusts.
 rustls-pki-types.workspace = true
 # The health state file (`health_state`), as JSON through its derived shape.
@@ -125,7 +128,6 @@ tokio = { workspace = true, features = ["io-util", "macros", "net", "rt"] }
 # format (`sqlite_read`, `rasdaemon`).
 rusqlite.workspace = true
 tokio-rustls.workspace = true
-rustls.workspace = true
 
 [lints]
 workspace = true

@@ -1,6 +1,7 @@
 //! The verbs of `hostkeeper-coordinator`: `serve`, `backup`, `restore` and `export`, as the binary
 //! parses them, and the exit codes of `backup`, `restore` and `check-ca`, driven in-process
-//! through `config::main`. What a backup and a restore copy, check and refuse is in the crate's
+//! through `config::main` (and `config::main_with_clock`, the same binary on a clock its caller
+//! gives). What a backup and a restore copy, check and refuse is in the crate's
 //! `backup_tests` and `backup_refusal_tests`; what an export writes and refuses, in its
 //! `transfer_tests` and the integration test `transfer.rs`; what `check-ca` passes and refuses, in
 //! its `ca_check_tests`.
@@ -10,10 +11,14 @@ mod support;
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
 
 use clap::Parser;
 use clap::error::ErrorKind;
-use hostkeeper_coordinator::config::{Cli, Command, main};
+use hostkeeper_coordinator::config::{Cli, Command, main, main_with_clock};
+use hostkeeper_coordinator::service::Clock;
+use hostkeeper_oidc::Roots;
 use support::scratch;
 
 fn args(words: &[&str]) -> Vec<OsString> {
@@ -303,4 +308,30 @@ fn an_ssh_ca_copy_check_exits_0_for_a_trusted_key_and_1_for_another() {
     };
     assert_eq!(check(public_line_of(&fleet)), ExitCode::SUCCESS);
     assert_eq!(check(public_line_of(&other)), ExitCode::from(1));
+}
+
+/// Proves: `main_with_clock` is the binary with a clock of its caller's: `serve`'s flags with
+/// `--clock-file` added are a usage error, exit 2, for it as for `main` (the clock adds no flag to
+/// the binary), and the same flags without it start `serve`, whose start is refused here (no
+/// operator token flag), exit 1, neither reading the clock.
+///
+/// Catches: a clock entry that parses other flags than the binary's, or one whose start is not
+/// `serve`'s, so the test build of the coordinator a gate suite starts is not the coordinator.
+#[test]
+fn main_with_clock_is_the_binary_and_its_clock_adds_no_flag() {
+    let never: Clock = Arc::new(|| -> Duration { panic!("the clock was read") });
+    let with_flag: Vec<&str> = SERVE
+        .iter()
+        .copied()
+        .chain(["--clock-file", "clock"])
+        .collect();
+    assert_eq!(
+        main_with_clock(args(&with_flag), Arc::clone(&never), Roots::System),
+        ExitCode::from(2)
+    );
+    assert_eq!(main(args(&with_flag)), ExitCode::from(2));
+    assert_eq!(
+        main_with_clock(args(&SERVE), never, Roots::System),
+        ExitCode::from(1)
+    );
 }

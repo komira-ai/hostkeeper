@@ -1,0 +1,3 @@
+# How far the hosts of the service hello, in the host group lab, are from its desired version.
+# Changes nothing; the answer is a Convergence (the reference page of Releases/Converge).
+hk releases converge --service hello --host-group lab
