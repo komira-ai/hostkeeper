@@ -108,7 +108,7 @@ pub use heartbeater::{
 pub use host_facts::PushedFacts;
 pub use host_health::HostHealthSource;
 pub use host_ssh::{PASSWORD_KEEP, PASSWORD_OFF, PushedSsh, SshReport};
-pub use mtls::{Conn, EndpointError, HEAD_MAX, JsonMtlsLink, REPLY_MAX, Transport};
+pub use mtls::{Conn, EndpointError, HEAD_MAX, Handshook, JsonMtlsLink, REPLY_MAX, Transport};
 pub use names::{OrderId, PackageDigest, Reason, WordError};
 pub use negotiated::NegotiatedLink;
 pub use operator_keys::{KeysRefusal, KeysReport, MAX_KEYS_REASON, PushedKeys};

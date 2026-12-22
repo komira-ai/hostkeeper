@@ -308,8 +308,8 @@ impl Bounds {
 pub struct DaemonConfig {
     /// Where the heartbeat goes.
     pub coordinator: HttpsUrl,
-    /// The coordinator's address beside its name (`coordinator_ip`), dialed when the name cannot be
-    /// looked up; `None` when the config leaves the key out.
+    /// The coordinator's address beside its name (`coordinator_ip`), dialed after the addresses
+    /// the name looks up to and the last one reached; `None` when the config leaves the key out.
     pub coordinator_ip: Option<IpAddr>,
     /// The SHA-256 of the CA certificate the coordinator's certificate chains to.
     pub ca_sha256: Sha256Hex,

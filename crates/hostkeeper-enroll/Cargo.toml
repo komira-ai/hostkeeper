@@ -13,7 +13,9 @@ description = "How a hostkeeper daemon gets and keeps its host certificate: the 
 # in the pki directory through the `Store` port; the wall clock is read only in `validity.rs`.
 # It depends on `hostkeeper-config` (the pinned `ca_sha256`) and `hostkeeper-steps` (the monotonic
 # `Clock` the retry pacing sleeps on). `GrpcEnroll` (`grpc.rs`) is the production implementation of
-# the `CoordinatorEnroll` port: the generated client of `hostkeeper-proto` over tonic with rustls.
+# the `CoordinatorEnroll` port: the generated client of `hostkeeper-proto` over tonic, on streams
+# whose rustls handshake the `SecureDial` port it is given ran (the daemon's dials the coordinator's
+# addresses as the heartbeat does).
 # `ManagedFile` (`managed.rs`) is the production implementation of the `ManagedPreferences` port: a
 # Mac's managed preferences file, read only when root owns it and no one else can write it.
 [dependencies]
@@ -22,20 +24,28 @@ hex.workspace = true
 hostkeeper-config = { path = "../hostkeeper-config" }
 hostkeeper-proto = { path = "../hostkeeper-proto" }
 hostkeeper-steps = { path = "../hostkeeper-steps" }
+# The stream tonic's connector hands it, as hyper reads it.
+hyper-util = { workspace = true, features = ["tokio"] }
 p256.workspace = true
 # The managed preferences a Mac's MDM writes the enrollment nonce to, a property list, binary or
 # XML (`managed.rs`).
 plist.workspace = true
 # `flock` for the store lock; the effective uid that owns the pki directory.
 rustix = { workspace = true, features = ["fs", "process"] }
-# The probe of the coordinator's certificate chain, and the trust anchors of the later calls.
+# The TLS configurations of the probe (its verifier of the pinned CA and the coordinator's name)
+# and of the later calls (the probed CA as their only root), which the dial `GrpcEnroll` is given
+# runs the handshake of.
 rustls.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
-# The runtime `GrpcEnroll` blocks on for each call.
+# The connector that hands tonic the stream the dial already made secure.
+tower = { workspace = true, features = ["util"] }
+# The runtime `GrpcEnroll` blocks on for each call; `net` gives it the I/O driver the dial's
+# sockets need.
 tokio = { workspace = true, features = ["net", "rt", "time"] }
-# The gRPC client over rustls (ring); client side only.
-tonic = { workspace = true, features = ["channel", "tls-ring"] }
+# The gRPC client over a connection the dial has already made secure: client side only, no TLS of
+# its own.
+tonic = { workspace = true, features = ["channel"] }
 x509-cert.workspace = true
 
 [dev-dependencies]
@@ -47,6 +57,8 @@ hostkeeper-testkit = { path = "../hostkeeper-testkit" }
 # The test PKI of `GrpcEnroll`'s tests, made at run time.
 rcgen.workspace = true
 tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "time"] }
+# The TLS handshake of the tests' dial, over a loopback connection.
+tokio-rustls.workspace = true
 tokio-stream = { workspace = true, features = ["net"] }
 # A loopback gRPC server with TLS for those tests.
 tonic = { workspace = true, features = ["server", "tls-ring"] }

@@ -9,8 +9,11 @@
 //!   handshake as the coordinator (the addresses the name looks up to, the one last reached,
 //!   the config's `coordinator_ip`); a connection that fails, or a server whose certificate is
 //!   refused, passes to the next, and the call fails with the last one's error. The call keeps
-//!   one bound, [`crate::CALL_SECS`] on the link's clock from after the lookup: each connection
-//!   is made with the time left of it. Its
+//!   one bound, [`crate::CALL_SECS`] on the link's clock from after the lookup, and each address
+//!   has an equal share of it for its connect and its handshake (a staged connection,
+//!   [`Transport::connect_staged`]), so an address that never answers leaves the others theirs;
+//!   the address whose handshake completed has what is left of the bound for the request and
+//!   the reply. Its
 //!   certificate must chain to the CA whose SHA-256 is the config's `ca_sha256`: the roots are
 //!   the certificates of the CA bundle in the pki directory's current generation
 //!   (`<pki>/current/ca.pem`, which enrollment writes) whose SHA-256 is that one, read again at
@@ -38,6 +41,7 @@
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use hostkeeper_config::daemon::{DaemonConfig, HttpsUrl, Sha256Hex};
@@ -99,6 +103,45 @@ pub trait Transport: Send + Sync {
     /// # Errors
     /// The address cannot be resolved or reached.
     fn connect_within(&self, host: &str, port: u16, secs: u64) -> io::Result<Box<dyn Conn>>;
+
+    /// A staged connection: one as [`Transport::connect_within`] makes with `secs`, whose
+    /// connect, and every read and write until `handshook` is set, wait at most `share` seconds
+    /// from its connect (never more than `secs`). The links make one for each address a call
+    /// tries, `share` that address's part of the call's bound, and set `handshook` once its TLS
+    /// handshake completed: the request and the reply then have the rest of `secs`. A transport
+    /// that cannot move a connection's bound gives it `secs` from the connect, as this default
+    /// does.
+    ///
+    /// # Errors
+    /// The address cannot be resolved or reached.
+    fn connect_staged(
+        &self,
+        host: &str,
+        port: u16,
+        share: u64,
+        secs: u64,
+        handshook: &Handshook,
+    ) -> io::Result<Box<dyn Conn>> {
+        let _ = (share, handshook);
+        self.connect_within(host, port, secs)
+    }
+}
+
+/// Whether the TLS handshake of a staged connection ([`Transport::connect_staged`]) has
+/// completed: unset when the connection is made, set by the link once it has. Clones share it.
+#[derive(Clone, Debug, Default)]
+pub struct Handshook(Arc<AtomicBool>);
+
+impl Handshook {
+    /// Records that the handshake completed.
+    pub fn set(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+
+    /// Whether the handshake completed.
+    pub fn is_set(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
 }
 
 /// Why the daemon config's coordinator address is not one the link dials.
@@ -157,17 +200,19 @@ impl Endpoint {
     }
 }
 
-/// How [`handshaken`] opens a connection to an address: given the address, as text, and the
-/// port.
-pub(crate) type Dial<'a> = dyn Fn(&str, u16) -> io::Result<Box<dyn Conn>> + 'a;
-
 /// A TLS stream to the coordinator, its handshake completed.
 pub(crate) type Tls = StreamOwned<ClientConnection, Box<dyn Conn>>;
 
 /// A TLS stream to the coordinator that `reach` names, under `config`: each address of
-/// [`Reach::candidates`] in turn is dialed through `dial` (given the address and the port) and
-/// its handshake run, until one completes, which [`Reach::reached`] is told. Nothing is said
-/// before the handshake: what answered must be the coordinator first.
+/// [`Reach::candidates`] in turn is dialed through `transport` and its handshake run, until one
+/// completes, which [`Reach::reached`] is told. Nothing is said before the handshake: what
+/// answered must be the coordinator first.
+///
+/// The call ends at `deadline` on `clock`, read once the lookup is over. Each address's
+/// connection is staged ([`Transport::connect_staged`]): its connect and its handshake take at
+/// most an equal share of the time then left ([`share_of`]), so an address that never answers
+/// cannot leave the ones after it no time; the connection whose handshake completed is then
+/// bounded by the deadline alone.
 ///
 /// # Errors
 /// No address to dial ([`LinkError::Transport`] of the lookup's kind), or the error of the last
@@ -176,14 +221,24 @@ pub(crate) type Tls = StreamOwned<ClientConnection, Box<dyn Conn>>;
 pub(crate) fn handshaken(
     reach: &Reach,
     config: &Arc<ClientConfig>,
-    dial: &Dial<'_>,
+    transport: &dyn Transport,
+    clock: &dyn Clock,
+    deadline: &dyn Fn() -> u64,
 ) -> Result<Tls, LinkError> {
     let candidates = reach
         .candidates()
         .map_err(|e| LinkError::Transport(e.kind()))?;
+    let deadline = deadline();
+    let share = share_of(deadline.saturating_sub(clock.mono_secs()), candidates.len());
     let mut last = LinkError::Transport(io::ErrorKind::NotFound);
     for candidate in candidates {
-        match handshake(reach, config, candidate, dial) {
+        let left = deadline.saturating_sub(clock.mono_secs());
+        let staged = Staged {
+            transport,
+            share: share.min(left),
+            secs: left,
+        };
+        match handshake(reach, config, candidate, &staged) {
             Ok(tls) => {
                 reach.reached(candidate);
                 return Ok(tls);
@@ -194,16 +249,40 @@ pub(crate) fn handshaken(
     Err(last)
 }
 
+/// The seconds each of `count` addresses has of a call's `secs` for its connect and its
+/// handshake: an equal share, and at least one.
+pub(crate) fn share_of(secs: u64, count: usize) -> u64 {
+    let count = u64::try_from(count).unwrap_or(u64::MAX).max(1);
+    (secs / count).max(1)
+}
+
+/// How one address is dialed: through `transport`, its connect and handshake within `share`
+/// seconds and the rest of the call within `secs`.
+struct Staged<'a> {
+    transport: &'a dyn Transport,
+    share: u64,
+    secs: u64,
+}
+
 /// The handshake with `candidate`'s address, the certificate checked against `reach`'s name.
 fn handshake(
     reach: &Reach,
     config: &Arc<ClientConfig>,
     candidate: Candidate,
-    dial: &Dial<'_>,
+    staged: &Staged<'_>,
 ) -> Result<Tls, LinkError> {
     let connection = ClientConnection::new(Arc::clone(config), reach.endpoint().name.clone())
         .map_err(|_| LinkError::Transport(io::ErrorKind::Other))?;
-    let sock = dial(&candidate.addr.ip().to_string(), candidate.addr.port())
+    let handshook = Handshook::default();
+    let sock = staged
+        .transport
+        .connect_staged(
+            &candidate.addr.ip().to_string(),
+            candidate.addr.port(),
+            staged.share,
+            staged.secs,
+            &handshook,
+        )
         .map_err(|e| LinkError::Transport(e.kind()))?;
     let mut tls = StreamOwned::new(connection, sock);
     while tls.conn.is_handshaking() {
@@ -211,6 +290,7 @@ fn handshake(
             .complete_io(&mut tls.sock)
             .map_err(|e| failed(&e))?;
     }
+    handshook.set();
     Ok(tls)
 }
 
@@ -257,11 +337,13 @@ impl JsonMtlsLink {
     /// Posts `body` over a new connection and returns every byte of the answer, up to the
     /// bound.
     fn exchange(&self, config: Arc<ClientConfig>, body: &[u8]) -> Result<Vec<u8>, LinkError> {
-        let deadline = self.clock.mono_secs().saturating_add(CALL_SECS);
-        let mut tls = handshaken(&self.reach, &config, &|host, port| {
-            let left = deadline.saturating_sub(self.clock.mono_secs());
-            self.transport.connect_within(host, port, left)
-        })?;
+        let mut tls = handshaken(
+            &self.reach,
+            &config,
+            self.transport.as_ref(),
+            self.clock.as_ref(),
+            &|| self.clock.mono_secs().saturating_add(CALL_SECS),
+        )?;
         let head = format!(
             "POST {HEARTBEAT_PATH} HTTP/1.1\r\nHost: {}\r\nAccept: application/json\r\n\
              Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",

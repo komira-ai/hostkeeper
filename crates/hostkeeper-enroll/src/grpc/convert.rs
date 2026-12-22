@@ -67,7 +67,7 @@ pub(super) fn reason(call: &str, token: &str) -> Result<Reason, TransportError> 
     })
 }
 
-/// `der` as a PEM document of the type `label` (`CERTIFICATE`, `PRIVATE KEY`).
+/// `der` as a PEM document of the type `label` (`CERTIFICATE`).
 pub(super) fn pem(label: &str, der: &[u8]) -> Result<String, TransportError> {
     encode_string(label, LineEnding::LF, der)
         .map_err(|e| TransportError(format!("cannot write a {label:?} as PEM: {e}")))

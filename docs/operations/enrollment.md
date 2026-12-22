@@ -254,14 +254,15 @@ directories and enables `hostkeeper.service`. It does not start it, and it place
 Place the config:
 
 1. Copy the template: `cp /usr/share/hostkeeper/hostkeeper.toml.template /etc/hostkeeper/hostkeeper.toml`.
-2. Replace each of its seven quoted values that holds an `@@NAME@@` placeholder, the quotes and
-   the hint included:
+2. Replace each quoted value that holds an `@@NAME@@` placeholder, the quotes and the hint
+   included. `release_channel` is optional: its line may be deleted instead (a daemon no longer
+   reads it); the other six are required:
 
    | key | placeholder | value |
    |---|---|---|
    | `coordinator` | `@@COORDINATOR@@` | the coordinator's heartbeat listener (`--heartbeat-listen`), as a quoted `https://` URL, with a port if it is not 443 |
    | `ca_sha256` | `@@CA_SHA256@@` | the SHA-256 of the coordinator's enrollment CA certificate, 64 hex digits, quoted |
-   | `release_channel` | `@@RELEASE_CHANNEL@@` | where packages are fetched from, a quoted `https://` URL |
+   | `release_channel` | `@@RELEASE_CHANNEL@@` | optional: where an earlier daemon fetched packages from, a quoted `https://` URL, or the line left out |
    | `organisation` | `@@SIGNER_ORGANISATION@@` | the GitHub organisation whose releases the host installs, quoted |
    | `workflow` | `@@SIGNER_WORKFLOW@@` | the release workflow, as a quoted path in each repository |
    | `refs` | `@@SIGNER_REFS@@` | one or more quoted ref globs, in the list's brackets |
@@ -274,15 +275,21 @@ Place the config:
    `serial_console = "ttyS1"` line: the daemon then keeps the serial console baseline
    ([console.md](console.md#the-daemon-keeps-the-serial-baseline)).
    When the name in `coordinator` is a record of a public DNS zone for an address on the hosts'
-   own network, take the `#` off the template's `coordinator_ip` line and write that address:
-   the daemon then dials it when the name cannot be looked up (the site's uplink is down), on the
-   URL's port, and still checks the coordinator's certificate against the name. Without it, the
-   daemon dials the last address that answered as the coordinator, which it keeps in its state
-   directory (`coordinator-address.json`), so only a host that never reached the coordinator
-   needs the key. A daemon of an earlier release refuses a config with the key: write it once the
-   host runs a release that reads it.
-3. Check that no placeholder is left: `grep -n '@@' /etc/hostkeeper/hostkeeper.toml` prints
-   nothing.
+   own network, take the `#` off the template's `coordinator_ip` line and write that address.
+   The daemon dials the addresses the name looks up to first, then the last address that answered
+   as the coordinator, which it keeps in its state directory (`coordinator-address.json`), and
+   `coordinator_ip` last, on the URL's port, once those have failed: the name cannot be looked up
+   (the site's uplink is down), or it looks up to an address that does not answer or does not
+   present the coordinator's certificate. Enrollment (its CA probe, `Enroll`, `Poll` and `Renew`)
+   and heartbeats dial so alike, and each address has its own share of the call's time bound, so
+   one that never answers does not use up the others' time. Whatever address answers, the
+   coordinator's certificate is checked against the name, and the probe checks its CA against
+   `ca_sha256`. Without the key, a host that never reached the coordinator cannot enroll while its
+   name does not lead there. A daemon of an earlier release refuses a config with the key: write
+   it once the host runs a release that reads it.
+3. Check that no placeholder is left outside the comments, which the loader never reads as values
+   (the template's header comment names the `@@` marks):
+   `grep -n '^[^#]*@@' /etc/hostkeeper/hostkeeper.toml` prints nothing.
 4. Make it root's and closed to writes by others: `chown root:root /etc/hostkeeper/hostkeeper.toml`
    and `chmod 0600 /etc/hostkeeper/hostkeeper.toml`.
 

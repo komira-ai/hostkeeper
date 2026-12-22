@@ -3,9 +3,13 @@
 //! [`crate::GrpcMtlsLink`]. [`TcpTransport`] connects to the address it is given (a name is
 //! resolved), and bounds the whole connection (connect, handshake, request and reply) by the
 //! seconds it is given, [`CALL_SECS`] by default, on the monotonic clock it is given, so a
-//! coordinator that answers a byte at a time cannot hold the loop; the JSON link gives each
-//! address it dials the time left of one [`CALL_SECS`] for the whole call. [`TcpDial`] connects
-//! on the async side; the gRPC link bounds the whole call, connect included, by [`CALL_SECS`]. Nothing else of the crate names a socket: the links speak to any
+//! coordinator that answers a byte at a time cannot hold the loop. A staged connection
+//! ([`Transport::connect_staged`]) waits a shorter share until the link says its TLS handshake
+//! completed, and the whole bound after: the JSON link gives each address it dials an equal share
+//! of one [`CALL_SECS`] for its connect and its handshake, and the address that answered what is
+//! left of it. [`TcpDial`] connects on the async side; the gRPC link and the enrollment client
+//! bound each address's dial and handshake by such a share, and the gRPC link the whole call by
+//! [`CALL_SECS`]. Nothing else of the crate names a socket: the links speak to any
 //! [`Transport`] or [`GrpcDial`], and the tests give them in-process ones.
 //!
 //! The links dial addresses, which [`crate::Reach`] gives them; it looks the coordinator's name
@@ -27,7 +31,7 @@ use std::time::Duration;
 use hostkeeper_steps::Clock;
 
 use crate::grpc::{AsyncConn, Dialing, GrpcDial};
-use crate::mtls::{Conn, Transport};
+use crate::mtls::{Conn, Handshook, Transport};
 use crate::reach::Lookup;
 
 /// The most seconds one heartbeat call may take, from the connect to the end of the reply.
@@ -140,10 +144,31 @@ impl Transport for TcpTransport {
 
     /// Bounded by `secs` from the connect, in place of [`CALL_SECS`].
     fn connect_within(&self, host: &str, port: u16, secs: u64) -> io::Result<Box<dyn Conn>> {
+        self.connect_staged(host, port, secs, secs, &Handshook::default())
+    }
+
+    /// The connect, and each read and write until `handshook` is set, bounded by `share` from
+    /// the connect; each read and write after it by `secs`.
+    fn connect_staged(
+        &self,
+        host: &str,
+        port: u16,
+        share: u64,
+        secs: u64,
+        handshook: &Handshook,
+    ) -> io::Result<Box<dyn Conn>> {
         let addrs: Vec<SocketAddr> = (host, port).to_socket_addrs()?.collect();
-        let deadline = self.clock.mono_secs().saturating_add(secs);
-        connect_any(&addrs, Arc::clone(&self.clock), deadline)
-            .map(|conn| Box::new(conn) as Box<dyn Conn>)
+        let now = self.clock.mono_secs();
+        let deadline = now.saturating_add(secs);
+        let first = now.saturating_add(share.min(secs));
+        let stream = connect_any(&addrs, self.clock.as_ref(), first)?;
+        Ok(Box::new(Bounded {
+            stream,
+            clock: Arc::clone(&self.clock),
+            first,
+            deadline,
+            handshook: handshook.clone(),
+        }))
     }
 }
 
@@ -163,22 +188,12 @@ impl GrpcDial for TcpDial {
 }
 
 /// A connection to the first of `addrs` that answers, bounded by `deadline` on `clock`.
-pub(crate) fn connect_any(
-    addrs: &[SocketAddr],
-    clock: Arc<dyn Clock>,
-    deadline: u64,
-) -> io::Result<Bounded> {
+fn connect_any(addrs: &[SocketAddr], clock: &dyn Clock, deadline: u64) -> io::Result<TcpStream> {
     let mut last = io::Error::new(io::ErrorKind::NotFound, "the name has no address");
     for addr in addrs {
-        let left = left_of(clock.as_ref(), deadline)?;
+        let left = left_of(clock, deadline)?;
         match TcpStream::connect_timeout(addr, left) {
-            Ok(stream) => {
-                return Ok(Bounded {
-                    stream,
-                    clock,
-                    deadline,
-                });
-            }
+            Ok(stream) => return Ok(stream),
             Err(e) => last = e,
         }
     }
@@ -197,16 +212,30 @@ fn left_of(clock: &dyn Clock, deadline: u64) -> io::Result<Duration> {
     }
 }
 
-/// A TCP connection whose every read and write waits at most until its deadline.
-pub(crate) struct Bounded {
+/// A TCP connection whose every read and write waits at most until `first` while `handshook`
+/// is unset, and until `deadline` once it is set.
+struct Bounded {
     stream: TcpStream,
     clock: Arc<dyn Clock>,
+    first: u64,
     deadline: u64,
+    handshook: Handshook,
+}
+
+impl Bounded {
+    /// The time left before the deadline that holds now.
+    fn left(&self) -> io::Result<Duration> {
+        let deadline = match self.handshook.is_set() {
+            true => self.deadline,
+            false => self.first,
+        };
+        left_of(self.clock.as_ref(), deadline)
+    }
 }
 
 impl Read for Bounded {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let left = left_of(self.clock.as_ref(), self.deadline)?;
+        let left = self.left()?;
         self.stream.set_read_timeout(Some(left))?;
         self.stream.read(buf)
     }
@@ -214,7 +243,7 @@ impl Read for Bounded {
 
 impl Write for Bounded {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let left = left_of(self.clock.as_ref(), self.deadline)?;
+        let left = self.left()?;
         self.stream.set_write_timeout(Some(left))?;
         self.stream.write(buf)
     }
