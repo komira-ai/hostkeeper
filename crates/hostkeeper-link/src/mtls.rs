@@ -235,8 +235,7 @@ pub(crate) fn handshaken(
         let left = deadline.saturating_sub(clock.mono_secs());
         let staged = Staged {
             transport,
-            // Temporary: the old JSON link gave each address the time left of the call.
-            share: share.max(left),
+            share: share.min(left),
             secs: left,
         };
         match handshake(reach, config, candidate, &staged) {
