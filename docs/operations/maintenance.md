@@ -555,13 +555,9 @@ host's hardware log. A second such alert of the host joins the run's reason. Fro
 offered no other run's turn, and from the order of its repair turn on it is ordered no package
 (`hk hosts get` shows `cordoned_for_repair` for each).
 
-Cooling is judged by temperature, not by fan speed. A CPU's thermal trip (`cpu_thermal_trip`) is
-critical and cordons its host. A sensor at its critical temperature (`thermal_critical`) and a fan
-past any of its BMC's thresholds, of any level (`fan_threshold`), are warnings: shown on the host's
-**Hardware** tab, never a cordon. A board's factory fan limits often sit at the idle speed of its
-slower fans, so a fan below them is no sign of a failure, and a fan that has really stopped shows
-up as heat. A `fan_failed` record a daemon of an earlier release stored at critical counts as a
-warning too.
+Cooling is judged by temperature: a CPU's thermal trip (`cpu_thermal_trip`) cordons, while a hot sensor
+and a fan past any BMC threshold (`fan_threshold`, or an older daemon's `fan_failed`) are warnings that
+never cordon, since factory fan limits often sit at a slow fan's idle speed and a stopped fan shows as heat.
 
 The turn starts at the host's next heartbeat, whatever its group's batch and `min_serving`, once
 the host runs no package update and its daemon lists `repair` among the kinds it runs on demand

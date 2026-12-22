@@ -12,8 +12,9 @@
 //! factory lower limits do not fit a slow fan that spins down at idle, and a cooling failure that
 //! matters is told by temperature (a processor's thermal trip); any other sensor's threshold is
 //! `info`; a generic discrete state, an offset or a sensor type the tables do not know, and an OEM
-//! entry (record types 0xC0 to 0xFF), is `info`, kept, never dropped. A deassertion (the direction bit of byte 13) is `info`, the end of the
-//! condition its sensor and offset began ([`Decoded::condition`]).
+//! entry (record types 0xC0 to 0xFF), is `info`, kept, never dropped. A deassertion (the
+//! direction bit of byte 13) is `info`, the end of the condition its sensor and offset began
+//! ([`Decoded::condition`]).
 //!
 //! **Subject.** The SDR's name of the sensor, its underscores read as spaces (`DIMM_D1` is
 //! `DIMM D1`); with no name, the sensor type and number (`Memory #0x53`); `board` for an OEM
