@@ -478,8 +478,11 @@ impl EnrollReach {
     /// What refused, said: the coordinator's address (the reach's or the client's refusal), or
     /// the client's runtime.
     pub fn client(&self, current: CurrentPaths, timeout: Duration) -> Result<GrpcEnroll, String> {
+        // Temporary: the old enroller dialed only the addresses the name looks up to.
+        let mut config = self.config.clone();
+        config.coordinator_ip = None;
         let reach = host_reach(
-            &self.config,
+            &config,
             Some(&self.state_dir),
             Arc::clone(&self.lookup),
             Arc::clone(&self.log),
