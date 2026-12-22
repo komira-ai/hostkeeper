@@ -10,13 +10,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use hostkeeper_config::daemon::Sha256Hex;
+use hostkeeper_config::daemon::{DaemonConfig, Sha256Hex};
 use hostkeeper_daemon::cli::{HostFiles, host_enroller, host_links, image_of};
 use hostkeeper_daemon::host_identity::{
     CERT_FILE, HostIdentity, IDENTITY_KEPT, IDENTITY_NOT_KEPT, IdentityOwner, KEY_FILE,
 };
 use hostkeeper_daemon::identity_group::{IDENTITY_GROUP, IdentityGroup};
-use hostkeeper_daemon::links::{Links, NO_ENROLLMENT};
+use hostkeeper_daemon::links::{EnrollReach, Links, NO_ENROLLMENT};
 use hostkeeper_daemon::testing::{Ending, FakeNotifier, Log, Notice, Signal};
 use hostkeeper_daemon::unix_clock::SystemUnixClock;
 use hostkeeper_daemon::{Daemon, NoWatchdog, start};
@@ -481,6 +481,14 @@ fn a_failed_identity_copy_does_not_stop_the_enrollment_loop() {
 /// A daemon config's coordinator address that `GrpcEnroll` does not dial.
 const NO_ENDPOINT: &str = "https://coordinator.example/a/path";
 
+/// What the enrollment client of a daemon config whose coordinator is `coordinator` dials, its
+/// address file in the state directory `state`.
+fn enroll_reach(coordinator: &str, state: &Path) -> EnrollReach {
+    let text = support::CONFIG.replacen("https://coordinator.example", coordinator, 1);
+    let config = DaemonConfig::parse(&text).expect("a daemon config");
+    EnrollReach::new(&config, state, Arc::new(RecordingLog::default()))
+}
+
 /// Catches a host whose enroller is made from something else than its daemon config and its pki
 /// directory, or whose refusals are lost: the enroller of the config's coordinator over a pki
 /// directory that can be made opens; an address with a path, and a pki directory under a file,
@@ -493,8 +501,9 @@ fn the_host_enroller_is_made_from_the_config_and_the_pki_directory() {
         image: image_of(OWN),
     };
     let pki = rig.scratch.path().join("pki");
+    let state = rig.scratch.path();
     let enroller = host_enroller(
-        "https://coordinator.example:8443",
+        &enroll_reach("https://coordinator.example:8443", state),
         &pki,
         settings(),
         PlatformKind::Linux,
@@ -503,15 +512,20 @@ fn the_host_enroller_is_made_from_the_config_and_the_pki_directory() {
     assert!(pki.join("SCHEMA").is_file(), "the pki directory was opened");
     drop(enroller);
 
-    let refused = host_enroller(NO_ENDPOINT, &pki, settings(), PlatformKind::Linux)
-        .err()
-        .expect("an address with a path");
+    let refused = host_enroller(
+        &enroll_reach(NO_ENDPOINT, state),
+        &pki,
+        settings(),
+        PlatformKind::Linux,
+    )
+    .err()
+    .expect("an address with a path");
     assert!(refused.contains(NO_ENDPOINT), "{refused}");
 
     let file = rig.scratch.path().join("a-file");
     std::fs::write(&file, "x").expect("a file");
     let refused = host_enroller(
-        "https://coordinator.example",
+        &enroll_reach("https://coordinator.example", state),
         &file.join("pki"),
         settings(),
         PlatformKind::Macos,

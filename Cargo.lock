@@ -1973,6 +1973,7 @@ dependencies = [
  "hostkeeper-proto",
  "hostkeeper-steps",
  "hostkeeper-testkit",
+ "hyper-util",
  "p256",
  "plist",
  "rcgen",
@@ -1981,8 +1982,10 @@ dependencies = [
  "sha2 0.11.0",
  "thiserror",
  "tokio",
+ "tokio-rustls",
  "tokio-stream",
  "tonic",
+ "tower",
  "x509-cert",
 ]
 
