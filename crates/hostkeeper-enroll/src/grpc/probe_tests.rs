@@ -10,7 +10,8 @@ use rustls::{ServerConfig, ServerConnection};
 use super::GrpcEnroll;
 use super::server::{Double, Loopback, pki};
 use super::tests::{Direct, TIMEOUT, bare_request, client_of, error_of, nowhere, pin_of};
-use crate::wire::CoordinatorEnroll;
+use crate::key::{HostKey, OsEntropy};
+use crate::wire::{CoordinatorEnroll, EnrollRequest};
 
 /// Catches the chain's last certificate not being what `presented_ca_der` returns: a coordinator
 /// that presents its certificate and then the CA gives the CA, and one that presents its
@@ -114,7 +115,12 @@ fn the_probe_and_the_calls_go_past_a_chain_of_another_ca_or_another_name() {
     let mut grpc = through(&ports);
     assert_eq!(grpc.presented_ca_der().expect("the CA"), pki.ca_der);
     assert!(grpc.trusted.is_some());
-    grpc.enroll(&bare_request()).expect("an Enroll");
+    let key = HostKey::generate(&mut OsEntropy).expect("a key");
+    let request = EnrollRequest {
+        csr_der: key.csr_der().expect("a CSR"),
+        ..bare_request()
+    };
+    grpc.enroll(&request).expect("an Enroll");
     let calls: Vec<usize> = doubles.iter().map(|d| d.calls().len()).collect();
     assert_eq!(calls, [0, 0, 1]);
 
