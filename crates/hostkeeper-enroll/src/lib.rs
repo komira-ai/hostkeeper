@@ -48,7 +48,7 @@ pub use enroller::{
     Enroller, Enrollment, Error, Identity, NOT_ENROLLED, Outcome, Ports, ProtocolError, RETRY_SECS,
     Settings,
 };
-pub use grpc::{GrpcEnroll, GrpcError};
+pub use grpc::{GrpcEnroll, GrpcError, SecureDial, Secured, Securing};
 pub use key::{Entropy, EntropyError, KEY_DRAWS, KeyError, OsEntropy};
 pub use managed::{
     MAC_NONCE_BYTES, MANAGED_ENROLLMENT, MacNonce, ManagedError, ManagedFile, ManagedNonce,

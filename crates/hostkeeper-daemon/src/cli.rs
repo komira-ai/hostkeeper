@@ -43,7 +43,7 @@ use clap::{Args, Parser, Subcommand};
 use hostkeeper_config::daemon::DaemonConfig;
 use hostkeeper_config::manifest::HostkeeperVersion;
 use hostkeeper_enroll::{
-    Enroller, GrpcEnroll, LinuxClaims, ManagedFile, OsEntropy, PkiDir, RenewalState,
+    Enroller, LinuxClaims, ManagedFile, OsEntropy, PkiDir, RenewalState,
     Settings as EnrollSettings, SystemWallClock,
 };
 use hostkeeper_install::version::Owner;
@@ -69,7 +69,7 @@ use crate::handover::ProcessExec;
 use crate::host_identity::{HostIdentity, IDENTITY_DIR, IdentityOwner};
 use crate::identity_group::IdentityGroup;
 use crate::ipmi::DevIpmi;
-use crate::links::{DaemonLog, HostLink, Links};
+use crate::links::{DaemonLog, EnrollReach, HostLink, Links};
 use crate::mac::HostIoreg;
 use crate::maintenance_collect::{Collector, LinuxScope};
 use crate::maintenance_facts::MaintenanceFacts;
@@ -506,6 +506,7 @@ pub fn host_links(
         image: image_of(ctx.own_version),
     };
     let pki = files.pki.clone();
+    let reach = EnrollReach::new(&ctx.config, &ctx.dirs.state, log.clone());
     let console = files.console.as_ref().map(|console| {
         ConsoleIssue::new(
             console.issue.clone(),
@@ -547,7 +548,7 @@ pub fn host_links(
         crate::host_health::at_host(kind, &ctx.dirs.state, ctx.clock.as_ref(), log.clone());
     let clock: Arc<dyn hostkeeper_link::UnixClock> = Arc::new(SystemUnixClock);
     Links {
-        enroller: Box::new(move || host_enroller(&endpoint, &pki, settings.clone(), kind)),
+        enroller: Box::new(move || host_enroller(&reach, &pki, settings.clone(), kind)),
         link: Arc::new(link),
         certs,
         bmc: crate::bmc::at_host(kind, Arc::clone(&clock)),
@@ -618,23 +619,22 @@ pub fn image_of(own_version: HostkeeperVersion) -> String {
     format!("hostkeeper-{own_version}")
 }
 
-/// The enroller of a host of `kind`: [`GrpcEnroll`] to `endpoint`, the pki directory at `pki`
-/// (its `current` generation is what a renewal presents), the claims of [`host_claims`] (on
-/// Linux the host's files and its BMC behind `/dev/ipmi0`, [`DevIpmi::host`]; on a Mac through
-/// the host's `ioreg`, [`HostIoreg::system`]), on a Mac the managed preferences its device management writes
-/// the enrollment nonce to ([`host_managed`]), the operating
-/// system's entropy, the wall clock for the certificates' validity alone, and the monotonic
-/// clock for the retries. Opening it takes the pki directory's lock and finishes what a crash
-/// left there. `Err` names what refused: the endpoint, the runtime or the pki directory.
+/// The enroller of a host of `kind`: `reach`'s client ([`EnrollReach::client`]), the pki
+/// directory at `pki` (its `current` generation is what a renewal presents), the claims of
+/// [`host_claims`] (on Linux the host's files and its BMC behind `/dev/ipmi0`, [`DevIpmi::host`];
+/// on a Mac through the host's `ioreg`, [`HostIoreg::system`]), on a Mac the managed preferences
+/// its device management writes the enrollment nonce to ([`host_managed`]), the operating
+/// system's entropy, the wall clock for the certificates' validity alone, and the monotonic clock
+/// for the retries. Opening it takes the pki directory's lock and finishes what a crash left
+/// there. `Err` names what refused: the endpoint, the runtime or the pki directory.
 pub fn host_enroller(
-    endpoint: &str,
+    reach: &EnrollReach,
     pki: &Path,
     settings: EnrollSettings,
     kind: PlatformKind,
 ) -> Result<Enroller, String> {
     let store = PkiDir::new(pki);
-    let coordinator = GrpcEnroll::new(endpoint, store.current_paths(), ENROLL_TIMEOUT)
-        .map_err(|error| error.to_string())?;
+    let coordinator = reach.client(store.current_paths(), ENROLL_TIMEOUT)?;
     let ports = hostkeeper_enroll::Ports {
         coordinator: Box::new(coordinator),
         store: Box::new(store),

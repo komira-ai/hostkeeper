@@ -53,16 +53,18 @@
 //! heartbeat the loop sends, on the loop's own worker. Both dial the coordinator's name where its
 //! reach says ([`crate::coordinator_address`]): the addresses it looks up to, the one last
 //! reached (kept in the state directory across a restart), and the config's `coordinator_ip`.
+//! The enrollment loop's client ([`EnrollReach`]) dials through a reach of its own the same way.
 
 use std::io;
 use std::net::SocketAddr;
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use hostkeeper_config::daemon::DaemonConfig;
 use hostkeeper_config::names::Version;
-use hostkeeper_enroll::{Enroller, RETRY_SECS};
+use hostkeeper_enroll::{CurrentPaths, Enroller, GrpcEnroll, RETRY_SECS};
 use hostkeeper_link::HostHealthSource;
 use hostkeeper_link::{
     BmcSource, CertSource, ClientIdentity, CoordinatorLink, Dispatch, FullDiskAccessSource,
@@ -76,7 +78,7 @@ use hostkeeper_observe::command::MAX_STDOUT;
 use hostkeeper_steps::Clock;
 
 use crate::console::ConsoleIssue;
-use crate::coordinator_address::{self, ADDRESS_FILE, host_reach};
+use crate::coordinator_address::{self, ADDRESS_FILE, ReachDial, host_reach};
 use crate::executor::Daemon;
 use crate::facts_file::FactsFile;
 use crate::host_health::HealthKeeper;
@@ -435,6 +437,63 @@ impl DaemonLog {
 impl Log for DaemonLog {
     fn line(&self, text: &str) {
         self.daemon.ctx().log(text);
+    }
+}
+
+/// What the enrollment client of a host dials: the coordinator of its daemon config, through a
+/// reach [`host_reach`] makes over the state directory and a lookup.
+pub struct EnrollReach {
+    config: DaemonConfig,
+    state_dir: PathBuf,
+    lookup: Arc<dyn Lookup>,
+    log: Arc<dyn Log>,
+}
+
+impl EnrollReach {
+    /// The coordinator of `config`, its name looked up through the system's resolver
+    /// ([`coordinator_address::host_lookup`]), remembering the address of [`ADDRESS_FILE`] in
+    /// `state_dir`; the reach logs to `log`.
+    #[must_use]
+    pub fn new(config: &DaemonConfig, state_dir: &Path, log: Arc<dyn Log>) -> EnrollReach {
+        EnrollReach {
+            config: config.clone(),
+            state_dir: state_dir.to_path_buf(),
+            lookup: coordinator_address::host_lookup(),
+            log,
+        }
+    }
+
+    /// The same, its name looked up through `lookup` instead.
+    #[must_use]
+    pub fn looking_up(self, lookup: Arc<dyn Lookup>) -> EnrollReach {
+        EnrollReach { lookup, ..self }
+    }
+
+    /// The enrollment client: [`GrpcEnroll`] to the config's `coordinator`, pinned to its
+    /// `ca_sha256`, renewing with the files of `current`, each connection and call bounded by
+    /// `timeout`, dialed through a [`ReachDial`] over [`TcpDial`] and a new reach (the file read
+    /// now).
+    ///
+    /// # Errors
+    /// What refused, said: the coordinator's address (the reach's or the client's refusal), or
+    /// the client's runtime.
+    pub fn client(&self, current: CurrentPaths, timeout: Duration) -> Result<GrpcEnroll, String> {
+        let reach = host_reach(
+            &self.config,
+            Some(&self.state_dir),
+            Arc::clone(&self.lookup),
+            Arc::clone(&self.log),
+        )
+        .map_err(|error| error.to_string())?;
+        let dial = ReachDial::new(Arc::new(reach), Arc::new(TcpDial));
+        GrpcEnroll::new(
+            self.config.coordinator.as_str(),
+            Arc::new(dial),
+            self.config.ca_sha256.clone(),
+            current,
+            timeout,
+        )
+        .map_err(|error| error.to_string())
     }
 }
 

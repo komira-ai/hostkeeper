@@ -1,148 +1,144 @@
-//! The probe: the certificate chain a coordinator presents, read before anything is sent.
+//! The probe: the CA a coordinator's chain ends in, read before anything is sent.
 //!
-//! It opens a TCP connection, runs the TLS handshake on it with a verifier that accepts every
-//! chain, and drops the connection. No application data is sent on it, and nothing it learns is
-//! trusted: it only gives the enroller the CA the chain ends in, to compare with the pinned
-//! `ca_sha256`. Every call after it verifies the coordinator's certificate against that CA alone
-//! (`grpc.rs`).
+//! Its TLS configuration has one verifier, [`Pinned`], which takes a chain only when the last
+//! certificate of it (the CA it ends in) has the pinned `ca_sha256` and the coordinator's own
+//! certificate chains to that CA alone for the coordinator's name, as a server's; any other chain
+//! is refused, so the dial goes on to the coordinator's next address. The verifier keeps the CA of
+//! the first chain it took, and of the first chain it refused for its CA, for
+//! [`super::GrpcEnroll::presented_ca_der`]. No application data is sent on the connection: the
+//! dial hands it back once the handshake completed, and it is dropped. Every call after it
+//! verifies the coordinator's certificate against that CA alone (`grpc.rs`).
 
-use std::io;
-use std::net::{TcpStream, ToSocketAddrs};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
 
+use hostkeeper_config::daemon::Sha256Hex;
+use rustls::client::WebPkiServerVerifier;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, SignatureScheme};
+use rustls::{
+    CertificateError, ClientConfig, ConfigBuilder, DigitallySignedStruct, RootCertStore,
+    SignatureScheme, WantsVerifier,
+};
 
-/// A verifier that accepts every chain and every handshake signature. It is the probe's only:
-/// the connection it verifies carries no application data.
-#[derive(Debug)]
-struct AcceptAny {
-    schemes: Vec<SignatureScheme>,
+use crate::verify::sha256_hex;
+
+/// The CAs the verifier saw, by the DER of each.
+#[derive(Debug, Default)]
+pub(super) struct Seen {
+    /// The CA of the first chain taken: the pinned one.
+    pub pinned: Option<Vec<u8>>,
+    /// The CA of the first chain refused because its CA is not the pinned one.
+    pub other: Option<Vec<u8>>,
 }
 
-impl ServerCertVerifier for AcceptAny {
+/// Where the verifier keeps what it saw. Clones share it.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Sight(Arc<Mutex<Seen>>);
+
+impl Sight {
+    /// What the verifier saw, leaving nothing.
+    pub fn take(&self) -> Seen {
+        std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Keeps `ca` as the pinned CA, or as another, when none was kept there yet.
+    fn keep(&self, ca: &[u8], pinned: bool) {
+        let mut seen = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let slot = match pinned {
+            true => &mut seen.pinned,
+            false => &mut seen.other,
+        };
+        slot.get_or_insert_with(|| ca.to_vec());
+    }
+}
+
+/// The probe's verifier; see the module documentation.
+#[derive(Debug)]
+struct Pinned {
+    pin: Sha256Hex,
+    provider: Arc<CryptoProvider>,
+    sight: Sight,
+}
+
+impl ServerCertVerifier for Pinned {
     fn verify_server_cert(
         &self,
-        _end_entity: &CertificateDer<'_>,
-        _intermediates: &[CertificateDer<'_>],
-        _server_name: &ServerName<'_>,
-        _ocsp_response: &[u8],
-        _now: UnixTime,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
+        let ca = intermediates.last().unwrap_or(end_entity);
+        if sha256_hex(ca) != self.pin.as_str() {
+            self.sight.keep(ca, false);
+            return Err(rustls::Error::InvalidCertificate(
+                CertificateError::UnknownIssuer,
+            ));
+        }
+        let mut roots = RootCertStore::empty();
+        roots.add_parsable_certificates([ca.clone().into_owned()]);
+        WebPkiServerVerifier::builder_with_provider(Arc::new(roots), Arc::clone(&self.provider))
+            .build()
+            .map_err(|_| rustls::Error::InvalidCertificate(CertificateError::BadEncoding))?
+            .verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)?;
+        self.sight.keep(ca, true);
         Ok(ServerCertVerified::assertion())
     }
 
     fn verify_tls12_signature(
         &self,
-        _message: &[u8],
-        _cert: &CertificateDer<'_>,
-        _dss: &DigitallySignedStruct,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        Ok(HandshakeSignatureValid::assertion())
+        verify_tls12_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
     fn verify_tls13_signature(
         &self,
-        _message: &[u8],
-        _cert: &CertificateDer<'_>,
-        _dss: &DigitallySignedStruct,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        Ok(HandshakeSignatureValid::assertion())
+        verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.schemes.clone()
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
     }
 }
 
-/// The client configuration of the probe: the ring provider, no client certificate, and
-/// [`AcceptAny`].
-fn client_config() -> Result<ClientConfig, rustls::Error> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let schemes = provider
-        .signature_verification_algorithms
-        .supported_schemes();
-    ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map(|builder| {
-            builder
-                .dangerous()
-                .with_custom_certificate_verifier(Arc::new(AcceptAny { schemes }))
-                .with_no_client_auth()
-        })
-}
-
-/// A TCP connection to `host:port`, to the first address that accepts one within `timeout`; each
-/// read and write on it is bounded by `timeout` too. A resolver failure is a host that has no
-/// address to try.
-fn connect(host: &str, port: u16, timeout: Duration) -> io::Result<TcpStream> {
-    let mut failure = io::Error::new(
-        io::ErrorKind::NotFound,
-        format!("{host} has no address that accepted a connection"),
-    );
-    for address in (host, port).to_socket_addrs().into_iter().flatten() {
-        match TcpStream::connect_timeout(&address, timeout) {
-            Ok(stream) => {
-                return stream
-                    .set_read_timeout(Some(timeout))
-                    .and_then(|()| stream.set_write_timeout(Some(timeout)))
-                    .map(|()| stream);
-            }
-            Err(error) => failure = error,
-        }
-    }
-    Err(failure)
-}
-
-/// The certificates the coordinator at `host:port` presents, in the order it sends them (its own
-/// first), after a TLS handshake for `name` that checks nothing.
-pub(super) fn presented_chain(
-    host: &str,
-    port: u16,
-    name: ServerName<'static>,
-    timeout: Duration,
-) -> io::Result<Vec<CertificateDer<'static>>> {
-    chain_by(client_config(), host, port, name, timeout)
-}
-
-/// [`presented_chain`] with the result of making the client configuration given. The connection
-/// is made from it before anything is dialled.
-fn chain_by(
-    config: Result<ClientConfig, rustls::Error>,
-    host: &str,
-    port: u16,
-    name: ServerName<'static>,
-    timeout: Duration,
-) -> io::Result<Vec<CertificateDer<'static>>> {
-    let mut connection = config
-        .and_then(|config| ClientConnection::new(Arc::new(config), name))
-        .map_err(io::Error::other)?;
-    let mut stream = connect(host, port, timeout)?;
-    while connection.is_handshaking() {
-        connection.complete_io(&mut stream)?;
-    }
-    Ok(connection
-        .peer_certificates()
-        .map(<[CertificateDer<'static>]>::to_vec)
-        .unwrap_or_default())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Catches a client configuration that could not be made going unreported, or a coordinator
-    /// being dialled with no configuration to speak TLS with: the error is the configuration's,
-    /// and nothing is connected (the address is one nothing is listening on).
-    #[test]
-    fn a_client_configuration_that_cannot_be_made_is_reported_before_dialling() {
-        let name = ServerName::try_from("127.0.0.1").expect("a name");
-        let failure = rustls::Error::General("no configuration".to_owned());
-        let expected = failure.to_string();
-        let error = chain_by(Err(failure), "127.0.0.1", 1, name, Duration::from_secs(1))
-            .expect_err("no configuration");
-        assert_eq!(error.to_string(), expected);
-    }
+/// The TLS configuration of the probe, from `builder` over `provider`: it takes the chain of the
+/// CA whose SHA-256 is `pin` ([`Pinned`]) and presents no client certificate. Also where its
+/// verifier keeps what it saw.
+pub(super) fn config(
+    pin: &Sha256Hex,
+    provider: Arc<CryptoProvider>,
+    builder: ConfigBuilder<ClientConfig, WantsVerifier>,
+) -> (ClientConfig, Sight) {
+    let sight = Sight::default();
+    let verifier = Pinned {
+        pin: pin.clone(),
+        provider,
+        sight: sight.clone(),
+    };
+    let config = builder
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier))
+        .with_no_client_auth();
+    (config, sight)
 }

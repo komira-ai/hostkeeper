@@ -1,11 +1,12 @@
 //! The heartbeat loop, over the fakes of `hostkeeper_link::testing`, and its links: no wall
-//! clock, and no network but the loopback sockets of `dial` and of the one test of `TcpDial` in
-//! `grpc`.
+//! clock, and no network but the loopback sockets of `dial`, of the one test of `TcpDial` in
+//! `grpc` and of the staged connection in `shares`.
 //! Each module is one subject of the loop or of its links. The JSON link's tests run real TLS over
 //! in-process pipes, with a server thread on the other end (`tls`); `coordinator` puts the real
 //! coordinator's handler behind it; `grpc` runs the gRPC link against the coordinator's listener
 //! code over in-memory streams; `dial` is the test of the blocking transport's socket, on the
-//! loopback address with a port the system chose; `waits` plays the loop's waits from a script.
+//! loopback address with a port the system chose; `shares` is how a call's bound is shared among
+//! the addresses it dials; `waits` plays the loop's waits from a script.
 
 mod bmc;
 mod certs;
@@ -39,6 +40,7 @@ mod remote_login_probe;
 mod repositories;
 mod resend;
 mod serial_console;
+mod shares;
 mod size;
 mod tls;
 mod typed_orders;
