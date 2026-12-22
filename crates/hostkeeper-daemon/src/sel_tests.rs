@@ -1,8 +1,9 @@
 //! The tests of `sel`'s pure parts at their boundaries: the answers of `Get SEL Info` and
 //! `Get SEL Entry` cut short, the three kinds of SEL time and the boundary between them, the
 //! calendar of the raw line across a leap day, a year's end and a century that is not leap, and an
-//! entry's bytes read field by field. Each entry kind is normalized whole in
-//! `sel_normalize_tests.rs`, over the fixtures.
+//! entry's bytes read field by field, and a fan's threshold entries of every offset and direction,
+//! none of them `critical`. Each entry kind is normalized whole in `sel_normalize_tests.rs`, over
+//! the fixtures.
 
 use super::*;
 
@@ -144,4 +145,106 @@ fn a_condition_is_keyed_by_generator_unit_sensor_type_and_offset() {
     assert_eq!(entry(0x20, 0, 0x63, 0x6f, 0x01), "20.0:63:6f:1");
     assert_eq!(entry(0x20, 0, 0x62, 0x0b, 0x01), "20.0:62:0b:1");
     assert_eq!(entry(0x20, 0, 0x62, 0x6f, 0xa2), "20.0:62:6f:2");
+}
+
+/// The fan threshold entry of `kinds.sel` whose event data 1 is `data1` (its offset in the low
+/// nibble), asserted or, with `deassertion`, deasserted: FAN3 (sensor 0x41) of the BMC, decoded
+/// with no SDR names.
+fn fan_entry(data1: u8, deassertion: bool) -> Decoded {
+    let mut bytes = [
+        0x16, 0x00, 0x02, 0xa6, 0xb1, 0x06, 0x6b, 0x20, 0x00, 0x04, 0x04, 0x41, 0x01, data1, 0xff,
+        0xff,
+    ];
+    if deassertion {
+        bytes[12] |= 0x80;
+    }
+    decode(
+        &SelRecord::parse(&bytes).expect("an entry"),
+        &SensorNames::default(),
+    )
+}
+
+/// The part, severity, kind, code and message of `decoded`.
+fn judged(
+    decoded: &Decoded,
+) -> (
+    pb::HardwareComponent,
+    pb::HardwareSeverity,
+    Kind,
+    &str,
+    &str,
+) {
+    (
+        decoded.component,
+        decoded.severity,
+        decoded.kind,
+        decoded.code.as_str(),
+        decoded.message.as_str(),
+    )
+}
+
+/// Proves: a fan below its lower critical threshold (`kinds.sel`'s entry 0x0016, IPMI 2.0 table
+/// 42-2 offset 0x02, event data 1 `0x52`) is a `thermal` `warning` condition `fan_threshold`,
+/// told by its message which threshold it passed.
+///
+/// Catches: a fan that idles at its board's factory lower limit read as a failed fan, a
+/// `critical` record that cordons a healthy host for repair.
+#[test]
+fn a_fan_below_its_lower_critical_threshold_is_a_warning_not_critical() {
+    assert_eq!(
+        judged(&fan_entry(0x52, false)),
+        (
+            pb::HardwareComponent::Thermal,
+            pb::HardwareSeverity::Warning,
+            Kind::Condition,
+            "fan_threshold",
+            "Fan below its lower critical threshold on Fan #0x41",
+        )
+    );
+}
+
+/// Proves: a fan below its lower non-recoverable threshold (`kinds.sel`'s entry 0x0029, offset
+/// 0x04) is a `thermal` `warning` condition `fan_threshold` too.
+///
+/// Catches: the deepest lower fan threshold still read as a failed fan, which cordons its host.
+#[test]
+fn a_fan_below_its_lower_non_recoverable_threshold_is_a_warning_not_critical() {
+    assert_eq!(
+        judged(&fan_entry(0x04, false)),
+        (
+            pb::HardwareComponent::Thermal,
+            pb::HardwareSeverity::Warning,
+            Kind::Condition,
+            "fan_threshold",
+            "Fan below its lower non-recoverable threshold on Fan #0x41",
+        )
+    );
+}
+
+/// Proves: no fan threshold entry is `critical`, of every offset 0x0 to 0xf, asserted and
+/// deasserted: each threshold passed outward (below a lower one, above an upper one, of any
+/// level) is a `warning` `fan_threshold`, each crossed back toward normal an `info`
+/// `bmc_threshold`, each deassertion `info`, and the four offsets past the table `info`.
+///
+/// Catches: any level or direction of a fan reading that could still raise a `critical` record,
+/// the only fan record that would cordon a host.
+#[test]
+fn no_fan_threshold_entry_of_any_level_or_direction_is_critical() {
+    use pb::HardwareSeverity::{Info, Warning};
+    let outward = [0x0, 0x2, 0x4, 0x7, 0x9, 0xb];
+    for offset in 0x0_u8..=0xf {
+        let asserted = fan_entry(offset, false);
+        let expected = if outward.contains(&offset) {
+            (Warning, "fan_threshold")
+        } else {
+            (Info, "bmc_threshold")
+        };
+        assert_eq!(
+            (asserted.severity, asserted.code.as_str()),
+            expected,
+            "offset 0x{offset:x} asserted"
+        );
+        let deasserted = fan_entry(offset, true);
+        assert_eq!(deasserted.severity, Info, "offset 0x{offset:x} deasserted");
+    }
 }

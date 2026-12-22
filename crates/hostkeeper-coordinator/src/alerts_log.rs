@@ -9,7 +9,10 @@
 //! - `hardware_fault`: a record of the component `memory`, `cpu`, `pcie`, `thermal`, `power` or
 //!   `board`, at warning or above, from a source other than the coordinator's own (`coordinator`,
 //!   `baseline`, `operator`, `shutdown`), that is an `event` of the last 7 days or an `asserted`
-//!   one no `deasserted` record is about. The alert's severity is the worst of its records;
+//!   one no `deasserted` record is about. The alert's severity is the worst of its records',
+//!   a fan's record (the codes [`FAN_CODES`]) counting as a warning at most, whatever it was
+//!   stored at: a `fan_failed` record a daemon of an earlier release sent at critical is judged
+//!   as a fan record is now, so it neither cordons its host nor stands as a likely cause;
 //! - `capacity_regressed`: a `capacity_short` record of the source `baseline`, asserted and not
 //!   deasserted;
 //! - `storage_failing`: a record of the component `disk`, whatever the code, read as for
@@ -79,6 +82,13 @@ const WARNING: &str = "warning";
 /// The severity token of a record at critical.
 const CRITICAL: &str = "critical";
 
+/// The codes of a fan's records, which count as a warning at most: `fan_threshold`, a fan past
+/// one of its BMC's thresholds, and `fan_failed`, the code a daemon of an earlier release gave a
+/// fan below its lower critical or non-recoverable threshold, at critical. A board's factory fan
+/// limits do not fit a slow fan that spins down at idle; a cooling failure that matters is told by
+/// temperature (a processor's thermal trip, critical, and the unexpected reboot it causes).
+const FAN_CODES: [&str; 2] = ["fan_failed", "fan_threshold"];
+
 /// What the alerts of host health read beyond the fleet and the ops state, read once per
 /// observation.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -109,6 +119,11 @@ fn rank(token: &str) -> u8 {
     }
 }
 
+/// Whether `record` counts as critical for an alert: it is at critical and is not a fan's.
+fn is_critical(record: &Record) -> bool {
+    record.severity == CRITICAL && !FAN_CODES.contains(&record.code.as_str())
+}
+
 /// The token of `severity`, as a record and an acknowledgement say it.
 pub(crate) fn severity_token(severity: proto::AlertSeverity) -> &'static str {
     if severity == proto::AlertSeverity::Critical {
@@ -129,7 +144,7 @@ struct Finding<'a> {
     newest: &'a Record,
     /// The ids of the records, newest first.
     events: Vec<String>,
-    /// Whether any record is critical.
+    /// Whether any record counts as critical ([`is_critical`]).
     critical: bool,
 }
 
@@ -138,14 +153,14 @@ impl<'a> Finding<'a> {
         Self {
             newest: record,
             events: vec![record.event_id.clone()],
-            critical: record.severity == CRITICAL,
+            critical: is_critical(record),
         }
     }
 
     /// Adds `record`, older than those held.
     fn add(&mut self, record: &Record) {
         self.events.push(record.event_id.clone());
-        self.critical |= record.severity == CRITICAL;
+        self.critical |= is_critical(record);
     }
 }
 

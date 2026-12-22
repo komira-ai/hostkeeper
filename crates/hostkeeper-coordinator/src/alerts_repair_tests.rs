@@ -1,8 +1,8 @@
-//! The repair cordon over a coordinator: which alerts cordon (thermal warnings alone never do),
-//! the run and the note an alert that cordons makes, an observation repeated, a second alert that
-//! joins the run, a host put back and a new alert after it, and a log that could not be read, a
-//! note the log refuses and a change the store refuses. Each coordinator reads a fixed time; none
-//! reads a clock.
+//! The repair cordon over a coordinator: which alerts cordon (thermal and fan warnings alone never
+//! do), the run and the note an alert that cordons makes, an observation repeated, a second alert
+//! that joins the run, a host put back and a new alert after it, and a log that could not be read,
+//! a note the log refuses and a change the store refuses. Each coordinator reads a fixed time;
+//! none reads a clock.
 
 use std::sync::atomic::Ordering;
 
@@ -597,4 +597,89 @@ fn a_repair_turn_put_back_before_it_drained_is_not_cordoned_again_by_its_standin
     assert_eq!(held.len(), 1, "no second repair run");
     assert!(!held[0].holds_for_repair("d1"));
     assert!(!cordoned(&world));
+}
+
+/// A fan record of the BMC's in `d1`'s log, about `subject`, with `code` at `severity`, asserted.
+fn fan(event_id: &str, (code, subject): (&str, &str), severity: &str) -> Record {
+    Record {
+        event_id: event_id.to_owned(),
+        time_unix: UNIX - 300,
+        component: "thermal".to_owned(),
+        subject: subject.to_owned(),
+        severity: severity.to_owned(),
+        state: "asserted".to_owned(),
+        source: "sel".to_owned(),
+        code: code.to_owned(),
+        message: format!("Fan below its lower critical threshold on {subject}"),
+        ..Record::default()
+    }
+}
+
+/// Proves: a host whose only open alerts are of its fans (a `fan_threshold` warning, and a
+/// `fan_failed` record a daemon of the release before stored at critical) has two warning
+/// `hardware_fault` alerts, and no observation of them, however often, stores a repair run, an
+/// audit entry or a note; a critical `cpu_thermal_trip` of the same host still cordons it, with a
+/// reason that names the thermal trip alone.
+///
+/// Catches: a fan idling at its board's factory lower limit, or an old `fan_failed` record still
+/// standing after the update, taking a healthy host out of service; and a real cooling failure,
+/// told by the CPU's thermal trip, no longer cordoning.
+#[test]
+fn fan_alerts_alone_never_cordon_and_a_cpu_thermal_trip_still_does() {
+    let world = world("repair-fans");
+    write(
+        &world,
+        "d1",
+        vec![
+            fan("sel:1", ("fan_failed", "FAN3"), "critical"),
+            fan("sel:2", ("fan_threshold", "FAN4"), "warning"),
+        ],
+    );
+    observe(&world);
+    observe(&world);
+    let mut faults: Vec<(String, Option<proto::AlertSeverity>)> = world
+        .rig
+        .coordinator
+        .observe_alerts()
+        .expect("observed")
+        .into_iter()
+        .map(|one| one.alert)
+        .filter(|alert| alert.subject.kind == AlertKind::HardwareFault)
+        .map(|alert| (alert.subject.finding, alert.said.severity))
+        .collect();
+    faults.sort();
+    let warning = Some(proto::AlertSeverity::Warning);
+    assert_eq!(
+        faults,
+        [
+            ("fan_failed/FAN3".to_owned(), warning),
+            ("fan_threshold/FAN4".to_owned(), warning),
+        ]
+    );
+    assert_eq!(runs(&world), Vec::<Run>::new());
+    assert_eq!(
+        scheduled(world.rig.coordinator.ops.state().audit),
+        Vec::<AuditEntry>::new()
+    );
+    assert_eq!(repair_notes(&world, "d1"), Vec::<Record>::new());
+
+    let trip = crate::alerts_notes::tests::fault(
+        "sel:9",
+        UNIX - 60,
+        ("cpu", "cpu_thermal_trip", "CPU1 Status"),
+        "critical",
+    );
+    write(&world, "d1", vec![trip]);
+    observe(&world);
+    let held = runs(&world);
+    assert_eq!(held.len(), 1);
+    assert_eq!(
+        held[0].reason,
+        "repair: hardware_fault cpu_thermal_trip/CPU1 Status"
+    );
+    let abouts: Vec<String> = repair_notes(&world, "d1")
+        .into_iter()
+        .map(|note| note.about)
+        .collect();
+    assert_eq!(abouts, ["sel:9"]);
 }

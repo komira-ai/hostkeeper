@@ -7,12 +7,14 @@
 //! **Normalized.** A system event entry (record type 0x02) of a sensor type and offset the tables
 //! know takes that offset's part of the machine, code, severity and words; a threshold entry
 //! (event type 0x01) of a temperature is a `warning` (`thermal_critical` past a critical or
-//! non-recoverable threshold, `thermal_threshold` past a non-critical one), a fan past a lower
-//! critical or non-recoverable threshold is `critical` (`fan_failed`), any other threshold
-//! `warning` for a fan and `info` for any other sensor; a generic discrete state, an offset or
-//! a sensor type the tables do not know, and an OEM entry (record types 0xC0 to 0xFF), is `info`,
-//! kept, never dropped. A deassertion (the direction bit of byte 13) is `info`, the end of the
-//! condition its sensor and offset began ([`Decoded::condition`]).
+//! non-recoverable threshold, `thermal_threshold` past a non-critical one), a fan past any
+//! threshold, of any level, is a `warning` (`fan_threshold`): never `critical`, since a board's
+//! factory lower limits do not fit a slow fan that spins down at idle, and a cooling failure that
+//! matters is told by temperature (a processor's thermal trip); any other sensor's threshold is
+//! `info`; a generic discrete state, an offset or a sensor type the tables do not know, and an OEM
+//! entry (record types 0xC0 to 0xFF), is `info`, kept, never dropped. A deassertion (the
+//! direction bit of byte 13) is `info`, the end of the condition its sensor and offset began
+//! ([`Decoded::condition`]).
 //!
 //! **Subject.** The SDR's name of the sensor, its underscores read as spaces (`DIMM_D1` is
 //! `DIMM D1`); with no name, the sensor type and number (`Memory #0x53`); `board` for an OEM
@@ -383,7 +385,6 @@ fn threshold(sensor_type: u8, offset: u8, type_name: &str) -> Meaning {
     let (code, severity) = match sensor_type {
         0x01 if serious => ("thermal_critical", pb::HardwareSeverity::Warning),
         0x01 => ("thermal_threshold", pb::HardwareSeverity::Warning),
-        0x04 if serious && th.lower => ("fan_failed", pb::HardwareSeverity::Critical),
         0x04 => ("fan_threshold", pb::HardwareSeverity::Warning),
         _ => ("bmc_threshold", pb::HardwareSeverity::Info),
     };

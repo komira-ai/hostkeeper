@@ -555,6 +555,10 @@ host's hardware log. A second such alert of the host joins the run's reason. Fro
 offered no other run's turn, and from the order of its repair turn on it is ordered no package
 (`hk hosts get` shows `cordoned_for_repair` for each).
 
+Cooling is judged by temperature: a CPU's thermal trip (`cpu_thermal_trip`) cordons, while a hot sensor
+and a fan past any BMC threshold (`fan_threshold`, or an older daemon's `fan_failed`) are warnings that
+never cordon, since factory fan limits often sit at a slow fan's idle speed and a stopped fan shows as heat.
+
 The turn starts at the host's next heartbeat, whatever its group's batch and `min_serving`, once
 the host runs no package update and its daemon lists `repair` among the kinds it runs on demand
 (`MaintenanceReport.on_demand`, which every daemon that knows the kind sends). Until then it waits
