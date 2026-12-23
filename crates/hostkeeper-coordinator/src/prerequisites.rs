@@ -1,6 +1,6 @@
 //! The host prerequisites: what the coordinator names, for each host group, that its hosts must
-//! have (feature [`FEATURE`], `prerequisites-v1`), and what each daemon reported of them. Today the
-//! one prerequisite is Apple's Command Line Tools for Xcode on a Mac
+//! have (feature [`FEATURE`], `prerequisites-v1`), and what each daemon reported of them: Apple's
+//! Command Line Tools for Xcode on a Mac, and the distribution packages a Linux host installs
 //! (`hostkeeper_wire::prerequisites::Prerequisite`). The file holds no secret.
 //!
 //! `--host-prerequisites-file` is TOML, one table for each host group that needs a prerequisite:

@@ -13,7 +13,7 @@ use hostkeeper_coordinator::config::{Cli, StartError};
 use hostkeeper_wire::prerequisites::digest;
 use support::serve::{Files, build_given, exit_code, flags_of, refusal};
 
-/// The one prerequisite this release knows.
+/// The one prerequisite of a Mac this release knows.
 const XCODE: &str = "xcode-command-line-tools";
 
 /// The arguments of a `serve` that starts, with `--host-prerequisites-file` naming a file of
@@ -73,7 +73,7 @@ fn an_invalid_file_refuses_the_start_naming_the_flag() {
     assert!(matches!(why, StartError::Prerequisites(_)), "{why}");
     assert_eq!(
         why.to_string(),
-        "--host-prerequisites-file: host group mac-build: prerequisite 1 is not a prerequisite this release knows (it knows xcode-command-line-tools)"
+        "--host-prerequisites-file: host group mac-build: prerequisite 1 is not a prerequisite this release knows (it knows crun, fuse3, ipmitool, nftables, uidmap, xcode-command-line-tools, xfsprogs)"
     );
     assert_eq!(exit_code(args), ExitCode::from(1));
 

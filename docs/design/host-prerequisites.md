@@ -1,7 +1,8 @@
 # Host prerequisites
 
 Status: built. The coordinator side is `crates/hostkeeper-coordinator/src/prerequisites.rs`, the
-daemon side `crates/hostkeeper-daemon/src/prerequisites.rs` (with `xcode_clt.rs`), the rules both
+daemon side `crates/hostkeeper-daemon/src/prerequisites.rs` (with `xcode_clt.rs` on a Mac and
+`apt_packages.rs` on Linux), the rules both
 read a set by `crates/hostkeeper-wire/src/prerequisites.rs`, and the wire
 `HeartbeatResponse.prerequisites` and `HeartbeatRequest.prerequisites` of `hostkeeper.agent.v1`
 (feature `prerequisites-v1`).
@@ -30,10 +31,19 @@ version. It looks again every hour and after every start (a macOS update restart
 the daemon), and installs them again when they are gone. A failed install is tried again later and
 later, never in a loop, and raises an alert until it succeeds.
 
+**On Linux.** The distribution's packages the services of a Linux host group need and do not
+`Depends:` on (hostkeeper's apt installer refuses an install that would install another package)
+are host prerequisites too, one name for each package, the name being the package's: `crun`,
+`fuse3`, `ipmitool`, `nftables`, `uidmap` and `xfsprogs`. The daemon of a Linux host of a group
+that lists one installs it with `apt-get` from the host's own distribution archive when it is
+missing, under the daemon's installer lock, and reports it like the Mac's (section 4). No operator
+runs `apt-get` by hand, and no hook runs a second updater of the host's packages: once installed,
+the package is one more package the host's maintenance updates.
+
 **What does not change.** No password, no account name and no sudoers rule is involved anywhere:
-the daemon already runs as root under launchd. A prerequisite is never removed: a set without it,
-or a host moved to a group without it, leaves the host as it is. A Linux host is sent its group's
-set like any host and does nothing for a prerequisite of macOS. Packages, their installs, the
+the daemon already runs as root under launchd or systemd. A prerequisite is never removed: a set
+without it, or a host moved to a group without it, leaves the host as it is. A Linux host does
+nothing for a prerequisite of macOS, and a Mac nothing for one of Linux. Packages, their installs, the
 rollouts and every other part of the heartbeat are as before.
 
 ## 2. The coordinator's file
@@ -42,10 +52,13 @@ rollouts and every other part of the heartbeat are as before.
 # One table per host group; a group that is not listed needs no prerequisite.
 [host-groups."mac-build"]
 prerequisites = ["xcode-command-line-tools"]
+
+[host-groups."linux-build"]
+prerequisites = ["crun", "fuse3", "ipmitool", "nftables", "uidmap", "xfsprogs"]
 ```
 
-- `prerequisites` is an array of names this coordinator knows: today only
-  `xcode-command-line-tools`. A name it does not know is refused, naming the group, the name's place
+- `prerequisites` is an array of names this coordinator knows: `xcode-command-line-tools` (macOS)
+  and `crun`, `fuse3`, `ipmitool`, `nftables`, `uidmap`, `xfsprogs` (Linux). A name it does not know is refused, naming the group, the name's place
   and the names it knows. At most 16 names a group, none twice. A group name follows the host
   group rule. The file is at most 64 KiB and holds nothing but `host-groups`; a group's table holds
   nothing but `prerequisites`.
@@ -79,7 +92,10 @@ coordinator keeps the last report of each host in memory and shows it in the hos
 
 A daemon reads a name it does not know (a newer coordinator's) as `UNKNOWN` and does nothing for
 it, so a set is never refused for a name alone; a coordinator keeps a status value it does not know
-as it came.
+as it came. So the six Linux names, added after the first release of the feature, reach a daemon of
+that release as `UNKNOWN`: it runs nothing for them, holds the set, and installs them once it is
+updated. A coordinator of that release refuses a file that names them, so the coordinator is
+updated before its file names one.
 
 ## 4. The daemon
 
@@ -132,11 +148,34 @@ at most 24 hours. Nothing is tried before then; a success counts the failures ba
 failure is a line of the daemon's log, and the coordinator raises the alert `prerequisite_failed`
 for the host while its last report holds a `FAILED` state. The count and the wait are kept in
 memory: a pass that ends with a prerequisite still `INSTALLING` (a panic of its worker) counts
-as a failure with its wait. A daemon that starts again (after an update of hostkeeper, or a restart of the Mac) looks
+as a failure with its wait. A daemon that starts again (after an update of hostkeeper, or a restart of the host) looks
 once more at its first set.
 
-**Linux.** A Linux daemon (systemd or OpenRC) announces the feature, holds the set and reports
-each name `NOT_APPLICABLE` (or `UNKNOWN`), and runs nothing.
+**The distribution's packages** (`crun`, `fuse3`, `ipmitool`, `nftables`, `uidmap`, `xfsprogs`, on
+Linux under systemd or OpenRC), each the package of its name:
+
+1. *Look.* A host with no `/usr/bin/dpkg-query` has no apt to install from (an OpenRC host on
+   Alpine Linux, a host of another distribution): the look fails with a reason that says so, since
+   the group that names the package expects it. Otherwise
+   `dpkg-query -W -f '${Status} ${Version}\n' <package>`: exit 0 and a line whose status is
+   `install ok installed` is `PRESENT`, the rest of the line the version; any other status (removed
+   with its configuration kept, half installed, never installed) and exit 1 (no such package) are
+   absent; any other exit is a failure.
+2. *Install,* when the look finds it absent: the state is `INSTALLING`; the daemon's installer lock
+   (`installer.lock` beside the packages directory, which every service's install holds) is taken
+   without waiting, so the install never runs beside a service's: a lock held is a failure, tried
+   again after the wait. Then `apt-get install --yes --no-install-recommends <package>` from the
+   host's own sources, its configuration files kept (`--force-confdef`, `--force-confold`), the
+   dpkg lock waited for by apt for the daemon's `--package-lock-wait-secs`; an `apt-get` that found
+   that lock held all the same fails with a reason that says so. Then, still under the installer
+   lock, step 1 must find the package. The package is not held: the host's maintenance updates it
+   like any other.
+3. `dpkg-query` is run as a child with an empty environment and no input, `apt-get` through
+   `/usr/bin/env` with the environment of the maintenance install (a fixed `PATH`,
+   `DEBIAN_FRONTEND=noninteractive`, and needrestart told not to restart anything), each as a child
+   of the daemon and so with its network, which the install needs to reach the archive; each has
+   its output kept to 64 KiB and is killed when it runs past its deadline: 1 minute for
+   `dpkg-query`, 1 hour plus the lock wait for `apt-get`.
 
 ## 5. A reinstalled Mac of the build farm, with no command typed on it
 
@@ -155,6 +194,11 @@ The ordinary tests (no root, no Mac, no network) drive the daemon's logic over s
 that count their calls, an injected clock and a dispatcher that runs each pass at once: a Mac
 without the tools runs the install's steps once and reports `PRESENT`; a Mac with them runs only
 the look; a failed install reports `FAILED`, raises nothing more until its next try and waits twice
-as long after the next failure; a Linux host runs nothing. The coordinator's tests cover the file's
-parsing and reloading, the decision when to send, the report's rules, its showing in `Hosts.Get`
-and the alert. The real `softwareupdate` is not run by any test: it downloads from Apple.
+as long after the next failure; a Linux host missing a package runs one install under the
+installer lock and reports `PRESENT`, one that has it runs only the look, a failed install, a held
+installer lock and a held package manager's lock each report `FAILED` with the normal wait, a host
+with no `dpkg-query` reports `FAILED` naming why, and each platform reports the other's names
+`NOT_APPLICABLE` and runs nothing for them. The coordinator's tests cover the file's parsing
+(each known name read, an unknown one refused) and reloading, the decision when to send, the
+report's rules, its showing in `Hosts.Get` and the alert. The real `softwareupdate` and `apt-get`
+are not run by any test: they download from Apple and from the distribution's archive.

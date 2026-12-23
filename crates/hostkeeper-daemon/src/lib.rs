@@ -108,8 +108,10 @@
 //!   [`ssh_effective`] (what `sshd -T` says and the lockout rules judge of it) and [`ssh_host`] (the
 //!   host's port and its real adapters, Linux's and [`ssh_host_mac`]'s).
 //! - [`prerequisites`]: the host prerequisites the coordinator sends (`prerequisites-v1`), made sure
-//!   of on the host and reported by state in every heartbeat; [`xcode_clt`] is the one there is,
-//!   Apple's Command Line Tools, looked for and installed headless on a Mac.
+//!   of on the host and reported by state in every heartbeat: [`xcode_clt`], Apple's Command Line
+//!   Tools, looked for and installed headless on a Mac, and [`apt_packages`], the distribution's
+//!   packages a Linux host's group names, looked for with `dpkg-query` and installed with
+//!   `apt-get`.
 //! - [`maintenance_facts`]: what the host last found of its maintenance (`maintenance-v1`), looked
 //!   for on a worker once an hour and at once after a maintenance step, and reported in every
 //!   heartbeat to a coordinator that asks; the look reads its [`maintenance_collectors`] (each
@@ -170,6 +172,7 @@
 //! `hostkeeper_steps::Clock`; nothing here reads the wall clock.
 
 pub mod adapters;
+pub mod apt_packages;
 pub mod archive_versions;
 pub mod authorized_keys;
 pub mod auto_install;

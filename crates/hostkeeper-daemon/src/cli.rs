@@ -475,8 +475,10 @@ async fn start_and_serve(
 ///   ([`HostIdentity`], [`IdentityGroup::for_host`]);
 /// - every host keeps the operator keys the coordinator sends in the managed block of its login
 ///   account's `authorized_keys` ([`OperatorKeys::at_host`]);
-/// - every host keeps the host prerequisites the coordinator sends, which a Mac installs and a
-///   Linux host only reports ([`Prerequisites::at_host`]);
+/// - every host keeps the host prerequisites the coordinator sends and installs those of its
+///   platform: a Mac its Command Line Tools, a Linux host its distribution's packages with
+///   `apt-get`, under the installer lock of its repository ports, its dpkg lock waited for the
+///   daemon's `--package-lock-wait-secs` ([`Prerequisites::at_host`]);
 /// - every host reports what it last found of its maintenance ([`maintenance_source`] over
 ///   [`crate::maintenance_collectors::at_host`]): a Linux host under `scope`, from the packages
 ///   `placed.json` records and its package manager, which waits for a held lock for the daemon's
@@ -534,7 +536,12 @@ pub fn host_links(
         ROOT,
     );
     let operator_keys = OperatorKeys::at_host(kind, log.clone());
-    let prerequisites = Prerequisites::at_host(kind, log.clone());
+    let prerequisites = Prerequisites::at_host(
+        kind,
+        &ctx.repository_ports.lock,
+        ctx.repository_ports.lock_wait_secs,
+        log.clone(),
+    );
     let maintenance = maintenance_source(
         daemon,
         kind,

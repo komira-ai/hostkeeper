@@ -4,8 +4,8 @@ fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|name| (*name).to_owned()).collect()
 }
 
-/// Proves every known prerequisite is read back from its own name, and that the one known today
-/// applies to macOS and not to Linux.
+/// Proves every known prerequisite is read back from its own name, and that the Command Line Tools
+/// apply to macOS and not to Linux.
 #[test]
 fn every_known_prerequisite_is_read_from_its_name() {
     for known in KNOWN {
@@ -18,6 +18,62 @@ fn every_known_prerequisite_is_read_from_its_name() {
     assert!(!clt.on_linux());
     assert_eq!(Prerequisite::parse("xcode-command-line-tool"), None);
     assert_eq!(Prerequisite::parse(""), None);
+}
+
+/// The Linux prerequisites by their names on the wire, each the name of its distribution package.
+const LINUX: [(&str, Prerequisite); 6] = [
+    ("crun", Prerequisite::Crun),
+    ("fuse3", Prerequisite::Fuse3),
+    ("ipmitool", Prerequisite::Ipmitool),
+    ("nftables", Prerequisite::Nftables),
+    ("uidmap", Prerequisite::Uidmap),
+    ("xfsprogs", Prerequisite::Xfsprogs),
+];
+
+/// Proves each Linux prerequisite is read from its package's name and named by it again, keeps the
+/// grammar of a name, applies to Linux and not to macOS, and is known; and that a name one letter
+/// off is not one.
+///
+/// Catches: a new name left out of `KNOWN` (the coordinator would refuse it), or one that a Mac
+/// would try to install.
+#[test]
+fn each_linux_prerequisite_is_its_package_name_and_applies_to_linux_only() {
+    for (name, prerequisite) in LINUX {
+        assert_eq!(Prerequisite::parse(name), Some(prerequisite), "{name}");
+        assert_eq!(prerequisite.name(), name);
+        assert!(is_name(name), "{name}");
+        assert!(prerequisite.on_linux(), "{name}");
+        assert!(!prerequisite.on_macos(), "{name}");
+        assert!(KNOWN.contains(&prerequisite), "{name}");
+    }
+    assert_eq!(Prerequisite::parse("crun3"), None);
+    assert_eq!(Prerequisite::parse("fuse"), None);
+}
+
+/// Proves `KNOWN` lists every prerequisite once, in the order of their names, and fits in one set.
+///
+/// Catches: a name added out of order or twice, or a vocabulary larger than a set may hold.
+#[test]
+fn known_is_in_the_order_of_the_names_and_fits_a_set() {
+    let names: Vec<&str> = KNOWN.iter().map(|known| known.name()).collect();
+    let mut sorted = names.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(names, sorted);
+    assert_eq!(
+        names,
+        [
+            "crun",
+            "fuse3",
+            "ipmitool",
+            "nftables",
+            "uidmap",
+            "xcode-command-line-tools",
+            "xfsprogs",
+        ]
+    );
+    let owned: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+    assert_eq!(check_set(&owned), Ok(()));
 }
 
 /// Proves the grammar of a name at each of its edges.
