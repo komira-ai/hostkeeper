@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, PoisonError};
 
-use super::{AuditEntry, OpsError, OpsState, OpsStore, UnixClock};
+use super::{AuditEntry, OpsError, OpsState, OpsStore};
 use crate::audit_file::Appender;
 use crate::store::{BackendError, Fake, Files, OpsWriter};
 
@@ -13,12 +13,6 @@ impl OpsStore {
         let mut all = Vec::new();
         self.audit_each(&mut |entry| all.push(entry))?;
         Ok(all)
-    }
-
-    /// The store with `unix` as its clock for the audit.
-    pub(crate) fn with_unix(mut self, unix: UnixClock) -> Self {
-        self.unix = unix;
-        self
     }
 
     /// A store over `state` on `fake`, which holds `state` as committed: the in-process tests'

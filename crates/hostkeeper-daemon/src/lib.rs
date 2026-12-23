@@ -56,6 +56,9 @@
 //! - [`kernel_sources`]: the kernel's evidence of hardware faults on a Linux host, its log
 //!   ([`kernel_log`]) and its files ([`kernel_files`]), read every minute into the hardware records
 //!   its heartbeats report ([`host_health`]).
+//! - [`sel_source`]: the BMC's event log, read every minute on a Linux host through [`ipmi`]'s
+//!   port into hardware event records held in the daemon's health state ([`host_health`]); public
+//!   so that a test of the whole daemon reads a fake BMC through the real reader.
 //! - [`rasdaemon`]: rasdaemon's database, read every minute on a Linux host into hardware event
 //!   records held in the daemon's health state ([`host_health`]), through a reader of the SQLite
 //!   file format that takes no lock and writes nothing ([`sqlite_read`]).
@@ -270,7 +273,7 @@ pub mod run_units;
 mod sdr;
 pub mod seed;
 mod sel;
-mod sel_source;
+pub mod sel_source;
 mod sel_tables;
 pub mod selfupdate;
 pub mod serial_baseline;

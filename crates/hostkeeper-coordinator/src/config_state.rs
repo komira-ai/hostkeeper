@@ -529,6 +529,20 @@ pub(super) fn unhealthy_of(
     }
 }
 
+impl Coordinator {
+    /// `self` keeping its hardware event log, its hosts' capacity baselines and when their
+    /// services became unhealthy in the files beside the state file `state_file`, where a start
+    /// over files with no database keeps them ([`with_side_stores`]), so that a coordinator
+    /// started again on that file reads them back. A coordinator built in a test of another
+    /// crate, rather than from the flags of `serve`, keeps them in memory without it.
+    #[must_use]
+    pub fn with_health_files(self, state_file: &Path) -> Self {
+        self.with_hardware_log(hardware_log_of(None, Some(state_file)))
+            .with_baselines(baselines_of(None, Some(state_file)))
+            .with_unhealthy_store(unhealthy_of(None, Some(state_file)))
+    }
+}
+
 /// The thresholds of the alerts `flags` name: `--alert-silent-host-secs`,
 /// `--alert-cert-window-secs`, `--alert-unhealthy-secs`, `--alert-restarts` and
 /// `--alert-cause-window-secs`.

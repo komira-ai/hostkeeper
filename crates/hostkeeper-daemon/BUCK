@@ -3,7 +3,7 @@ load("//:buildrules.bzl", "cargo_package")
 # The Linux farm compiles out this member's code and tests under cfg(target_os = "macos"); release.yml's job macos-test runs them on a Mac (docs/farm.md).
 
 # What this package reads beyond src/, tests/ and build.rs, which a Buck2 action sees only when
-# declared (a unit sees its own src/, tests/ or build.rs alone). Tests share the installer's fakes (`#[path]`) and read the kernel, maintenance, rasdaemon, SEL and SDR fixtures, the packaging, hello's package, the README they are held to and the Mac's boot id fixture of hostkeeper-launchd.
+# declared (a unit sees its own src/, tests/ or build.rs alone). Tests share the installer's fakes (`#[path]`) and read the kernel, maintenance, rasdaemon, SEL and SDR fixtures, the packaging, hello's package, the README they are held to, the Mac's boot id fixture of hostkeeper-launchd and the console's fixture of the incident's alerts (hostkeeper-ui-tests), which the incident replay compares with the gateway's answer.
 cargo_package(
     path = ".",
     extra_srcs = [
@@ -20,6 +20,7 @@ cargo_package(
         "//crates/hostkeeper-install:tests/support",
         "//crates/hostkeeper-launchd:tests/fixtures/sysctl-bootsessionuuid.txt",
         "//crates/hostkeeper-steps:tests/fixtures/kbf-v0.0.64",
+        "//crates/hostkeeper-ui-tests:tests/fixtures/incident_alerts.json",
         "//examples/hello:package",
     ],
 )

@@ -238,7 +238,8 @@ fn verdict(result: &OrderResult) -> Option<pb::UpdateResult> {
 }
 
 /// The loop's heartbeat as the request `Coordinator.Heartbeat` carries: the features and the
-/// installers announced, every service with its installer, and the maintenance report.
+/// installers announced, every service with its installer and its health's reason, body and
+/// restarts, the maintenance report and the host's health.
 pub fn request_of(beat: &Heartbeat) -> pb::HeartbeatRequest {
     pb::HeartbeatRequest {
         installers: beat.installers.clone(),
@@ -278,12 +279,16 @@ pub fn request_of(beat: &Heartbeat) -> pb::HeartbeatRequest {
                 }),
                 record_try: facts.record_try,
                 installer: facts.installer.clone(),
+                health_reason: facts.health_reason.clone(),
+                health_body: facts.health_body.clone(),
+                restarts: facts.restarts.clone(),
                 ..pb::ServiceBeat::default()
             })
             .collect(),
         sent_unix: Some(beat.sent_unix),
         trusted_root_reason: pb::TrustedRootReason::Unspecified.into(),
         maintenance: beat.maintenance.clone(),
+        health: beat.health.clone(),
         ..pb::HeartbeatRequest::default()
     }
 }

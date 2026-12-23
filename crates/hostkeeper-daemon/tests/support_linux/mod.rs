@@ -19,7 +19,11 @@
 //!
 //! A reboot boots the fake host into a new boot id with the newest kernel running and
 //! `run/reboot-required` gone.
-#![allow(dead_code, reason = "each test binary uses part of the shared support")]
+#![allow(
+    dead_code,
+    unused_imports,
+    reason = "each test binary uses part of the shared support, its re-exports among it"
+)]
 
 use std::fs;
 use std::path::Path;
