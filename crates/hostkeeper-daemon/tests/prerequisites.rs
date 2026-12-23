@@ -9,9 +9,10 @@ mod support;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use hostkeeper_daemon::apt_packages::{AptPackages, AptPorts, DPKG_QUERY};
 use hostkeeper_daemon::executor::Daemon;
 use hostkeeper_daemon::links::Links;
-use hostkeeper_daemon::prerequisites::Prerequisites;
+use hostkeeper_daemon::prerequisites::{HostSteps, Prerequisites};
 use hostkeeper_daemon::xcode_clt::{CommandLineTools, DEVELOPER_DIR, FileCheck, Ports};
 use hostkeeper_launchd::{FakeLaunchctl, LaunchctlOutput};
 use hostkeeper_link::testing::{
@@ -27,6 +28,7 @@ use support::{OWN, Rig, config};
 
 const NAME: &str = "xcode-command-line-tools";
 const VERSION: &str = "15.3.0.0.1.1708646388";
+const CRUN_VERSION: &str = "1.14.1-1";
 
 /// A dispatcher that runs each job where it is started.
 struct Inline;
@@ -79,12 +81,75 @@ fn mac(marker: PathBuf) -> (Arc<Prerequisites>, FakeLaunchctl) {
         marker,
     });
     let sink = Prerequisites::new(
-        Some(tools),
+        HostSteps::Macos(tools),
         Arc::new(FakeClock::new(2_000_000_000, 7)),
         Arc::new(Inline),
         Arc::new(RecordingLog::default()),
     );
     (Arc::new(sink), pkgutil)
+}
+
+/// A disk with `dpkg-query` on it: a Debian or Ubuntu host.
+struct WithDpkgQuery;
+
+impl FileCheck for WithDpkgQuery {
+    fn is_file(&self, path: &Path) -> bool {
+        path == Path::new(DPKG_QUERY)
+    }
+}
+
+/// A Linux host without `crun` whose `apt-get install` installs it, over scripted programs, its
+/// installer lock under `lock`, and the fakes behind `dpkg-query` and `env`.
+fn linux(lock: PathBuf) -> (Arc<Prerequisites>, FakeLaunchctl, FakeLaunchctl) {
+    let query = FakeLaunchctl::new();
+    let look = words(&["-W", "-f", "${Status} ${Version}\\n", "crun"]);
+    query.then(
+        &look,
+        Ok(LaunchctlOutput::exit(
+            1,
+            "dpkg-query: no packages found matching crun\n",
+        )),
+    );
+    query.always(
+        &look,
+        Ok(LaunchctlOutput::success(&format!(
+            "install ok installed {CRUN_VERSION}\n"
+        ))),
+    );
+    let install = FakeLaunchctl::new();
+    let mut args = words(&[
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "DEBIAN_FRONTEND=noninteractive",
+        "NEEDRESTART_SUSPEND=1",
+        "NEEDRESTART_MODE=l",
+        "/usr/bin/apt-get",
+        "-o",
+        "DPkg::Lock::Timeout=300",
+        "-o",
+        "Dpkg::Options::=--force-confdef",
+        "-o",
+        "Dpkg::Options::=--force-confold",
+        "-qq",
+        "install",
+        "--yes",
+        "--no-install-recommends",
+    ]);
+    args.push("crun".to_owned());
+    install.always(&args, Ok(LaunchctlOutput::success("")));
+    let packages = AptPackages::new(AptPorts {
+        query: Box::new(query.clone()),
+        install: Box::new(install.clone()),
+        files: Box::new(WithDpkgQuery),
+        lock,
+        lock_wait_secs: 300,
+    });
+    let sink = Prerequisites::new(
+        HostSteps::Linux(packages),
+        Arc::new(FakeClock::new(2_000_000_000, 7)),
+        Arc::new(Inline),
+        Arc::new(RecordingLog::default()),
+    );
+    (Arc::new(sink), query, install)
 }
 
 /// A heartbeat loop over a daemon on `rig` whose links hold `prerequisites`, and its link.
@@ -159,19 +224,16 @@ fn a_host_makes_sure_of_the_set_of_a_reply_and_reports_it() {
     assert_eq!(pkgutil.calls().len(), 1);
 }
 
-/// Proves a Linux host's sink announces the feature, holds the set and reports each name not
+/// Proves a Linux host's sink announces the feature, holds the set, installs the `crun` it lacks
+/// once before the beat that reports it present with its version, reports the Mac's name not
 /// applicable, and a set it refuses is reported with the digest and the reason in the next beat.
 #[test]
-fn a_linux_host_reports_not_applicable_and_refuses_a_broken_set() {
+fn a_linux_host_installs_its_package_reports_the_macs_name_not_applicable_and_refuses_a_broken_set()
+{
     let rig = Rig::new("prerequisites-linux");
-    let sink = Prerequisites::new(
-        None,
-        Arc::new(FakeClock::new(2_000_000_000, 7)),
-        Arc::new(Inline),
-        Arc::new(RecordingLog::default()),
-    );
-    let (mut heartbeater, link) = host(&rig, Some(Arc::new(sink)));
-    let held = set(&[NAME]);
+    let (sink, query, install) = linux(rig.scratch.path().join("installer.lock"));
+    let (mut heartbeater, link) = host(&rig, Some(sink));
+    let held = set(&["crun", NAME]);
     answer_with(&link, &held, 1);
     let bad = PushedPrerequisites {
         digest: "f".repeat(64),
@@ -188,7 +250,12 @@ fn a_linux_host_reports_not_applicable_and_refuses_a_broken_set() {
     let beats = link.beats();
     let report = beats[1].prerequisites.as_ref().expect("a report");
     assert_eq!(report.digest, held.digest);
-    assert_eq!(report.states[0].status, PrerequisiteStatus::NotApplicable);
+    assert_eq!(report.states[0].name, "crun");
+    assert_eq!(report.states[0].status, PrerequisiteStatus::Present);
+    assert_eq!(report.states[0].version, CRUN_VERSION);
+    assert_eq!(report.states[1].status, PrerequisiteStatus::NotApplicable);
+    assert_eq!(query.calls().len(), 2);
+    assert_eq!(install.calls().len(), 1);
     let report = beats[2].prerequisites.as_ref().expect("a report");
     assert_eq!(report.digest, held.digest);
     assert_eq!(

@@ -1,8 +1,9 @@
 //! The host's prerequisites (`prerequisites-v1`): the [`PrerequisitesSink`] of the daemon's
 //! heartbeat loop. The coordinator sends the set of the host's group whole, and this makes sure of
-//! each prerequisite of it that applies to the host's platform: today one, the Command Line Tools
-//! of a Mac ([`crate::xcode_clt`]). Linux hosts, under systemd and OpenRC, hold the set and run
-//! nothing.
+//! each prerequisite of it that applies to the host's platform: on a Mac the Command Line Tools
+//! ([`crate::xcode_clt`]), on a Linux host, under systemd or OpenRC, the distribution's packages
+//! its group names ([`crate::apt_packages`]), each looked at and installed by the steps of its
+//! platform ([`HostSteps`]).
 //!
 //! **A set** ([`Prerequisites::apply`]) is held when its digest is the digest of its names
 //! (`hostkeeper_wire::prerequisites`) and the names keep the rules of a set; otherwise it is
@@ -24,6 +25,7 @@
 //! back to 0. The count and the wait are kept in memory only. Every outcome is a line of the
 //! daemon's log.
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use hostkeeper_launchd::PlatformKind;
@@ -34,6 +36,7 @@ use hostkeeper_link::{
 };
 use hostkeeper_wire::prerequisites::{self as rules, Prerequisite};
 
+use crate::apt_packages::AptPackages;
 use crate::unix_clock::SystemUnixClock;
 use crate::xcode_clt::CommandLineTools;
 
@@ -64,9 +67,44 @@ struct State {
     running: bool,
 }
 
+/// The steps that look at and install a prerequisite, one kind for each platform.
+pub enum HostSteps {
+    /// A Mac's: the Command Line Tools, the one prerequisite of macOS.
+    Macos(CommandLineTools),
+    /// A Linux host's, under systemd or OpenRC: each prerequisite is a distribution package of
+    /// its name.
+    Linux(AptPackages),
+}
+
+impl HostSteps {
+    /// Whether `prerequisite` applies to this platform.
+    fn applies(&self, prerequisite: Prerequisite) -> bool {
+        match self {
+            HostSteps::Macos(_) => prerequisite.on_macos(),
+            HostSteps::Linux(_) => prerequisite.on_linux(),
+        }
+    }
+
+    /// The version of the prerequisite `name` when it is on the host, `None` when it is not.
+    fn check(&self, name: &str) -> Result<Option<String>, String> {
+        match self {
+            HostSteps::Macos(tools) => tools.check().map_err(|error| error.to_string()),
+            HostSteps::Linux(packages) => packages.check(name).map_err(|error| error.to_string()),
+        }
+    }
+
+    /// Installs the prerequisite `name` and returns its version.
+    fn install(&self, name: &str, log: &dyn Log) -> Result<String, String> {
+        match self {
+            HostSteps::Macos(tools) => tools.install(log).map_err(|error| error.to_string()),
+            HostSteps::Linux(packages) => packages.install(name).map_err(|error| error.to_string()),
+        }
+    }
+}
+
 struct Inner {
-    /// The Mac's steps; none on a Linux host.
-    tools: Option<Arc<CommandLineTools>>,
+    /// The steps of the host's platform.
+    steps: Arc<HostSteps>,
     clock: Arc<dyn UnixClock>,
     dispatch: Arc<dyn Dispatch>,
     log: Arc<dyn Log>,
@@ -106,18 +144,18 @@ impl Drop for Running {
 }
 
 impl Prerequisites {
-    /// The sink of a Mac when `tools` is given, of a Linux host when not, over `clock` and `log`,
-    /// whose passes run on `dispatch`.
+    /// The sink of the platform of `steps`, over `clock` and `log`, whose passes run on
+    /// `dispatch`.
     #[must_use]
     pub fn new(
-        tools: Option<CommandLineTools>,
+        steps: HostSteps,
         clock: Arc<dyn UnixClock>,
         dispatch: Arc<dyn Dispatch>,
         log: Arc<dyn Log>,
     ) -> Prerequisites {
         Prerequisites {
             inner: Arc::new(Inner {
-                tools: tools.map(Arc::new),
+                steps: Arc::new(steps),
                 clock,
                 dispatch,
                 log,
@@ -126,17 +164,25 @@ impl Prerequisites {
         }
     }
 
-    /// The sink of a host of `kind`: on Linux, under systemd or OpenRC, one that runs nothing; on a
-    /// Mac, one over the Mac's own programs. Its clock is the host's, and each pass runs on a
-    /// thread of its own.
+    /// The sink of a host of `kind`, over the host's own programs: on Linux, under systemd or
+    /// OpenRC, the distribution's packages, installed under the installer lock `lock` with the
+    /// dpkg lock waited for at most `lock_wait_secs` ([`AptPackages::at_host`]); on a Mac, the
+    /// Command Line Tools. Its clock is the host's, and each pass runs on a thread of its own.
     #[must_use]
-    pub fn at_host(kind: PlatformKind, log: Arc<dyn Log>) -> Prerequisites {
-        let tools = match kind {
-            PlatformKind::Linux | PlatformKind::Openrc => None,
-            PlatformKind::Macos => Some(CommandLineTools::at_host()),
+    pub fn at_host(
+        kind: PlatformKind,
+        lock: &Path,
+        lock_wait_secs: u64,
+        log: Arc<dyn Log>,
+    ) -> Prerequisites {
+        let steps = match kind {
+            PlatformKind::Linux | PlatformKind::Openrc => {
+                HostSteps::Linux(AptPackages::at_host(lock, lock_wait_secs))
+            }
+            PlatformKind::Macos => HostSteps::Macos(CommandLineTools::at_host()),
         };
         Prerequisites::new(
-            tools,
+            steps,
             Arc::new(SystemUnixClock),
             Arc::new(ThreadDispatch),
             log,
@@ -146,9 +192,7 @@ impl Prerequisites {
     /// Starts a pass when one is due and none is running.
     fn start_if_due(&self) {
         let inner = &self.inner;
-        let Some(tools) = inner.tools.clone() else {
-            return;
-        };
+        let steps = Arc::clone(&inner.steps);
         let now = inner.clock.unix_secs();
         {
             let mut state = inner.state();
@@ -160,7 +204,7 @@ impl Prerequisites {
         let running = Running(Arc::clone(inner));
         let worker = Arc::clone(inner);
         inner.dispatch.start(Box::new(move || {
-            worker.pass(&tools);
+            worker.pass(&steps);
             drop(running);
         }));
     }
@@ -173,11 +217,7 @@ impl Inner {
 
     /// Whether a prerequisite of this host's platform applies here.
     fn applies(&self, prerequisite: Prerequisite) -> bool {
-        if self.tools.is_some() {
-            prerequisite.on_macos()
-        } else {
-            prerequisite.on_linux()
-        }
+        self.steps.applies(prerequisite)
     }
 
     /// The state a name starts in.
@@ -246,9 +286,9 @@ impl Inner {
     }
 
     /// Looks at each prerequisite that is due, one after the other, and installs what is missing.
-    fn pass(&self, tools: &CommandLineTools) {
+    fn pass(&self, steps: &HostSteps) {
         while let Some(name) = self.next_due() {
-            let outcome = self.make_sure(tools, &name);
+            let outcome = self.make_sure(steps, &name);
             self.finish(&name, outcome);
         }
     }
@@ -261,16 +301,16 @@ impl Inner {
     }
 
     /// The version of the prerequisite `name` once it is on the host, or why it could not be made
-    /// so. Only the prerequisites that apply to a Mac are asked for.
-    fn make_sure(&self, tools: &CommandLineTools, name: &str) -> Result<String, String> {
-        if let Some(version) = tools.check().map_err(|error| error.to_string())? {
+    /// so. Only the prerequisites that apply to the host's platform are asked for.
+    fn make_sure(&self, steps: &HostSteps, name: &str) -> Result<String, String> {
+        if let Some(version) = steps.check(name)? {
             return Ok(version);
         }
         self.log.line(&format!(
             "host prerequisites: {name} is not on the host, installing it"
         ));
         self.set_installing(name);
-        tools.install(&*self.log).map_err(|error| error.to_string())
+        steps.install(name, &*self.log)
     }
 
     /// Shows the prerequisite `name` as being installed.
@@ -381,3 +421,7 @@ impl PrerequisitesSink for Prerequisites {
 #[cfg(test)]
 #[path = "prerequisites_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "prerequisites_linux_tests.rs"]
+mod linux_tests;
