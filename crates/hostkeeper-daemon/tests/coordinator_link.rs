@@ -9,7 +9,7 @@ mod support;
 mod support_apt;
 
 use std::fs;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroU64;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -24,6 +24,9 @@ use hostkeeper_coordinator::service::Coordinator;
 use hostkeeper_daemon::Daemon;
 use hostkeeper_daemon::cli::host_links;
 use hostkeeper_daemon::coordinator_address::ADDRESS_FILE;
+use hostkeeper_daemon::keep_dhcp::{
+    DROP_IN, DROP_IN_NAME, KeepDhcp, KeepDhcpPaths, RouteError, RouteLookup,
+};
 use hostkeeper_daemon::links::{HostLink, coordinator_link};
 use hostkeeper_launchd::PlatformKind;
 use hostkeeper_link::testing::RecordingLog;
@@ -581,6 +584,76 @@ fn the_host_link_keeps_the_address_it_reached_in_the_state_directory() {
              or directory (os error 2)",
             missing.join(ADDRESS_FILE).display()
         )]
+    );
+}
+
+/// A route lookup that answers `lo` and records the addresses it was asked for.
+#[derive(Default)]
+struct LoopbackRoute(Mutex<Vec<IpAddr>>);
+
+impl RouteLookup for LoopbackRoute {
+    fn interface(&self, addr: IpAddr) -> Result<String, RouteError> {
+        self.0.lock().expect("the asked").push(addr);
+        Ok("lo".to_owned())
+    }
+}
+
+/// Catches a keep-DHCP drop-in written for a port the daemon guessed, or never looked at from
+/// the heartbeat loop: the shipped link given a keeper has it look the route up to the address its
+/// heartbeat reached the coordinator at (the listener's loopback address), and the drop-in goes
+/// under netplan's file of the interface the route leaves by, on a scratch root.
+#[test]
+fn the_host_link_keeps_the_drop_in_for_the_port_its_heartbeat_reached_the_coordinator_by() {
+    let ca = Ca::new("hostkeeper test ca");
+    let listening = Listening::new("keep-dhcp-coordinator", &ca);
+    let rig = Rig::new("keep-dhcp-daemon");
+    let files = files_under(rig.scratch.path());
+    enroll(&files.pki, &ca.host(), &ca);
+    let root = rig.scratch.path().join("root");
+    let paths = KeepDhcpPaths::under(&root);
+    let network = paths.generated.join("10-netplan-lo.network");
+    fs::create_dir_all(&paths.generated).expect("netplan's directory");
+    fs::write(&network, "[Match]\nName=lo\n").expect("netplan's file of lo");
+    let route = Arc::new(LoopbackRoute::default());
+    let kept_log = Arc::new(RecordingLog::default());
+    let keeper = KeepDhcp::new(
+        paths.clone(),
+        route.clone(),
+        rustix::process::geteuid().as_raw(),
+        Arc::new(hostkeeper_link::testing::FakeClock::new(0, 0)),
+        kept_log.clone(),
+    );
+    let link = HostLink::new(
+        listening.config(&ca),
+        files.pki.clone(),
+        rig.state.clone(),
+        Arc::new(SystemLookup),
+        rig.clock.clone(),
+        Arc::new(RecordingLog::default()),
+    )
+    .keeping_dhcp(Some(Arc::new(keeper)));
+
+    assert!(
+        link.heartbeat(&identity_of(&ca.host()), &bare_beat())
+            .is_ok()
+    );
+
+    let ip: IpAddr = "127.0.0.1".parse().expect("an address");
+    assert_eq!(*route.0.lock().expect("the asked"), [ip]);
+    let drop_in = paths
+        .admin
+        .join("10-netplan-lo.network.d")
+        .join(DROP_IN_NAME);
+    assert_eq!(fs::read_to_string(&drop_in).expect("the drop-in"), DROP_IN);
+    assert_eq!(
+        kept_log.lines(),
+        [
+            format!("keep_dhcp lo: wrote {}", drop_in.display()),
+            format!(
+                "keep_dhcp lo: the coordinator is reached by lo; its keep-DHCP drop-in is {}",
+                drop_in.display()
+            ),
+        ]
     );
 }
 

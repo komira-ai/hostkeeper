@@ -83,6 +83,7 @@ use crate::executor::Daemon;
 use crate::facts_file::FactsFile;
 use crate::host_health::HealthKeeper;
 use crate::host_identity::HostIdentity;
+use crate::keep_dhcp::KeepDhcp;
 use crate::link_adapters::{
     DaemonHalts, DaemonMaintain, DaemonObserver, DaemonOrders, DaemonRecords, DaemonRenewal,
     NoTrustedRoot,
@@ -537,7 +538,9 @@ pub fn coordinator_link(
 /// be made and dropped.
 ///
 /// After each heartbeat, an address the reach reached that is not the one the file holds is
-/// written to it; a write that fails is logged, once for that address.
+/// written to it; a write that fails is logged, once for that address. A link given a keep-DHCP
+/// drop-in ([`HostLink::keeping_dhcp`]) then has it look at the address last reached
+/// ([`crate::keep_dhcp`]), whatever the heartbeat came to.
 ///
 /// A link that cannot be made leaves that heartbeat unsent, as [`LinkError::Transport`] of the
 /// kind [`io::ErrorKind::Other`]; why ([`GrpcLinkError`]) is logged once, and again when it
@@ -549,6 +552,7 @@ pub struct HostLink {
     lookup: Arc<dyn Lookup>,
     clock: Arc<dyn Clock>,
     log: Arc<dyn Log>,
+    keep_dhcp: Option<Arc<KeepDhcp>>,
     state: Mutex<Made>,
 }
 
@@ -585,7 +589,19 @@ impl HostLink {
             lookup,
             clock,
             log,
+            keep_dhcp: None,
             state: Mutex::new(Made::default()),
+        }
+    }
+
+    /// The same link, with `keeper` looking after each heartbeat at the address the link last
+    /// reached the coordinator at ([`crate::keep_dhcp::at_host`]: a Linux host's under systemd,
+    /// none elsewhere).
+    #[must_use]
+    pub fn keeping_dhcp(self, keeper: Option<Arc<KeepDhcp>>) -> HostLink {
+        HostLink {
+            keep_dhcp: keeper,
+            ..self
         }
     }
 
@@ -629,6 +645,9 @@ impl HostLink {
                     self.state_dir.join(ADDRESS_FILE).display()
                 ));
             }
+        }
+        if let Some(keeper) = &self.keep_dhcp {
+            keeper.after_heartbeat(linked.reach.remembered().map(|addr| addr.ip()));
         }
         answer
     }

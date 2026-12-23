@@ -487,6 +487,8 @@ async fn start_and_serve(
 ///   Xcodes, its update account and its device-management conflicts;
 /// - every heartbeat of a Linux host reports its BMC's address and MAC, read through
 ///   `/dev/ipmi0` ([`crate::bmc::at_host`]);
+/// - after each heartbeat of a Linux host under systemd, the keep-DHCP drop-in is kept for the
+///   port the heartbeat link reaches the coordinator by ([`crate::keep_dhcp::at_host`]);
 /// - when `files` names a console, the enrollment loop writes its issue file, naming the daemon
 ///   config's `coordinator`, and has the gettys redraw by running its agetty with `--reload` as
 ///   a child process, its output read to [`AGETTY_OUTPUT_CAP`] and bounded by
@@ -527,7 +529,12 @@ pub fn host_links(
         crate::coordinator_address::host_lookup(),
         Arc::clone(&ctx.clock),
         log.clone(),
-    );
+    )
+    .keeping_dhcp(crate::keep_dhcp::at_host(
+        kind,
+        Arc::new(SystemUnixClock),
+        log.clone(),
+    ));
     let certs = Arc::new(PkiCertSource::new(&files.pki, log.clone()));
     let identity = HostIdentity::new(
         certs.clone(),

@@ -62,6 +62,9 @@
 //! - [`rasdaemon`]: rasdaemon's database, read every minute on a Linux host into hardware event
 //!   records held in the daemon's health state ([`host_health`]), through a reader of the SQLite
 //!   file format that takes no lock and writes nothing ([`sqlite_read`]).
+//! - [`keep_dhcp`]: the keep-DHCP networkd drop-in a Linux host under systemd keeps for the port
+//!   its heartbeats reach the coordinator by, whatever its name, written in
+//!   `/etc/systemd/network/10-netplan-<port>.network.d/` after a heartbeat, every ten minutes.
 //! - [`serial_baseline`]: the serial console baseline (the GRUB file, the getty's drop-in and the
 //!   getty) a Linux host whose config names a `serial_console` keeps, looked at every ten minutes
 //!   and reported in its heartbeats as `applied`, `reboot_pending`, `failed` or `unsupported`.
@@ -205,6 +208,7 @@ pub mod installed;
 pub mod installers;
 pub mod ipmi;
 pub mod keep_awake;
+pub mod keep_dhcp;
 pub mod kernel_files;
 pub mod kernel_log;
 pub mod kernel_sources;
