@@ -611,7 +611,7 @@ fn the_host_link_keeps_the_drop_in_for_the_port_its_heartbeat_reached_the_coordi
     enroll(&files.pki, &ca.host(), &ca);
     let root = rig.scratch.path().join("root");
     let paths = KeepDhcpPaths::under(&root);
-    let network = paths.generated.join("10-netplan-lo.network");
+    let network = paths.generated.join(format!("10-netplan-{}.network", "lo"));
     fs::create_dir_all(&paths.generated).expect("netplan's directory");
     fs::write(&network, "[Match]\nName=lo\n").expect("netplan's file of lo");
     let route = Arc::new(LoopbackRoute::default());
@@ -642,7 +642,7 @@ fn the_host_link_keeps_the_drop_in_for_the_port_its_heartbeat_reached_the_coordi
     assert_eq!(*route.0.lock().expect("the asked"), [ip]);
     let drop_in = paths
         .admin
-        .join("10-netplan-lo.network.d")
+        .join(format!("10-netplan-{}.network.d", "lo"))
         .join(DROP_IN_NAME);
     assert_eq!(fs::read_to_string(&drop_in).expect("the drop-in"), DROP_IN);
     assert_eq!(
