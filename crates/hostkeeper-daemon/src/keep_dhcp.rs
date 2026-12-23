@@ -36,12 +36,6 @@
 //! heartbeat: each file written or removed, and what the look came to when that changes (the port
 //! and its drop-in, or why nothing is written; a failure as an error).
 
-#![allow(
-    dead_code,
-    unused_imports,
-    reason = "the tests come first: this stub writes nothing, and the next commit builds the module"
-)]
-
 use std::fs;
 use std::io;
 use std::net::IpAddr;
@@ -128,11 +122,34 @@ impl IpRoute {
 
 impl RouteLookup for IpRoute {
     fn interface(&self, addr: IpAddr) -> Result<String, RouteError> {
-        let _ = (&self.ip, &self.runner);
-        Err(RouteError {
-            command: addr.to_string(),
-            why: "not built yet".to_owned(),
-        })
+        let argv = [
+            self.ip.display().to_string(),
+            "route".to_owned(),
+            "get".to_owned(),
+            addr.to_string(),
+        ];
+        let command = argv.join(" ");
+        let failed = |why: String| RouteError {
+            command: command.clone(),
+            why,
+        };
+        let output = self
+            .runner
+            .run(&argv, IP_DEADLINE)
+            .map_err(|error| failed(error.to_string()))?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        match output.exit_code {
+            Some(0) => {}
+            Some(code) => return Err(failed(format!("exited {code}"))),
+            None => return Err(failed("was ended by a signal".to_owned())),
+        }
+        let mut words = text.split_whitespace();
+        words
+            .by_ref()
+            .find(|word| *word == "dev")
+            .and_then(|_| words.next())
+            .map(str::to_owned)
+            .ok_or_else(|| failed(format!("its answer names no interface: {:?}", text.trim())))
     }
 }
 
@@ -247,10 +264,124 @@ impl KeepDhcp {
         });
     }
 
-    /// One look: not built yet, it writes nothing.
+    /// One look, as the module says.
     fn look(&self, reached: Option<IpAddr>) -> Outcome {
-        let _ = (&self.paths, &self.route, self.owner, reached);
-        Outcome::Skipped("not built yet".to_owned())
+        let Some(addr) = reached else {
+            return Outcome::Skipped(
+                "nothing written: the coordinator has not been reached yet, so there is no \
+                 route to look up"
+                    .to_owned(),
+            );
+        };
+        let interface = match self.route.interface(addr) {
+            Ok(interface) => interface,
+            Err(error) => {
+                return Outcome::Failed(format!(
+                    "nothing written: the route to the coordinator at {addr} was not looked up: \
+                     {error}"
+                ));
+            }
+        };
+        if !is_interface_name(&interface) {
+            return Outcome::Failed(format!(
+                "nothing written: the route to the coordinator at {addr} names {interface:?}, \
+                 which is not an interface name"
+            ));
+        }
+        let network = self
+            .paths
+            .generated
+            .join(format!("10-netplan-{interface}.network"));
+        if !network.is_file() {
+            return Outcome::Skipped(format!(
+                "nothing written: the route to the coordinator at {addr} leaves by {interface}, \
+                 which has no netplan network file {}",
+                network.display()
+            ));
+        }
+        match self.place(&interface) {
+            Ok(path) => Outcome::InPlace { interface, path },
+            Err(why) => Outcome::Failed(why),
+        }
+    }
+
+    /// Steps 4 and 5 for `interface`: the drop-in networkd reads for it, or why a step failed.
+    fn place(&self, interface: &str) -> Result<PathBuf, String> {
+        let shipped = &self.paths.shipped;
+        let packaged = interface == SHIPPED_INTERFACE
+            && fs::symlink_metadata(shipped).is_ok_and(|meta| meta.file_type().is_file());
+        let target = (!packaged).then(|| {
+            self.paths
+                .admin
+                .join(drop_in_dir(interface))
+                .join(DROP_IN_NAME)
+        });
+        if let Some(target) = &target {
+            match replace(target, DROP_IN.as_bytes(), self.owner, TEMPORARY) {
+                Ok(Rendered::Written) => self.said(interface, "wrote", target),
+                Ok(_) => {}
+                Err(Replace::NotAFile) => {
+                    return Err(format!(
+                        "{} is there but is not a regular file; it is not replaced",
+                        target.display()
+                    ));
+                }
+                Err(Replace::Io(error)) => {
+                    return Err(format!("{} not written: {error}", target.display()));
+                }
+            }
+        }
+        self.sweep(interface, target.as_deref())?;
+        if interface != SHIPPED_INTERFACE {
+            self.remove(interface, shipped)?;
+        }
+        Ok(target.unwrap_or_else(|| shipped.clone()))
+    }
+
+    /// Removes the daemon's drop-ins of `/etc/systemd/network` but `keep`.
+    fn sweep(&self, interface: &str, keep: Option<&Path>) -> Result<(), String> {
+        let admin = &self.paths.admin;
+        let entries = match fs::read_dir(admin) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(format!("{} not read: {error}", admin.display())),
+        };
+        let mut dirs: Vec<PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.file_name()
+                    .map(|name| name.to_string_lossy())
+                    .is_some_and(|name| {
+                        name.starts_with("10-netplan-") && name.ends_with(".network.d")
+                    })
+            })
+            .collect();
+        dirs.sort();
+        for path in dirs.iter().map(|dir| dir.join(DROP_IN_NAME)) {
+            if Some(path.as_path()) != keep {
+                self.remove(interface, &path)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Removes the file at `path`, when there is one.
+    fn remove(&self, interface: &str, path: &Path) -> Result<(), String> {
+        match fs::remove_file(path) {
+            Ok(()) => {
+                self.said(interface, "removed", path);
+                Ok(())
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(format!("{} not removed: {error}", path.display())),
+        }
+    }
+
+    /// Logs that `done` was done to `path`, for `interface`.
+    fn said(&self, interface: &str, done: &str, path: &Path) {
+        self.log
+            .line(&format!("keep_dhcp {interface}: {done} {}", path.display()));
     }
 }
 

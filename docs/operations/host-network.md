@@ -57,15 +57,36 @@ unless it failed more than five times within ten seconds, and networkd 257 and l
 as their `dynamic`, so the same file works on later releases.
 
 Nothing of hostkeeper restarts networkd, watches the link or runs on a timer for it. The
-packages' scripts do not reload networkd either. The coordinator's `silent_host` alert, a critical one, still
+packages' scripts do not reload networkd either, and neither does the daemon when it writes the
+drop-in for another port (below). The coordinator's `silent_host` alert, a critical one, still
 marks a node that goes silent.
 
-**Where it applies.** Only to a host whose netplan file defines an interface `eno1`, the name
-both netplan and networkd use. A host with another interface name, with NetworkManager or
-without netplan has no `/run/systemd/network/10-netplan-eno1.network`, and the drop-in changes
-nothing there. A farm node whose LAN interface has another name gets the same two lines from an
-operator in `/etc/systemd/network/10-netplan-<name>.network.d/`. The Alpine package (OpenRC)
-ships none of it.
+**Where it applies.** The packaged copy applies only to a host whose netplan file defines an
+interface `eno1`, the name both netplan and networkd use. A build server whose cabled port has
+another name (`ens3f0np0`, say) gets the same setting from its daemon
+(`crates/hostkeeper-daemon/src/keep_dhcp.rs`), on Linux under systemd:
+
+- After a heartbeat, the daemon looks up the host's route to the address its heartbeat link last
+  reached the coordinator at (`ip route get <address>`), and takes the interface the route leaves
+  by as the port.
+- It writes `/etc/systemd/network/10-netplan-<port>.network.d/hostkeeper-keep-dhcp.conf`, the
+  same `[Network]` `KeepConfiguration=dhcp` with a shorter comment, only when the file does not
+  hold those bytes already, and removes the packaged `eno1` copy, which applies to no port of
+  that host. A host whose port is `eno1` keeps the packaged copy as it is and gets no other. A
+  drop-in it wrote for a port the coordinator is no longer reached by is removed. An upgrade of
+  the package brings the `eno1` copy back, and the next look removes it again.
+- It writes nothing, and its log says why, when the coordinator has not been reached yet, when
+  the route cannot be looked up, or when the port has no netplan network file
+  (`/run/systemd/network/10-netplan-<port>.network`: a host with NetworkManager or without
+  netplan, or whose netplan id is not the interface's name).
+- It looks at the first heartbeat, again every ten minutes, and when the address the coordinator
+  is reached at changes. It never restarts or reloads networkd and never runs netplan: networkd
+  reads the file at its next start or `networkctl reload`. It reports in its log alone, no
+  heartbeat field: each file written or removed, and what a look came to when that changes
+  (`keep_dhcp <port>: the coordinator is reached by <port>; its keep-DHCP drop-in is <path>`, or
+  the reason nothing was written).
+
+The Alpine package (OpenRC) ships none of it, and the daemon writes none there.
 
 **Why this setting.** The others considered:
 
@@ -89,16 +110,19 @@ ships none of it.
 2. **Install the drop-in on the nodes.** A node installed from the network with a release that
    carries it has it from its first boot. A node installed before gets it from an upgrade of the
    deb or the rpm: hostkeeper's update of itself replaces its binary, not the files of its
-   package. networkd reads it at its next start or on `networkctl reload`. A reload configures
+   package. A node whose port is not `eno1` gets it from its daemon at the first heartbeat of a
+   release that writes it (above), with no step of the operator's. networkd reads it at its next
+   start or on `networkctl reload`. A reload configures
    again every link whose network file or drop-ins changed, a link in the failed state included,
    so on a node whose link is failed now it is also the repair.
-3. **Check a node.** This is also the check that the node's netplan id is `eno1`, which the
-   drop-in depends on: `networkctl status eno1` names `/run/systemd/network/10-netplan-eno1.network`
-   as the link's network file, and `ip -4 address show dev eno1` shows the DHCP address with
-   `valid_lft forever preferred_lft forever`.
+3. **Check a node.** The daemon's log names the port and the drop-in in force for it
+   (`keep_dhcp <port>: ...`), or why it wrote none. `networkctl status <port>` names
+   `/run/systemd/network/10-netplan-<port>.network` as the link's network file, which is also the
+   check that the node's netplan id is the port's name, and `ip -4 address show dev <port>` shows
+   the DHCP address with `valid_lft forever preferred_lft forever`.
 4. **A node whose link is failed today** (`networkctl list` shows `failed` in its SETUP column,
-   or `networkctl status eno1` shows `(failed)` beside the link's state) and that has no drop-in
-   yet: `networkctl reconfigure eno1` starts the link's DHCP client again. Once the drop-in is
+   or `networkctl status <port>` shows `(failed)` beside the link's state) and that has no drop-in
+   yet: `networkctl reconfigure <port>` starts the link's DHCP client again. Once the drop-in is
    installed, `networkctl reload` does the same and loads it. A node with the drop-in whose link
    failed stays reachable, so its reconfigure can wait for a convenient time.
 
@@ -108,6 +132,13 @@ ships none of it.
   else (`network.rs`), it is installed where networkd reads it for `eno1` (`network.rs`), the deb
   and the rpm carry it with mode 0644 (`package.rs`) and the boot-image overlay holds a copy of
   it (`overlay.rs`).
+- `cargo test -p hostkeeper-daemon keep_dhcp`, on a scratch root with an injected route lookup:
+  the daemon writes the drop-in for a port of another name and removes the packaged `eno1` copy,
+  leaves a host on `eno1` with the packaged copy alone, changes nothing at a second look, writes
+  nothing and says why when the route lookup fails or the port has no netplan file, and runs no
+  program but `ip route get`; `the_host_link_keeps_the_drop_in_for_the_port_its_heartbeat_reached_the_coordinator_by`
+  (`crates/hostkeeper-daemon/tests/coordinator_link.rs`) runs the look from the heartbeat link
+  for the address the heartbeat reached.
 - `crates/hostkeeper-privileged/tests/networkd_failed_link.rs`, as root against the runner's own
   networkd 255 in the `privileged` job of `pr-device.yml` and `privileged.yml`: a link of the test
   that gets a DHCP lease and is then failed by a route the kernel refuses (one of host scope with a gateway) keeps its address with
