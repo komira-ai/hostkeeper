@@ -59,10 +59,10 @@ const WHOLE: &str = "34359738368\n12\n12\n";
 const SHORT: &str = "17179869184\n12\n12\n";
 const INSTALLED_BYTES: u64 = 32 << 30;
 
-/// The boots: the healthy one, the one after the panic (the report's panic at 1795165200 is
-/// between them), and the one after the repair.
+/// The boots: the healthy one, the one two minutes after the panic (the report's panic is at
+/// 03:00Z, 1795143600, inside the cause window before it), and the one after the repair.
 const BOOT_1_UNIX: u64 = 1_795_000_000;
-const BOOT_2_UNIX: u64 = 1_795_165_320;
+const BOOT_2_UNIX: u64 = 1_795_143_720;
 const BOOT_3_UNIX: u64 = 1_795_190_000;
 const HEALTHY_UNIX: u64 = 1_795_100_000;
 
