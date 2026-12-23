@@ -586,7 +586,9 @@ The effect (the job agent's crash loop, the lost host) was visible; the cause wa
   group names no cause. The effect's `likely_cause` reads `capacity_regressed: <host>: <the alert's message>` (each cause, `; `
   between them), the cause's `likely cause of service_crash_loop of <service>, ...`.
 - A failed update (Built: `failed_update`) on a host with an open hardware alert, begun after that alert's boot, says so in its
-  `likely_cause`. A host cordoned for repair takes no new rollout orders from the order of its repair turn until it is put back (6;
+  `likely_cause` (New: the join of `alerts_cause.rs` links service alerts only, and a failed update's report carries no time to
+  compare with the boot; the replay of section 8 leaves the failed updates out until it does). A host cordoned for repair
+  takes no new rollout orders from the order of its repair turn until it is put back (6;
   Built, HH14: the gate reason `cordoned_for_repair`).
 - js-agent's `/healthz` is the health URL its package declares (Built in komira-ai/jobscheduler: `crates/js-agent/src/health.rs`, `503`
   with `not placeable: <reason>`, and `healthUrl` in `packaging/js-agent/deb/README.md`), so its reason reaches the coordinator in
@@ -864,6 +866,17 @@ and each refusal; and the incident from end to end.
 Whether each Linux host's BMC answers in-band, APEI and GHES, the installed rasdaemon's table names, what SMBIOS shows after a DIMM is
 disabled, each host model's `MemTotal` gap, and the Mac captures: they shape HH4 and HH8 to HH13, not this design.
 
+The replay of the incident (HH17) runs the real daemon and the real coordinator over fakes of the host, so it cannot say, and a person
+on a real host checks: that the host's BMC holds the uncorrectable error with the record id and sensor the fixture gives and answers
+`/dev/ipmi0` at all; that the firmware lists the mapped-out module as an empty slot (`DIMM D1`, size 0) and not as absent; that
+`MemTotal` falls by the module's size and no more; that systemd's `NRestarts` and `Result` of `js-agent-crun.service` read as the fake
+manager gives them, and js-agent's `/healthz` answers `503 not placeable` with the body the alert quotes; that systemd leaves the
+clean-shutdown marker `running` on a power loss and writes `clean` on a power-off; that the drain hook of each service on the host
+finishes, and the resume puts js-agent back in the job service's pool; and, on a Mac, that a hardware panic leaves its report in
+`/Library/Logs/DiagnosticReports` with the SError line, and `hw.memsize` falls with a lost module. Each source's readers were checked
+against recorded captures of real hosts (HH4, HH8 to HH13); the replay adds the path from the record to the alert, the cordon and the
+put back, which needs no real hardware.
+
 ## 11. North star: a notification system (end state, not planned)
 
 Decided for now: the console and its banner only (decision 1). The end state is a question for later, kept here so the log and the
@@ -898,7 +911,7 @@ Each lands with its own tests, among them one that fails without it. A daemon pu
 | HH14 | Coordinator and daemon: the repair cordon (section 6), `PutBack`'s `reason` required for every turn, no rollout to a cordoned host (Built) | HH5 |
 | HH15 | Console: banner, badges, the Hardware panel with the log, the notes boxes, the Inventory page's memory fields | HH2, HH14 |
 | HH16 | The template of the lines a group's `hostkeeper-config-<group>` adds (`Depends: smartmontools, rasdaemon`, `/var/log/journal`, 3.3), `host_not_monitored` turned on, an operations page (what each alert means, what to do, how to acknowledge, rebaseline and put back, how to add the tools) and the "check on a host" lists as a runbook; the operators then change their own config packages (Built) | HH5 |
-| HH17 | The incident replayed end to end (section 8), last | HH1 to HH16 |
+| HH17 | The incident replayed end to end (section 8), last (Built: `crates/hostkeeper-daemon/tests/incident_replay.rs` with its variants, `incident_replay_mac.rs`, and the banner over the real answer, `incident_alerts.json`) | HH1 to HH16 |
 | future | A notification system (section 11): not planned until the owner decides the end state | |
 
 HH6 can be reviewed once HH1 has landed, and HH8 to HH12 in parallel once HH3 has; HH13 follows HH12. Each updates the goldens its verbs change (T19; the CLI's reference is generated from the protos and not checked in), and HH5 updates the severity of `silent_host` in [hostkeeper-design.md](hostkeeper-design.md)

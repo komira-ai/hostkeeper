@@ -31,6 +31,7 @@ use hostkeeper_coordinator::ops::OpsStore;
 use hostkeeper_coordinator::service::{Clock, Coordinator};
 use hostkeeper_coordinator::verdict_file::{VerdictFile, verdicts_path};
 use hostkeeper_daemon::cli::maintenance_source;
+use hostkeeper_daemon::host_health::HealthKeeper;
 use hostkeeper_daemon::links::Links;
 use hostkeeper_daemon::maintenance_collect::{Collector, LinuxScope};
 use hostkeeper_daemon::maintenance_hook::{

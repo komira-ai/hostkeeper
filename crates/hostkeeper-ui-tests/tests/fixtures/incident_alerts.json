@@ -1,0 +1,57 @@
+{
+  "alerts": [
+    {
+      "kind": "ALERT_KIND_HARDWARE_FAULT",
+      "severity": "ALERT_SEVERITY_CRITICAL",
+      "hostId": "host-a",
+      "message": "host-a: Uncorrectable ECC error on DIMM D1",
+      "firstObservedUnix": "1795662840",
+      "lastSeenUnix": "1795662840",
+      "likelyCause": "likely cause of service_unhealthy of js-agent, service_crash_loop of js-agent",
+      "events": [
+        "sel:01a4@1790000000"
+      ],
+      "finding": "memory_uncorrectable/DIMM D1"
+    },
+    {
+      "kind": "ALERT_KIND_CAPACITY_REGRESSED",
+      "severity": "ALERT_SEVERITY_WARNING",
+      "hostId": "host-a",
+      "message": "host-a: Memory 16 GiB short: MemTotal 251543660 kB, was 268320876 kB; DIMM D1 empty (inventory: 16 x 16 GiB)",
+      "firstObservedUnix": "1795662840",
+      "lastSeenUnix": "1795662840",
+      "likelyCause": "likely cause of service_unhealthy of js-agent, service_crash_loop of js-agent",
+      "finding": "capacity_short/DIMM D1"
+    },
+    {
+      "kind": "ALERT_KIND_UNEXPECTED_REBOOT",
+      "severity": "ALERT_SEVERITY_WARNING",
+      "hostId": "host-a",
+      "message": "host-a: Rebooted with no clean shutdown (boot boot-2)",
+      "firstObservedUnix": "1795662840",
+      "lastSeenUnix": "1795662840",
+      "likelyCause": "likely cause of service_unhealthy of js-agent, service_crash_loop of js-agent",
+      "finding": "unexpected_reboot/boot-2"
+    },
+    {
+      "kind": "ALERT_KIND_SERVICE_UNHEALTHY",
+      "severity": "ALERT_SEVERITY_WARNING",
+      "hostId": "host-a",
+      "message": "host-a: js-agent has been unhealthy for 10 minutes (status_non_2xx): \"503 not placeable: memory differs from the host's registration\"",
+      "firstObservedUnix": "1795662840",
+      "lastSeenUnix": "1795662840",
+      "service": "js-agent",
+      "likelyCause": "hardware_fault: host-a: Uncorrectable ECC error on DIMM D1; capacity_regressed: host-a: Memory 16 GiB short: MemTotal 251543660 kB, was 268320876 kB; DIMM D1 empty (inventory: 16 x 16 GiB); unexpected_reboot: host-a: Rebooted with no clean shutdown (boot boot-2)"
+    },
+    {
+      "kind": "ALERT_KIND_SERVICE_CRASH_LOOP",
+      "severity": "ALERT_SEVERITY_CRITICAL",
+      "hostId": "host-a",
+      "message": "host-a: js-agent restarted 15 times in the last 10 minutes (95 in all; last result exit-code, exit status 1)",
+      "firstObservedUnix": "1795662840",
+      "lastSeenUnix": "1795662840",
+      "service": "js-agent",
+      "likelyCause": "hardware_fault: host-a: Uncorrectable ECC error on DIMM D1; capacity_regressed: host-a: Memory 16 GiB short: MemTotal 251543660 kB, was 268320876 kB; DIMM D1 empty (inventory: 16 x 16 GiB); unexpected_reboot: host-a: Rebooted with no clean shutdown (boot boot-2)"
+    }
+  ]
+}

@@ -97,6 +97,10 @@ pub struct World {
     now: Arc<AtomicU64>,
     /// The directory of its Xcode store (`--xcode-dir`); none: it keeps no Xcode.
     xcode: Option<PathBuf>,
+    /// The second the ops store's clock reads, which the test moves ([`World::advance_unix`]),
+    /// for a coordinator that also keeps its hosts' health in the files beside its state file;
+    /// none: the wall clock, and the health in memory. A restart keeps both.
+    unix: Option<Arc<AtomicU64>>,
     coordinator: Mutex<Option<Arc<Coordinator>>>,
 }
 
@@ -104,15 +108,23 @@ impl World {
     /// A coordinator on a new directory named `name`, holding no group and no host, and keeping
     /// no Xcode.
     pub fn new(name: &str) -> Arc<World> {
-        Self::made(name, false)
+        Self::made(name, false, None)
     }
 
     /// [`World::new`], with an Xcode store, empty, in the directory `xcode` of its own.
     pub fn with_xcode_store(name: &str) -> Arc<World> {
-        Self::made(name, true)
+        Self::made(name, true, None)
     }
 
-    fn made(name: &str, xcode: bool) -> Arc<World> {
+    /// [`World::new`], whose ops store's clock reads `unix` until the test moves it, and which
+    /// keeps its hardware event log, its hosts' capacity baselines and when their services became
+    /// unhealthy in the files beside its state file, as a coordinator started from the flags of
+    /// `serve` keeps them: what a restart reads back.
+    pub fn with_health_files(name: &str, unix: u64) -> Arc<World> {
+        Self::made(name, false, Some(Arc::new(AtomicU64::new(unix))))
+    }
+
+    fn made(name: &str, xcode: bool, unix: Option<Arc<AtomicU64>>) -> Arc<World> {
         let dir = Scratch::new(name);
         let now = Arc::new(AtomicU64::new(COORDINATOR_START_SECS));
         let xcode = xcode.then(|| {
@@ -120,11 +132,17 @@ impl World {
             fs::create_dir(&store).expect("the Xcode store's directory");
             store
         });
-        let coordinator = Mutex::new(Some(Self::start(dir.path(), &now, xcode.as_deref())));
+        let coordinator = Mutex::new(Some(Self::start(
+            dir.path(),
+            &now,
+            xcode.as_deref(),
+            unix.as_ref(),
+        )));
         Arc::new(World {
             dir,
             now,
             xcode,
+            unix,
             coordinator,
         })
     }
@@ -134,12 +152,25 @@ impl World {
     /// orders from its start (no quiet period), on the clock `now`, which moves only when the
     /// test moves it ([`World::advance`]), so every host it heard stays live until then. The ops
     /// store's clock, which a run's window and a deferral's backoff are read on, is the wall
-    /// clock.
-    fn start(dir: &Path, now: &Arc<AtomicU64>, xcode: Option<&Path>) -> Arc<Coordinator> {
+    /// clock, or, with `unix`, the second `unix` holds; with it the coordinator also keeps its
+    /// hosts' health in the files beside its state file.
+    fn start(
+        dir: &Path,
+        now: &Arc<AtomicU64>,
+        xcode: Option<&Path>,
+        unix: Option<&Arc<AtomicU64>>,
+    ) -> Arc<Coordinator> {
         let state = dir.join("desired.json");
         let verdicts = VerdictFile::open(&verdicts_path(&state)).expect("the verdicts file");
         let desired = DesiredStore::open(&state, None).expect("the desired state");
         let ops = OpsStore::open(&dir.join("desired.json.ops")).expect("the ops store");
+        let ops = match unix {
+            Some(unix) => {
+                let read = Arc::clone(unix);
+                ops.with_unix(Arc::new(move || read.load(Ordering::SeqCst)))
+            }
+            None => ops,
+        };
         let allow = format!(
             "{}services = [\"hostkeeper\"]\n",
             config_text(STATIC_ISSUER)
@@ -166,12 +197,33 @@ impl World {
                 .expect("the Xcode store opens"),
             None => coordinator,
         };
+        let coordinator = match unix {
+            Some(_) => coordinator.with_health_files(&state),
+            None => coordinator,
+        };
         Arc::new(coordinator)
     }
 
     /// The coordinator's clock moves `secs` seconds on.
     pub fn advance(&self, secs: u64) {
         self.now.fetch_add(secs, Ordering::SeqCst);
+    }
+
+    /// The ops store's clock of a world made [`World::with_health_files`] moves `secs` seconds
+    /// on; the coordinator's own clock, which a host's liveness is read on, stays.
+    pub fn advance_unix(&self, secs: u64) {
+        self.unix
+            .as_ref()
+            .expect("a world whose unix clock the test moves")
+            .fetch_add(secs, Ordering::SeqCst);
+    }
+
+    /// The second the ops store's clock of a world made [`World::with_health_files`] reads.
+    pub fn unix(&self) -> u64 {
+        self.unix
+            .as_ref()
+            .expect("a world whose unix clock the test moves")
+            .load(Ordering::SeqCst)
     }
 
     /// The Xcode store holds `bytes` as the archive of Xcode `version` (`build`), as an
@@ -215,6 +267,7 @@ impl World {
             self.dir.path(),
             &self.now,
             self.xcode.as_deref(),
+            self.unix.as_ref(),
         ));
     }
 
