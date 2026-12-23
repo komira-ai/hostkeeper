@@ -520,13 +520,13 @@ pub fn host_links(
             )),
         )
     });
-    let link = HostLink::new(
+    let link = HostLink::of_host(
         ctx.config.clone(),
         files.pki.clone(),
         ctx.dirs.state.clone(),
-        crate::coordinator_address::host_lookup(),
         Arc::clone(&ctx.clock),
         log.clone(),
+        kind,
     );
     let certs = Arc::new(PkiCertSource::new(&files.pki, log.clone()));
     let identity = HostIdentity::new(
