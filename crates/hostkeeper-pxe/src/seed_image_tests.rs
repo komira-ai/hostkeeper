@@ -406,7 +406,7 @@ fn a_deb_changed_after_the_seal_check_leaves_no_image() {
 /// two records hold, a record whose platform is not one this server installs, and a record whose
 /// platform has no boot set. Then the volume's own: a `--platform` that disagrees with the
 /// record's, a record with no platform and no `--platform`, and a `--platform` with no boot set.
-/// No image is written in any case.
+/// No image is written in any of those; a `--platform` that agrees with the record's writes one.
 ///
 /// Catches a volume that installs a machine `serve` would not, a second install of a live host,
 /// and an install of another platform than the record's.
@@ -499,11 +499,16 @@ fn the_answer_set_rules_refuse_a_wrong_or_repeated_install() {
     );
     assert!(disagrees.listed().is_empty());
     assert!(x86_only.listed().is_empty());
+    disagrees
+        .run("new-1", RECORDED, &["--platform", "linux-arm64"])
+        .expect("a --platform that agrees with the record's");
+    assert_eq!(disagrees.listed(), ["new-1.iso"]);
 }
 
 /// `--reinstall`, on the command line or in the settings file's `reinstall`, sets aside for its
-/// host id the rules that a host or a pending request keeps a record out, as `serve`'s does: the
-/// enrolled host `old-1` gets its image either way. One that names no record refuses the image,
+/// host id the rules that a host or a pending request keeps a record out, as `serve`'s does: a
+/// record a pending request matches gets its image, and the enrolled host `old-1` gets its image
+/// either way. One that names no record refuses the image,
 /// as it refuses `serve`'s start. The settings file's mode, router here, does not keep out a
 /// record with no platform given one by `--platform`: the volume is not the router's boot file.
 ///
@@ -514,7 +519,17 @@ fn reinstall_sets_aside_the_held_rules_as_serves_does() {
     let setup = Setup::new("seed-image-reinstall", "");
     setup.kit.fake().set(|s| {
         s.records[1].platform = agent::Platform::LinuxX8664.into();
+        s.pending = vec![fake::pending("req-1", "new-1")];
     });
+    setup
+        .run(
+            "new-1",
+            RECORDED,
+            &["--platform", "linux-x86_64", "--reinstall", "new-1"],
+        )
+        .expect("written with --reinstall over the pending request");
+    std::fs::remove_file(&setup.output).expect("remove the image");
+    setup.kit.fake().set(|s| s.pending.clear());
     setup
         .run("old-1", ENROLLED, &["--reinstall", "old-1"])
         .expect("written with --reinstall");

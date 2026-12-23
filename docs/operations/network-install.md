@@ -803,8 +803,8 @@ serves, so the installer installs from the ISO's own pool either way. `meta-data
 seed's.
 
 1. Record the machine, as in [step 1 of Each machine](#each-machine), and give the record its
-   platform (`--platform linux_x86_64` or `linux_arm64`). Without it, give `--platform` to
-   `pxe seed-image`.
+   platform (`--platform linux_x86_64` or `linux_arm64`). Without it, give `pxe seed-image` the
+   platform in its own spelling, `--platform linux-x86_64` or `--platform linux-arm64`.
 2. On the boot host (it holds the sealed directory and the settings file; `pxe.service` need not
    be running), as root, write the image of that machine, naming its host id and the data MAC
    of its record:

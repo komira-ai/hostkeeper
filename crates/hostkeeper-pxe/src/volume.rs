@@ -12,7 +12,7 @@
 //! - 18 and 19: the path table, little-endian then big-endian, which holds the root alone;
 //! - 20: the root directory: `.` (with Rock Ridge's `SP`, `PX` and `ER` entries), `..` (with
 //!   `PX`), then the three files in the order of their ISO 9660 names, each with `PX` (a regular
-//!   file, mode 0444, owned by root) and `NM`;
+//!   file, mode 0444, owned by root) and `NM`; each record of an even length;
 //! - then the deb, `meta-data` and `user-data`, each from a sector of its own and padded with
 //!   zeros to a whole sector. The image ends with the last file's last sector.
 //!
@@ -251,10 +251,12 @@ fn path_table(order: Order) -> Vec<u8> {
 }
 
 /// A directory record: its extent, its size, its flags, its ISO 9660 name and its system use
-/// area. Every record of this image is under 256 bytes.
+/// area, then a zero byte when that would leave the record's length odd (ECMA-119 gives every
+/// record an even length). Every record of this image is under 256 bytes.
 fn record(sector: u32, bytes: u32, flags: u8, iso_name: &[u8], system_use: &[u8]) -> Vec<u8> {
     let pad = usize::from(iso_name.len().is_multiple_of(2));
-    let length = 33 + iso_name.len() + pad + system_use.len();
+    let unpadded = 33 + iso_name.len() + pad + system_use.len();
+    let length = unpadded + unpadded % 2;
     let mut r = vec![length as u8, 0];
     r.extend(both32(sector));
     r.extend(both32(bytes));
@@ -265,6 +267,7 @@ fn record(sector: u32, bytes: u32, flags: u8, iso_name: &[u8], system_use: &[u8]
     r.extend_from_slice(iso_name);
     r.extend(std::iter::repeat_n(0, pad));
     r.extend_from_slice(system_use);
+    r.resize(length, 0);
     r
 }
 

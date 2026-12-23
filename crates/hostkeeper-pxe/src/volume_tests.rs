@@ -96,12 +96,14 @@ fn the_volume_holds_the_seed_and_the_deb_under_their_names() {
 
 /// The volume identifier of the primary volume descriptor (sector 16) is `CIDATA` padded with
 /// spaces to its 32 bytes; the terminator follows; the volume's size in sectors is the image's;
-/// both path tables name the root's sector; and the root's first record carries Rock Ridge's
-/// `SP` and its `ER` entry, `RRIP_1991A`.
+/// both path tables name the root's sector; the root's first record carries Rock Ridge's `SP`
+/// and its `ER` entry, `RRIP_1991A`; and the root's five records each have an even length, the
+/// odd ones padded with a zero byte.
 ///
 /// Catches a label in another case or with other padding (the installer finds the volume by
-/// `/dev/disk/by-label/CIDATA`), a volume size a reader would cut the files at, and a volume
-/// that Linux would mount with ISO 9660 names in place of the Rock Ridge ones.
+/// `/dev/disk/by-label/CIDATA`), a volume size a reader would cut the files at, a volume that
+/// Linux would mount with ISO 9660 names in place of the Rock Ridge ones, and a record of odd
+/// length, which a strict ECMA-119 reader refuses.
 #[test]
 fn the_volume_label_is_cidata() {
     let scratch = scratch("volume-label");
@@ -134,6 +136,17 @@ fn the_volume_label_is_cidata() {
         .position(|w| w == b"ER")
         .expect("an ER entry");
     assert_eq!(&dot[er + 8..er + 18], b"RRIP_1991A");
+    let mut lengths = Vec::new();
+    let mut next = 0;
+    while root[next] != 0 {
+        lengths.push(root[next]);
+        next += usize::from(root[next]);
+    }
+    assert_eq!(
+        lengths,
+        [180, 70, 104, 94, 94],
+        "., .., the deb, meta-data, user-data"
+    );
     assert!(
         bytes[..16 * 2048].iter().all(|&b| b == 0),
         "the system area"
@@ -207,10 +220,33 @@ fn the_same_files_make_the_same_image() {
     assert_eq!(image(&volume), image(&volume));
 }
 
-/// A write that fails is the write's error, and a deb cut short after its check is the read's
-/// error: no image is said to be written in either case.
+/// A writer that takes `room` bytes and then fails every write: a disk that fills up part way.
+struct FillsUp {
+    room: usize,
+}
+
+impl io::Write for FillsUp {
+    fn write(&mut self, chunk: &[u8]) -> io::Result<usize> {
+        if self.room == 0 {
+            return Err(io::ErrorKind::StorageFull.into());
+        }
+        let taken = chunk.len().min(self.room);
+        self.room -= taken;
+        Ok(taken)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A write that fails is the write's error, wherever in the image it fails: at the first byte,
+/// and at every sector's start of an image whose deb spans two sectors (the descriptor, the
+/// terminator, each path table, the root directory, each of the deb's sectors, its padding,
+/// `meta-data` and `user-data`). A deb cut short after its check is the read's error. No image
+/// is said to be written in any case.
 ///
-/// Catches a failed write or a short read taken for a whole image.
+/// Catches a failed write or a short read taken for a whole image, at any step of the writer.
 #[test]
 fn a_failed_write_or_a_deb_cut_short_is_an_error() {
     let scratch = scratch("volume-errors");
@@ -224,6 +260,18 @@ fn a_failed_write_or_a_deb_cut_short_is_an_error() {
     let error = write(&volume, &mut Failing::writes(io::ErrorKind::StorageFull))
         .expect_err("the write fails");
     assert_eq!(error.kind(), io::ErrorKind::StorageFull);
+    let mut whole = Vec::new();
+    write(&volume, &mut whole).expect("the whole image");
+    assert_eq!(whole.len() % 2048, 0);
+    for room in (0..whole.len()).step_by(2048) {
+        let error = write(&volume, &mut FillsUp { room }).expect_err("the disk fills up");
+        assert_eq!(
+            error.kind(),
+            io::ErrorKind::StorageFull,
+            "after {room} bytes"
+        );
+    }
+    write(&volume, &mut FillsUp { room: whole.len() }).expect("room for the whole image");
     std::fs::write(dir.join(deb_name()), b"short").expect("cut the deb");
     let error = write(&volume, &mut Vec::new()).expect_err("the read fails");
     assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);

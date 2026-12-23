@@ -41,6 +41,7 @@ use std::io::{BufWriter, Write};
 use std::net::SocketAddrV4;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
+use std::sync::Arc;
 
 use hostkeeper_pxe_packets::dhcp::Mode;
 use hostkeeper_pxe_seed::inputs::{BootServer, LinuxPlatform};
@@ -91,9 +92,8 @@ pub(crate) fn seed_image(flags: &SeedImageFlags, owner: u32) -> Result<String, S
         .cloned()
         .collect();
     check_reinstall(&reinstall, &snapshot)?;
-    let install = install_of(flags, &snapshot, &sealed, &reinstall)?;
+    let (install, deb) = install_of(flags, &snapshot, &sealed, &reinstall)?;
     let made = seed_of(&install, server, &common);
-    let deb = deb_of(&sealed, install.platform())?;
     let volume = Volume {
         user_data: &made.user_data,
         meta_data: &made.meta_data,
@@ -127,13 +127,14 @@ fn read_inventory(endpoint: &str, ca_pem: &[u8], token: &str) -> Result<Snapshot
 }
 
 /// The install of the machine `flags` name, as `serve` would choose it for a proxy-mode menu of
-/// its MAC asked for by the GRUB of its platform, or why it is refused.
+/// its MAC asked for by the GRUB of its platform, and the sealed deb of that platform; or why it
+/// is refused.
 fn install_of(
     flags: &SeedImageFlags,
     snapshot: &Snapshot,
     sealed: &Sealed,
     reinstall: &BTreeSet<HostId>,
-) -> Result<Install, String> {
+) -> Result<(Install, Arc<OpenFile>), String> {
     let machine = format!("host {}, MAC {}", flags.host_id, flags.mac);
     let Some(record) = snapshot
         .records
@@ -177,19 +178,20 @@ fn install_of(
             "{machine}: the record states no platform: give --platform linux-x86_64 or linux-arm64"
         ));
     };
-    if !platforms.contains(&platform) {
+    // A platform has a boot set exactly when the seal names its files, its deb among them.
+    let Some(deb) = sealed.file(deb_path(platform).trim_start_matches('/')) else {
         return Err(format!(
             "{machine}: {platform} has no boot set in {}",
             flags.dir.display()
         ));
-    }
+    };
     let path = format!("{MENU_DIR}/{}/{}", platform.grub_cpu(), flags.mac);
     let choice = MenuRequest::parse(&path)
         .map(|request| request.choose(MenuMode::Proxy, &|mac| set.menus.get(&mac)));
     // The MAC is in the answer set, the platform is one with a boot set and agrees with the
     // record's: the menu of `path` installs it.
     match choice {
-        Some(MenuChoice::Install(install)) => Ok(install),
+        Some(MenuChoice::Install(install)) => Ok((install, deb)),
         _ => Err(format!("{machine}: a menu of {path} would not install it")),
     }
 }
@@ -213,14 +215,6 @@ fn seed_of(
         extra_partitions: &common.extra_partitions,
         kernel_parameters: &common.kernel_parameters,
     })
-}
-
-/// The sealed deb of `platform`.
-fn deb_of(sealed: &Sealed, platform: LinuxPlatform) -> Result<std::sync::Arc<OpenFile>, String> {
-    let name = deb_path(platform).trim_start_matches('/');
-    sealed
-        .file(name)
-        .ok_or_else(|| format!("{name}: the seal names no deb of {platform}"))
 }
 
 /// Writes the image of `volume` to a staging file beside `output`, syncs it and renames it to
