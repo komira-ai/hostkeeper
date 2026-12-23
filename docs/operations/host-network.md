@@ -71,8 +71,9 @@ another name (`ens3f0np0`, say) gets the same setting from its daemon
   by as the port.
 - It writes `/etc/systemd/network/10-netplan-<port>.network.d/hostkeeper-keep-dhcp.conf`, the
   same `[Network]` `KeepConfiguration=dhcp` with a shorter comment, only when the file does not
-  hold those bytes already, and removes the packaged `eno1` copy, which applies to no port of
-  that host. A host whose port is `eno1` keeps the packaged copy as it is and gets no other. A
+  hold those bytes already, and removes the packaged `eno1` copy when netplan has no network file
+  for `eno1` (a host with a second port named `eno1` keeps it for that port). A host whose port
+  is `eno1` keeps the packaged copy as it is and gets no other. A
   drop-in it wrote for a port the coordinator is no longer reached by is removed. An upgrade of
   the package brings the `eno1` copy back, and the next look removes it again.
 - It writes nothing, and its log says why, when the coordinator has not been reached yet, when

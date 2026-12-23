@@ -65,6 +65,7 @@ use std::time::Duration;
 use hostkeeper_config::daemon::DaemonConfig;
 use hostkeeper_config::names::Version;
 use hostkeeper_enroll::{CurrentPaths, Enroller, GrpcEnroll, RETRY_SECS};
+use hostkeeper_launchd::PlatformKind;
 use hostkeeper_link::HostHealthSource;
 use hostkeeper_link::{
     BmcSource, CertSource, ClientIdentity, CoordinatorLink, Dispatch, FullDiskAccessSource,
@@ -592,6 +593,31 @@ impl HostLink {
             keep_dhcp: None,
             state: Mutex::new(Made::default()),
         }
+    }
+
+    /// The link of a host of `kind`: the system resolver's lookup
+    /// ([`coordinator_address::host_lookup`]), and the host's keep-DHCP drop-in
+    /// ([`crate::keep_dhcp::at_host`]: on Linux under systemd, after each heartbeat, for the port
+    /// the coordinator is reached by).
+    #[must_use]
+    pub fn of_host(
+        config: DaemonConfig,
+        pki: PathBuf,
+        state_dir: PathBuf,
+        clock: Arc<dyn Clock>,
+        log: Arc<dyn Log>,
+        kind: PlatformKind,
+    ) -> HostLink {
+        let keeper = crate::keep_dhcp::at_host(kind, Arc::clone(&log));
+        HostLink::new(
+            config,
+            pki,
+            state_dir,
+            coordinator_address::host_lookup(),
+            clock,
+            log,
+        )
+        .keeping_dhcp(keeper)
     }
 
     /// The same link, with `keeper` looking after each heartbeat at the address the link last

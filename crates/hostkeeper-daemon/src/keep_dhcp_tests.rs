@@ -179,7 +179,8 @@ fn the_drop_in_sets_keep_configuration_dhcp_and_nothing_else() {
 
 /// Catches a drop-in that stays tied to the name `eno1`: a host whose route to the coordinator
 /// leaves by `ens3f0np0` gets the drop-in under that interface's netplan file, mode 0644, and the
-/// packaged `eno1` copy, which applies to no port of it, is removed.
+/// packaged `eno1` copy, which applies to no port of it (netplan has no file for `eno1`), is
+/// removed.
 #[test]
 fn a_port_of_another_name_gets_the_drop_in_and_the_eno1_copy_is_removed() {
     let host = Host::new("keep-dhcp-other-name", "ens3f0np0");
@@ -378,6 +379,30 @@ fn the_drop_in_follows_the_port() {
                 host.drop_in("ens4f1").display()
             ),
             in_place("eno1", &host.paths.shipped),
+        ]
+    );
+}
+
+/// Catches the packaged copy taken from a port it applies to: a host whose coordinator is reached
+/// by `ens3f0np0` and that has a second port named `eno1` in netplan gets the drop-in for
+/// `ens3f0np0` and keeps the packaged copy, same bytes, for `eno1`.
+#[test]
+fn a_second_port_named_eno1_keeps_the_packaged_copy() {
+    let host = Host::new("keep-dhcp-second-eno1", "ens3f0np0");
+    host.netplan("eno1");
+    let before = modified(&host.paths.shipped);
+    host.keeper.after_heartbeat(Some(ADDR));
+    assert_eq!(read(&host.drop_in("ens3f0np0")), DROP_IN);
+    assert_eq!(read(&host.paths.shipped), SHIPPED);
+    assert_eq!(modified(&host.paths.shipped), before);
+    assert_eq!(
+        host.lines(),
+        [
+            format!(
+                "keep_dhcp ens3f0np0: wrote {}",
+                host.drop_in("ens3f0np0").display()
+            ),
+            in_place("ens3f0np0", &host.drop_in("ens3f0np0")),
         ]
     );
 }
@@ -651,9 +676,8 @@ fn a_look_runs_nothing_but_the_route_lookup() {
 /// The host's keeper is a Linux host's under systemd; OpenRC and a Mac have none.
 #[test]
 fn only_a_linux_host_under_systemd_keeps_the_drop_in() {
-    let clock: Arc<dyn UnixClock> = Arc::new(Clock::default());
     let log: Arc<dyn Log> = Arc::new(RecordingLog::default());
-    assert!(at_host(PlatformKind::Linux, clock.clone(), log.clone()).is_some());
-    assert!(at_host(PlatformKind::Openrc, clock.clone(), log.clone()).is_none());
-    assert!(at_host(PlatformKind::Macos, clock, log).is_none());
+    assert!(at_host(PlatformKind::Linux, log.clone()).is_some());
+    assert!(at_host(PlatformKind::Openrc, log.clone()).is_none());
+    assert!(at_host(PlatformKind::Macos, log).is_none());
 }

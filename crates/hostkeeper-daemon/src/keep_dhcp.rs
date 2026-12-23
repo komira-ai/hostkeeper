@@ -23,8 +23,9 @@
 //!    drop-in, and nothing is written.
 //! 5. The daemon's drop-ins of other ports, in `/etc/systemd/network/10-netplan-*.network.d/`, are
 //!    removed (a host whose route moved to another port), and so is the packaged `eno1` copy when
-//!    the port is not `eno1`. An upgrade of the package brings that copy back, and the next look
-//!    removes it again.
+//!    the port is not `eno1` and netplan has no network file for `eno1` (so the copy applies to no
+//!    port of the host; a host with a second port named `eno1` keeps it for that port). An upgrade
+//!    of the package brings the copy back, and the next look removes it again.
 //!
 //! The daemon never restarts or reloads networkd and never runs netplan: networkd reads the drop-in
 //! at its next start or `networkctl reload` (host-network.md). The only program a look runs is the
@@ -49,6 +50,7 @@ use hostkeeper_observe::command::MAX_STDOUT;
 use hostkeeper_observe::{CommandRunner, ProcessRunner};
 
 use crate::mac_files::{Rendered, Replace, replace};
+use crate::unix_clock::SystemUnixClock;
 
 /// The drop-in's file name, the packaged copy's.
 pub const DROP_IN_NAME: &str = "hostkeeper-keep-dhcp.conf";
@@ -288,10 +290,7 @@ impl KeepDhcp {
                  which is not an interface name"
             ));
         }
-        let network = self
-            .paths
-            .generated
-            .join(format!("10-netplan-{interface}.network"));
+        let network = self.network(&interface);
         if !network.is_file() {
             return Outcome::Skipped(format!(
                 "nothing written: the route to the coordinator at {addr} leaves by {interface}, \
@@ -303,6 +302,13 @@ impl KeepDhcp {
             Ok(path) => Outcome::InPlace { interface, path },
             Err(why) => Outcome::Failed(why),
         }
+    }
+
+    /// netplan's network file of `interface`.
+    fn network(&self, interface: &str) -> PathBuf {
+        self.paths
+            .generated
+            .join(format!("10-netplan-{interface}.network"))
     }
 
     /// Steps 4 and 5 for `interface`: the drop-in networkd reads for it, or why a step failed.
@@ -332,7 +338,8 @@ impl KeepDhcp {
             }
         }
         self.sweep(interface, target.as_deref())?;
-        if interface != SHIPPED_INTERFACE {
+        let eno1 = self.network(SHIPPED_INTERFACE);
+        if interface != SHIPPED_INTERFACE && !eno1.is_file() {
             self.remove(interface, shipped)?;
         }
         Ok(target.unwrap_or_else(|| shipped.clone()))
@@ -396,19 +403,16 @@ fn is_interface_name(name: &str) -> bool {
 }
 
 /// The keep-DHCP drop-in of a host of `kind`: on Linux under systemd the host's, written as the
-/// daemon's user, looked at on `clock`; none under OpenRC (Alpine ships no netplan) or on a Mac.
+/// daemon's user, looked at on the system's unix clock; none under OpenRC (Alpine ships no
+/// netplan) or on a Mac.
 #[must_use]
-pub fn at_host(
-    kind: PlatformKind,
-    clock: Arc<dyn UnixClock>,
-    log: Arc<dyn Log>,
-) -> Option<Arc<KeepDhcp>> {
+pub fn at_host(kind: PlatformKind, log: Arc<dyn Log>) -> Option<Arc<KeepDhcp>> {
     match kind {
         PlatformKind::Linux => Some(Arc::new(KeepDhcp::new(
             KeepDhcpPaths::under(Path::new("/")),
             Arc::new(IpRoute::host()),
             rustix::process::geteuid().as_raw(),
-            clock,
+            Arc::new(SystemUnixClock),
             log,
         ))),
         PlatformKind::Openrc | PlatformKind::Macos => None,
