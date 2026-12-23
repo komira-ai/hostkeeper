@@ -19,8 +19,8 @@
 //!
 //! The modules, in reading order:
 //!
-//! - [`cli`]: the verbs of `pxe`: `serve` and `update-hook`, whose six steps are the hook the `pxe` .deb
-//!   ships (the manifest's hook command is `/usr/lib/pxe/pxe update-hook`);
+//! - [`cli`]: the verbs of `pxe`: `serve`, `seed-image` and `update-hook`, whose six steps are the
+//!   hook the `pxe` .deb ships (the manifest's hook command is `/usr/lib/pxe/pxe update-hook`);
 //! - `settings`: the settings file, expanded into the flags of `serve` and of the fetch;
 //! - `hook`: the six steps of the .deb's update hook, over the boot directory and `systemctl`;
 //! - [`fetch`]: the order of the steps of the fetch, the ports it runs on, and every refusal;
@@ -33,7 +33,10 @@
 //! - `repositories`: the repository files `serve --repositories` checks and reads;
 //! - [`serve`]: the start of `serve` (the files read as root, the sockets, the privilege drop of
 //!   [`privilege`], the seal check, the readiness notice), and the run: the answer set read from
-//!   the coordinator for each answer, DHCP in proxy or router mode, TFTP and HTTP.
+//!   the coordinator for each answer, DHCP in proxy or router mode, TFTP and HTTP;
+//! - `seed_image`, `volume`: the seed of one recorded machine as `serve` would serve it, written
+//!   as a seed volume image (ISO 9660, labelled `CIDATA`, with the sealed deb) for a server that
+//!   cannot network boot.
 
 pub mod cli;
 pub mod fetch;
@@ -50,7 +53,9 @@ mod download;
 mod hook;
 mod iso;
 mod repositories;
+mod seed_image;
 mod settings;
+mod volume;
 
 #[cfg(test)]
 mod testing;

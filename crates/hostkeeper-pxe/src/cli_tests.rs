@@ -782,3 +782,56 @@ fn the_release_url_is_https_without_query_or_fragment() {
         );
     }
 }
+
+/// `seed-image` exits 0 with one line on standard output once its image is written, 1 with the
+/// one line `pxe seed-image: <why>` on standard error when it is refused (here, as the image is
+/// there already), and 2 for a command line that does not parse (a MAC that is not one); neither
+/// `serve` nor a step is reached.
+///
+/// Catches a refused image that exits 0, a success that prints nothing, and a bad MAC taken
+/// as the empty one.
+#[test]
+fn seed_image_exits_0_once_written_1_when_refused_and_2_when_it_does_not_parse() {
+    let setup = crate::seed_image::tests::Setup::new("cli-seed-image", "");
+    let owner = rustix::process::getuid().as_raw();
+    let words = |mac: &str| -> Vec<String> {
+        setup
+            .args("new-1", mac, &["--platform", "linux-x86_64"])
+            .into_iter()
+            .skip(1)
+            .map(|word| word.to_string_lossy().into_owned())
+            .collect()
+    };
+    let written = words(crate::serve::tests::kit::RECORDED);
+    let written: Vec<&str> = written.iter().map(String::as_str).collect();
+    let (status, out, err) = run_step(&written, owner, &[]);
+    assert_eq!((status, err.as_str()), (0, ""));
+    assert_eq!(out.lines().count(), 1, "{out}");
+    assert!(
+        out.starts_with(&format!(
+            "wrote {}: the seed volume CIDATA of host new-1 ",
+            setup.output.display()
+        )),
+        "{out}"
+    );
+    let (status, out, err) = run_step(&written, owner, &[]);
+    assert_eq!(
+        (status, out.as_str(), err),
+        (
+            1,
+            "",
+            format!(
+                "pxe seed-image: {}: something is there already: name a new file\n",
+                setup.output.display()
+            )
+        )
+    );
+    let bad = words("not-a-mac");
+    let bad: Vec<&str> = bad.iter().map(String::as_str).collect();
+    let (status, out, err) = run_step(&bad, owner, &[]);
+    assert_eq!((status, out.as_str()), (2, ""));
+    assert!(
+        err.contains("invalid value 'not-a-mac' for '--mac <MAC>'"),
+        "{err}"
+    );
+}
