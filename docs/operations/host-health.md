@@ -23,7 +23,7 @@ token. Every `Alerts` call takes an operator's credential: a CI token is refused
 no token with `unauthorized`. A refusal prints `refused: <token>` on stderr; the tokens are in
 [Refusals](#refusals).
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     alerts list
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
@@ -62,7 +62,7 @@ notes: 1 to 120 bytes, no control character. Any operator may acknowledge; the c
 the audit log under the caller's name, with the notes as its reason, and a `note` record in the
 host's hardware event log.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     alerts acknowledge --host-id build-03 --finding "memory_uncorrectable/DIMM D1" \
     --notes "DIMM D1 ordered; host stays in service until it arrives"
@@ -80,7 +80,7 @@ A rebaseline makes the host's last capacity report its baseline (and confirms a 
 had no installed memory from the inventory to check it against), and ends each `capacity_regressed`
 of the host. Use it after a change that was meant, never to silence a host that lost a DIMM.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     alerts rebaseline --host-id build-03 --notes "two NICs removed for the new rack layout"
 ```
@@ -104,7 +104,7 @@ back with the repair run's id (`hk maintenance list` shows it); see
 [maintenance.md](maintenance.md#a-host-cordoned-for-repair). A host put back while its alert still
 stands is not cordoned again by that alert; say in the reason why it went back.
 
-```
+```text
 hk --endpoint https://<private-listener> --ca-file <ca.pem> --token-file <token-file> \
     maintenance put-back --run-id run-1796529600-1 --host-id build-03 \
     --reason "DIMM D1 replaced; memory test passed"
