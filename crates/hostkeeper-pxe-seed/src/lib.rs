@@ -6,7 +6,8 @@
 //! - [`menu`]: [`menu::GRUB_CFG`], and [`menu::MenuRequest`], which reads the path GRUB asks
 //!   for and chooses the menu of its MAC from the answer set, the record's platform and the
 //!   [`menu::Mode`].
-//! - [`seed`]: [`seed::seed`], the NoCloud seed of one machine.
+//! - [`seed`]: [`seed::seed`], the NoCloud seed of one machine, served by `pxe serve` or written
+//!   onto a seed volume by `pxe seed-image` ([`seed::DebSource`]).
 //! - [`inputs`], [`keys`], [`partitions`] and [`kernel`]: the values both are made from, each
 //!   checked once when it is made (the daemon config by the daemon's own parser, the SSH keys
 //!   file with any private key refused, the extra partitions of the install disk and the extra

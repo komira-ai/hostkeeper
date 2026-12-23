@@ -12,7 +12,7 @@ use hostkeeper_pxe_seed::kernel::{KernelParameter, KernelParameters};
 use hostkeeper_pxe_seed::keys::AuthorizedKeys;
 use hostkeeper_pxe_seed::menu::{LOCAL_DISK_MENU, MenuChoice, MenuRequest, Mode, install_menu};
 use hostkeeper_pxe_seed::partitions::{ExtraPartition, ExtraPartitions};
-use hostkeeper_pxe_seed::seed::{SeedInputs, seed};
+use hostkeeper_pxe_seed::seed::{DebSource, SeedInputs, seed};
 
 use super::kit::{
     DAEMON_CONFIG, ENROLLED, Kit, NOW, RECORDED, client, dhcp, http, options, receive, tftp_read,
@@ -190,6 +190,7 @@ fn a_mac_leaves_the_answer_set_once_its_seed_is_fetched() {
     let want = seed(&SeedInputs {
         install: &install,
         server,
+        deb_source: DebSource::BootServer,
         daemon_config: &DaemonConfigText::parse(DAEMON_CONFIG).expect("a config"),
         keys: &AuthorizedKeys::parse(&std::fs::read_to_string(&kit.keys).expect("the keys file"))
             .expect("keys"),
@@ -314,6 +315,7 @@ fn the_seed_flags_reach_the_seed_served() {
     let want = seed(&SeedInputs {
         install: &install,
         server,
+        deb_source: DebSource::BootServer,
         daemon_config: &DaemonConfigText::parse(DAEMON_CONFIG).expect("a config"),
         keys: &AuthorizedKeys::parse(&std::fs::read_to_string(&kit.keys).expect("the keys file"))
             .expect("keys"),

@@ -19,7 +19,7 @@ use hostkeeper_pxe_seed::kernel::{KernelParameter, KernelParameters};
 use hostkeeper_pxe_seed::keys::AuthorizedKeys;
 use hostkeeper_pxe_seed::menu::{Install, MenuChoice, MenuRequest, Mode};
 use hostkeeper_pxe_seed::partitions::{ExtraPartition, ExtraPartitions};
-use hostkeeper_pxe_seed::seed::{Seed, SeedInputs, seed};
+use hostkeeper_pxe_seed::seed::{DebSource, Seed, SeedInputs, seed};
 
 /// A daemon config the daemon's parser accepts, with a comment, a `[bounds]` table and a
 /// trailing line, so the seed is shown to carry it byte for byte.
@@ -101,11 +101,13 @@ pub fn daemon_config() -> DaemonConfigText {
 }
 
 /// The seed of `record` with the defaults of the goldens: one key, the default disk, no serial
-/// console, no extra partition, no kernel parameter, the boot server on port 80.
+/// console, no extra partition, no kernel parameter, the boot server on port 80, the deb fetched
+/// from it.
 pub struct Build {
     pub record: Record,
     pub platform: LinuxPlatform,
     pub server: BootServer,
+    pub deb_source: DebSource,
     pub keys: AuthorizedKeys,
     pub disk: InstallDisk,
     pub console: Option<SerialConsole>,
@@ -120,6 +122,7 @@ impl Build {
             record: record("node-a", None, Some(platform)),
             platform,
             server: server(),
+            deb_source: DebSource::BootServer,
             keys: one_key(),
             disk: InstallDisk::default(),
             console: None,
@@ -135,6 +138,7 @@ impl Build {
         seed(&SeedInputs {
             install: &install,
             server: self.server,
+            deb_source: self.deb_source,
             daemon_config: &config,
             keys: &self.keys,
             install_disk: &self.disk,

@@ -12,8 +12,12 @@
 //!   GPT table, the EFI system partition, each extra partition in the order given, and root
 //!   (ext4) over the rest of the disk, each extra one mounted with its options.
 //! - An SSH server with password login off.
-//! - Two fixed `late-commands`: fetch the platform's deb into the target, then `dpkg -i` it
-//!   there.
+//! - Two fixed `late-commands`: put the platform's deb into the target, then `dpkg -i` it there.
+//!   The first is the one line where a network seed and a volume seed differ ([`DebSource`]): a
+//!   network install fetches the deb by HTTP from the boot server; an install from a seed volume
+//!   mounts the volume by its label, read-only, copies the deb from its root, and unmounts it.
+//!   Every other line of a volume seed is the network seed's for the same machine, the apt
+//!   mirror that names the boot server's address included.
 //! - The installed system's cloud-config: the host name (the record's host id); one account,
 //!   `operator`, with its password locked, no group of its own name (the system has a group
 //!   `operator` already), the given SSH keys and sudo; the daemon config at
@@ -44,7 +48,7 @@ use hostkeeper_config::serial_console::{GETTY_DROP_IN, GRUB_CONSOLE_FILE};
 use crate::inputs::{BootServer, DaemonConfigText, InstallDisk, RepositoryFiles, SerialConsole};
 use crate::kernel::{KERNEL_PARAMETERS_FILE, KernelParameters};
 use crate::keys::AuthorizedKeys;
-use crate::layout::{NO_MIRROR_PATH, deb_path};
+use crate::layout::{NO_MIRROR_PATH, VOLUME_DEB, VOLUME_LABEL, deb_path};
 use crate::menu::Install;
 use crate::partitions::{ExtraPartition, ExtraPartitions};
 
@@ -53,6 +57,9 @@ pub const OPERATOR_ACCOUNT: &str = "operator";
 
 /// Where the late-commands put the deb in the target, as the target sees it.
 const DEB_IN_TARGET: &str = "/var/tmp/hostkeeper.deb";
+
+/// Where the late-command of a volume seed mounts the seed volume in the installer's system.
+const VOLUME_MOUNT: &str = "/run/hostkeeper-cidata";
 
 /// The cloud-init file of the installed system that pins its datasource list. Its name sorts
 /// after the installer's own `99-installer.cfg` (`_` after `-`), so its list is the one in
@@ -70,13 +77,28 @@ fn getty_drop_in(port: &SerialConsole) -> (String, &'static str) {
     (port.port().getty_drop_in_path(), GETTY_DROP_IN)
 }
 
+/// Where the first late-command takes the platform's deb from: the one difference between a
+/// network seed and a volume seed of the same machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DebSource {
+    /// By HTTP from the boot server ([`SeedInputs::server`]), at [`deb_path`]: the seed `pxe
+    /// serve` serves.
+    BootServer,
+    /// From the root of the seed volume, [`VOLUME_DEB`] on the volume labelled [`VOLUME_LABEL`]:
+    /// the seed `pxe seed-image` writes onto that volume.
+    Volume,
+}
+
 /// What a seed is made from.
 #[derive(Clone, Debug)]
 pub struct SeedInputs<'a> {
     /// The install the machine's menu chose: its record and the platform of the install.
     pub install: &'a Install,
-    /// The boot server the deb is fetched from.
+    /// The boot server: its address is the apt mirror's (which it never serves), and with
+    /// [`DebSource::BootServer`] the deb is fetched from it.
     pub server: BootServer,
+    /// Where the deb is taken from.
+    pub deb_source: DebSource,
     /// The daemon config the installed system gets.
     pub daemon_config: &'a DaemonConfigText,
     /// The operator account's SSH public keys.
@@ -253,12 +275,25 @@ fn storage_config(disk: &InstallDisk, extra: &ExtraPartitions) -> String {
     text
 }
 
+/// The first late-command, which puts the platform's deb into the target at [`DEB_IN_TARGET`]:
+/// fetched from the boot server, or copied from the seed volume, which the installer's system
+/// mounts read-only by its label and unmounts once the deb is copied. Each step runs only once
+/// the one before it succeeded, so a volume that is not there fails the command, and the install.
+fn deb_command(inputs: &SeedInputs<'_>) -> String {
+    match inputs.deb_source {
+        DebSource::BootServer => format!(
+            "curl --fail --silent --show-error --output /target{DEB_IN_TARGET} {}",
+            inputs.server.url(deb_path(inputs.install.platform()))
+        ),
+        DebSource::Volume => format!(
+            "mkdir -p {VOLUME_MOUNT} && mount -o ro /dev/disk/by-label/{VOLUME_LABEL} {VOLUME_MOUNT} && cp {VOLUME_MOUNT}/{VOLUME_DEB} /target{DEB_IN_TARGET} && umount {VOLUME_MOUNT}"
+        ),
+    }
+}
+
 fn user_data(inputs: &SeedInputs<'_>) -> String {
     let mirror = quoted(&inputs.server.url(NO_MIRROR_PATH));
-    let fetch = quoted(&format!(
-        "curl --fail --silent --show-error --output /target{DEB_IN_TARGET} {}",
-        inputs.server.url(deb_path(inputs.install.platform()))
-    ));
+    let fetch = quoted(&deb_command(inputs));
     let install = quoted(&format!("curtin in-target -- dpkg -i {DEB_IN_TARGET}"));
     let keys: String = inputs
         .keys

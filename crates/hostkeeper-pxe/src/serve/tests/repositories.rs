@@ -14,15 +14,15 @@ use hostkeeper_pxe_seed::kernel::KernelParameters;
 use hostkeeper_pxe_seed::keys::AuthorizedKeys;
 use hostkeeper_pxe_seed::menu::{MenuChoice, MenuRequest, Mode};
 use hostkeeper_pxe_seed::partitions::ExtraPartitions;
-use hostkeeper_pxe_seed::seed::{SeedInputs, seed};
+use hostkeeper_pxe_seed::seed::{DebSource, SeedInputs, seed};
 
 use super::kit::{DAEMON_CONFIG, Kit, RECORDED, client, http, refused, tftp_read};
 
 /// A keyring's bytes: not text, with a zero and a high byte.
-const KEYRING: [u8; 6] = [0x99, 0x01, 0x0d, 0x00, 0xff, 0x0a];
+pub(crate) const KEYRING: [u8; 6] = [0x99, 0x01, 0x0d, 0x00, 0xff, 0x0a];
 
 /// The stanza of an entry whose keyring is `keyring`, as the host will see it.
-fn stanza(keyring: &str) -> String {
+pub(crate) fn stanza(keyring: &str) -> String {
     format!(
         "Types: deb\nURIs: https://packages.example.com/apt\nSuites: testing\nComponents: main\n\
          Signed-By: /etc/hostkeeper/repositories/{keyring}\n"
@@ -37,7 +37,7 @@ fn put(dir: &Path, name: &str, bytes: &[u8], mode: u32) {
 
 /// A directory `repositories` in the kit's scratch directory (mode 0755) holding the entry
 /// `a.sources` and its keyring `k.gpg`.
-fn directory(kit: &Kit) -> PathBuf {
+pub(crate) fn directory(kit: &Kit) -> PathBuf {
     let dir = kit.scratch.path().join("repositories");
     std::fs::create_dir(&dir).expect("the directory");
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("chmod");
@@ -108,6 +108,7 @@ fn an_accepted_directory_reaches_the_seed_byte_for_byte() {
     let want = seed(&SeedInputs {
         install: &install,
         server,
+        deb_source: DebSource::BootServer,
         daemon_config: &DaemonConfigText::parse(DAEMON_CONFIG).expect("a config"),
         keys: &AuthorizedKeys::parse(&std::fs::read_to_string(&kit.keys).expect("the keys file"))
             .expect("keys"),
