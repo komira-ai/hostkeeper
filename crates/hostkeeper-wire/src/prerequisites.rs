@@ -44,7 +44,15 @@ pub enum Prerequisite {
 }
 
 /// Every prerequisite this release knows, in the order of their names.
-pub const KNOWN: [Prerequisite; 1] = [Prerequisite::XcodeCommandLineTools];
+pub const KNOWN: [Prerequisite; 7] = [
+    Prerequisite::Crun,
+    Prerequisite::Fuse3,
+    Prerequisite::Ipmitool,
+    Prerequisite::Nftables,
+    Prerequisite::Uidmap,
+    Prerequisite::XcodeCommandLineTools,
+    Prerequisite::Xfsprogs,
+];
 
 impl Prerequisite {
     /// Its name on the wire and in the coordinator's file; for a Linux prerequisite, the name of
