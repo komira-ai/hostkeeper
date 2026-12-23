@@ -7,7 +7,7 @@ verdict, its thermal pressure and its capacity. It sends what it finds in its he
 coordinator keeps one hardware event log per host and derives alerts from it. This page says what
 each of those alerts means and what to do about it, how to acknowledge one, rebaseline a host and
 put a host back, how to give a host group's Linux hosts the tools the health reads, and what to
-check by hand on a host. The design is [host-health-alerts.md](../design/host-health-alerts.md); `hk`
+check by hand on a host. The design is [host-health-alerts.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/host-health-alerts.md); `hk`
 is [operator-cli.md](../operator-cli.md).
 
 An alert is shown on the console's Home page and makes its host degraded, with the alert's message
