@@ -21,7 +21,10 @@
       "firstObservedUnix": "1795662840",
       "lastSeenUnix": "1795662840",
       "likelyCause": "likely cause of service_unhealthy of js-agent, service_crash_loop of js-agent",
-      "finding": "capacity_short/DIMM D1"
+      "finding": "capacity_short/DIMM D1",
+      "events": [
+        "baseline:95b21d58652963ed2d6260626490d41e"
+      ]
     },
     {
       "kind": "ALERT_KIND_UNEXPECTED_REBOOT",
@@ -31,7 +34,10 @@
       "firstObservedUnix": "1795662840",
       "lastSeenUnix": "1795662840",
       "likelyCause": "likely cause of service_unhealthy of js-agent, service_crash_loop of js-agent",
-      "finding": "unexpected_reboot/boot-2"
+      "finding": "unexpected_reboot/boot-2",
+      "events": [
+        "shutdown:b0139e73c78c0c8e3dc736c913be59d0"
+      ]
     },
     {
       "kind": "ALERT_KIND_SERVICE_UNHEALTHY",

@@ -261,11 +261,11 @@ pub fn notes(world: &World, host: &str) -> Vec<String> {
     all.into_iter().map(|(_, note)| note).collect()
 }
 
-/// The inventory holds `host` with `bytes` of memory installed, in `modules` modules (none for a
-/// Mac, whose memory is not in modules), as an operator records them on the Inventory page: the
-/// record is added, or, when the host's approval made one already, kept, and then updated with
-/// the memory and one data MAC.
-pub fn install_memory(world: &World, host: &str, bytes: u64, modules: Option<u32>) {
+/// The inventory holds `host` with `bytes` of memory installed in `modules` modules (a Mac's
+/// memory is one package), as an operator records them on the Inventory page: the record is
+/// added, or, when the host's approval made one already, kept, and then updated with the memory
+/// and one data MAC. The inventory takes the two together.
+pub fn install_memory(world: &World, host: &str, bytes: u64, modules: u32) {
     let mac = "02:00:00:00:00:a1".to_owned();
     // A record the approval made is kept: this add is then refused, and the update below changes
     // it all the same.
@@ -284,7 +284,7 @@ pub fn install_memory(world: &World, host: &str, bytes: u64, modules: Option<u32
                 host_id: host.to_owned(),
                 data_macs: vec![mac],
                 installed_memory_bytes: Some(bytes),
-                memory_modules: modules,
+                memory_modules: Some(modules),
                 ..op::UpdateRecordRequest::default()
             },
         )

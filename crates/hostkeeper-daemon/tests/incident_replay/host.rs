@@ -198,7 +198,7 @@ struct PowerOff;
 
 impl ShutdownProbe for PowerOff {
     fn going_down(&self) -> GoingDown {
-        GoingDown::Yes("poweroff.target".to_owned())
+        GoingDown::Yes("the system powers off".to_owned())
     }
 }
 
@@ -309,7 +309,7 @@ impl Incident {
         let world = World::with_health_files(test, HEALTHY_UNIX);
         world.group(GROUP, &[HOST], one_at_a_time());
         if !setup.no_inventory {
-            install_memory(&world, HOST, INSTALLED_BYTES, Some(MODULES));
+            install_memory(&world, HOST, INSTALLED_BYTES, MODULES);
         }
         let health_dir = Scratch::new(&format!("{test}-health"));
         let root = Scratch::new(&format!("{test}-root"));

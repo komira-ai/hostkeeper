@@ -271,12 +271,12 @@ fn the_incident_is_raised_cordoned_acknowledged_and_put_back_with_notes() {
 
     let order = first_offer(&run.id, &[pb::MaintenanceKind::Repair]);
     assert_eq!(incident.beat(AT_0314 + 60), Some(order.clone()));
+    assert_eq!(incident.beat(AT_0314 + 120), None);
     assert_eq!(
         incident.node.machine.effects(),
         [format!("drain {SERVICE}"), format!("drain {AGENT}")]
     );
     assert!(incident.node.machine.cordoned(), "the host is drained");
-    assert_eq!(incident.beat(AT_0314 + 120), None);
     assert_eq!(world.steps(&run.id), [(HOST.to_owned(), Step::Halted)]);
     let held = &world.hosts(&run.id)[0];
     assert!(held.reason.contains("held_for_repair"), "{held:?}");
@@ -321,6 +321,7 @@ fn the_incident_is_raised_cordoned_acknowledged_and_put_back_with_notes() {
         (resumed.id.as_str(), resumed.action, resumed.order_try),
         (order.id.as_str(), pb::MaintainAction::PutBack, 2)
     );
+    assert_eq!(incident.beat(BOOT_3_UNIX + 300), None);
     assert_eq!(
         incident.node.machine.effects()[2..],
         [format!("resume {AGENT}"), format!("resume {SERVICE}")]
@@ -329,7 +330,6 @@ fn the_incident_is_raised_cordoned_acknowledged_and_put_back_with_notes() {
         !incident.node.machine.cordoned(),
         "the host is back in service"
     );
-    assert_eq!(incident.beat(BOOT_3_UNIX + 300), None);
     assert_eq!(world.steps(&run.id), [(HOST.to_owned(), Step::Done)]);
 
     assert_eq!(incident.beat(BOOT_3_UNIX + 420), None);

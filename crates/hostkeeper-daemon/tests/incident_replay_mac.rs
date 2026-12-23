@@ -110,12 +110,12 @@ fn keeper(dir: &Path, boot: &str, boot_unix: u64) -> Arc<HealthKeeper> {
 }
 
 impl MacHost {
-    /// `mac-a` of `mac-builders`, its 32 GiB in the inventory, its daemon started in `boot-1`,
-    /// whole, with no diagnostic report, js-agent healthy.
+    /// `mac-a` of `mac-builders`, its 32 GiB in the inventory (one package), its daemon started
+    /// in `boot-1`, whole, with no diagnostic report, js-agent healthy.
     fn new(test: &str) -> MacHost {
         let world = World::with_health_files(test, HEALTHY_UNIX);
         world.group(GROUP, &[HOST], one_at_a_time());
-        install_memory(&world, HOST, INSTALLED_BYTES, None);
+        install_memory(&world, HOST, INSTALLED_BYTES, 1);
         let health_dir = Scratch::new(&format!("{test}-health"));
         let reports = Scratch::new(&format!("{test}-reports"));
         let sysctl = FakeLaunchctl::new();
@@ -301,19 +301,19 @@ fn the_macs_incident_is_raised_cordoned_acknowledged_and_put_back_with_notes() {
     }
     assert_eq!(
         the_alert(&world, HOST, Kind::CapacityRegressed, "").message,
-        "mac-a: Memory 16 GiB short: MemTotal 16777216 kB, was 33554432 kB (inventory: 32 GiB)"
+        "mac-a: Memory 16 GiB short: MemTotal 16777216 kB, was 33554432 kB (inventory: 1 x 32 GiB)"
     );
 
     let run = the_repair_run(&world);
     assert_eq!(run.by_name, "coordinator");
     let order = first_offer(&run.id, &[pb::MaintenanceKind::Repair]);
     assert_eq!(mac.beat(BOOT_2_UNIX + 780), Some(order.clone()));
+    assert_eq!(mac.beat(BOOT_2_UNIX + 840), None);
     assert_eq!(
         mac.node.machine.effects(),
         [format!("drain {SERVICE}"), format!("drain {AGENT}")]
     );
     assert!(mac.node.machine.cordoned(), "the Mac is drained");
-    assert_eq!(mac.beat(BOOT_2_UNIX + 840), None);
     assert_eq!(world.steps(&run.id), [(HOST.to_owned(), Step::Halted)]);
 
     at(&world, BOOT_2_UNIX + 900);
@@ -370,12 +370,12 @@ fn the_macs_incident_is_raised_cordoned_acknowledged_and_put_back_with_notes() {
         (resumed.id.as_str(), resumed.action),
         (order.id.as_str(), pb::MaintainAction::PutBack)
     );
+    assert_eq!(mac.beat(BOOT_3_UNIX + 300), None);
     assert_eq!(
         mac.node.machine.effects()[2..],
         [format!("resume {AGENT}"), format!("resume {SERVICE}")]
     );
     assert!(!mac.node.machine.cordoned(), "the Mac is back in service");
-    assert_eq!(mac.beat(BOOT_3_UNIX + 300), None);
     assert_eq!(world.steps(&run.id), [(HOST.to_owned(), Step::Done)]);
 
     let week = 7 * 24 * 3600;
