@@ -129,7 +129,7 @@ with the group. A group with no such package, or one without these lines, gets n
 and each of its hosts is `host_not_monitored` for the sources it lacks.
 
 The lines to add to the package's `nfpm.yaml` are the template
-[packaging/config-template/hostkeeper-config.nfpm.yaml](../../packaging/config-template/hostkeeper-config.nfpm.yaml):
+[packaging/config-template/hostkeeper-config.nfpm.yaml](https://github.com/komira-ai/hostkeeper/blob/main/packaging/config-template/hostkeeper-config.nfpm.yaml):
 
 ```yaml
 depends:
