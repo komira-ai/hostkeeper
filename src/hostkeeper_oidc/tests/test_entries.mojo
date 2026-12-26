@@ -230,7 +230,12 @@ def test_only_the_admitting_entry_spends_the_jti() raises:
     var refused = _token(with_member(_second("shared"), "event_name", JsonValue.from_string("schedule")))
     assert_equal(_refusal(v, refused).kind, Refusal.REPOSITORY)
     var good = _token(_second("shared"))
-    _ = _accepted(v, good)
+    var who = _accepted(v, good)
+    assert_equal(who.jti, "shared")
+    assert_equal(who.entry, 1)
+    assert_equal(who.repository_id, "777")
+    assert_equal(who.job_workflow_ref, _OTHER_WORKFLOW)
+    assert_equal(_list(who.services), "[jobscheduler, jobscheduler-worker]")
     assert_equal(_refusal(v, good).kind, Refusal.REPLAYED)
 
 

@@ -74,6 +74,67 @@ assert_equal(
 )
 ```
 
+Roles, service names and key hashes are read the same way; a key hash is the SHA-256 of a public key's DER, spelled as
+64 lower-case hex digits and compared in constant time, and a MAC address is read in every spelling:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from crypto.cert import P256PrivateKey
+
+from hostkeeper_enrollment.names import HostId, KeyHash, MacAddress, Role, ServiceName
+from hostkeeper_enrollment.profile import P256Key
+
+assert_equal(Role.parse("web-frontend").as_str(), "web-frontend")
+assert_true(Role.parse("api") < Role.parse("web"))
+assert_true(HostId.parse("web-1") < HostId.parse("web-2"))
+assert_equal(ServiceName.parse("hostkeeper.web_1-a").as_str(), "hostkeeper.web_1-a")
+assert_equal(String(ServiceName.parse("nginx")), "nginx")
+
+var role_text = String()
+try:
+    _ = Role.parse("-web")
+except e:
+    role_text = String(e)
+assert_equal(
+    role_text,
+    'role "-web" does not match its grammar (1 to 32 of a-z, 0-9 and -, not starting or ending with -)',
+)
+
+var service_text = String()
+try:
+    _ = ServiceName.parse(".hidden")
+except e:
+    service_text = String(e)
+assert_equal(
+    service_text,
+    'service name ".hidden" does not match its grammar (1 to 255 of A-Z, a-z, 0-9, ., _ and -, not beginning with - or .)',
+)
+
+var spki = P256PrivateKey.generate().public_key_der()
+var digest = KeyHash.of_spki(Span(spki))
+var digest_hex = digest.to_hex()
+assert_equal(len(digest_hex.as_bytes()), 64)
+assert_true(P256Key.from_spki(Span(spki)).key_hash() == digest)
+
+var parsed = KeyHash.from_hex(digest_hex)
+assert_true(parsed.value() == digest)
+assert_true(digest.equals_in_constant_time(parsed.value()))
+# Only the lower-case spelling is a hash.
+assert_false(Bool(KeyHash.from_hex(String("A") * 64)))
+
+var bytes = digest.as_bytes()
+assert_equal(len(bytes), 32)
+assert_true(KeyHash.from_bytes(Span(bytes)).value() == digest)
+_ = bytes.pop()
+assert_false(Bool(KeyHash.from_bytes(Span(bytes))))
+
+var octets = MacAddress.parse("0c:c4:7a:1f:ab:02").octets()
+assert_equal(len(octets), 6)
+assert_equal(octets[0], UInt8(0x0C))
+assert_equal(octets[5], UInt8(0x02))
+assert_true(MacAddress.parse("0cc47a1fab02") == MacAddress.parse("0C-C4-7A-1F-AB-02"))
+```
+
 A window of the time asked from now, and none where a certificate cannot hold it:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_false -->
@@ -110,6 +171,37 @@ except e:
 assert_equal(token, "bad_csr")
 ```
 
+A key that is not an uncompressed P-256 key is refused with its own token, and a key checks a signature of a message
+(a signature that is not one is not accepted):
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from crypto.cert import P256PrivateKey
+
+from hostkeeper_enrollment.profile import MAX_CSR_BYTES, P256Key
+
+assert_equal(MAX_CSR_BYTES, 4096)
+
+var not_a_key: List[UInt8] = [1, 2, 3]
+var token = String()
+try:
+    _ = P256Key.from_spki(Span(not_a_key))
+except e:
+    token = e.token()
+assert_equal(token, "key_not_p256")
+
+var spki = P256PrivateKey.generate().public_key_der()
+var key = P256Key.from_spki(Span(spki))
+var point = key.point()
+assert_equal(len(point), 65)
+assert_equal(point[0], UInt8(4))
+assert_true(key.spki_der() == spki)
+
+var message = String("hostkeeper")
+var not_a_signature: List[UInt8] = [1, 2, 3]
+assert_false(key.verify(message.as_bytes(), Span(not_a_signature)))
+```
+
 A CA makes its key and certificate, and signs a host's client certificate for the approved id; the certificate's bytes and
 the fingerprint a daemon config pins come from the bundle:
 
@@ -132,6 +224,106 @@ assert_equal(len(ca.bundle().sha256_hex().as_bytes()), 64)
 var read = ca.bundle().host_certificate(Span(certificate.der))
 assert_equal(read.value().host_id.as_str(), "web-1")
 assert_true(read.value().key == host_key)
+```
+
+A CA that starts from the bytes its caller read (`Ca.load`), and signs the coordinator's server certificate for DNS names
+under the cap; the clock is the caller's (`UnixClock`), here a fixed one. A refusal names the file it is about, and the
+CA's constants are the ones the Rust crate holds:
+
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
+
+from crypto.cert import P256PrivateKey
+
+from hostkeeper_enrollment import (
+    CA_COMMON_NAME,
+    CA_SERIAL,
+    CA_VALIDITY_SECS,
+    Ca,
+    CaBundle,
+    CaFiles,
+    DEFAULT_HOST_ROLE_URI_PREFIX,
+    HOST_ROLE,
+    HOST_VALIDITY_SECS,
+    HostId,
+    P256Key,
+    PollBundle,
+    SERVER_COMMON_NAME,
+    SERVER_VALIDITY_CAP_SECS,
+    UnixClock,
+)
+
+
+struct FixedClock(Copyable, Movable, UnixClock):
+    var now: UInt64
+
+    def __init__(out self, now: UInt64):
+        self.now = now
+
+    def now_unix(self) -> UInt64:
+        return self.now
+
+
+def main() raises:
+    assert_equal(CA_COMMON_NAME, "hostkeeper CA")
+    assert_equal(SERVER_COMMON_NAME, "hostkeeper coordinator")
+    assert_equal(HOST_ROLE, "host")
+    assert_equal(DEFAULT_HOST_ROLE_URI_PREFIX, "urn:hostkeeper:host-role:")
+    assert_equal(CA_SERIAL, UInt64(1))
+    assert_equal(CA_VALIDITY_SECS, UInt64(20 * 365 * 24 * 60 * 60))
+
+    var ca = Ca[FixedClock].make(FixedClock(1_800_000_000))
+    var key_der = ca.key_pkcs8_der()
+    var certificate_der = ca.bundle().certificate_der()
+    var files = CaFiles("ca.key", "ca.crt")
+
+    var loaded = Ca[FixedClock].load(files, key_der, certificate_der, FixedClock(1_800_000_100))
+    assert_true(loaded.bundle() == ca.bundle())
+    assert_true(CaBundle.of(certificate_der.copy()) == ca.bundle())
+    assert_equal(len(ca.bundle().sha256()), 32)
+    assert_equal(loaded.bundle().sha256_hex(), ca.bundle().sha256_hex())
+
+    # Another CA's key does not go with this certificate.
+    var other = Ca[FixedClock].make(FixedClock(1_800_000_000))
+    var text = String()
+    try:
+        _ = Ca[FixedClock].load(files, other.key_pkcs8_der(), certificate_der, FixedClock(1_800_000_100))
+    except e:
+        text = String(e)
+    assert_equal(text, "the CA certificate ca.crt does not carry the CA key's public key")
+
+    var spki = P256PrivateKey.generate().public_key_der()
+    var server_key = P256Key.from_spki(Span(spki))
+    var dns: List[String] = ["hostkeeper.example", "coordinator.test"]
+    var server = loaded.issue_server(server_key, dns, SERVER_VALIDITY_CAP_SECS, 3)
+    assert_equal(server.serial, UInt64(3))
+    assert_equal(server.not_before, UInt64(1_800_000_100))
+    assert_equal(server.not_after - server.not_before, SERVER_VALIDITY_CAP_SECS)
+    # A server certificate names no host.
+    assert_false(Bool(loaded.bundle().host_certificate(Span(server.der))))
+
+    var over = String()
+    try:
+        _ = loaded.issue_server(server_key, dns, SERVER_VALIDITY_CAP_SECS + 1, 4)
+    except e:
+        over = e.token().value()
+    assert_equal(over, "validity_over_cap")
+
+    var empty = String()
+    try:
+        _ = loaded.issue_server(server_key, List[String](), 3600, 4)
+    except e:
+        empty = String(e)
+    assert_equal(empty, "a server certificate needs at least one DNS name")
+
+    # A host certificate names its host role under the prefix the coordinator is given, and a poll carries it with the CA.
+    var branded = loaded^.with_host_role_uri_prefix("urn:example.test:host-role:")
+    var host_id = HostId.parse("web-1")
+    var certificate = branded.issue_host(host_id, server_key, HOST_VALIDITY_SECS, 5)
+    var poll = PollBundle(certificate.der.copy(), host_id, branded.bundle())
+    assert_equal(poll.host_id.as_str(), "web-1")
+    assert_true(poll.ca == ca.bundle())
+    assert_true(poll.ca.host_certificate(Span(poll.certificate_der)).value().host_id == host_id)
 ```
 
 ## Build files

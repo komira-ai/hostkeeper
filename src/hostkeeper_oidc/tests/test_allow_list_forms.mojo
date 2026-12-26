@@ -187,7 +187,13 @@ def test_forms_that_can_be_read_two_ways_are_refused() raises:
     assert_equal(
         String(several.value()), _PREFIX + "several [[remote_operator]] entries: read the file as an allow-list"
     )
-    _ = OidcConfig.parse(many)
+    var single = OidcConfig.parse(many)
+    assert_equal(single.repository_id, "777")
+    assert_equal(single.issuer, String(STATIC_ISSUER))
+    assert_equal(single.audience, String(AUDIENCE))
+    assert_equal(len(single.job_workflow_refs), 1)
+    assert_equal(single.job_workflow_refs[0], String(_OTHER_WORKFLOW))
+    assert_equal(_list(single.services), "none")
 
 
 # Proves two entries for the same repository and workflow are refused at load, also when the workflow is one of
@@ -205,8 +211,17 @@ def test_two_entries_for_one_repository_and_workflow_are_refused() raises:
         '["' + String(_OTHER_WORKFLOW) + '", "' + String(WORKFLOW) + '"]',
     )
     _invalid(a + wider, why)
-    _ = AllowList.parse(a + _entry("[[remote_operator]]", "4242", _OTHER_WORKFLOW, ""))
-    _ = AllowList.parse(a + _entry("[[remote_operator]]", "9", WORKFLOW, ""))
+    var other_workflow = AllowList.parse(a + _entry("[[remote_operator]]", "4242", _OTHER_WORKFLOW, "")).entries()
+    assert_equal(len(other_workflow), 2)
+    assert_equal(other_workflow[0].repository_id, "4242")
+    assert_equal(other_workflow[0].job_workflow_refs[0], String(WORKFLOW))
+    assert_equal(other_workflow[1].repository_id, "4242")
+    assert_equal(other_workflow[1].job_workflow_refs[0], String(_OTHER_WORKFLOW))
+    var other_repository = AllowList.parse(a + _entry("[[remote_operator]]", "9", WORKFLOW, "")).entries()
+    assert_equal(len(other_repository), 2)
+    assert_equal(other_repository[0].repository_id, "4242")
+    assert_equal(other_repository[1].repository_id, "9")
+    assert_equal(other_repository[1].job_workflow_refs[0], String(WORKFLOW))
 
 
 # Proves entries of different issuers are refused (the keys are one issuer's), and an entry that is itself invalid, or

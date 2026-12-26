@@ -102,7 +102,12 @@ def test_the_full_table_is_read_into_the_entry() raises:
 # Proves every value that decides who is let in is required: dropping each one is refused with its own text, and so is
 # an `issuer` that is not an https URL without a trailing slash. Catches a default for any required key.
 def test_the_allow_list_requires_every_deciding_value() raises:
-    _ = OidcConfig.parse(_config_with(_FULL))
+    var full = OidcConfig.parse(_config_with(_FULL))
+    assert_equal(full.issuer, "https://i.example")
+    assert_equal(full.audience, "a")
+    assert_equal(full.repository_id, "1")
+    assert_equal(_list(full.job_workflow_refs), "[o/r/.github/workflows/w.yml@refs/heads/main]")
+    assert_equal(_list(full.refs), "[refs/heads/main]")
     _invalid(_config_with(_replace(_FULL, 'issuer = "https://i.example"\n', "")), "issuer is required")
     _invalid(_config_with(_replace(_FULL, 'audience = "a"\n', "")), "audience is required")
     _invalid(_config_with(_replace(_FULL, 'repository_id = "1"\n', "")), "repository_id is required")
@@ -116,8 +121,14 @@ def test_the_allow_list_requires_every_deciding_value() raises:
     )
     _invalid("", "the [remote_operator] table is absent")
     var envs = _replace(_FULL, 'refs = ["refs/heads/main"]', 'environments = ["canary"]')
-    _ = OidcConfig.parse(_config_with(envs))
-    _ = OidcConfig.parse(_config_with(_FULL + 'environments = ["canary"]\n'))
+    var only_envs = OidcConfig.parse(_config_with(envs))
+    assert_equal(len(only_envs.refs), 0)
+    assert_equal(_list(only_envs.environments), "[canary]")
+    assert_equal(only_envs.repository_id, "1")
+    var both = OidcConfig.parse(_config_with(_FULL + 'environments = ["canary"]\n'))
+    assert_equal(_list(both.refs), "[refs/heads/main]")
+    assert_equal(_list(both.environments), "[canary]")
+    assert_equal(both.repository_id, "1")
 
 
 # Proves the values that are present but wrong are refused with their own text: a repository id that is not digits,
@@ -201,8 +212,16 @@ def test_the_allow_list_defaults_are_narrow() raises:
 # key inside the table is still refused, above). Catches a reader that refuses the other tables of the file.
 def test_the_table_may_sit_beside_other_tables() raises:
     var text = String("[server]\nanything = 1\n\n") + _config_with(_FULL)
-    _ = OidcConfig.parse(text)
-    _ = AllowList.parse(text)
+    var config = OidcConfig.parse(text)
+    assert_equal(config.issuer, "https://i.example")
+    assert_equal(config.repository_id, "1")
+    assert_equal(_list(config.job_workflow_refs), "[o/r/.github/workflows/w.yml@refs/heads/main]")
+    assert_equal(_list(config.refs), "[refs/heads/main]")
+    var list = AllowList.parse(text)
+    var entries = list.entries()
+    assert_equal(len(entries), 1)
+    assert_true(entries[0] == config)
+    assert_equal(list.issuer(), "https://i.example")
 
 
 # Proves a table that is not a table, and several entries read as one, are refused with their own text, and an entry
@@ -212,7 +231,13 @@ def test_the_table_must_be_one_entry() raises:
     _invalid("remote_operator = 3", "remote_operator is a table or an array of tables")
     _invalid("remote_operator = []", "several [[remote_operator]] entries: read the file as an allow-list")
     var one = String("[[remote_operator]]\n") + _FULL
-    _ = OidcConfig.parse(one)
+    var single = OidcConfig.parse(one)
+    assert_equal(single.issuer, "https://i.example")
+    assert_equal(single.audience, "a")
+    assert_equal(single.repository_id, "1")
+    assert_equal(_list(single.job_workflow_refs), "[o/r/.github/workflows/w.yml@refs/heads/main]")
+    assert_equal(_list(single.refs), "[refs/heads/main]")
+    assert_true(single == OidcConfig.parse(_config_with(_FULL)))
     _invalid(one + "[[remote_operator]]\n" + _FULL, "several [[remote_operator]] entries: read the file as an allow-list")
 
 

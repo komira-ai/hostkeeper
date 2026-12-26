@@ -22,6 +22,7 @@ from hostkeeper_testkit import (
     STATIC_ISSUER,
     TestKey,
     WORKFLOW,
+    WORKFLOW_REF,
     config_text,
     good_claims,
     jwks_of,
@@ -61,6 +62,35 @@ def _accepted(mut v: _V, token: String) raises -> Verified:
         return v.verify(token)
     except e:
         raise Error(String("refused: ") + String(e))
+
+def _opt(value: Optional[String]) -> String:
+    """`value` as `none` for absent, else the text."""
+    if not value:
+        return String("none")
+    return value.value()
+
+
+def _check_who(
+    who: Verified,
+    jti: String,
+    git_ref: String = "refs/heads/main",
+    environment: String = "canary",
+    repository_id: String = "4242",
+    workflow: String = WORKFLOW,
+) raises:
+    """`who` is the run `good_claims` says (with `jti`, and the ref, environment, repository id and workflow given), admitted
+    by entry 0 of `config_text`, which sets neither services nor host groups."""
+    assert_equal(who.jti, jti)
+    assert_equal(who.job_workflow_ref, workflow)
+    assert_equal(_opt(who.git_ref), git_ref)
+    assert_equal(_opt(who.sha), "0123456789abcdef0123456789abcdef01234567")
+    assert_equal(_opt(who.repository), "example-org/example-repo")
+    assert_equal(who.repository_id, repository_id)
+    assert_equal(_opt(who.workflow_ref), WORKFLOW_REF)
+    assert_equal(_opt(who.environment), environment)
+    assert_equal(who.entry, 0)
+    assert_false(Bool(who.services))
+    assert_false(Bool(who.host_groups))
 
 
 def _check(r: Refusal, kind: Int, name: String, text: String) raises:
@@ -287,7 +317,9 @@ def test_claims_that_are_absent_or_mistyped_are_refused() raises:
             _missing(names[i]),
         )
     var v = _static()
-    _ = _accepted(v, mint(test_keys()[0], with_member(good_claims(STATIC_ISSUER), "jti", JsonValue.from_string(edge))))
+    _check_who(
+        _accepted(v, mint(test_keys()[0], with_member(good_claims(STATIC_ISSUER), "jti", JsonValue.from_string(edge)))), edge
+    )
 
 
 def _allow_list(lists: String) -> String:
@@ -311,9 +343,9 @@ def test_an_allow_list_decides_on_the_claims_it_lists_only() raises:
     var by_ref = _verifier(_allow_list('refs = ["refs/heads/main"]\n'))
     var by_env = _verifier(_allow_list('environments = ["canary"]\n'))
     var no_env = without_member(good_claims(STATIC_ISSUER, "a"), "environment")
-    _ = _accepted(by_ref, mint(test_keys()[0], no_env))
+    _check_who(_accepted(by_ref, mint(test_keys()[0], no_env)), "a", environment="none")
     var no_ref = without_member(without_member(good_claims(STATIC_ISSUER, "b"), "ref"), "nbf")
-    _ = _accepted(by_env, mint(test_keys()[0], no_ref))
+    _check_who(_accepted(by_env, mint(test_keys()[0], no_ref)), "b", git_ref="none")
     var list = JsonValue.empty_array()
     list.push(JsonValue.from_string("someone-else"))
     var wrong_aud = with_member(good_claims(STATIC_ISSUER, "c"), "aud", list^)
@@ -361,7 +393,12 @@ def _canary_claims(jti: String) raises -> JsonValue:
 # `workflow_run`, one that takes any event, a workflow pin that does not include the ref.
 def test_the_canary_allow_list_takes_a_workflow_run_and_not_a_pull_request_target() raises:
     var v = _verifier(_CANARY)
-    _ = _accepted(v, mint(test_keys()[0], _canary_claims("ok")))
+    _check_who(
+        _accepted(v, mint(test_keys()[0], _canary_claims("ok"))),
+        "ok",
+        repository_id="1234567",
+        workflow=_CANARY_WORKFLOW,
+    )
     var event = "event_name does not match"
     _check(
         _refusal(

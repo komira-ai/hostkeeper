@@ -8,7 +8,7 @@
 # given a copy each stand for a caller before and after a restart, or for two callers sharing one record.
 # =============================================================================
 
-from std.testing import TestSuite, assert_equal
+from std.testing import TestSuite, assert_equal, assert_false
 
 from hostkeeper_oidc import (
     AllowList,
@@ -21,7 +21,18 @@ from hostkeeper_oidc import (
     Verifier,
 )
 from hostkeeper_oidc.testing import FakeKeys, SettableClock, SpentInMemory
-from hostkeeper_testkit import NOW, STATIC_ISSUER, TestKey, config_text, good_claims, jwks_of, mint, test_keys
+from hostkeeper_testkit import (
+    NOW,
+    STATIC_ISSUER,
+    TestKey,
+    WORKFLOW,
+    WORKFLOW_REF,
+    config_text,
+    good_claims,
+    jwks_of,
+    mint,
+    test_keys,
+)
 
 comptime _V = Verifier[FakeKeys, SpentInMemory, SettableClock]
 
@@ -62,6 +73,20 @@ def _accepted(mut v: _V, token: String) raises -> Verified:
         raise Error(String("refused: ") + String(e))
 
 
+def _identity(who: Verified, jti: String) raises:
+    """`who` is the run `good_claims` describes, admitted by the file's one entry, with `jti` as its id."""
+    assert_equal(who.jti, jti)
+    assert_equal(who.repository_id, "4242")
+    assert_equal(who.repository.value(), "example-org/example-repo")
+    assert_equal(who.job_workflow_ref, WORKFLOW)
+    assert_equal(who.workflow_ref.value(), WORKFLOW_REF)
+    assert_equal(who.git_ref.value(), "refs/heads/main")
+    assert_equal(who.environment.value(), "canary")
+    assert_equal(who.entry, 0)
+    assert_false(Bool(who.services))
+    assert_false(Bool(who.host_groups))
+
+
 def _replayed(r: Refusal) raises:
     assert_equal(r.kind, Refusal.REPLAYED)
     assert_equal(r.name(), "replayed")
@@ -85,7 +110,7 @@ def test_a_verifier_made_again_over_the_record_refuses_a_spent_token() raises:
     var spent = SpentInMemory()
     var token = _token_with("spent-once")
     var first = _over(spent)
-    _ = _accepted(first, token)
+    _identity(_accepted(first, token), "spent-once")
     assert_equal(_text(spent.entries()), String("spent-once:") + String(NOW + 300 + LEEWAY_SECS))
     var again = _over(spent)
     _replayed(_refusal(again, token))
@@ -101,7 +126,7 @@ def test_an_expired_id_is_dropped_when_the_verifier_is_made() raises:
         held.append(SpentEntry(String("old-") + String(n), NOW))
     held.append(SpentEntry("live", NOW + 1))
     var v = _over(SpentInMemory.holding(held^))
-    assert_equal(_accepted(v, _token_with("new")).jti, "new")
+    _identity(_accepted(v, _token_with("new")), "new")
     _replayed(_refusal(v, _token_with("live")))
 
 
@@ -140,7 +165,9 @@ def test_an_id_that_cannot_be_recorded_refuses_the_token_and_spends_nothing() ra
     assert_equal(len(spent.entries()), 0)
     assert_equal(v.remembered(), 0)
     spent.fail(False)
-    _ = _accepted(v, token)
+    _identity(_accepted(v, token), "unrecorded")
+    assert_equal(v.remembered(), 1)
+    assert_equal(_text(spent.entries()), String("unrecorded:") + String(NOW + 300 + LEEWAY_SECS))
     _replayed(_refusal(v, token))
 
 
@@ -154,7 +181,8 @@ def test_an_id_spent_through_another_verifier_is_refused_as_replayed_and_remembe
     var first = _over(spent)
     var second = _over(spent)
     var token = _token_with("spent-elsewhere")
-    _ = _accepted(first, token)
+    _identity(_accepted(first, token), "spent-elsewhere")
+    assert_equal(first.remembered(), 1)
     _replayed(_refusal(second, token))
     assert_equal(second.remembered(), 1)
     spent.fail(True)

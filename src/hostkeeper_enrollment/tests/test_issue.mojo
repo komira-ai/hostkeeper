@@ -382,7 +382,8 @@ def test_a_validity_over_the_cap_is_refused() raises:
 # chains to the CA for the coordinator's names at a time inside its validity and
 # not for another name or after its end, that a host certificate is no server's,
 # and that names outside the grammar are refused (none at all, an underscore, a
-# non-ASCII letter, 253 bytes and one more). Catches a server certificate a TLS
+# non-ASCII letter, 253 bytes and one more), while a 252-byte name is signed and
+# named as given. Catches a server certificate a TLS
 # client does not accept for the coordinator's name against the CA bundle, one
 # that also works as a client certificate, a host certificate that works as a
 # server's, and DNS names outside the grammar being signed.
@@ -457,7 +458,11 @@ def test_the_server_certificate_is_server_auth_only_and_chains_to_the_ca() raise
     assert_equal(String(none), "a server certificate needs at least one DNS name")
     var whole = List[String]()
     whole.append(long)
-    _ = ca.issue_server(_key(), whole, 60, 9)
+    var issued = ca.issue_server(_key(), whole, 60, 9)
+    var listed_long = _alt_names(_parse(issued.der))
+    assert_equal(len(listed_long), 1)
+    assert_equal(listed_long[0], String("dns:") + long)
+    assert_equal(_purposes(_parse(issued.der)), "server;")
 
 
 # Proves the server certificate names only what it is asked for: its DNS names,

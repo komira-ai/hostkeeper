@@ -10,7 +10,7 @@
 # the verifier is synchronous and its caller serializes calls (see test_verify_keys.mojo).
 # =============================================================================
 
-from std.testing import TestSuite, assert_equal
+from std.testing import TestSuite, assert_equal, assert_false
 
 from crypto import hmac_sha256
 from encoding import base64_url_encode_nopad
@@ -31,6 +31,7 @@ from hostkeeper_testkit import (
     NOW,
     TestKey,
     WORKFLOW,
+    WORKFLOW_REF,
     config_text,
     good_claims,
     jwks_of,
@@ -93,6 +94,35 @@ def _accepted(mut v: _V, token: String) raises -> Verified:
         return v.verify(token)
     except e:
         raise Error(String("refused: ") + String(e))
+
+def _opt(value: Optional[String]) -> String:
+    """`value` as `none` for absent, else the text."""
+    if not value:
+        return String("none")
+    return value.value()
+
+
+def _check_who(
+    who: Verified,
+    jti: String,
+    git_ref: String = "refs/heads/main",
+    environment: String = "canary",
+    repository_id: String = "4242",
+    workflow: String = WORKFLOW,
+) raises:
+    """`who` is the run `good_claims` says (with `jti`, and the ref, environment, repository id and workflow given), admitted
+    by entry 0 of `config_text`, which sets neither services nor host groups."""
+    assert_equal(who.jti, jti)
+    assert_equal(who.job_workflow_ref, workflow)
+    assert_equal(_opt(who.git_ref), git_ref)
+    assert_equal(_opt(who.sha), "0123456789abcdef0123456789abcdef01234567")
+    assert_equal(_opt(who.repository), "example-org/example-repo")
+    assert_equal(who.repository_id, repository_id)
+    assert_equal(_opt(who.workflow_ref), WORKFLOW_REF)
+    assert_equal(_opt(who.environment), environment)
+    assert_equal(who.entry, 0)
+    assert_false(Bool(who.services))
+    assert_false(Bool(who.host_groups))
 
 
 def _check(r: Refusal, kind: Int, name: String, text: String) raises:
@@ -179,7 +209,7 @@ def test_a_wrong_audience_is_refused() raises:
 # Proves a one-element audience list is the same audience. Catches an audience read only as a string.
 def test_an_audience_list_of_one_is_accepted() raises:
     var v = _verifier()
-    _ = _accepted(v, _token(with_member(_claims(), "aud", _strings("hostkeeper-test"))))
+    _check_who(_accepted(v, _token(with_member(_claims(), "aud", _strings("hostkeeper-test")))), "jti-0")
 
 
 # Proves another repository (by id, and by name when the file names it) is refused. Catches `repository_id`
@@ -263,7 +293,9 @@ def test_a_wrong_event_or_runner_is_refused() raises:
 # Proves `workflow_dispatch` is allowed beside `push`. Catches a default event list of `push` alone.
 def test_a_workflow_dispatch_is_accepted() raises:
     var v = _verifier()
-    _ = _accepted(v, _token(with_member(_claims(), "event_name", JsonValue.from_string("workflow_dispatch"))))
+    _check_who(
+        _accepted(v, _token(with_member(_claims(), "event_name", JsonValue.from_string("workflow_dispatch")))), "jti-0"
+    )
 
 
 # Proves the times, against a clock the test sets: expired beyond the 60 s leeway, still accepted inside it; `nbf` and
@@ -305,7 +337,8 @@ def test_the_times_are_checked_with_a_leeway() raises:
     var edge = with_member(
         with_member(with_member(_claims(), "iat", _int(now - 300)), "exp", _int(now - 59)), "nbf", _int(now + 59)
     )
-    _ = _accepted(v, _token(edge))
+    _check_who(_accepted(v, _token(edge)), "jti-0")
+    assert_equal(v.remembered(), 1)
     assert_equal(LEEWAY_SECS, UInt64(60))
 
 
@@ -315,15 +348,17 @@ def test_the_times_are_checked_with_a_leeway() raises:
 def test_a_replayed_token_is_refused() raises:
     var v = _verifier()
     var token = _token(good_claims(_ISSUER, "first"))
-    _ = _accepted(v, token)
+    _check_who(_accepted(v, token), "first")
+    assert_equal(v.remembered(), 1)
     _check(_refusal(v, token), Refusal.REPLAYED, "replayed", "the token was already used")
-    _ = _accepted(v, _token(good_claims(_ISSUER, "second")))
+    _check_who(_accepted(v, _token(good_claims(_ISSUER, "second"))), "second")
+    assert_equal(v.remembered(), 2)
     v.clock.set(NOW + 300 + 61)
     _check(_refusal(v, token), Refusal.EXPIRED, "expired", "the token has expired")
     var fresh = with_member(good_claims(_ISSUER, "third"), "iat", JsonValue.from_u64(NOW + 400))
     fresh = with_member(fresh, "nbf", JsonValue.from_u64(NOW + 400))
     fresh = with_member(fresh, "exp", JsonValue.from_u64(NOW + 700))
-    _ = _accepted(v, _token(fresh))
+    _check_who(_accepted(v, _token(fresh)), "third")
     assert_equal(v.remembered(), 1)
 
 
@@ -333,7 +368,9 @@ def test_a_refused_token_does_not_spend_its_jti() raises:
     var v = _verifier()
     var claims = with_member(good_claims(_ISSUER, "kept"), "event_name", JsonValue.from_string("pull_request"))
     _check(_refusal(v, _token(claims)), Refusal.EVENT, "event", "event_name does not match")
-    _ = _accepted(v, _token(with_member(claims, "event_name", JsonValue.from_string("push"))))
+    assert_equal(v.remembered(), 0)
+    _check_who(_accepted(v, _token(with_member(claims, "event_name", JsonValue.from_string("push")))), "kept")
+    assert_equal(v.remembered(), 1)
 
 
 # Proves a full replay cache refuses new tokens instead of forgetting a live one: a verifier loaded with

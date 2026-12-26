@@ -14,7 +14,7 @@
 # while its keys are fetched, is kept: the key source advances the clock during the fetch.
 # =============================================================================
 
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from json import JsonValue
 
@@ -24,6 +24,8 @@ from hostkeeper_testkit import (
     NOW,
     STATIC_ISSUER,
     TestKey,
+    WORKFLOW,
+    WORKFLOW_REF,
     config_text,
     good_claims,
     jwks_of,
@@ -98,6 +100,20 @@ def _accepted(mut v: _V, token: String) raises -> Verified:
         raise Error(String("refused: ") + String(e))
 
 
+def _identity(who: Verified, jti: String) raises:
+    """`who` is the run `good_claims` describes, admitted by the file's one entry, with `jti` as its id."""
+    assert_equal(who.jti, jti)
+    assert_equal(who.repository_id, "4242")
+    assert_equal(who.repository.value(), "example-org/example-repo")
+    assert_equal(who.job_workflow_ref, WORKFLOW)
+    assert_equal(who.workflow_ref.value(), WORKFLOW_REF)
+    assert_equal(who.git_ref.value(), "refs/heads/main")
+    assert_equal(who.environment.value(), "canary")
+    assert_equal(who.entry, 0)
+    assert_false(Bool(who.services))
+    assert_false(Bool(who.host_groups))
+
+
 def _check(r: Refusal, kind: Int, name: String, text: String) raises:
     assert_equal(r.kind, kind)
     assert_equal(r.name(), name)
@@ -117,7 +133,7 @@ def _unavailable(r: Refusal) raises:
 # rotation test fails too); no rate limit (the second count would be 3).
 def test_an_unknown_kid_refetches_once_per_interval() raises:
     var v = _verifier(_jwks(0))
-    _ = _accepted(v, _token_at(0, NOW, "first"))
+    _identity(_accepted(v, _token_at(0, NOW, "first")), "first")
     assert_equal(v.cache.source.fetches, 1)
     _unknown_key(_refusal(v, _unknown_kid(NOW, "u1")))
     assert_equal(v.cache.source.fetches, 1)
@@ -134,21 +150,26 @@ def test_an_unknown_kid_refetches_once_per_interval() raises:
 # one that replaces the set with only the new key.
 def test_a_rotated_key_is_picked_up() raises:
     var v = _verifier(_jwks(0))
-    _ = _accepted(v, _token_at(0, NOW, "old"))
+    _identity(_accepted(v, _token_at(0, NOW, "old")), "old")
+    assert_equal(v.cache.source.fetches, 1)
     v.cache.source.serve(_jwks(0, 2))
     v.clock.set(NOW + 31)
-    _ = _accepted(v, _token_at(2, NOW + 31, "new"))
-    _ = _accepted(v, _token_at(0, NOW + 31, "old-again"))
+    _identity(_accepted(v, _token_at(2, NOW + 31, "new")), "new")
+    assert_equal(v.cache.source.fetches, 2)
+    _identity(_accepted(v, _token_at(0, NOW + 31, "old-again")), "old-again")
+    assert_equal(v.cache.source.fetches, 2)
+    assert_equal(v.remembered(), 3)
 
 
 # Proves a key the issuer withdrew stops verifying after the next refetch (the cache is replaced, not merged).
 # Catches new keys merged into the old set.
 def test_a_withdrawn_key_stops_verifying() raises:
     var v = _verifier(_jwks(0))
-    _ = _accepted(v, _token_at(0, NOW, "old"))
+    _identity(_accepted(v, _token_at(0, NOW, "old")), "old")
     v.cache.source.serve(_jwks(2))
     v.clock.set(NOW + 31)
-    _ = _accepted(v, _token_at(2, NOW + 31, "new"))
+    _identity(_accepted(v, _token_at(2, NOW + 31, "new")), "new")
+    assert_equal(v.cache.source.fetches, 2)
     _unknown_key(_refusal(v, _token_at(0, NOW + 31, "another")))
 
 
@@ -161,11 +182,12 @@ def test_a_failed_fetch_keeps_the_keys_it_has_and_fails_closed_without() raises:
     _unavailable(_refusal(v, _token_at(0, NOW, "first")))
     v.cache.source.fail(False)
     v.clock.set(NOW + 31)
-    _ = _accepted(v, _token_at(0, NOW + 31, "second"))
+    _identity(_accepted(v, _token_at(0, NOW + 31, "second")), "second")
+    assert_equal(v.remembered(), 1)
     v.cache.source.fail(True)
     v.clock.set(NOW + 100)
     _unknown_key(_refusal(v, _unknown_kid(NOW + 100, "x")))
-    _ = _accepted(v, _token_at(0, NOW + 100, "y"))
+    _identity(_accepted(v, _token_at(0, NOW + 100, "y")), "y")
 
 
 # Proves a key the issuer withdrew is refused once the key set is an hour old, though no token with an unknown `kid`
@@ -176,21 +198,21 @@ def test_a_failed_fetch_keeps_the_keys_it_has_and_fails_closed_without() raises:
 def test_a_withdrawn_key_stops_verifying_within_the_maximum_key_age() raises:
     assert_equal(MAX_KEY_AGE_SECS, UInt64(3600))
     var v = _verifier(_jwks(0))
-    _ = _accepted(v, _token_at(0, NOW, "a"))
+    _identity(_accepted(v, _token_at(0, NOW, "a")), "a")
     assert_equal(v.cache.source.fetches, 1)
     v.cache.source.serve(_jwks(1))
     v.clock.set(NOW + 3000)
-    _ = _accepted(v, _token_at(0, NOW + 3000, "b"))
+    _identity(_accepted(v, _token_at(0, NOW + 3000, "b")), "b")
     assert_equal(v.cache.source.fetches, 1)
     v.cache.source.fail(True)
     var late = NOW + 3600 + 10
     v.clock.set(late)
-    _ = _accepted(v, _token_at(0, late, "c"))
+    _identity(_accepted(v, _token_at(0, late, "c")), "c")
     assert_equal(v.cache.source.fetches, 2)
     v.cache.source.fail(False)
     v.clock.set(late + 31)
     _unknown_key(_refusal(v, _token_at(0, late + 31, "d")))
-    _ = _accepted(v, _token_at(1, late + 31, "e"))
+    _identity(_accepted(v, _token_at(1, late + 31, "e")), "e")
 
 
 # Proves a key source that answers with text that is no JWKS leaves the verifier without keys, which is
