@@ -249,6 +249,7 @@ def test_the_answer_goes_to_the_response_file() raises:
     var rig = Rig("response_file")
     var path = rig.dir + "/answer.json"
     var got = _served([Reply.answer(200, "{}")], rig, ["gadgets", "list", "--response-file", path])
+    assert_equal(got[0].stderr, "")
     assert_equal(got[0].code, 0)
     assert_equal(got[0].stdout, "")
     with open(path, "r") as f:

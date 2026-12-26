@@ -318,9 +318,14 @@ def deliver(w: World, body: List[UInt8], response_file: Optional[String]) raises
             )
         except:
             raise Stop.fail("cannot write --response-file " + path)
+        var failed = False
         try:
             _ = write_all_fd(file.raw(), Span(text), path)
         except:
+            failed = True
+        # The descriptor stays open until the bytes are written.
+        _ = file^
+        if failed:
             raise Stop.fail("cannot write --response-file " + path)
         return
     try:
