@@ -10,7 +10,7 @@
 
 from std.testing import TestSuite, assert_equal
 
-from hello.server import answer
+from hello.server import answer, answer_as
 from hello.version import served_version
 
 
@@ -29,6 +29,18 @@ def test_version_answers_the_served_version() raises:
     assert_equal(_body(True, "/version", True), "200 0.1.0-fail-ready\n")
     assert_equal(served_version(False), "0.1.0")
     assert_equal(served_version(True), "0.1.0-fail-ready")
+
+
+def test_answer_as_serves_the_version_it_is_given() raises:
+    var r = answer_as(True, "/version", "1.2.0-fail-ready", True)
+    assert_equal(String(r.status) + " " + String(from_utf8_lossy=Span(r.body)), "200 1.2.0-fail-ready\n")
+    assert_equal(r.headers["content-length"], "17")
+    var ready = answer_as(True, "/readyz", "1.0.0", False)
+    assert_equal(String(ready.status) + " " + String(from_utf8_lossy=Span(ready.body)), "200 ready\n")
+    var not_ready = answer_as(True, "/readyz", "1.0.0", True)
+    assert_equal(Int(not_ready.status), 503)
+    assert_equal(Int(answer_as(True, "/x", "1.0.0", False).status), 404)
+    assert_equal(Int(answer_as(False, "/version", "1.0.0", False).status), 405)
 
 
 def test_any_other_path_is_not_found() raises:

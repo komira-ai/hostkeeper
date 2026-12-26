@@ -514,7 +514,13 @@ in the test's own process, on fake units and a fake server (`hello/fakes.mojo`).
 Linux (`crates/hostkeeper-privileged/tests/hello_linux.rs`) installs, updates and rolls back the program its `hello`
 role names (H4's programs by path), by default the Rust build: the privileged jobs build with cargo alone and may not
 reach the farm (rule B10 of this repository), so the Mojo program takes the role only where `programs.toml` names a
-farm-built copy. Until K60, the Mojo program is a dynamic glibc program with its libraries in `lib/` beside it.
+farm-built copy. That run is `//examples/hello/mojo:hello_vm`, part of `//:blackbox`, which a release waits for (but in
+blackbox.yml's farm-down mode, for a farm outage only, which tests the contract suites alone): the same
+three scenarios (`tests/linux_hello/`, run by `tests/hello_vm.rs`), as root in a VM of the farm, with the shipped
+`hostkeeper`, the Mojo test build `hello_e2e` (`hello/packaged.mojo`: hello serving the version of the file `version`
+beside it, as `hello-e2e` does for the Rust build) and a programs file beside the test binary (docs/farm.md). Until K60,
+the Mojo program is a dynamic glibc program with its libraries in `lib/` beside it, which the test's `.deb` of hello
+installs at `usr/lib/hello/lib/`.
 
 The Cargo workspace and the Mojo packages build side by side until the last Rust crate is deleted. Cargo stays the build of
 record for the Rust crates (`docs/farm.md`); the Mojo packages build only through Buck2. A pull request builds and tests on
