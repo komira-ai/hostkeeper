@@ -39,6 +39,9 @@ cargo_package(
         visibility = ["PUBLIC"],
     )
     for path in [
+        # The two goldens of a JSON update answer, which the Mojo package src/hostkeeper_wire reads in its tests
+        # (`test_data`): its `Answer` reads each and writes it back byte for byte.
+        "tests/fixtures/api",
         "tests/fixtures/recorded/sequences",
     ]
 ]

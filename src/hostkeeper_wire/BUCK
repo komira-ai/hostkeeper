@@ -1,9 +1,10 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # What the update agent and the update coordinator say to each other, in Mojo
-# (docs/design/mojo-hostkeeper.md, section 2.3): the port of crates/hostkeeper-wire, module by module.
-# Today it holds the role, host and platform names (names.mojo), a role name read from and written to
-# JSON with komira's `json`.
+# (docs/design/mojo-hostkeeper.md, section 2.3): the port of crates/hostkeeper-wire, module by module
+# (README.md lists them): the names, the version rule, the heartbeat and the coordinator's answer in
+# JSON (komira's `json`), the identity of a certificate, a secret file, the operator keys and the
+# prerequisites.
 #
 # `buck2 build //src/hostkeeper_wire:hostkeeper_wire` runs every test of `test_srcs` and the examples of
 # README.md, and makes the package only once they all pass.
@@ -12,12 +13,59 @@ mojo_library(
     srcs = glob(["hostkeeper_wire/*.mojo"]),
     # Nothing publishes this package: it is built into the programs of this repository.
     conda = False,
-    # The full transitive closure of the Mojo libraries this package builds on.
-    deps = ["komira//src/json:json"],
+    # The full transitive closure of the Mojo libraries this package builds on: komira's `json`, `crypto` (SHA-256 and
+    # the subjectAltNames of a certificate, over aws-lc) with its closure, `encoding` (base64) and `libc` (the
+    # trusted open of a secret file).
+    deps = [
+        "komira//src/awslc:awslc",
+        "komira//src/crypto:crypto",
+        "komira//src/encoding:encoding",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+    ],
+    # The files the tests read, at the same path in each test's directory: the heartbeats, answers and replies of
+    # crates/hostkeeper-wire's JSON fixture (the bytes the Rust crate writes, tests/json_fixtures.rs); the calls kbf's
+    # coordinator answered and the two goldens of a JSON update answer (crates/hostkeeper-coordinator); and the agent
+    # proto, whose comments state the bounds of the operator keys.
+    test_data = {
+        "tests/test_operator_keys_schema.mojo": {
+            "schema/agent.proto": "//crates/hostkeeper-proto:proto/hostkeeper/agent/v1/agent.proto",
+        },
+        "tests/test_recorded_json.mojo": {
+            "api": "//crates/hostkeeper-coordinator:tests/fixtures/api",
+            "recorded/sequences": "//crates/hostkeeper-coordinator:tests/fixtures/recorded/sequences",
+        },
+        "tests/test_wire_fixtures.mojo": {
+            "fixtures/wire_json.txt": "//crates/hostkeeper-wire:tests/fixtures/wire_json.txt",
+        },
+    },
     test_srcs = [
+        "tests/test_answer_acks.mojo",
+        "tests/test_answer_features.mojo",
+        "tests/test_answer_halts.mojo",
+        "tests/test_answer_order.mojo",
+        "tests/test_heartbeat.mojo",
+        "tests/test_heartbeat_agent.mojo",
+        "tests/test_heartbeat_facts.mojo",
+        "tests/test_heartbeat_read.mojo",
         "tests/test_host_ids.mojo",
+        "tests/test_identity.mojo",
+        "tests/test_operator_keys.mojo",
+        "tests/test_operator_keys_schema.mojo",
         "tests/test_platforms.mojo",
+        "tests/test_prerequisites.mojo",
+        "tests/test_recorded_json.mojo",
+        "tests/test_reply.mojo",
         "tests/test_role_names.mojo",
+        "tests/test_san.mojo",
+        "tests/test_secret.mojo",
+        "tests/test_secret_text.mojo",
+        "tests/test_service_beat.mojo",
+        "tests/test_update_result.mojo",
+        "tests/test_version.mojo",
+        "tests/test_wire_fixtures.mojo",
+        "tests/test_wire_report_facts.mojo",
+        "tests/test_wire_report_names.mojo",
     ],
     visibility = ["PUBLIC"],
 )

@@ -1,0 +1,2576 @@
+# The heartbeat JSON fixtures: the same bytes, held by the Rust crate and by the Mojo package.
+# The format is described in README.md of this directory. An expected line
+# is what serde_json writes for the Rust type after it reads the input.
+
+entry: minimal
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: minimal-with-nulls
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: darwin-unhealthy-updating
+kind: heartbeat
+input: {"platform":"darwin-arm64","version":"0.1.7+g0123456789ab-3","health":"unhealthy","last_update":null,"updating":"0.1.9"}
+output: {"platform":"darwin-arm64","version":"0.1.7+g0123456789ab-3","health":"unhealthy","last_update":null,"updating":"0.1.9"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: arm64-health-absent
+kind: heartbeat
+input: {"health":"absent","version":"7","platform":"linux-arm64"}
+output: {"platform":"linux-arm64","version":"7","health":"absent","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: unknown-members-are-ignored
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","future":{"a":[1,2],"b":null},"other":5,"services":[{"name":"db","version":"1.0","health":"healthy","extra":[1]}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: whitespace-between-tokens
+kind: heartbeat
+input: { "platform" : "linux-x86_64" ,	"version":"1.0",  "health" :  "healthy"  }
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: refused-platform
+kind: heartbeat
+input: {"platform":"windows-x86_64","version":"1.0","health":"healthy"}
+output: refused
+
+entry: refused-platform-not-a-string
+kind: heartbeat
+input: {"platform":5,"version":"1.0","health":"healthy"}
+output: refused
+
+entry: refused-version-missing
+kind: heartbeat
+input: {"platform":"linux-x86_64","health":"healthy"}
+output: refused
+
+entry: refused-version-bad
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"-1.0","health":"healthy"}
+output: refused
+
+entry: refused-version-not-a-string
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":1,"health":"healthy"}
+output: refused
+
+entry: refused-health-bad
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"sick"}
+output: refused
+
+entry: refused-health-missing
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0"}
+output: refused
+
+entry: refused-not-an-object
+kind: heartbeat
+input: [1]
+output: refused
+
+entry: refused-null
+kind: heartbeat
+input: null
+output: refused
+
+entry: refused-truncated
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0"
+output: refused
+
+entry: refused-trailing-text
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy"} x
+output: refused
+
+entry: refused-top-level-field-twice
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","version":"2.0","health":"healthy"}
+output: refused
+
+entry: refused-lenient-top-level-field-twice
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","sent_unix":1,"sent_unix":2}
+output: refused
+
+entry: refused-lone-surrogate
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","maintenance":"\ud800"}
+output: refused
+
+entry: last-update-every-field
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","phase":"gate_environment","class":"environment","reason":"drain_bound","order_id":"update-33e0.1_a","order_try":3,"detail":"the drain took too long","log_tail":["one","two"],"extra":1},"updating":"3.0"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","phase":"gate_environment","class":"environment","reason":"drain_bound","order_id":"update-33e0.1_a","order_try":3,"detail":"the drain took too long","log_tail":["one","two"]},"updating":"3.0"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-phase-before-commit
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","phase":"before_commit","class":"release"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","phase":"before_commit","class":"release"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-phase-gate-release
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","phase":"gate_release","class":"release"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","phase":"gate_release","class":"release"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-phase-after-commit
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","phase":"after_commit","class":"environment"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","phase":"after_commit","class":"environment"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-phase-halt
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","phase":"halt"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","phase":"halt"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-succeeded
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"outcome":"succeeded","target":"1.2.3~rc1-1"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"1.2.3~rc1-1","outcome":"succeeded"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: detail-cut-with-the-mark
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: detail-of-256-bytes-is-kept
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: detail-of-257-bytes-is-cut
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd…"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: detail-cut-at-a-character-boundary-2-byte
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaébbbbbbbbbb"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: detail-cut-at-a-character-boundary-3-byte
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa€bbbbbbbbbb"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: detail-of-256-bytes-with-a-multibyte-character-is-kept
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéb"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéb"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: log-tail-keeps-the-last-20-lines
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":["line01","line02","line03","line04","line05","line06","line07","line08","line09","line10","line11","line12","line13","line14","line15","line16","line17","line18","line19","line20","line21","line22","line23","line24","line25"]}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":["line06","line07","line08","line09","line10","line11","line12","line13","line14","line15","line16","line17","line18","line19","line20","line21","line22","line23","line24","line25"]},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: log-tail-of-20-lines-is-kept
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":["line01","line02","line03","line04","line05","line06","line07","line08","line09","line10","line11","line12","line13","line14","line15","line16","line17","line18","line19","line20"]}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":["line01","line02","line03","line04","line05","line06","line07","line08","line09","line10","line11","line12","line13","line14","line15","line16","line17","line18","line19","line20"]},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: log-tail-lines-are-cut-to-200-bytes
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":["yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy","kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaézzzz","","short"]}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":["yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…","kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm…","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…","","short"]},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: log-tail-both-cuts
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":["000-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","001-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","002-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","003-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","004-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","005-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","006-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","007-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","008-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","009-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","010-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","011-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","012-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","013-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","014-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","015-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","016-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","017-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","018-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","019-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","020-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","021-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","022-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","023-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","024-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","025-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","026-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","027-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","028-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","029-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"]}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":["010-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","011-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","012-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","013-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","014-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","015-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","016-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","017-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","018-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","019-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","020-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","021-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","022-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","023-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","024-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","025-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","026-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","027-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","028-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…","029-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz…"]},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: log-tail-not-a-list-of-strings-1
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":[1,2]}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: log-tail-not-a-list-of-strings-2
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":"text"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: log-tail-not-a-list-of-strings-3
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":{"a":1}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: log-tail-not-a-list-of-strings-4
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":["a",1]}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: log-tail-not-a-list-of-strings-5
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":5}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: log-tail-not-a-list-of-strings-6
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":null}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: log-tail-not-a-list-of-strings-7
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","log_tail":true}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: detail-not-a-string-1
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":5}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: detail-not-a-string-2
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":null}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: detail-not-a-string-3
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":["x"]}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: detail-not-a-string-4
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":{"a":1}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: detail-not-a-string-5
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":true}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-lenient-fields-with-wrong-types
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"succeeded","phase":"sideways","class":5,"reason":"Bad Reason","order_id":"bad id","order_try":"x","detail":5,"log_tail":"text"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"succeeded"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-order-try-negative
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","order_try":-1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-order-try-fraction
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","order_try":1.5}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-order-try-exponent
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","order_try":1e2}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-order-try-past-u64
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","order_try":18446744073709551616}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-order-try-null
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","order_try":null}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-order-try-bool
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","order_try":true}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-order-try-string
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","order_try":"7"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-order-try-array
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","order_try":[]}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-order-try-object
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","order_try":{}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-order-try-extremes
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","order_try":18446744073709551615,"order_id":"a"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","order_id":"a","order_try":18446744073709551615},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-order-try-zero
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","order_try":0}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","order_try":0},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-reason-and-order-id-bounds
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","reason":"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr","order_id":"OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","reason":"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr","order_id":"OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: last-update-reason-and-order-id-too-long
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","reason":"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr","order_id":"OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: refused-last-update-outcome-missing
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0"}}
+output: refused
+
+entry: refused-last-update-outcome-bad
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"done"}}
+output: refused
+
+entry: refused-last-update-target-bad
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"v2","outcome":"failed"}}
+output: refused
+
+entry: refused-last-update-not-an-object
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":"failed"}
+output: refused
+
+entry: refused-last-update-field-twice
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","target":"3.0"}}
+output: refused
+
+entry: refused-last-update-lenient-field-twice
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","phase":"halt","phase":"halt"}}
+output: refused
+
+entry: refused-updating-bad
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","updating":"x"}
+output: refused
+
+entry: escapes-in-maintenance
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","maintenance":"a\"b\\c\/d\b\f\n\r\t\u0000\u001f\u0001 é \u00e9 \u00E9 \ud83d\ude00 \u2028 \u007f   \u0041"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"maintenance":"a\"b\\c/d\b\f\n\r\t\u0000\u001f\u0001 é é é 😀      A"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: escapes-in-detail-and-log-tail
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"tab\there \"quoted\" back\\slash \u0007 \u001b[0m ü中😀","log_tail":["\u0000\n","\\\"","é\u00e9"]}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"tab\there \"quoted\" back\\slash \u0007 \u001b[0m ü中😀","log_tail":["\u0000\n","\\\"","éé"]},"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: escapes-in-last-renew-error
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_renew_error":"enroll: \"denied\"\nretry\u0001"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"last_renew_error":"enroll: \"denied\"\nretry\u0001"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: escapes-in-health-reason
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"web","version":"1.0","health":"healthy","health_reason":"a\u0008b\u000c\u000A"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"web","version":"1.0","health":"healthy","last_update":null,"updating":null,"health_reason":"a\bb\f\n"}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: sent-unix-and-cert-not-after
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","sent_unix":1700000000,"cert_not_after_unix":4102444800}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"sent_unix":1700000000,"cert_not_after_unix":4102444800}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: sent-unix-extremes
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","sent_unix":18446744073709551615,"cert_not_after_unix":0}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"sent_unix":18446744073709551615,"cert_not_after_unix":0}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: sent-unix-wrong-types
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","sent_unix":"now","cert_not_after_unix":2.5,"record_try":-1,"maintenance":5,"last_renew_error":7,"local_halt":"x"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: sent-unix-negative
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","sent_unix":-1}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: sent-unix-exponent
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","sent_unix":1e3}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: sent-unix-past-u64
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","sent_unix":18446744073709551616}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: sent-unix-bool
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","sent_unix":true}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: sent-unix-null
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","sent_unix":null}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: sent-unix-object
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","sent_unix":{"a":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: sent-unix-negative-zero
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","sent_unix":-0}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: record-try
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","record_try":7}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"record_try":7}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: record-try-zero
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","record_try":0}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"record_try":0}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: record-try-wrong-type
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","record_try":"x"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: maintenance
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","maintenance":"CgQIARAB"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"maintenance":"CgQIARAB"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: maintenance-empty-is-kept
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","maintenance":""}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"maintenance":""}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: maintenance-not-text
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","maintenance":5}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: maintenance-null
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","maintenance":null}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: renew-error-cut-at-256
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_renew_error":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"last_renew_error":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: renew-error-of-256-is-kept
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_renew_error":"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"last_renew_error":"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: renew-error-cut-at-a-character-boundary-2-byte
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_renew_error":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaébb"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"last_renew_error":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: renew-error-cut-at-a-character-boundary-3-byte
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_renew_error":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa€bb"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"last_renew_error":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: renew-error-cut-at-a-character-boundary-4-byte
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_renew_error":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bb"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"last_renew_error":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: renew-error-of-256-bytes-with-a-multibyte-end-is-kept
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_renew_error":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"last_renew_error":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: renew-error-empty-is-none
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_renew_error":""}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: renew-error-not-text
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_renew_error":5}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: renew-error-blank-is-kept
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_renew_error":" "}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"last_renew_error":" "}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-full
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":{"reason":"disk_bad","generation":3,"age_secs":90,"extra":true}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"local_halt":{"reason":"disk_bad","generation":3,"age_secs":90}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-generation-only
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":{"generation":0}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"local_halt":{"generation":0}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-reason-not-a-token
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":{"reason":"Disk Bad","generation":2,"age_secs":5}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"local_halt":{"generation":2,"age_secs":5}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-reason-not-text
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":{"reason":7,"generation":2}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"local_halt":{"generation":2}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-age-bad
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":{"generation":4,"age_secs":-1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"local_halt":{"generation":4}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-bad-1
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":"halted"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-bad-2
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":7}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-bad-3
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":[1]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-bad-4
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":{"generation":"3"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-bad-5
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":{"generation":-3}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-bad-6
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":{"reason":"disk_bad"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-bad-7
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":{"generation":1.5}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-bad-8
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":null}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-field-twice-last-wins
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":{"reason":"a","generation":1,"generation":2,"reason":"b"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"local_halt":{"reason":"b","generation":2}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: local-halt-generation-max
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","local_halt":{"generation":18446744073709551615,"age_secs":18446744073709551615}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"local_halt":{"generation":18446744073709551615,"age_secs":18446744073709551615}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-plain
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"attempt":1,"name":"prepare"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"prepare","attempt":1}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-with-deferrals
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":2,"deferrals":{"count":3,"reason":"drain_bound","detail":"waiting for the drain","since_unix":1700000000}},"commit":"uncommitted"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":2,"deferrals":{"count":3,"reason":"drain_bound","detail":"waiting for the drain","since_unix":1700000000}},"commit":"uncommitted"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-detail-cut
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":{"count":1,"detail":"qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1,"deferrals":{"count":1,"detail":"qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq…"}}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-detail-cut-at-a-character-boundary
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":{"count":1,"detail":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaébbbbbbbbbb"}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1,"deferrals":{"count":1,"detail":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"}}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-lenient-fields-with-wrong-types
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":{"count":4,"reason":"Bad Reason","detail":5,"since_unix":"soon"}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1,"deferrals":{"count":4}}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-since-unix-negative
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":{"count":4,"since_unix":-5}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1,"deferrals":{"count":4}}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-bad-1
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":5}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-bad-2
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":"x"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-bad-3
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":{"reason":"drain_bound"}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-bad-4
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":{"count":"x"}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-bad-5
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":{"count":-1}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-bad-6
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":{"count":4294967296}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-bad-7
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":{"count":1.0}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-bad-8
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":[1]}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-bad-9
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":null}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-count-max
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":4294967295,"deferrals":{"count":4294967295}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":4294967295,"deferrals":{"count":4294967295}}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-deferrals-field-twice-last-wins
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":{"count":1,"count":9,"reason":"a","reason":"b"}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1,"deferrals":{"count":9,"reason":"b"}}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: dropped-step-missing-attempt
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step
+
+entry: dropped-step-name-too-long
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"aaaaaaaaaaaaaaaaa","attempt":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step
+
+entry: dropped-step-name-not-a-token
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"Verify","attempt":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step
+
+entry: dropped-step-attempt-negative
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":-1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step
+
+entry: dropped-step-attempt-fraction
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1.0}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step
+
+entry: dropped-step-attempt-past-u32
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":4294967296}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step
+
+entry: dropped-step-not-an-object
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":"verify"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step
+
+entry: dropped-step-a-number
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":5}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step
+
+entry: step-name-16-bytes
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"nnnnnnnnnnnnnnnn","attempt":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"nnnnnnnnnnnnnnnn","attempt":1}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-null
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":null}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: dropped-step-attempt-field-twice-with-another-bad-fact-last-wins
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"attempt":2},"commit":"maybe"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":2}}
+strict: no
+services_dropped: no
+dropped: commit
+
+entry: refused-step-attempt-field-twice
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"attempt":2}}
+output: refused
+
+entry: refused-agent-name-field-twice
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent":{"name":"a","name":"b","version":"1.0"}}
+output: refused
+
+entry: commit-committed
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","commit":"committed"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"commit":"committed"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: commit-null
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","commit":null}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: dropped-commit-maybe
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","commit":"maybe"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: commit
+
+entry: dropped-commit-number
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","commit":5}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: commit
+
+entry: dropped-commit-capitalised
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","commit":"Committed"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: commit
+
+entry: dropped-commit-bool
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","commit":true}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: commit
+
+entry: dropped-commit-array
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","commit":["committed"]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: commit
+
+entry: step-secs-sorted-by-key-bytes
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step_secs":{"verify":41,"cutover":7,"a_1":0,"a1":5,"_x":1,"prepare":18446744073709551615}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step_secs":{"_x":1,"a1":5,"a_1":0,"cutover":7,"prepare":18446744073709551615,"verify":41}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-secs-empty-is-omitted
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step_secs":{}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-secs-null
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step_secs":null}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-secs-eight-steps
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step_secs":{"s8":8,"s7":7,"s6":6,"s5":5,"s4":4,"s3":3,"s2":2,"s1":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step_secs":{"s1":1,"s2":2,"s3":3,"s4":4,"s5":5,"s6":6,"s7":7,"s8":8}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: step-secs-key-twice-last-wins
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step_secs":{"a":1,"b":2,"a":3}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step_secs":{"a":3,"b":2}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: dropped-step-secs-nine-steps
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step_secs":{"s0":0,"s1":1,"s2":2,"s3":3,"s4":4,"s5":5,"s6":6,"s7":7,"s8":8}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step_secs
+
+entry: dropped-step-secs-key-not-a-token
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step_secs":{"A":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step_secs
+
+entry: dropped-step-secs-key-too-long
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step_secs":{"kkkkkkkkkkkkkkkkk":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step_secs
+
+entry: dropped-step-secs-value-negative
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step_secs":{"verify":-1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step_secs
+
+entry: dropped-step-secs-value-text
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step_secs":{"verify":"1"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step_secs
+
+entry: dropped-step-secs-value-fraction
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step_secs":{"verify":1.5}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step_secs
+
+entry: dropped-step-secs-not-an-object
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step_secs":[1]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step_secs
+
+entry: dropped-step-secs-a-string
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step_secs":"x"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step_secs
+
+entry: promotion-pending-true
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","promotion_pending":true}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"promotion_pending":true}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: promotion-pending-false-is-omitted
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","promotion_pending":false}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: promotion-pending-null
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","promotion_pending":null}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: dropped-promotion-pending-text
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","promotion_pending":"yes"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: promotion_pending
+
+entry: dropped-promotion-pending-number
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","promotion_pending":1}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: promotion_pending
+
+entry: dropped-promotion-pending-array
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","promotion_pending":[]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: promotion_pending
+
+entry: deferred
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","deferred":{"target":"1.2","reason":"drain_bound","retry_after_secs":300}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"deferred":{"target":"1.2","reason":"drain_bound","retry_after_secs":300}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: deferred-null
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","deferred":null}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: dropped-deferred-reason-not-a-token
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","deferred":{"target":"1.2","reason":"Busy","retry_after_secs":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: deferred
+
+entry: dropped-deferred-reason-too-long
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","deferred":{"target":"1.2","reason":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","retry_after_secs":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: deferred
+
+entry: dropped-deferred-retry-missing
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","deferred":{"target":"1.2","reason":"busy"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: deferred
+
+entry: dropped-deferred-retry-negative
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","deferred":{"target":"1.2","reason":"busy","retry_after_secs":-1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: deferred
+
+entry: dropped-deferred-target-bad
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","deferred":{"target":"x","reason":"busy","retry_after_secs":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: deferred
+
+entry: dropped-deferred-reason-missing
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","deferred":{"target":"1.2","retry_after_secs":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: deferred
+
+entry: dropped-deferred-not-an-object
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","deferred":"later"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: deferred
+
+entry: agent
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent":{"version":"0.1.7+g0123456789ab-3","name":"hostkeeper-agent"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"agent":{"name":"hostkeeper-agent","version":"0.1.7+g0123456789ab-3"}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: agent-name-64-bytes
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent":{"name":"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn","version":"1"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"agent":{"name":"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn","version":"1"}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: dropped-agent-name-uppercase
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent":{"name":"Bad","version":"1.0"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent
+
+entry: dropped-agent-unknown-member
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent":{"name":"kbf","version":"1.0","extra":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent
+
+entry: dropped-agent-version-missing
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent":{"name":"kbf"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent
+
+entry: dropped-agent-version-bad
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent":{"name":"kbf","version":"x"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent
+
+entry: dropped-agent-name-too-long
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent":{"name":"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn","version":"1"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent
+
+entry: dropped-agent-name-empty
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent":{"name":"","version":"1"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent
+
+entry: dropped-agent-not-an-object
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent":"kbf"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent
+
+entry: agent-null
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent":null}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: agent-features
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":["order-v1","verdict-acks-v1","ssh-v1"]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"agent_features":["order-v1","verdict-acks-v1","ssh-v1"]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: agent-features-empty-is-omitted
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":[]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: agent-features-null
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":null}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: agent-features-32
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":["f00","f01","f02","f03","f04","f05","f06","f07","f08","f09","f10","f11","f12","f13","f14","f15","f16","f17","f18","f19","f20","f21","f22","f23","f24","f25","f26","f27","f28","f29","f30","f31"]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"agent_features":["f00","f01","f02","f03","f04","f05","f06","f07","f08","f09","f10","f11","f12","f13","f14","f15","f16","f17","f18","f19","f20","f21","f22","f23","f24","f25","f26","f27","f28","f29","f30","f31"]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: dropped-agent-features-33
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":["f00","f01","f02","f03","f04","f05","f06","f07","f08","f09","f10","f11","f12","f13","f14","f15","f16","f17","f18","f19","f20","f21","f22","f23","f24","f25","f26","f27","f28","f29","f30","f31","f32"]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent_features
+
+entry: agent-feature-name-32-bytes
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":["ffffffffffffffffffffffffffffffff"]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"agent_features":["ffffffffffffffffffffffffffffffff"]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: dropped-agent-features-bad-name
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":["Bad Name"]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent_features
+
+entry: dropped-agent-features-twice
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":["a","b","a"]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent_features
+
+entry: dropped-agent-features-not-a-list
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":"order-v1"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent_features
+
+entry: dropped-agent-features-name-33-bytes
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":["fffffffffffffffffffffffffffffffff"]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent_features
+
+entry: dropped-agent-features-empty-name
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":[""]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent_features
+
+entry: dropped-agent-features-not-text
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":[1]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent_features
+
+entry: dropped-agent-features-an-object
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":{"a":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent_features
+
+entry: dropped-agent-features-underscore
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":["order_v1"]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent_features
+
+entry: dropped-facts-are-sorted
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify"},"commit":"maybe","step_secs":{"A":1},"promotion_pending":"yes","deferred":"x","agent":"x","agent_features":["Bad"]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: agent,agent_features,commit,deferred,promotion_pending,step,step_secs
+
+entry: dropped-facts-keep-the-good-ones
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1},"commit":"maybe","step_secs":{"cutover":3},"agent":{"name":"kbf-updater","version":"1.0"},"sent_unix":5}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1},"step_secs":{"cutover":3},"agent":{"name":"kbf-updater","version":"1.0"},"sent_unix":5}
+strict: no
+services_dropped: no
+dropped: commit
+
+entry: services-minimal
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: services-empty-list
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: services-null
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":null}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: service-with-every-fact
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"web","version":"1.0","health":"unhealthy","last_update":{"target":"2.0","outcome":"succeeded"},"updating":"3.0","step":{"name":"verify","attempt":2,"deferrals":{"count":3,"reason":"drain_bound","detail":"waiting for the drain","since_unix":1700000000}},"commit":"committed","step_secs":{"verify":41,"cutover":7},"promotion_pending":true,"deferred":{"target":"1.2","reason":"drain_bound","retry_after_secs":300},"record_try":4,"local_halt":{"reason":"disk_bad","generation":3,"age_secs":90},"health_reason":"status_non_2xx"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"web","version":"1.0","health":"unhealthy","last_update":{"target":"2.0","outcome":"succeeded"},"updating":"3.0","step":{"name":"verify","attempt":2,"deferrals":{"count":3,"reason":"drain_bound","detail":"waiting for the drain","since_unix":1700000000}},"commit":"committed","step_secs":{"cutover":7,"verify":41},"promotion_pending":true,"deferred":{"target":"1.2","reason":"drain_bound","retry_after_secs":300},"record_try":4,"local_halt":{"reason":"disk_bad","generation":3,"age_secs":90},"health_reason":"status_non_2xx"}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: service-health-absent-and-nulls
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"absent","last_update":null,"updating":null,"step":null,"commit":null,"step_secs":null,"promotion_pending":null,"deferred":null,"record_try":null,"local_halt":null,"health_reason":null}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"absent","last_update":null,"updating":null}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: service-lenient-facts-with-wrong-types
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","record_try":"x","local_halt":[1],"health_reason":5}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: service-health-reason-empty-is-kept
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","health_reason":""}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null,"health_reason":""}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: service-record-try-zero
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","record_try":0}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null,"record_try":0}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: service-last-update-detail-and-log-tail-cut
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","log_tail":["line01","line02","line03","line04","line05","line06","line07","line08","line09","line10","line11","line12","line13","line14","line15","line16","line17","line18","line19","line20","line21","line22","line23","line24","line25"]}}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","detail":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…","log_tail":["line06","line07","line08","line09","line10","line11","line12","line13","line14","line15","line16","line17","line18","line19","line20","line21","line22","line23","line24","line25"]},"updating":null}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: services-keep-their-order
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"web","version":"1.0","health":"healthy","step_secs":{"b":2,"a":1}},{"name":"db","version":"1.0","health":"healthy","commit":"committed"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"web","version":"1.0","health":"healthy","last_update":null,"updating":null,"step_secs":{"a":1,"b":2}},{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null,"commit":"committed"}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: services-16
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"s1","version":"1.0","health":"healthy"},{"name":"s2","version":"1.0","health":"healthy"},{"name":"s3","version":"1.0","health":"healthy"},{"name":"s4","version":"1.0","health":"healthy"},{"name":"s5","version":"1.0","health":"healthy"},{"name":"s6","version":"1.0","health":"healthy"},{"name":"s7","version":"1.0","health":"healthy"},{"name":"s8","version":"1.0","health":"healthy"},{"name":"s9","version":"1.0","health":"healthy"},{"name":"s10","version":"1.0","health":"healthy"},{"name":"s11","version":"1.0","health":"healthy"},{"name":"s12","version":"1.0","health":"healthy"},{"name":"s13","version":"1.0","health":"healthy"},{"name":"s14","version":"1.0","health":"healthy"},{"name":"s15","version":"1.0","health":"healthy"},{"name":"s16","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"s1","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s2","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s3","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s4","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s5","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s6","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s7","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s8","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s9","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s10","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s11","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s12","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s13","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s14","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s15","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"s16","version":"1.0","health":"healthy","last_update":null,"updating":null}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: dropped-services-17
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"s1","version":"1.0","health":"healthy"},{"name":"s2","version":"1.0","health":"healthy"},{"name":"s3","version":"1.0","health":"healthy"},{"name":"s4","version":"1.0","health":"healthy"},{"name":"s5","version":"1.0","health":"healthy"},{"name":"s6","version":"1.0","health":"healthy"},{"name":"s7","version":"1.0","health":"healthy"},{"name":"s8","version":"1.0","health":"healthy"},{"name":"s9","version":"1.0","health":"healthy"},{"name":"s10","version":"1.0","health":"healthy"},{"name":"s11","version":"1.0","health":"healthy"},{"name":"s12","version":"1.0","health":"healthy"},{"name":"s13","version":"1.0","health":"healthy"},{"name":"s14","version":"1.0","health":"healthy"},{"name":"s15","version":"1.0","health":"healthy"},{"name":"s16","version":"1.0","health":"healthy"},{"name":"s17","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: services-name-64-bytes
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn","version":"1.0","health":"healthy","last_update":null,"updating":null}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: dropped-services-name-uppercase
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"Db","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-name-empty
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-name-65-bytes
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-name-underscore
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db_1","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-name-twice
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy"},{"name":"web","version":"1.0","health":"healthy"},{"name":"db","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-name-missing
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-name-not-text
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":5,"version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-health-missing
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-version-bad
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"x","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-version-missing
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-last-update-outcome-bad
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"done"}}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-entry-not-an-object
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[5]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-not-a-list-text
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":"web"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-not-a-list-object
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":{"name":"db"}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-not-a-list-number
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":3}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: dropped-services-bad-name-and-a-bad-fact
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"Db","version":"1.0","health":"healthy","commit":"maybe"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: commit
+
+entry: dropped-services-twice-and-a-bad-fact-beside
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","step":{"name":"verify"}},{"name":"db","version":"1.0","health":"healthy"}],"deferred":"x"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: deferred,step
+
+entry: refused-service-field-twice
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","record_try":1,"record_try":2}]}
+output: refused
+
+entry: refused-service-last-update-field-twice
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","last_update":{"target":"1","target":"2","outcome":"failed"}}]}
+output: refused
+
+entry: dropped-service-step-missing-attempt
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","step":{"name":"verify"}},{"name":"web","version":"1.0","health":"healthy","commit":"committed","step":{"name":"verify","attempt":2},"promotion_pending":true}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"web","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":2},"commit":"committed","promotion_pending":true}]}
+strict: no
+services_dropped: no
+dropped: step
+
+entry: dropped-service-step-name-too-long
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","step":{"name":"aaaaaaaaaaaaaaaaa","attempt":1}},{"name":"web","version":"1.0","health":"healthy","commit":"committed","step":{"name":"verify","attempt":2},"promotion_pending":true}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"web","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":2},"commit":"committed","promotion_pending":true}]}
+strict: no
+services_dropped: no
+dropped: step
+
+entry: dropped-service-commit
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","commit":"maybe"},{"name":"web","version":"1.0","health":"healthy","commit":"committed","step":{"name":"verify","attempt":2},"promotion_pending":true}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"web","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":2},"commit":"committed","promotion_pending":true}]}
+strict: no
+services_dropped: no
+dropped: commit
+
+entry: dropped-service-step-secs-nine-steps
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","step_secs":{"s0":1,"s1":1,"s2":1,"s3":1,"s4":1,"s5":1,"s6":1,"s7":1,"s8":1}},{"name":"web","version":"1.0","health":"healthy","commit":"committed","step":{"name":"verify","attempt":2},"promotion_pending":true}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"web","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":2},"commit":"committed","promotion_pending":true}]}
+strict: no
+services_dropped: no
+dropped: step_secs
+
+entry: dropped-service-step-secs-bad-key
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","step_secs":{"A":1}},{"name":"web","version":"1.0","health":"healthy","commit":"committed","step":{"name":"verify","attempt":2},"promotion_pending":true}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"web","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":2},"commit":"committed","promotion_pending":true}]}
+strict: no
+services_dropped: no
+dropped: step_secs
+
+entry: dropped-service-promotion-pending
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","promotion_pending":"yes"},{"name":"web","version":"1.0","health":"healthy","commit":"committed","step":{"name":"verify","attempt":2},"promotion_pending":true}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"web","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":2},"commit":"committed","promotion_pending":true}]}
+strict: no
+services_dropped: no
+dropped: promotion_pending
+
+entry: dropped-service-deferred-reason-not-a-token
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","deferred":{"target":"1.2","reason":"Busy","retry_after_secs":1}},{"name":"web","version":"1.0","health":"healthy","commit":"committed","step":{"name":"verify","attempt":2},"promotion_pending":true}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"web","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":2},"commit":"committed","promotion_pending":true}]}
+strict: no
+services_dropped: no
+dropped: deferred
+
+entry: dropped-service-deferred-reason-too-long
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","deferred":{"target":"1.2","reason":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","retry_after_secs":1}},{"name":"web","version":"1.0","health":"healthy","commit":"committed","step":{"name":"verify","attempt":2},"promotion_pending":true}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"web","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":2},"commit":"committed","promotion_pending":true}]}
+strict: no
+services_dropped: no
+dropped: deferred
+
+entry: dropped-service-fact-and-top-level-fact-are-reported-once-each
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify"},"commit":"maybe","services":[{"name":"db","version":"1.0","health":"healthy","step":{"name":"verify"}},{"name":"web","version":"1.0","health":"healthy","step":{"name":"verify"},"commit":"maybe"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"web","version":"1.0","health":"healthy","last_update":null,"updating":null}]}
+strict: no
+services_dropped: no
+dropped: commit,step
+
+entry: dropped-service-facts-of-several-entries-sorted
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent":"x","step_secs":{"A":1},"services":[{"name":"db","version":"1.0","health":"healthy","deferred":"x"},{"name":"web","version":"1.0","health":"healthy","promotion_pending":1}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"web","version":"1.0","health":"healthy","last_update":null,"updating":null}]}
+strict: no
+services_dropped: no
+dropped: agent,deferred,promotion_pending,step_secs
+
+entry: a-good-service-fact-is-not-dropped
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"db","version":"1.0","health":"healthy","commit":"committed"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null,"commit":"committed"}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: legacy-list-naming-it-is-dropped
+kind: heartbeat
+legacy: kbf
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","updating":"2.0","services":[{"name":"db","version":"1.0","health":"healthy"},{"name":"kbf","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":"2.0"}
+strict: yes
+services_dropped: yes
+dropped: none
+
+entry: legacy-none-reserves-no-name
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"kbf","version":"1.0","health":"healthy"},{"name":"db","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"kbf","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: legacy-another-name-is-reserved
+kind: heartbeat
+legacy: db
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"kbf","version":"1.0","health":"healthy"},{"name":"db","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: yes
+dropped: none
+
+entry: legacy-not-named-keeps-the-list
+kind: heartbeat
+legacy: web
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"kbf","version":"1.0","health":"healthy"},{"name":"db","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"kbf","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null}]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: legacy-no-list-drops-nothing
+kind: heartbeat
+legacy: kbf
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: legacy-empty-list-drops-nothing
+kind: heartbeat
+legacy: kbf
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: legacy-order-v1-keeps-the-list
+kind: heartbeat
+legacy: kbf
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":["order-v1"],"services":[{"name":"kbf","version":"1.0","health":"healthy"},{"name":"db","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"kbf","version":"1.0","health":"healthy","last_update":null,"updating":null},{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null}],"agent_features":["order-v1"]}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: legacy-another-feature-does-not-keep-the-list
+kind: heartbeat
+legacy: kbf
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":["verdict-acks-v1"],"services":[{"name":"kbf","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"agent_features":["verdict-acks-v1"]}
+strict: yes
+services_dropped: yes
+dropped: none
+
+entry: legacy-bad-features-list-hides-order-v1
+kind: heartbeat
+legacy: kbf
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","agent_features":["order-v1","order-v1"],"services":[{"name":"kbf","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: agent_features
+
+entry: legacy-and-a-bad-fact-both-dropped
+kind: heartbeat
+legacy: kbf
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify"},"services":[{"name":"kbf","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: step
+
+entry: legacy-and-a-bad-service-fact-both-dropped
+kind: heartbeat
+legacy: kbf
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"kbf","version":"1.0","health":"healthy","commit":"maybe"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: commit
+
+entry: legacy-listed-twice-is-dropped-once
+kind: heartbeat
+legacy: kbf
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","services":[{"name":"kbf","version":"1.0","health":"healthy"},{"name":"kbf","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: none
+
+entry: legacy-with-a-bad-list-and-a-fact-keeps-both-reasons
+kind: heartbeat
+legacy: kbf
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","commit":"maybe","services":[{"name":"Kbf","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: yes
+dropped: commit
+
+entry: legacy-not-in-a-dropped-list-and-a-fact
+kind: heartbeat
+legacy: kbf
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","commit":"maybe","services":[{"name":"db","version":"1.0","health":"healthy"}]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null}]}
+strict: no
+services_dropped: no
+dropped: commit
+
+entry: legacy-every-field-with-order-v1
+kind: heartbeat
+legacy: kbf
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","reason":"disk_bad"},"updating":"3.0","services":[{"name":"kbf","version":"1.0","health":"healthy","record_try":2},{"name":"web","version":"1.0","health":"unhealthy","last_update":{"target":"2.0","outcome":"succeeded"},"updating":"3.0","step":{"name":"verify","attempt":2,"deferrals":{"count":3,"reason":"drain_bound","detail":"waiting for the drain","since_unix":1700000000}},"commit":"committed","step_secs":{"verify":41,"cutover":7},"promotion_pending":true,"deferred":{"target":"1.2","reason":"drain_bound","retry_after_secs":300},"record_try":4,"local_halt":{"reason":"disk_bad","generation":3,"age_secs":90},"health_reason":"status_non_2xx"}],"agent_features":["order-v1","verdict-acks-v1"],"step":{"name":"verify","attempt":2,"deferrals":{"count":3,"reason":"drain_bound","detail":"waiting for the drain","since_unix":1700000000}},"commit":"committed","step_secs":{"verify":41,"cutover":7},"promotion_pending":true,"deferred":{"target":"1.2","reason":"drain_bound","retry_after_secs":300},"agent":{"name":"hostkeeper","version":"0.1.7"},"sent_unix":1700000000,"cert_not_after_unix":1800000000,"last_renew_error":"no route","record_try":9,"local_halt":{"reason":"disk_bad","generation":3,"age_secs":90},"maintenance":"CgQIARAB"}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed","reason":"disk_bad"},"updating":"3.0","services":[{"name":"kbf","version":"1.0","health":"healthy","last_update":null,"updating":null,"record_try":2},{"name":"web","version":"1.0","health":"unhealthy","last_update":{"target":"2.0","outcome":"succeeded"},"updating":"3.0","step":{"name":"verify","attempt":2,"deferrals":{"count":3,"reason":"drain_bound","detail":"waiting for the drain","since_unix":1700000000}},"commit":"committed","step_secs":{"cutover":7,"verify":41},"promotion_pending":true,"deferred":{"target":"1.2","reason":"drain_bound","retry_after_secs":300},"record_try":4,"local_halt":{"reason":"disk_bad","generation":3,"age_secs":90},"health_reason":"status_non_2xx"}],"agent_features":["order-v1","verdict-acks-v1"],"step":{"name":"verify","attempt":2,"deferrals":{"count":3,"reason":"drain_bound","detail":"waiting for the drain","since_unix":1700000000}},"commit":"committed","step_secs":{"cutover":7,"verify":41},"promotion_pending":true,"deferred":{"target":"1.2","reason":"drain_bound","retry_after_secs":300},"agent":{"name":"hostkeeper","version":"0.1.7"},"sent_unix":1700000000,"cert_not_after_unix":1800000000,"last_renew_error":"no route","record_try":9,"local_halt":{"reason":"disk_bad","generation":3,"age_secs":90},"maintenance":"CgQIARAB"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: answer-nothing
+kind: answer
+input: {"reply":"nothing"}
+output: {"reply":"nothing"}
+
+entry: answer-update-plain
+kind: answer
+input: {"reply":"update","version":"2.0"}
+output: {"reply":"update","version":"2.0"}
+
+entry: answer-update-service
+kind: answer
+input: {"reply":"update","service":"web","version":"2.0"}
+output: {"reply":"update","service":"web","version":"2.0"}
+
+entry: answer-update-nulls-for-service
+kind: answer
+input: {"reply":"update","service":null,"version":"2.0","features":null}
+output: {"reply":"update","version":"2.0"}
+
+entry: answer-nothing-with-null-members
+kind: answer
+input: {"reply":"nothing","service":null,"version":null,"order_id":null,"order_try":null,"package_digest":null}
+output: {"reply":"nothing"}
+
+entry: answer-every-gated-field
+kind: answer
+input: {"features":["order-v1","verdict-acks-v1"],"acks":[{"service":"web","order_id":"force-1","order_try":2},{"order_try":1,"order_id":"o.1_a","service":"db"}],"halts":{"web":2,"db":1},"package_digest":"abababababababababababababababababababababababababababababababab","order_try":3,"order_id":"update-1","version":"2.0","service":"web","reply":"update"}
+output: {"reply":"update","service":"web","version":"2.0","order_id":"update-1","order_try":3,"package_digest":"abababababababababababababababababababababababababababababababab","features":["order-v1","verdict-acks-v1"],"halts":{"db":1,"web":2},"acks":[{"service":"web","order_id":"force-1","order_try":2},{"service":"db","order_id":"o.1_a","order_try":1}]}
+
+entry: answer-the-golden-order-v1
+kind: answer
+input: {"reply":"update","service":"web","version":"2.0","order_id":"update-33e0fe2c5f9ee4b0e0ab882467d70d38","order_try":1,"package_digest":"abababababababababababababababababababababababababababababababab","features":["order-v1"]}
+output: {"reply":"update","service":"web","version":"2.0","order_id":"update-33e0fe2c5f9ee4b0e0ab882467d70d38","order_try":1,"package_digest":"abababababababababababababababababababababababababababababababab","features":["order-v1"]}
+
+entry: answer-order-terms-without-a-service
+kind: answer
+input: {"reply":"update","version":"2.0","order_id":"x","order_try":0,"package_digest":"abababababababababababababababababababababababababababababababab"}
+output: {"reply":"update","version":"2.0","order_id":"x","order_try":0,"package_digest":"abababababababababababababababababababababababababababababababab"}
+
+entry: answer-order-try-max
+kind: answer
+input: {"reply":"update","version":"2.0","order_id":"XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX","order_try":18446744073709551615,"package_digest":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+output: {"reply":"update","version":"2.0","order_id":"XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX","order_try":18446744073709551615,"package_digest":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+
+entry: answer-nothing-with-features-halts-acks
+kind: answer
+input: {"reply":"nothing","acks":[{"service":"kbf","order_id":"x","order_try":1}],"halts":{"kbf":1},"features":["verdict-acks-v1"]}
+output: {"reply":"nothing","features":["verdict-acks-v1"],"halts":{"kbf":1},"acks":[{"service":"kbf","order_id":"x","order_try":1}]}
+
+entry: answer-empty-features-are-written
+kind: answer
+input: {"reply":"nothing","features":[],"halts":{},"acks":[]}
+output: {"reply":"nothing","features":[]}
+
+entry: answer-halts-key-twice-last-wins
+kind: answer
+input: {"reply":"nothing","halts":{"web":1,"db":4,"web":5}}
+output: {"reply":"nothing","halts":{"db":4,"web":5}}
+
+entry: answer-halts-sorted-by-key-bytes
+kind: answer
+input: {"reply":"nothing","halts":{"b":1,"a-1":2,"a":3,"a1":4,"0":5}}
+output: {"reply":"nothing","halts":{"0":5,"a":3,"a-1":2,"a1":4,"b":1}}
+
+entry: answer-halts-17
+kind: answer
+input: {"reply":"nothing","halts":{"h17":17,"h16":16,"h15":15,"h14":14,"h13":13,"h12":12,"h11":11,"h10":10,"h09":9,"h08":8,"h07":7,"h06":6,"h05":5,"h04":4,"h03":3,"h02":2,"h01":1}}
+output: {"reply":"nothing","halts":{"h01":1,"h02":2,"h03":3,"h04":4,"h05":5,"h06":6,"h07":7,"h08":8,"h09":9,"h10":10,"h11":11,"h12":12,"h13":13,"h14":14,"h15":15,"h16":16,"h17":17}}
+
+entry: answer-acks-17
+kind: answer
+input: {"reply":"nothing","acks":[{"service":"s1","order_id":"o","order_try":1},{"service":"s2","order_id":"o","order_try":2},{"service":"s3","order_id":"o","order_try":3},{"service":"s4","order_id":"o","order_try":4},{"service":"s5","order_id":"o","order_try":5},{"service":"s6","order_id":"o","order_try":6},{"service":"s7","order_id":"o","order_try":7},{"service":"s8","order_id":"o","order_try":8},{"service":"s9","order_id":"o","order_try":9},{"service":"s10","order_id":"o","order_try":10},{"service":"s11","order_id":"o","order_try":11},{"service":"s12","order_id":"o","order_try":12},{"service":"s13","order_id":"o","order_try":13},{"service":"s14","order_id":"o","order_try":14},{"service":"s15","order_id":"o","order_try":15},{"service":"s16","order_id":"o","order_try":16},{"service":"s17","order_id":"o","order_try":17}]}
+output: {"reply":"nothing","acks":[{"service":"s1","order_id":"o","order_try":1},{"service":"s2","order_id":"o","order_try":2},{"service":"s3","order_id":"o","order_try":3},{"service":"s4","order_id":"o","order_try":4},{"service":"s5","order_id":"o","order_try":5},{"service":"s6","order_id":"o","order_try":6},{"service":"s7","order_id":"o","order_try":7},{"service":"s8","order_id":"o","order_try":8},{"service":"s9","order_id":"o","order_try":9},{"service":"s10","order_id":"o","order_try":10},{"service":"s11","order_id":"o","order_try":11},{"service":"s12","order_id":"o","order_try":12},{"service":"s13","order_id":"o","order_try":13},{"service":"s14","order_id":"o","order_try":14},{"service":"s15","order_id":"o","order_try":15},{"service":"s16","order_id":"o","order_try":16},{"service":"s17","order_id":"o","order_try":17}]}
+
+entry: answer-the-same-service-acked-for-two-orders
+kind: answer
+input: {"reply":"nothing","acks":[{"service":"web","order_id":"a","order_try":1},{"service":"web","order_id":"a","order_try":2},{"service":"web","order_id":"b","order_try":1}]}
+output: {"reply":"nothing","acks":[{"service":"web","order_id":"a","order_try":1},{"service":"web","order_id":"a","order_try":2},{"service":"web","order_id":"b","order_try":1}]}
+
+entry: answer-features-32
+kind: answer
+input: {"reply":"nothing","features":["f00","f01","f02","f03","f04","f05","f06","f07","f08","f09","f10","f11","f12","f13","f14","f15","f16","f17","f18","f19","f20","f21","f22","f23","f24","f25","f26","f27","f28","f29","f30","f31"]}
+output: {"reply":"nothing","features":["f00","f01","f02","f03","f04","f05","f06","f07","f08","f09","f10","f11","f12","f13","f14","f15","f16","f17","f18","f19","f20","f21","f22","f23","f24","f25","f26","f27","f28","f29","f30","f31"]}
+
+entry: answer-refused-order-terms-on-nothing
+kind: answer
+input: {"reply":"nothing","order_id":"x","order_try":1,"package_digest":"abababababababababababababababababababababababababababababababab"}
+output: refused
+
+entry: answer-refused-order-id-alone
+kind: answer
+input: {"reply":"update","version":"2.0","order_id":"x"}
+output: refused
+
+entry: answer-refused-order-id-and-try-without-digest
+kind: answer
+input: {"reply":"update","version":"2.0","order_id":"x","order_try":1}
+output: refused
+
+entry: answer-refused-digest-alone
+kind: answer
+input: {"reply":"update","version":"2.0","package_digest":"abababababababababababababababababababababababababababababababab"}
+output: refused
+
+entry: answer-refused-order-try-alone
+kind: answer
+input: {"reply":"nothing","order_try":1}
+output: refused
+
+entry: answer-refused-order-id-bad
+kind: answer
+input: {"reply":"update","version":"2.0","order_id":"bad id","order_try":1,"package_digest":"abababababababababababababababababababababababababababababababab"}
+output: refused
+
+entry: answer-refused-order-id-empty
+kind: answer
+input: {"reply":"update","version":"2.0","order_id":"","order_try":1,"package_digest":"abababababababababababababababababababababababababababababababab"}
+output: refused
+
+entry: answer-refused-order-id-65-bytes
+kind: answer
+input: {"reply":"update","version":"2.0","order_id":"ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo","order_try":1,"package_digest":"abababababababababababababababababababababababababababababababab"}
+output: refused
+
+entry: answer-refused-digest-uppercase
+kind: answer
+input: {"reply":"update","version":"2.0","order_id":"x","order_try":1,"package_digest":"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB"}
+output: refused
+
+entry: answer-refused-digest-63-hex
+kind: answer
+input: {"reply":"update","version":"2.0","order_id":"x","order_try":1,"package_digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+output: refused
+
+entry: answer-refused-digest-65-hex
+kind: answer
+input: {"reply":"update","version":"2.0","order_id":"x","order_try":1,"package_digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+output: refused
+
+entry: answer-refused-order-try-text
+kind: answer
+input: {"reply":"update","version":"2.0","order_id":"x","order_try":"1","package_digest":"abababababababababababababababababababababababababababababababab"}
+output: refused
+
+entry: answer-refused-order-try-negative
+kind: answer
+input: {"reply":"update","version":"2.0","order_id":"x","order_try":-1,"package_digest":"abababababababababababababababababababababababababababababababab"}
+output: refused
+
+entry: answer-refused-order-try-fraction
+kind: answer
+input: {"reply":"update","version":"2.0","order_id":"x","order_try":1.0,"package_digest":"abababababababababababababababababababababababababababababababab"}
+output: refused
+
+entry: answer-refused-unknown-member
+kind: answer
+input: {"reply":"nothing","extra":1}
+output: refused
+
+entry: answer-refused-reply-missing
+kind: answer
+input: {"version":"2.0"}
+output: refused
+
+entry: answer-refused-reply-unknown
+kind: answer
+input: {"reply":"restart"}
+output: refused
+
+entry: answer-refused-reply-capitalised
+kind: answer
+input: {"reply":"Update","version":"2.0"}
+output: refused
+
+entry: answer-refused-reply-not-text
+kind: answer
+input: {"reply":5}
+output: refused
+
+entry: answer-refused-reply-null
+kind: answer
+input: {"reply":null}
+output: refused
+
+entry: answer-refused-update-without-version
+kind: answer
+input: {"reply":"update"}
+output: refused
+
+entry: answer-refused-update-version-null
+kind: answer
+input: {"reply":"update","version":null}
+output: refused
+
+entry: answer-refused-update-version-bad
+kind: answer
+input: {"reply":"update","version":"-1"}
+output: refused
+
+entry: answer-refused-update-version-not-text
+kind: answer
+input: {"reply":"update","version":2}
+output: refused
+
+entry: answer-refused-nothing-with-version
+kind: answer
+input: {"reply":"nothing","version":"2.0"}
+output: refused
+
+entry: answer-refused-nothing-with-service
+kind: answer
+input: {"reply":"nothing","service":"web"}
+output: refused
+
+entry: answer-refused-service-uppercase
+kind: answer
+input: {"reply":"update","service":"Web","version":"2.0"}
+output: refused
+
+entry: answer-refused-service-empty
+kind: answer
+input: {"reply":"update","service":"","version":"2.0"}
+output: refused
+
+entry: answer-refused-service-not-text
+kind: answer
+input: {"reply":"update","service":5,"version":"2.0"}
+output: refused
+
+entry: answer-refused-reply-twice
+kind: answer
+input: {"reply":"nothing","reply":"nothing"}
+output: refused
+
+entry: answer-refused-version-twice
+kind: answer
+input: {"reply":"update","version":"1.0","version":"2.0"}
+output: refused
+
+entry: answer-refused-not-an-object
+kind: answer
+input: "update"
+output: refused
+
+entry: answer-refused-array
+kind: answer
+input: []
+output: refused
+
+entry: answer-refused-features-bad-name
+kind: answer
+input: {"reply":"nothing","features":["Bad"]}
+output: refused
+
+entry: answer-refused-features-twice
+kind: answer
+input: {"reply":"nothing","features":["a","a"]}
+output: refused
+
+entry: answer-refused-features-33
+kind: answer
+input: {"reply":"nothing","features":["f00","f01","f02","f03","f04","f05","f06","f07","f08","f09","f10","f11","f12","f13","f14","f15","f16","f17","f18","f19","f20","f21","f22","f23","f24","f25","f26","f27","f28","f29","f30","f31","f32"]}
+output: refused
+
+entry: answer-refused-features-text
+kind: answer
+input: {"reply":"nothing","features":"order-v1"}
+output: refused
+
+entry: answer-refused-features-not-text
+kind: answer
+input: {"reply":"nothing","features":[1]}
+output: refused
+
+entry: answer-refused-features-empty-name
+kind: answer
+input: {"reply":"nothing","features":[""]}
+output: refused
+
+entry: answer-refused-halts-bad-key
+kind: answer
+input: {"reply":"nothing","halts":{"Web":1}}
+output: refused
+
+entry: answer-refused-halts-empty-key
+kind: answer
+input: {"reply":"nothing","halts":{"":1}}
+output: refused
+
+entry: answer-refused-halts-18
+kind: answer
+input: {"reply":"nothing","halts":{"h01":1,"h02":2,"h03":3,"h04":4,"h05":5,"h06":6,"h07":7,"h08":8,"h09":9,"h10":10,"h11":11,"h12":12,"h13":13,"h14":14,"h15":15,"h16":16,"h17":17,"h18":18}}
+output: refused
+
+entry: answer-refused-halts-negative
+kind: answer
+input: {"reply":"nothing","halts":{"web":-1}}
+output: refused
+
+entry: answer-refused-halts-text-value
+kind: answer
+input: {"reply":"nothing","halts":{"web":"1"}}
+output: refused
+
+entry: answer-refused-halts-null
+kind: answer
+input: {"reply":"nothing","halts":null}
+output: refused
+
+entry: answer-refused-halts-array
+kind: answer
+input: {"reply":"nothing","halts":[]}
+output: refused
+
+entry: answer-refused-acks-twice
+kind: answer
+input: {"reply":"nothing","acks":[{"service":"web","order_id":"a","order_try":1},{"service":"web","order_id":"a","order_try":1}]}
+output: refused
+
+entry: answer-refused-acks-bad-service
+kind: answer
+input: {"reply":"nothing","acks":[{"service":"Web","order_id":"a","order_try":1}]}
+output: refused
+
+entry: answer-refused-acks-18
+kind: answer
+input: {"reply":"nothing","acks":[{"service":"s1","order_id":"o","order_try":1},{"service":"s2","order_id":"o","order_try":1},{"service":"s3","order_id":"o","order_try":1},{"service":"s4","order_id":"o","order_try":1},{"service":"s5","order_id":"o","order_try":1},{"service":"s6","order_id":"o","order_try":1},{"service":"s7","order_id":"o","order_try":1},{"service":"s8","order_id":"o","order_try":1},{"service":"s9","order_id":"o","order_try":1},{"service":"s10","order_id":"o","order_try":1},{"service":"s11","order_id":"o","order_try":1},{"service":"s12","order_id":"o","order_try":1},{"service":"s13","order_id":"o","order_try":1},{"service":"s14","order_id":"o","order_try":1},{"service":"s15","order_id":"o","order_try":1},{"service":"s16","order_id":"o","order_try":1},{"service":"s17","order_id":"o","order_try":1},{"service":"s18","order_id":"o","order_try":1}]}
+output: refused
+
+entry: answer-refused-acks-unknown-member
+kind: answer
+input: {"reply":"nothing","acks":[{"service":"web","order_id":"a","order_try":1,"x":1}]}
+output: refused
+
+entry: answer-refused-acks-try-missing
+kind: answer
+input: {"reply":"nothing","acks":[{"service":"web","order_id":"a"}]}
+output: refused
+
+entry: answer-refused-acks-order-id-bad
+kind: answer
+input: {"reply":"nothing","acks":[{"service":"web","order_id":"a b","order_try":1}]}
+output: refused
+
+entry: answer-refused-acks-null
+kind: answer
+input: {"reply":"nothing","acks":null}
+output: refused
+
+entry: answer-refused-acks-not-a-list
+kind: answer
+input: {"reply":"nothing","acks":{"service":"web"}}
+output: refused
+
+entry: answer-refused-ack-field-twice
+kind: answer
+input: {"reply":"nothing","acks":[{"service":"web","service":"db","order_id":"a","order_try":1}]}
+output: refused
+
+entry: reply-nothing
+kind: reply
+input: {"reply":"nothing"}
+output: {"reply":"nothing"}
+
+entry: reply-nothing-version-null
+kind: reply
+input: {"reply":"nothing","version":null}
+output: {"reply":"nothing"}
+
+entry: reply-update
+kind: reply
+input: {"reply":"update","version":"2.0"}
+output: {"reply":"update","version":"2.0"}
+
+entry: reply-update-keys-reversed-with-spaces
+kind: reply
+input: { "version" : "0.1.7+g0123456789ab-3" , "reply" : "update" }
+output: {"reply":"update","version":"0.1.7+g0123456789ab-3"}
+
+entry: reply-refused-service
+kind: reply
+input: {"reply":"update","service":"web","version":"2.0"}
+output: refused
+
+entry: reply-refused-features
+kind: reply
+input: {"reply":"nothing","features":[]}
+output: refused
+
+entry: reply-refused-order-id
+kind: reply
+input: {"reply":"update","version":"2.0","order_id":"x"}
+output: refused
+
+entry: reply-refused-nothing-with-version
+kind: reply
+input: {"reply":"nothing","version":"2.0"}
+output: refused
+
+entry: reply-refused-update-without-version
+kind: reply
+input: {"reply":"update"}
+output: refused
+
+entry: reply-refused-update-version-null
+kind: reply
+input: {"reply":"update","version":null}
+output: refused
+
+entry: reply-refused-update-version-bad
+kind: reply
+input: {"reply":"update","version":"1:2"}
+output: refused
+
+entry: reply-refused-unknown-reply
+kind: reply
+input: {"reply":"restart"}
+output: refused
+
+entry: reply-refused-reply-missing
+kind: reply
+input: {}
+output: refused
+
+entry: reply-refused-reply-null
+kind: reply
+input: {"reply":null,"version":"2.0"}
+output: refused
+
+entry: reply-refused-reply-twice
+kind: reply
+input: {"reply":"nothing","reply":"nothing"}
+output: refused
+
+entry: reply-refused-not-an-object
+kind: reply
+input: []
+output: refused
+
+entry: reply-refused-string
+kind: reply
+input: "nothing"
+output: refused
+
+entry: service-reply-nothing
+kind: service_reply
+input: {"reply":"nothing"}
+output: {"reply":"nothing"}
+
+entry: service-reply-nothing-nulls
+kind: service_reply
+input: {"reply":"nothing","service":null,"version":null}
+output: {"reply":"nothing"}
+
+entry: service-reply-update-plain
+kind: service_reply
+input: {"reply":"update","version":"2.0"}
+output: {"reply":"update","version":"2.0"}
+
+entry: service-reply-update-service
+kind: service_reply
+input: {"version":"2.0","service":"web","reply":"update"}
+output: {"reply":"update","service":"web","version":"2.0"}
+
+entry: service-reply-update-service-null
+kind: service_reply
+input: {"reply":"update","service":null,"version":"2.0"}
+output: {"reply":"update","version":"2.0"}
+
+entry: service-reply-service-64-bytes
+kind: service_reply
+input: {"reply":"update","service":"ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss","version":"2.0"}
+output: {"reply":"update","service":"ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss","version":"2.0"}
+
+entry: service-reply-refused-nothing-with-service
+kind: service_reply
+input: {"reply":"nothing","service":"web"}
+output: refused
+
+entry: service-reply-refused-nothing-with-version
+kind: service_reply
+input: {"reply":"nothing","version":"2.0"}
+output: refused
+
+entry: service-reply-refused-service-uppercase
+kind: service_reply
+input: {"reply":"update","service":"Web","version":"2.0"}
+output: refused
+
+entry: service-reply-refused-service-empty
+kind: service_reply
+input: {"reply":"update","service":"","version":"2.0"}
+output: refused
+
+entry: service-reply-refused-service-65-bytes
+kind: service_reply
+input: {"reply":"update","service":"sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss","version":"2.0"}
+output: refused
+
+entry: service-reply-refused-update-without-version
+kind: service_reply
+input: {"reply":"update","service":"web"}
+output: refused
+
+entry: service-reply-refused-unknown-reply
+kind: service_reply
+input: {"reply":"restart","service":"web"}
+output: refused
+
+entry: service-reply-refused-unknown-member
+kind: service_reply
+input: {"reply":"update","version":"2.0","order_id":"x"}
+output: refused
+
+entry: service-reply-refused-bad-version
+kind: service_reply
+input: {"reply":"update","service":"web","version":"v2"}
+output: refused
+
+entry: service-reply-refused-reply-twice
+kind: service_reply
+input: {"reply":"update","reply":"update","version":"2.0"}
+output: refused
+
+entry: service-reply-refused-not-an-object
+kind: service_reply
+input: 5
+output: refused
