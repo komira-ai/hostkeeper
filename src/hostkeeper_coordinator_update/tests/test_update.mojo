@@ -4,8 +4,8 @@
 # release held in memory (fakes.mojo).
 # =============================================================================
 #
-# The port of the first eight tests of crates/xtask/src/coordinator_update/
-# tests.rs. The other eight are in test_update_release.mojo.
+# The port of the first half of the tests of crates/xtask/src/coordinator_update/
+# tests.rs. The others are in test_update_release.mojo.
 # =============================================================================
 
 from hostkeeper_config import Platform

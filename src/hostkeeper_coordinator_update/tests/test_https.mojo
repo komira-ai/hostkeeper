@@ -2,7 +2,7 @@
 # test_https.mojo -- the machine's `Web` (web.mojo) over a scripted connection.
 # =============================================================================
 #
-# The port of the three tests of crates/xtask/src/coordinator_update/
+# The port of the tests of crates/xtask/src/coordinator_update/
 # public_tests.rs that run the real client against the HTTPS fake of
 # https_tests.rs (a TLS server on loopback). Here the client is `ClientWeb`
 # over komira's `ScriptedConnector`: each request takes the next scripted

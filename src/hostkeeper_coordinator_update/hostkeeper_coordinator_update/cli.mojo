@@ -7,8 +7,8 @@
 # of `UpdateCli`, `run_update` and `coordinator_update_main` of
 # crates/xtask/src/lib.rs, of `Flags` of crates/xtask/src/db_backup.rs and of
 # the `DbBackup` verb of lib.rs, over komira's `cli_flags` instead of clap. The
-# program has two verbs (design open question 11): the update, which is the
-# default (no verb word), and `db-backup`. The update's flags are on the root,
+# program runs the update, which is the default (no verb word), and the second
+# verb `db-backup` (design open question 11). The update's flags are on the root,
 # so a required one cannot be `.required()` there (the `db-backup` verb would
 # need it too): they are checked after the parse, with clap's text. `db-backup`
 # takes `-- <command>...`, which `cli_flags` has no positionals for: the

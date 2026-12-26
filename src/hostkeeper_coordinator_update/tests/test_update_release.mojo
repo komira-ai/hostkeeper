@@ -5,8 +5,8 @@
 # verified one, and the program's own directory check.
 # =============================================================================
 #
-# The port of the last eight tests of crates/xtask/src/coordinator_update/
-# tests.rs (the first eight are in test_update.mojo). Where a message carries
+# The port of the second half of the tests of crates/xtask/src/coordinator_update/
+# tests.rs (the first half is in test_update.mojo). Where a message carries
 # the text of a library (komira's json parser), the test holds the prefix the
 # Rust's text has and not the library's words.
 # =============================================================================

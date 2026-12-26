@@ -3,7 +3,8 @@
 Status: **steps H0 and H5 of section 6.2 are in this repository (`src/hostkeeper_wire` and `examples/hello/mojo`,
 section 4), step H1's package (`src/hostkeeper_proto`, section 4, "What step H1 settled") and step H3's packages
 (`src/hostkeeper_config`, `src/hostkeeper_release` and the test-only `src/hostkeeper_testkit`, section 4, "What step
-H3 settled"); nothing else on this page
+H3 settled") and step H26's package and program (`src/hostkeeper_coordinator_update`, section 4, "What step H26
+settled"); nothing else on this page
 is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
@@ -569,6 +570,20 @@ TOML is refused with komira `toml`'s message after the same prefix and line, and
 komira `json`'s. The hashes of the keyring fingerprints and of a repository set's digest are komira `crypto`'s. The
 release tests' fixtures (`support.rs`, `real.rs`) are the test-only package `src/hostkeeper_testkit`, which the release
 package names in `test_deps`.
+
+**What step H26 settled.** `src/hostkeeper_coordinator_update` ports the coordinator's updater
+(`crates/xtask/src/coordinator_update`, `src/bin/hostkeeper-coordinator-update.rs`) as it is on main, step for step,
+with its report lines and error texts word for word. `db-backup` (`crates/xtask/src/db_backup.rs`) is the program's
+second verb (open question 11). The program, `:hostkeeper_coordinator_update_bin`, is dynamic: K60's static link refuses
+a closure with C libraries, and this one has aws-lc and s2n (komira's `crypto` and `http_core`). A release keeps
+shipping the static Rust program and the units keep running it; the switch is a later step. The package keeps its own
+copy of the release contract's names, and a test reads them from `crates/xtask/src/release/contract.rs`. rename(2),
+chmod(2) and usleep(3) are the package's own external calls in one module, as komira's `log` declares rename(2): no
+std or komira function offers them. A child process (`curl`, `gh`, the dump command) runs through komira's
+`supervisor`, bounded in time and output where the Rust waits without a bound. The list and downloads from GitHub go
+over komira's `http_client`, trusting only `--ca-bundle`, with redirects followed by hand (at most five, https only).
+Where only a library's own message differs (an operating-system error, komira `json`'s parse message), the tests pin
+the Mojo text.
 
 ## 5. The formats and the switch
 

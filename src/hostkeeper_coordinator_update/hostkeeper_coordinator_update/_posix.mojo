@@ -15,7 +15,7 @@
 # declaration with another signature fails to link (komira's `job_supervisor`
 # sleeps with usleep(3) for the same reason, `loop_clock.mojo`).
 #
-# # FFI-BOUNDARY
+# FFI-BOUNDARY: this module (below, and at each call).
 #
 # This module is the one owner of the `rename`, `chmod` and `usleep` external
 # calls of this package (one declaration per symbol). All three are
@@ -37,6 +37,8 @@ def rename_path(src: String, dst: String) raises:
     var d = dst.copy()
     # SAFETY: `s` and `d` own their NUL-ended bytes and live until the end of
     # this function, past the synchronous call; the kernel copies the paths.
+    # FFI-BOUNDARY: rename(2) borrows two NUL-ended paths owned by `s` and
+    # `d` for the call only; nothing is allocated, owned or freed across it.
     var rc = external_call["rename", Int32](
         s.as_c_string_slice().unsafe_ptr(),
         d.as_c_string_slice().unsafe_ptr(),
@@ -51,6 +53,8 @@ def chmod_path(path: String, mode: Int) raises:
     var p = path.copy()
     # SAFETY: `p` owns its NUL-ended bytes and lives past the synchronous
     # call; the kernel copies the path.
+    # FFI-BOUNDARY: chmod(2) borrows the NUL-ended path owned by `p` for the
+    # call only, and takes the mode by value; nothing is owned or freed.
     var rc = external_call["chmod", Int32](p.as_c_string_slice().unsafe_ptr(), UInt32(mode))
     if Int(rc) != 0:
         raise Error("chmod " + path + ": errno " + String(Int(get_errno().value)))
@@ -61,5 +65,6 @@ def sleep_secs(secs: UInt64):
     usleep refuse a million microseconds or more). A signal that wakes a
     call ends only that second."""
     for _ in range(Int(secs)):
+        # FFI-BOUNDARY: usleep(3) takes a count by value; no pointer crosses.
         _ = external_call["usleep", Int32](UInt32(999_999))
         _ = external_call["usleep", Int32](UInt32(1))

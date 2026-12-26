@@ -5,11 +5,11 @@ The coordinator's updater in Mojo: the port of the Rust program `hostkeeper-coor
 [the design page](../../docs/design/mojo-hostkeeper.md), with `db-backup` (`crates/xtask/src/db_backup.rs`) as the
 program's second verb. The Rust program stays the one a release ships; this package is built and tested beside it.
 
-- `update`, `replace`: one run of the updater (`update` over five ports, `run` over the machine's): choose the newest
+- `update`, `replace`: one run of the updater (`update` over the ports, `run` over the machine's): choose the newest
   release the coordinator is older than (never a downgrade), fetch its image tarball and attestation bundle into
   `--download-dir`, check the tarball's SHA-256 against the release's sums and its attestation offline, load it, and
   replace the container; a new container that does not become ready is removed and the old one started again.
-- `ports`: the five ports (`Releases`, `Verifier`, `Engine`, `Probe`, `Pause`) and those of the machine's conformers
+- `ports`: the ports of a run (`Releases`, `Verifier`, `Engine`, `Probe`, `Pause`) and those of the machine's conformers
   (`Exec`, `ExecSealed`, `FileTrust`, `Web`).
 - `public`, `web`, `github`: GitHub's public release list read without a token over komira's `http_client` (TLS
   trusting only `--ca-bundle`), kept with its ETag; `offline`, `judge`: the attestation checked by the pinned `gh`
@@ -19,7 +19,7 @@ program's second verb. The Rust program stays the one a release ships; this pack
 
 Every error writes the Rust program's text word for word, but where only a library's own message differs (an
 operating-system error, komira `json`'s parse message). The public functions take and return owned values only; no
-pointers.
+raw pointers (the test fakes share their record through std's `ArcPointer`).
 
 ## Examples
 

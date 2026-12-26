@@ -5,7 +5,7 @@
 # =============================================================================
 #
 # The port of crates/xtask/src/coordinator_update/tests_engine.rs. The `Exec` is
-# a script (`FakeExec`); no program runs. Nine of its ten tests port: the one
+# a script (`FakeExec`); no program runs. Each of its tests ports but the one
 # that refuses a docker socket path that is not UTF-8 does not apply, because a
 # Mojo `String` is always text. Where Rust's test names the text of an io error
 # or of serde_json's parse error, this port names Rust's prefix and checks that
