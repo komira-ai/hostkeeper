@@ -36,7 +36,9 @@ The command table and its help:
 from hostkeeper_hk import command_help, fixture_commands, is_endpoint, json_string
 
 var table = fixture_commands()
-var make = table[0].copy()
+# The fixture's table starts with a host API package, which `hk` serves no
+# command of; then the fixture's services, by name.
+var make = table[3].copy()
 assert_equal(make.path, "/hostkeeper.fixture.v1.Widgets/Make")
 assert_true(command_help(make).startswith("hk widgets make: /hostkeeper.fixture.v1.Widgets/Make"))
 assert_true(is_endpoint("https://coordinator.example:8443"))

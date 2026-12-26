@@ -9,6 +9,7 @@
 
 from std.os import stat
 
+from libc.at_calls import OpenFlags, at_cwd, openat
 from libc.fd_write_all import write_all_fd
 
 from hostkeeper_hk.args import Given, Globals
@@ -304,9 +305,16 @@ def deliver(w: World, body: List[UInt8], response_file: Optional[String]) raises
     text.append(UInt8(ord("\n")))
     if response_file:
         var path = response_file.value()
+        # As Rust's `fs::write`: made when missing (0666 less the umask), and
+        # cut to nothing when it is there.
         try:
-            with open(path, "w") as f:
-                f.write_bytes(Span(text))
+            var file = openat(
+                at_cwd(),
+                path,
+                OpenFlags.WRITE_ONLY | OpenFlags.CREATE | OpenFlags.TRUNCATE,
+                0o666,
+            )
+            _ = write_all_fd(file.raw(), Span(text), path)
         except:
             raise Stop.fail("cannot write --response-file " + path)
         return
