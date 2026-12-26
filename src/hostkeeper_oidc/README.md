@@ -309,7 +309,7 @@ refs = ["refs/heads/main"]
     assert_equal(who.sha.value(), "0123456789abcdef0123456789abcdef01234567")
     assert_equal(who.entry, 0)
     # The caller decides who may set what: the open mode names no services and no host groups.
-    assert_true(not who.services)
+    assert_true(not who.services.copy())
     assert_true(not who.host_groups)
     assert_equal(verifier.remembered(), 1)
     assert_equal(record.entries()[0].jti, "jti-open")
@@ -425,13 +425,13 @@ from hostkeeper_oidc.testing import FakeKeys
 
 
 struct FixedClock(Clock):
-    var now: UInt64
+    var unix_secs: UInt64
 
     def __init__(out self, now: UInt64):
-        self.now = now
+        self.unix_secs = now
 
     def now_unix(self) -> UInt64:
-        return self.now
+        return self.unix_secs
 
 
 struct HeldRecord(SpentJtis):

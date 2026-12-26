@@ -255,13 +255,13 @@ from hostkeeper_enrollment import (
 
 
 struct FixedClock(Copyable, Movable, UnixClock):
-    var now: UInt64
+    var unix_secs: UInt64
 
     def __init__(out self, now: UInt64):
-        self.now = now
+        self.unix_secs = now
 
     def now_unix(self) -> UInt64:
-        return self.now
+        return self.unix_secs
 
 
 def main() raises:
@@ -322,7 +322,7 @@ def main() raises:
     var certificate = branded.issue_host(host_id, server_key, HOST_VALIDITY_SECS, 5)
     var poll = PollBundle(certificate.der.copy(), host_id, branded.bundle())
     assert_equal(poll.host_id.as_str(), "web-1")
-    assert_true(poll.ca == ca.bundle())
+    assert_true(poll.ca.copy() == ca.bundle())
     assert_true(poll.ca.host_certificate(Span(poll.certificate_der)).value().host_id == host_id)
 ```
 
