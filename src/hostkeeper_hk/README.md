@@ -59,11 +59,11 @@ from hostkeeper_hk import (
 
 # One method, `hk lamps dim`, whose request has an enum field.
 var levels = List[EnumValue]()
-levels.append(EnumValue("low", "LEVEL_LOW", 1))
-levels.append(EnumValue("high", "LEVEL_HIGH", 2))
+levels.append(EnumValue("low", "BRIGHTNESS_LOW", 1))
+levels.append(EnumValue("high", "BRIGHTNESS_HIGH", 2))
 var fields = List[Field]()
 fields.append(Field(
-    "level", "level", FieldKind.ENUM, "example.v1.Level", Label.SINGULAR, Input.FLAG, False, levels^,
+    "level", "level", FieldKind.ENUM, "example.v1.Brightness", Label.SINGULAR, Input.FLAG, False, levels^,
     "How bright.",
 ))
 var table = List[Command]()
