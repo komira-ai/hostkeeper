@@ -228,16 +228,16 @@ def test_the_validators_hold_their_bounds() raises:
     assert_true(Bool(container_name_refusal(name + "a")))
     assert_true(Bool(container_name_refusal(String(".a"))))
     assert_false(Bool(container_name_refusal(String("a.b_c-d"))))
-    assert_false(Bool(https_url_refusal(String("https://h:65535"))))
-    assert_true(Bool(https_url_refusal(String("https://h:65536"))))
-    assert_false(Bool(https_url_refusal(String("https://h:0080"))))
+    assert_false(Bool(https_url_refusal(String("https://h.example:65535"))))
+    assert_true(Bool(https_url_refusal(String("https://h.example:65536"))))
+    assert_false(Bool(https_url_refusal(String("https://h.example:0080"))))
     assert_equal(
-        https_url_refusal(String("http://h")).value(),
-        "not an https://<host>[:<port>] URL: \"http://h\" (it must start with https://)",
+        https_url_refusal(String("http://h.example")).value(),
+        "not an https://<host>[:<port>] URL: \"http://h.example\" (it must start with https://)",
     )
     assert_equal(
-        https_url_refusal(String("https://h/x")).value(),
-        "not an https://<host>[:<port>] URL: \"https://h/x\" (only a host and a port, no path, user or query)",
+        https_url_refusal(String("https://h.example/x")).value(),
+        "not an https://<host>[:<port>] URL: \"https://h.example/x\" (only a host and a port, no path, user or query)",
     )
     assert_equal(
         https_url_refusal(String("https://:1")).value(),

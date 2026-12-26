@@ -158,7 +158,7 @@ def test_a_version_is_three_plain_numbers_in_order() raises:
 def test_a_version_refuses_what_is_not_x_y_z() raises:
     var bad: List[String] = [
         "1.2",
-        "1.2.3.4",
+        "192.0.2.1",
         "01.2.3",
         "1.02.3",
         "1.2.03",

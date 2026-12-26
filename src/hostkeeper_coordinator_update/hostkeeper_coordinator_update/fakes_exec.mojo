@@ -108,8 +108,12 @@ struct FakeExec(Copyable, Exec, Movable):
             var arg = args[i + 1]
             if arg.startswith("@") and arg.endswith(REQUEST_BODY):
                 var path = String(arg[byte=1:])
-                mode = meta(path).permissions() & 0o777
-                body = String(from_utf8_lossy=Span(read_bytes(path)))
+                try:
+                    mode = meta(path).permissions() & 0o777
+                    var raw = read_bytes(path)
+                    body = String(from_utf8_lossy=Span(raw))
+                except e:
+                    raise Error(String(e))
             break
         self.state[].calls.append(call^)
         self.state[].bodies.append(body^)
