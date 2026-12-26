@@ -10,11 +10,10 @@
 # wrote, so what goes on the wire is read from the record. Nothing is dialed
 # and nothing waits on a clock.
 #
-# What cannot be scripted: a scripted stream carries no TLS, so Rust's
-# "a server whose certificate does not chain to the roots it was given is
-# refused" has no counterpart here; that check is komira's TLS connector's
-# (`wipe_trust` + `add_trust_pem`, tested in komira's http_client). What is
-# tested is that `https_web` refuses a PEM text with no certificate.
+# A scripted stream carries no TLS, so Rust's "a server whose certificate does
+# not chain to the roots it was given is refused" is in tests/test_tls_roots.mojo,
+# a real handshake over a socketpair against the client's TLS configuration;
+# here `https_web` refuses a PEM text with no certificate.
 # One test has no Rust counterpart: Rust's `Web` writes into a `Write`, this
 # port writes a 200's body into the new file `to_file`.
 # =============================================================================

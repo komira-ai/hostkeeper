@@ -9,11 +9,11 @@
 # the package's cli.mojo, over komira's `cli_flags`.
 #
 # Differences from the Rust, all of the libraries and not of the behaviour:
-# - the real pause cannot be tested without waiting for it: `SleepPause` is
-#   run for 0 seconds, which returns at once; the seconds it is given are
-#   the seconds it sleeps (`sleep_secs`, one call of usleep per second), and
-#   the run hands it the flag's seconds (tests/test_wait.mojo, tests/test_update.mojo
-#   record them with a fake);
+# - the real pause is tested at its usleep boundary: `SleepPause` over a
+#   `Usleep` that records each call shows the calls a number of seconds
+#   makes, with nothing slept and no time measured; the run hands it the
+#   flag's seconds (tests/test_wait.mojo, tests/test_update.mojo record them
+#   with a fake pause);
 # - an empty container name is given as `--container=` (cli_flags reads the
 #   value after the `=` whatever it is), and a refused value's text is
 #   asserted by the part the Rust asserts (clap's `invalid value ...: <reason>`
@@ -27,7 +27,7 @@ from hostkeeper_config import Platform
 
 from hostkeeper_coordinator_update.cli import CallKind, parse
 from hostkeeper_coordinator_update.contract import Version
-from hostkeeper_coordinator_update.system import SleepPause
+from hostkeeper_coordinator_update.system import LibcUsleep, SleepPause, USLEEP_MAX, Usleep, host_pause
 from hostkeeper_coordinator_update.update import Flags, UpdateError
 
 
@@ -83,13 +83,46 @@ def _refused_with(extra: List[String], why: String) raises:
     assert_true(_has(text, why), String("refusal lacks ") + why + ": " + text)
 
 
-# Proves: the pause the run uses returns after the seconds it is given, here 0
-# twice (no time is measured). Catches: a pause that never returns, or that
-# waits when asked for nothing.
+struct _Usleeps(Movable, Usleep):
+    """A `Usleep` that sleeps nothing and records each call's microseconds."""
+
+    var calls: List[UInt32]
+
+    def __init__(out self):
+        self.calls = List[UInt32]()
+
+    def usleep(mut self, micros: UInt32):
+        self.calls.append(micros)
+
+
+# Proves: the real pause asks usleep for exactly the seconds it is given, each
+# second as `USLEEP_MAX` then the one microsecond left (3 seconds: six calls
+# that add up to 3000000 microseconds), and for nothing when given 0.
+# Catches: a pause that sleeps more or fewer seconds than the flag says, one
+# that asks usleep for a whole second (which POSIX lets it refuse), and one
+# that sleeps when asked for nothing.
 def test_the_real_pause_sleeps_the_seconds_it_is_given() raises:
-    var pause = SleepPause()
+    var pause = SleepPause[_Usleeps](_Usleeps())
     pause.pause(0)
+    assert_equal(len(pause.sleeper.calls), 0)
+    pause.pause(3)
+    var want: List[UInt32] = [USLEEP_MAX, 1, USLEEP_MAX, 1, USLEEP_MAX, 1]
+    assert_equal(len(pause.sleeper.calls), len(want))
+    var total = 0
+    for i in range(len(want)):
+        assert_equal(pause.sleeper.calls[i], want[i])
+        total += Int(pause.sleeper.calls[i])
+    assert_equal(total, 3_000_000)
+
+
+# Proves: the pause of a host sleeps through usleep(3), and returns at once
+# when asked for 0 seconds or 0 microseconds (nothing is measured).
+# Catches: a host pause that is not wired to usleep or never returns.
+def test_the_host_pause_returns_when_asked_for_nothing() raises:
+    var pause = host_pause()
     pause.pause(0)
+    var sleeper = LibcUsleep()
+    sleeper.usleep(0)
 
 
 # Proves: the defaults are the deployment's (container, docker socket, no

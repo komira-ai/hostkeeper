@@ -65,10 +65,17 @@ mojo_library(
         "komira//src/zlib:zlib",
         "//src/hostkeeper_config:hostkeeper_config",
     ],
-    # The test that holds this package's copy of the release contract's names to xtask's own text: in that test's
-    # directory as golden/contract.rs.
+    # The test that holds this package's copy of the release contract's names to xtask's own text, and the TLS
+    # fixtures of komira's http_core the test of the client's TLS roots handshakes with: each in its test's directory
+    # under golden/.
     test_data = {
         "tests/test_contract.mojo": {"golden/contract.rs": "//crates/xtask:src/release/contract.rs"},
+        "tests/test_tls_roots.mojo": {
+            "golden/leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+            "golden/leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/leaf_key.pem",
+            "golden/root_ca.pem": "komira//src/http_core:tests/fixtures/tls/root_ca.pem",
+            "golden/smoke_cert.pem": "komira//src/http_core:tests/fixtures/smoke_cert.pem",
+        },
     },
     test_srcs = [
         "tests/test_cli.mojo",
@@ -82,6 +89,8 @@ mojo_library(
         "tests/test_public.mojo",
         "tests/test_rebase.mojo",
         "tests/test_replace.mojo",
+        "tests/test_system.mojo",
+        "tests/test_tls_roots.mojo",
         "tests/test_update.mojo",
         "tests/test_update_release.mojo",
         "tests/test_wait.mojo",

@@ -186,10 +186,11 @@ comptime HttpsWeb = ClientWeb[TlsConnector[KernelTcpConnector]]
 """The `Web` of a host: HTTPS over TCP, trusting the roots it was made with."""
 
 
-def https_web(pem: String) raises PortError -> HttpsWeb:
-    """A client that trusts the certificates of the PEM text `pem` and
-    nothing else, with the TLS 1.3 and 1.2 suite, ALPN `http/1.1` and the
-    server name taken from each URL. A text with no certificate is refused."""
+def roots_config(pem: String) raises PortError -> TlsConfig:
+    """The TLS configuration of the client: it trusts the certificates of the
+    PEM text `pem` and nothing else (the system's roots are wiped), with the
+    TLS 1.3 and 1.2 suite and ALPN `http/1.1`. A text with no certificate,
+    or one TLS cannot read, is refused."""
     if pem.find(BEGIN_CERTIFICATE) < 0:
         raise PortError("TLS roots", NO_CERTIFICATE)
     try:
@@ -201,6 +202,16 @@ def https_web(pem: String) raises PortError -> HttpsWeb:
         var alpn = List[String]()
         alpn.append(String("http/1.1"))
         config.set_alpn_protocols(alpn^)
+        return config^
+    except e:
+        raise PortError("TLS roots", String(e))
+
+
+def https_web(pem: String) raises PortError -> HttpsWeb:
+    """A client over `roots_config(pem)`, with the server name taken from
+    each URL and the handshake bounded by `HANDSHAKE_DEADLINE_US`."""
+    var config = roots_config(pem)
+    try:
         var connector = TlsConnector[KernelTcpConnector](config^, KernelTcpConnector.new(), VERIFY_PEER)
         connector.set_handshake_deadline_us(HANDSHAKE_DEADLINE_US)
         return HttpsWeb(connector^)

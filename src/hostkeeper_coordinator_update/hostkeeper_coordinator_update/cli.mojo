@@ -27,7 +27,7 @@ from hostkeeper_coordinator_update.db_backup import run as run_db_backup
 from hostkeeper_coordinator_update.files import join
 from hostkeeper_coordinator_update.offline import OfflineGh, OwnedByRootOr
 from hostkeeper_coordinator_update.public import API, CA_BUNDLE, PublicReleases, SITE, roots
-from hostkeeper_coordinator_update.system import SleepPause, SystemExec, effective_uid
+from hostkeeper_coordinator_update.system import SystemExec, effective_uid, host_pause
 from hostkeeper_coordinator_update.update import (
     DEFAULT_CONTAINER,
     DOCKER_SOCKET,
@@ -583,7 +583,7 @@ def _update_outcome(flags: Flags) -> _Outcome:
     var verifier = OfflineGh(
         flags.gh.copy(), flags.trusted_root.copy(), join(flags.download_dir, String(GH_HOME)), SystemExec(), trust^
     )
-    var pause = SleepPause()
+    var pause = host_pause()
     try:
         var lines = run_update(flags, releases, verifier, SystemExec(), pause)
         return _Outcome(lines^, Optional[String]())

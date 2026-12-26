@@ -38,3 +38,46 @@ assert_true(not Version.of_tag("nightly"))
 var line = sums_line("abababababababababababababababababababababababababababababababab  hostkeeper-coordinator-0.1.219-linux-x86_64.tar")
 assert_equal(line.value().name, "hostkeeper-coordinator-0.1.219-linux-x86_64.tar")
 ```
+
+The command line: `db-backup` takes the dump command after `--`, and every other run is the update:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hostkeeper_coordinator_update.cli import CallKind, parse
+
+var args: List[String] = ["db-backup", "--into", "/var/lib/backups", "--keep", "28", "--", "/usr/bin/pg_dump", "app"]
+var call = parse(args)
+assert_true(call.kind == CallKind.DB_BACKUP)
+assert_equal(call.keep, 28)
+assert_equal(call.command[0], "/usr/bin/pg_dump")
+```
+
+A backup with no command after `--` is refused before anything is written:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hostkeeper_coordinator_update.db_backup import run
+
+try:
+    _ = run("/var/lib/backups", 28, List[String]())
+    assert_true(False)
+except e:
+    assert_equal(String(e), "no dump command was given after --; no dump was written")
+```
+
+One update over the package's fakes (`world` of the `fakes` module, the machine of the tests: the coordinator runs v0.1.218 and
+v0.1.219 is published) replaces the container and says so:
+
+<!-- mojo-hidden from std.testing import assert_true -->
+```mojo
+from runtime_paths import test_tmpdir
+from hostkeeper_coordinator_update.fakes import world
+
+var w = world(test_tmpdir(), "readme-update")
+var lines = w.update()
+var replaced = False
+for i in range(len(lines)):
+    if lines[i].find("now runs v0.1.219 (was v0.1.218)") >= 0:
+        replaced = True
+assert_true(replaced)
+```

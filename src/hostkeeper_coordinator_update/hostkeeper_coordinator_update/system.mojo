@@ -17,7 +17,7 @@ from std.os import getuid
 
 from supervisor import ChildSpec, run_with_timeout
 
-from hostkeeper_coordinator_update._posix import sleep_secs
+from hostkeeper_coordinator_update._posix import usleep_micros
 from hostkeeper_coordinator_update.ports import Exec, ExecSealed, Pause, Ran, Sealed
 
 comptime RUN_LIMIT_MS: Int = 30 * 60 * 1000
@@ -73,15 +73,51 @@ struct SystemExec(Copyable, Exec, ExecSealed, Movable):
         return _ran(spec^)
 
 
-struct SleepPause(Copyable, Movable, Pause):
-    """The real pause: sleeps the seconds it is asked (`Sleep` of the Rust)."""
+comptime USLEEP_MAX: UInt32 = 999_999
+"""The longest one usleep(3) call is asked: POSIX lets usleep refuse a
+million microseconds or more."""
+
+
+trait Usleep(Movable):
+    """Where the pause sleeps: one usleep(3) call of `micros` microseconds."""
+
+    def usleep(mut self, micros: UInt32):
+        """Sleeps `micros` microseconds."""
+        ...
+
+
+struct LibcUsleep(Copyable, Movable, Usleep):
+    """The machine's usleep(3)."""
 
     def __init__(out self):
         pass
 
+    def usleep(mut self, micros: UInt32):
+        """Sleeps `micros` microseconds."""
+        usleep_micros(micros)
+
+
+struct SleepPause[U: Usleep](Movable, Pause):
+    """The real pause: sleeps the seconds it is asked (`Sleep` of the Rust),
+    one second as two usleep calls (`USLEEP_MAX` and the one microsecond
+    left), so a signal that wakes a call ends at most that second."""
+
+    var sleeper: U
+    """Where it sleeps: `LibcUsleep` on a host."""
+
+    def __init__(out self, var sleeper: U):
+        self.sleeper = sleeper^
+
     def pause(mut self, secs: UInt64):
         """Sleeps `secs` seconds."""
-        sleep_secs(secs)
+        for _ in range(Int(secs)):
+            self.sleeper.usleep(USLEEP_MAX)
+            self.sleeper.usleep(1_000_000 - USLEEP_MAX)
+
+
+def host_pause() -> SleepPause[LibcUsleep]:
+    """The pause of a host: `SleepPause` over usleep(3)."""
+    return SleepPause[LibcUsleep](LibcUsleep())
 
 
 def effective_uid() -> Int:
