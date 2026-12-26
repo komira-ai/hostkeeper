@@ -1,0 +1,70 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Test-only: the program `hk` (//src/hostkeeper_hk:hk, docs/design/mojo-hostkeeper.md, step H28) run as a child
+# process. The harness (hostkeeper_hk_e2e/harness.mojo) starts the staged program through komira's `supervisor`, with
+# `$HOME` a directory of the test's own, and reads its output, its error stream and its exit status. The welded test,
+# tests/test_program.mojo, runs it (its header says what each test proves): what the program's `main` wires, which
+# the tests of hostkeeper_hk, running `run` in their own process, do not reach.
+#
+# A package of its own because the program is built from hostkeeper_hk: a test of hostkeeper_hk that ran it would make
+# the library depend on itself. `buck2 build //src/hostkeeper_hk_e2e:hostkeeper_hk_e2e` runs the test.
+mojo_library(
+    name = "hostkeeper_hk_e2e",
+    srcs = glob(["hostkeeper_hk_e2e/*.mojo"]),
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package and its test import: komira's `supervisor` and
+    # `runtime_paths`, hostkeeper_hk (its VERSION), and their closures.
+    deps = [
+        "komira//src/arrow:arrow",
+        "komira//src/arrow_ipc:arrow_ipc",
+        "komira//src/async_api:async_api",
+        "komira//src/async_rt:async_rt",
+        "komira//src/atomic_alias:atomic_alias",
+        "komira//src/awslc:awslc",
+        "komira//src/byte_buffer:byte_buffer",
+        "komira//src/clock:clock",
+        "komira//src/column_kernels:column_kernels",
+        "komira//src/compression:compression",
+        "komira//src/containers:containers",
+        "komira//src/counters:counters",
+        "komira//src/crypto:crypto",
+        "komira//src/dynamic_filter:dynamic_filter",
+        "komira//src/encoding:encoding",
+        "komira//src/hashing:hashing",
+        "komira//src/host_probe:host_probe",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
+        "komira//src/join_assembly:join_assembly",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/log:log",
+        "komira//src/lz4:lz4",
+        "komira//src/metrics:metrics",
+        "komira//src/name_registry:name_registry",
+        "komira//src/net:net",
+        "komira//src/plan_expr:plan_expr",
+        "komira//src/plan_ir:plan_ir",
+        "komira//src/plan_stats:plan_stats",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/retry:retry",
+        "komira//src/scalar_arithmetic:scalar_arithmetic",
+        "komira//src/scan_source:scan_source",
+        "komira//src/simd_ops:simd_ops",
+        "komira//src/spsc_ring:spsc_ring",
+        "komira//src/supervisor:supervisor",
+        "komira//src/sync:sync",
+        "komira//src/toml:toml",
+        "komira//src/trace:trace",
+        "komira//src/zlib:zlib",
+        "komira//tools/build/mojo/runtime_paths:runtime_paths",
+        "//src/hostkeeper_hk:hostkeeper_hk",
+    ],
+    test_data = {
+        "tests/test_program.mojo": {
+            "hk": "//src/hostkeeper_hk:hk[runnable]",
+        },
+    },
+    test_srcs = ["tests/test_program.mojo"],
+    visibility = ["//:mojo"],
+)

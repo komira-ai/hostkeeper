@@ -18,6 +18,7 @@
 //!   module, and the methods of the service `ssh`, which stay gateway calls;
 //! - `golden`: the help texts of the fixture's table against their files;
 //! - `help_tree`: the services and methods the help lists against the descriptor set;
+//! - `mojo_table`: the Mojo `hk`'s committed command tables against the real and the fixture's;
 //! - `methods`: the requests of the methods of the real protos that the operator's tools use;
 //! - `hardware`: `hk hardware log`'s request, its enum flags' usage errors, and its answer
 //!   through the real gateway of a coordinator whose log holds no record;
@@ -73,6 +74,7 @@ mod hardware;
 mod help_tree;
 mod maintenance;
 mod methods;
+mod mojo_table;
 mod oidc;
 mod older;
 mod process;

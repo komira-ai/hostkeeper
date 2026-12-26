@@ -3,8 +3,9 @@
 Status: **steps H0 and H5 of section 6.2 are in this repository (`src/hostkeeper_wire` and `examples/hello/mojo`,
 section 4), step H1's package (`src/hostkeeper_proto`, section 4, "What step H1 settled") and step H3's packages
 (`src/hostkeeper_config`, `src/hostkeeper_release` and the test-only `src/hostkeeper_testkit`, section 4, "What step
-H3 settled"); nothing else on this page
-is built.** The owner approved
+H3 settled") and step H28's package and program (`src/hostkeeper_hk` and the test-only `src/hostkeeper_hk_e2e`,
+section 4, "What step H28 settled"); nothing else
+on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
 switches. Until then the Rust tree gets its normal work, and the Mojo port follows
@@ -569,6 +570,32 @@ TOML is refused with komira `toml`'s message after the same prefix and line, and
 komira `json`'s. The hashes of the keyring fingerprints and of a repository set's digest are komira `crypto`'s. The
 release tests' fixtures (`support.rs`, `real.rs`) are the test-only package `src/hostkeeper_testkit`, which the release
 package names in `test_deps`.
+
+**What step H28 settled.** komira is pinned at a later commit of its main, the first whose `http_client` takes a trust it
+is given (`TlsTrust`, K31); the buildrules pin stays where it was (komira's own is later, at a commit whose engine
+tests name a cell that only buildrules' checkout has), and `mojo_pins.bzl` and `mopm_pins.bzl` are unchanged at that
+commit.
+`src/hostkeeper_hk` ports the gateway calls of `crates/hostkeeper-hk` and `hk settings`: the command line at its three
+levels, the global and field flags with every usage error, the request body, the credential (a token file only its
+owner may read, stdin, or the GitHub Actions runner's ID token, which the program asks trusting komira's bundled public
+roots, as question 12 of section 8 recommends), the POST, a refusal and the probe of an older coordinator, the help,
+and the settings file.
+The verbs that are not gateway calls are not ported: the ssh commands need komira's gRPC client streams, and the Xcode
+verbs, `tailnet-wait` and `releases wait` come after them; each is refused by name, exit 1, and its `--help` prints the
+Rust help where that is a text of `help.rs`. The command tables are data that the Rust generator writes (Decision
+D12): `crates/hostkeeper-proto/src/ctl_mojo.rs` writes `commands*.mojo` from the real table and
+`fixture_commands*.mojo` from the fixture table of the Rust tests, cut into parts under the thousand lines of M15, and
+`cargo test -p hostkeeper-hk --test cli mojo_table` holds the committed files to it. The help is held, byte for byte, to
+the Rust golden files (`crates/hostkeeper-hk/tests/golden`). The program `hk` (`//src/hostkeeper_hk:hk`) is an ordinary
+dynamic program, like the Mojo hello: komira's static programs (K60) refuse a closure with C libraries, and
+`http_client` reaches s2n and aws-lc. The test-only package `src/hostkeeper_hk_e2e` runs that program as a child
+process: a package of its own, as komira's `komira_sql_shell_e2e` is, because a test of `hostkeeper_hk` that ran a
+program built from it would make the library depend on itself.
+`http_client` dials TCP within its own fixed bound, so `--timeout-secs` bounds the
+TLS handshake (at most a day, the longest budget komira's TLS connector takes) and the whole call, where the Rust `hk`
+bounds the TCP connect and the call. `http_client` dials IPv4 alone, so an endpoint that is an IPv6 address, or a name
+with no IPv4 address, is accepted as the Rust `hk` accepts it and then not answered; that waits for an IPv6 dial in
+komira (K55). An error of a system call is said as Rust says an `io::Error`, `<strerror text> (os error <n>)`.
 
 ## 5. The formats and the switch
 
