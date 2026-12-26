@@ -33,9 +33,15 @@
   buildrules = git
   komira = git
 
+# buildrules main at the merge of komira-ai/buildrules#366, from which `buildrules//cli:buildrules` (farm.yml builds
+# it) builds where buildrules is an external cell, as here. It holds the commit komira moved to in
+# komira-ai/komira#2825, which gives every Mojo program and test compile of its `mojo_package` (komira's libraries,
+# such as komira//src/simd_ops) a fixed CPU: `--target-cpu x86-64-v3` on linux x86_64 and `apple-m1` on macOS arm64,
+# never the CPU of the worker that runs the compile, so a test built on one worker runs the same on any other. Its
+# Rust, Zig and C rules compile x86_64 code for the same level (its rules/isa.bzl, `DEFAULT_X86_64_LEVEL`).
 [external_cell_buildrules]
   git_origin = https://github.com/komira-ai/buildrules
-  commit_hash = e4921f02fb38a4bdd8b00b6bcc0c9329afb2575d
+  commit_hash = 51aa2c3ea4af06b5781f5c4914fa001ae6359f83
 
 # komira main at the commit below, which holds `json` (komira//src/json:json), `cli_flags` and
 # `hostkeeper_hook` (the Mojo hello, examples/hello/mojo), whose tools/build/mojo/cxx.bzl loads
