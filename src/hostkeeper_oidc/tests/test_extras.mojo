@@ -1,7 +1,8 @@
 # =============================================================================
 # test_extras.mojo -- the edges of the port that the Rust tests did not need: a JWK of the wrong shape, text that stops
 # being UTF-8 in each way Rust names, a `jwks_uri` with no authority, a token without the `repository` claim the file
-# names, the arithmetic of the lifetime at the ends of the i64 range, and the texts of a spent-id error.
+# names, the arithmetic of the lifetime and the clock at the ends of the i64 range, a clock that went back, and the
+# texts of a spent-id error.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -20,7 +21,7 @@ from hostkeeper_oidc import (
     Verifier,
 )
 from hostkeeper_oidc.https import utf8_problem
-from hostkeeper_oidc.keys import JwksError, parse_jwks
+from hostkeeper_oidc.keys import JwksError, KeyCache, parse_jwks
 from hostkeeper_oidc.testing import FakeKeys, SettableClock, SpentInMemory
 from hostkeeper_testkit import NOW, STATIC_ISSUER, TestKey, config_text, good_claims, jwks_of, mint, test_keys, with_member, without_member
 
@@ -165,6 +166,30 @@ def test_the_lifetime_and_the_clock_cannot_overflow() raises:
     var late = _verifier(SettableClock(UInt64(18446744073709551615)))
     var expired = _refusal(late, good_claims(STATIC_ISSUER, "late"))
     assert_equal(expired.kind, Refusal.EXPIRED)
+    # Ninety seconds before the end of the range is within the leeway of a clock that reads as i64::MAX, so expired.
+    var edge = with_member(good_claims(STATIC_ISSUER, "edge"), "exp", JsonValue.from_number("9223372036854775717"))
+    edge = with_member(edge, "iat", JsonValue.from_number("9223372036854775707"))
+    edge = without_member(edge, "nbf")
+    assert_equal(_refusal(late, edge).kind, Refusal.EXPIRED)
+
+
+# Proves a clock that went back since the last fetch reads as no time since it, as Rust's `saturating_sub` does: with no
+# interval an unknown `kid` is fetched again, with an interval it is not. Catches a clock gone back read as a fetch never
+# due, which would hold a cache with no interval to its old keys until the clock passes the last attempt again.
+def test_a_clock_gone_back_reads_as_no_time_since_the_last_fetch() raises:
+    var keys = List[TestKey]()
+    keys.append(test_keys()[0].copy())
+    for interval in range(2):
+        var cache = KeyCache(FakeKeys.always(jwks_of(keys)), UInt64(interval * 30))
+        _ = cache.key(keys[0].kid, NOW)
+        assert_equal(cache.source.fetches, 1)
+        var caught = Optional[Refusal]()
+        try:
+            _ = cache.key("unknown", NOW - 10)
+        except e:
+            caught = Optional[Refusal](e)
+        assert_equal(caught.value().kind, Refusal.UNKNOWN_KEY)
+        assert_equal(cache.source.fetches, 2 if interval == 0 else 1)
 
 
 def main() raises:

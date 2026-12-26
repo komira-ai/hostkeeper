@@ -194,7 +194,9 @@ struct KeyCache[K: KeySource](Movable, Deinitable):
         if not self.last_attempt:
             return True
         var at = self.last_attempt.value()
-        return now >= at and now - at >= self.refetch_interval_secs
+        # A clock that went back reads as no time since the attempt, as Rust's `saturating_sub`.
+        var since = now - at if now >= at else UInt64(0)
+        return since >= self.refetch_interval_secs
 
     def _refresh(mut self) raises -> List[RsaKey]:
         """One fetch of the source and the keys it gives."""

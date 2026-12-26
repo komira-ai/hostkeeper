@@ -344,15 +344,16 @@ struct AllowList(Copyable, Movable):
 
     var _entries: List[OidcConfig]
 
-    def __init__(out self, var entries: List[OidcConfig]):
-        self._entries = entries^
+    def __init__(out self, *, var _checked: List[OidcConfig]):
+        """The allow-list of entries the caller has checked: only `of` and `parse` call this."""
+        self._entries = _checked^
 
     @staticmethod
     def of(var entry: OidcConfig) -> AllowList:
         """The allow-list of the one entry `entry`."""
         var entries = List[OidcConfig]()
         entries.append(entry^)
-        return AllowList(entries^)
+        return AllowList(_checked=entries^)
 
     @staticmethod
     def parse(text: String) raises ConfigError -> AllowList:
@@ -378,7 +379,7 @@ struct AllowList(Copyable, Movable):
                                 " share a job_workflow_ref",
                             )
                         )
-        return AllowList(entries^)
+        return AllowList(_checked=entries^)
 
     def entries(self) -> List[OidcConfig]:
         """The entries, in file order."""

@@ -29,7 +29,7 @@ comptime MAX_REMEMBERED_JTIS: Int = 10000
 """The most `jti`s remembered. A full cache refuses new tokens rather than forget one."""
 
 comptime _MAX_JTI_BYTES = 256
-comptime _CLOCK_CEILING: UInt64 = 9223372036854775747  # i64::MAX less the leeway: a clock past it reads as this
+comptime _I64_MAX: Int64 = 9223372036854775807  # a clock past i64::MAX reads as it, as in the Rust crate
 
 
 def _text(claims: JsonValue, name: String) raises Refusal -> String:
@@ -96,15 +96,17 @@ def _check_run(c: OidcConfig, claims: JsonValue) raises Refusal:
 def _times(c: OidcConfig, claims: JsonValue, now: UInt64) raises Refusal -> Int64:
     """`exp`, `nbf` and `iat` against `now`; returns `exp`."""
     var leeway = Int64(LEEWAY_SECS)
-    var at = Int64(now) if now < _CLOCK_CEILING else Int64(_CLOCK_CEILING)
+    var at = Int64(now) if now <= UInt64(_I64_MAX) else _I64_MAX
+    # `at + leeway`, saturating at i64::MAX as Rust's `saturating_add`; `at - leeway` cannot pass below i64::MIN.
+    var latest = at + leeway if at <= _I64_MAX - leeway else _I64_MAX
     var exp = _whole(claims, "exp")
     var iat = _whole(claims, "iat")
     if at - leeway >= exp:
         raise Refusal(Refusal.EXPIRED)
     if claims.has("nbf"):
-        if _whole(claims, "nbf") > at + leeway:
+        if _whole(claims, "nbf") > latest:
             raise Refusal(Refusal.NOT_YET_VALID)
-    if iat > at + leeway:
+    if iat > latest:
         raise Refusal(Refusal.ISSUED_IN_FUTURE)
     if exp <= iat:
         raise Refusal(Refusal.LIFETIME)

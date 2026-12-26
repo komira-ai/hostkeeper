@@ -21,11 +21,12 @@
 # "Now" is the CA's clock, read once per certificate. A validity above the cap is
 # refused (`validity_over_cap`), never clamped. The serial number is the
 # caller's: 1 is the CA certificate's own and is refused, as is 0. Differences
-# from the Rust CA, none of them in what a reader sees: the server certificate
-# names DNS names only (komira's `CertificateTemplate` has no IP subjectAltName
-# yet), the certificates carry no subjectKeyIdentifier or authorityKeyIdentifier
-# extension (rcgen adds them on its own; nothing of this repository reads
-# either), and there is no `Signer` trait (one implementation, rule R9).
+# from the Rust CA: the server certificate names DNS names only (komira's
+# `CertificateTemplate` has no IP subjectAltName yet, so a host that dials the
+# coordinator by address cannot be served by it), the certificates carry no
+# subjectKeyIdentifier or authorityKeyIdentifier extension (rcgen adds them on
+# its own; nothing of this repository reads either, and a chain of one CA needs
+# neither), and there is no `Signer` trait (one implementation, rule R9).
 # =============================================================================
 
 from crypto.cert import (
@@ -287,8 +288,10 @@ struct Ca[C: UnixClock](Movable):
     var _host_role_uri: String
     """The URI a host certificate names its host role by."""
 
-    def __init__(out self, var key: P256PrivateKey, var bundle: CaBundle, var clock: Self.C):
-        self._key = key^
+    def __init__(out self, *, var _checked: P256PrivateKey, var bundle: CaBundle, var clock: Self.C):
+        """A CA of a key and the bundle of its certificate, which the caller has checked are a pair: only `make`
+        and `load` call this."""
+        self._key = _checked^
         self._bundle = bundle^
         self._clock = clock^
         self._host_role_uri = String(DEFAULT_HOST_ROLE_URI_PREFIX) + String(HOST_ROLE)
@@ -319,7 +322,7 @@ struct Ca[C: UnixClock](Movable):
             certificate = certificate_self_sign(template, key)
         except e:
             raise CaError.signing(String(e))
-        return Self(key^, CaBundle.of(certificate^), clock^)
+        return Self(_checked=key^, bundle=CaBundle.of(certificate^), clock=clock^)
 
     @staticmethod
     def load(
@@ -348,7 +351,7 @@ struct Ca[C: UnixClock](Movable):
             raise CaError.signing(String(e))
         if certificate_spki(Span(certificate_der)) != public_key:
             raise CaError.certificate_not_of_key(files.certificate)
-        return Self(key^, CaBundle.of(certificate_der.copy()), clock^)
+        return Self(_checked=key^, bundle=CaBundle.of(certificate_der.copy()), clock=clock^)
 
     def with_host_role_uri_prefix(var self, prefix: String) -> Self:
         """The same CA, naming the host role of each host certificate by `prefix` followed by `HOST_ROLE`: the

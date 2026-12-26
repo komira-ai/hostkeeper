@@ -40,7 +40,8 @@ Not ported, and why:
 - Reading the allow-list from a file (`AllowList::from_file`, `ConfigError::Read`): komira's trusted open does not exist yet (step K57); the
   caller reads the file and gives its text to `AllowList.parse`.
 - The system clock (`system_clock`): the caller supplies `Clock`; the package holds no wall clock.
-- The concurrency of the Rust verifier (`async`, a shared `Arc`): the Mojo verifier is synchronous, so the Rust tests of
+- The concurrency of the Rust verifier (`async`, a shared `Arc`): the Mojo verifier is synchronous (its methods take
+  `mut self`, and whoever shares one across threads serializes the calls, step H11), so the Rust tests of
   concurrent fetches (a held key not kept waiting by a slow fetch, one fetch for many waiting tokens) have no counterpart.
 - The `tracing` warning when a refetch fails and the error log when a spent id cannot be recorded: the package logs
   nothing; the cache keeps its keys and the refusal says why.
@@ -52,11 +53,10 @@ A deliberate difference: a JSON object with a repeated key in a token's header o
 (`refuse_duplicate_keys`), where serde keeps the last value. It is stricter, never looser, and no signed token of the
 issuer has one.
 
-The verifier is synchronous: its methods take `mut self`, and whoever shares one across threads serializes the calls
-(step H11). So the Rust tests of a held key not being kept waiting by a slow fetch have no counterpart here.
-
 Every refusal is a `Refusal` with a `kind` (a `comptime` constant per Rust variant), a `name()` (what the caller is told)
-and a text word for word the Rust `#[error]` text; a claim's value is never repeated back. It is raised with a typed
+and a text word for word the Rust `#[error]` text; a claim's value is never repeated back. The texts of `FetchError`,
+`DiscoveryError`, `KeySourceError` and `SpentError` are the Rust texts too; the detail a JSON or TOML parse error carries
+(in `ConfigError.PARSE`, `JwksError.NOT_JSON`, `DiscoveryError.NOT_JSON`) is komira's `json` or `toml` text, not serde's. It is raised with a typed
 `raises`, so a caller names what it catches. The public functions take and return owned values only; no pointers.
 
 ## Examples

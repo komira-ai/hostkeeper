@@ -50,8 +50,11 @@ struct CaBundle(Copyable, Equatable, Movable):
     var _key: Optional[P256Key]
     """The CA's public key, when the certificate is one of a P-256 key."""
 
-    def __init__(out self, var certificate_der: List[UInt8], var sha256: List[UInt8], var key: Optional[P256Key]):
-        self._certificate_der = certificate_der^
+    def __init__(
+        out self, *, var _checked: List[UInt8], var sha256: List[UInt8], var key: Optional[P256Key]
+    ):
+        """The bundle of a certificate with its SHA-256 and key, computed from it: only `of` calls this."""
+        self._certificate_der = _checked^
         self._sha256 = sha256^
         self._key = key^
 
@@ -67,7 +70,7 @@ struct CaBundle(Copyable, Equatable, Movable):
             key = Optional[P256Key](P256Key.from_spki(Span(certificate_spki(Span(certificate_der)))))
         except:
             pass
-        return CaBundle(certificate_der^, sha^, key^)
+        return CaBundle(_checked=certificate_der^, sha256=sha^, key=key^)
 
     def host_certificate(self, certificate_der: Span[UInt8, _]) -> Optional[HostCertificate]:
         """The host and key of `certificate_der`, when it is a certificate this CA signed whose subject is exactly
