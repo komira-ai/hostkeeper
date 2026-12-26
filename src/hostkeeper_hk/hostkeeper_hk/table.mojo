@@ -175,11 +175,11 @@ def json_name(name: String) -> String:
     var out = String()
     var upper = False
     for b in name.as_bytes():
-        if b == ord("_"):
+        if b == UInt8(ord("_")):
             upper = True
         elif upper:
             var c = b
-            if c >= ord("a") and c <= ord("z"):
+            if c >= UInt8(ord("a")) and c <= UInt8(ord("z")):
                 c -= 32
             out += chr(Int(c))
             upper = False

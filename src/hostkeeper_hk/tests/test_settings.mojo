@@ -180,7 +180,10 @@ def test_the_home_and_the_file_must_be_the_users_own() raises:
     var under = Home("under", made=False)
     var odd = Home("odd", made=False)
     ran = run_in(odd.dir, fixture_commands(), STAMP, ["gadgets", "list"], home=under.token(), uid=geteuid())
-    assert_true(ran.stderr.startswith("hk: cannot look at " + under.token() + "/.hostkeeper: "), ran.stderr)
+    assert_equal(
+        ran.stderr,
+        "hk: cannot look at " + under.token() + "/.hostkeeper: Not a directory (os error 20)\n",
+    )
 
 
 def test_settings_init_writes_the_file_after_one_answered_call() raises:
@@ -299,7 +302,10 @@ def test_the_usage_errors_of_settings() raises:
     assert_equal(ran.stderr, "hk: hk settings init keeps its file under $HOME, which is not set\n")
     assert_equal(ran.code, 1)
     ran = run_in(home.dir, commands(), STAMP, all.copy(), home=home.dir + "/missing/house", uid=geteuid())
-    assert_true(ran.stderr.startswith("hk: cannot make " + home.dir + "/missing/house/.hostkeeper: "), ran.stderr)
+    assert_equal(
+        ran.stderr,
+        "hk: cannot make " + home.dir + "/missing/house/.hostkeeper: No such file or directory (os error 2)\n",
+    )
     assert_equal(ran.code, 1)
     ran = home.hk(["settings", "-h"])
     assert_equal(ran.code, 0)

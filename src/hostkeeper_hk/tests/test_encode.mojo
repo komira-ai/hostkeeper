@@ -13,6 +13,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from hostkeeper_hk.call import is_reason, percent, refusal, total_secs
 from hostkeeper_hk.command import EnumValue, Field, FieldKind, Input, Label
 from hostkeeper_hk.encode import encode, is_number, json_string, seconds
+from hostkeeper_hk.home import os_error
 from hostkeeper_hk.table import is_hold, json_name, value_name, shape
 from hostkeeper_hk.text import bytes_of, one_line
 
@@ -117,6 +118,19 @@ def test_names_and_shapes_of_fields() raises:
     assert_equal(shape(m), "message")
     assert_equal(one_line("  a\tb\n\x0bc \x0c "), "a b c")
     assert_equal(json_string(""), '""')
+
+
+def test_a_system_calls_error_is_said_as_rust_says_it() raises:
+    # Proves: komira's `<call>: <NAME> (errno <n>)` is said as Rust's
+    # `io::Error`, `<strerror text> (os error <n>)`, and a text without a
+    # whole `(errno <n>)` at its end is left as it is. Catches an error that
+    # reads otherwise than the Rust `hk`'s, or a number taken from the
+    # middle of a text.
+    assert_equal(os_error("lstat('/x'): EACCES (errno 13)"), "Permission denied (os error 13)")
+    assert_equal(os_error("mkdirat(AT_FDCWD, '/x'): ENOENT (errno 2)"), "No such file or directory (os error 2)")
+    var kept: List[String] = ["", "plain", "(errno )", "x (errno 2", "x (errno a2)", "x errno 2)", "(errno 2) x"]
+    for text in kept:
+        assert_equal(os_error(text), text, text)
 
 
 def main() raises:

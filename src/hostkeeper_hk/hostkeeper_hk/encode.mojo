@@ -21,15 +21,15 @@ def json_string(text: String) -> String:
     they are, the controls below 0x20 as `\\u00xx` in lower case, and every
     other byte as it is."""
     var out = List[UInt8](capacity=text.byte_length() + 2)
-    out.append(ord('"'))
+    out.append(UInt8(ord('"')))
     var hex = _HEX.as_bytes()
     for b in text.as_bytes():
-        if b == ord('"'):
-            out.append(ord("\\"))
-            out.append(ord('"'))
-        elif b == ord("\\"):
-            out.append(ord("\\"))
-            out.append(ord("\\"))
+        if b == UInt8(ord('"')):
+            out.append(UInt8(ord("\\")))
+            out.append(UInt8(ord('"')))
+        elif b == UInt8(ord("\\")):
+            out.append(UInt8(ord("\\")))
+            out.append(UInt8(ord("\\")))
         elif b < 0x20:
             for c in "\\u00".as_bytes():
                 out.append(c)
@@ -37,7 +37,7 @@ def json_string(text: String) -> String:
             out.append(hex[Int(b & 0xF)])
         else:
             out.append(b)
-    out.append(ord('"'))
+    out.append(UInt8(ord('"')))
     return String(unsafe_from_utf8=Span(out))
 
 
@@ -45,13 +45,13 @@ def seconds(text: String) -> Int:
     """`text` as a whole number of seconds a timeout or a hold takes: 1 to
     999999, no sign, no leading zero; 0 when it is not one."""
     var b = text.as_bytes()
-    if len(b) == 0 or len(b) > 6 or b[0] < ord("1") or b[0] > ord("9"):
+    if len(b) == 0 or len(b) > 6 or b[0] < UInt8(ord("1")) or b[0] > UInt8(ord("9")):
         return 0
     var n = 0
     for c in b:
         if not is_digit(c):
             return 0
-        n = n * 10 + Int(c - ord("0"))
+        n = n * 10 + (Int(c) - ord("0"))
     return n
 
 
@@ -68,15 +68,15 @@ def is_number(text: String) -> Bool:
     `-?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][+-]?[0-9]+)?`."""
     var b = text.as_bytes()
     var at = 0
-    if at < len(b) and b[at] == ord("-"):
+    if at < len(b) and b[at] == UInt8(ord("-")):
         at += 1
     var int_end = _digits_end(b, at)
     if int_end > at:
         at = int_end
-        if at < len(b) and b[at] == ord("."):
+        if at < len(b) and b[at] == UInt8(ord(".")):
             at = _digits_end(b, at + 1)
     else:
-        if at >= len(b) or b[at] != ord("."):
+        if at >= len(b) or b[at] != UInt8(ord(".")):
             return False
         var frac_end = _digits_end(b, at + 1)
         if frac_end == at + 1:
@@ -84,10 +84,10 @@ def is_number(text: String) -> Bool:
         at = frac_end
     if at == len(b):
         return True
-    if b[at] != ord("e") and b[at] != ord("E"):
+    if b[at] != UInt8(ord("e")) and b[at] != UInt8(ord("E")):
         return False
     at += 1
-    if at < len(b) and (b[at] == ord("+") or b[at] == ord("-")):
+    if at < len(b) and (b[at] == UInt8(ord("+")) or b[at] == UInt8(ord("-"))):
         at += 1
     var exp_end = _digits_end(b, at)
     return exp_end > at and exp_end == len(b)
@@ -130,7 +130,7 @@ def _integer(field: Field, enc: Enc, text: String) raises Stop -> String:
         above = "18446744073709551615"
         below = "0"
     var refusal = "--" + field.flag + " takes " + what
-    var negative = text.byte_length() > 0 and text.as_bytes()[0] == ord("-")
+    var negative = text.byte_length() > 0 and text.as_bytes()[0] == UInt8(ord("-"))
     var digits = strip_prefix(text, "-") if negative else text
     var b = digits.as_bytes()
     if len(b) == 0:
@@ -139,7 +139,7 @@ def _integer(field: Field, enc: Enc, text: String) raises Stop -> String:
         if not is_digit(c):
             raise Stop.usage(refusal)
     var significant = 0
-    while significant < len(b) - 1 and b[significant] == ord("0"):
+    while significant < len(b) - 1 and b[significant] == UInt8(ord("0")):
         significant += 1
     digits = slice_text(digits, significant, len(b))
     negative = negative and digits != "0"

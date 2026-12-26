@@ -24,7 +24,8 @@ What it holds, by module:
 - `testing`: the stand-in coordinator and the runner of the tests.
 
 The verbs of the Rust `hk` that are not gateway calls are not in this build: the ssh commands, `xcode-push`,
-`tailnet-wait`, `releases wait`, `xcode add` and `xcode verify` are refused by name (exit 1).
+`tailnet-wait`, `releases wait`, `xcode add` and `xcode verify` are refused by name (exit 1). komira's `http_client` dials
+IPv4 alone: an endpoint that is an IPv6 address, or a name with no IPv4 address, gets no answer.
 
 ## Examples
 

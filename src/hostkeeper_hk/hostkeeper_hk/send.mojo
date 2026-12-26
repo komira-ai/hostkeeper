@@ -9,7 +9,8 @@
 # answer is read up to 256 MiB.
 #
 # Timeouts: `http_client` dials TCP within its own fixed bound; the TLS
-# handshake is given `connect_secs`, and the whole request `total_secs`.
+# handshake is given `connect_secs`, at most a day (komira's handshake keeps its
+# own budget for a longer one), and the whole request `total_secs`.
 # =============================================================================
 
 from std.sys.info import CompilationTarget
@@ -38,6 +39,9 @@ comptime MAX_ANSWER_BYTES = 256 * 1024 * 1024
 """The most bytes of an answer that are read."""
 
 comptime _RT = PerCoreAsyncRuntime[NoopSink]
+comptime MAX_HANDSHAKE_SECS = 86400
+"""The longest TLS handshake budget komira's connector takes, a day: a
+longer `--timeout-secs` bounds the handshake by a day."""
 comptime _SECOND_US = 1_000_000
 
 
@@ -93,7 +97,9 @@ def send(
         var connector = ClientTlsConnector[KernelTcpConnector](
             KernelTcpConnector.new(), trust^
         )
-        connector.set_handshake_deadline_us(Int64(connect_secs * _SECOND_US))
+        connector.set_handshake_deadline_us(
+            Int64(min(connect_secs, MAX_HANDSHAKE_SECS) * _SECOND_US)
+        )
         var config = HttpClientConfig.defaults()
         config.request_timeout_us = total_secs * _SECOND_US
         config.max_response_body_bytes = MAX_ANSWER_BYTES

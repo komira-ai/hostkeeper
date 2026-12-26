@@ -121,7 +121,7 @@ def _content_length(head: String) -> Int:
     var text = seen.header("content-length")
     var n = 0
     for b in text.as_bytes():
-        n = n * 10 + Int(b - ord("0"))
+        n = n * 10 + (Int(b) - ord("0"))
     return n
 
 

@@ -588,7 +588,10 @@ D12): `crates/hostkeeper-proto/src/ctl_mojo.rs` writes `commands*.mojo` from the
 the Rust golden files (`crates/hostkeeper-hk/tests/golden`). The program `hk` (`//src/hostkeeper_hk:hk`) is an ordinary
 dynamic program, like the Mojo hello: komira's static programs (K60) refuse a closure with C libraries, and
 `http_client` reaches s2n and aws-lc. `http_client` dials TCP within its own fixed bound, so `--timeout-secs` bounds the
-TLS handshake and the whole call, where the Rust `hk` bounds the TCP connect and the call.
+TLS handshake (at most a day, the longest budget komira's TLS connector takes) and the whole call, where the Rust `hk`
+bounds the TCP connect and the call. `http_client` dials IPv4 alone, so an endpoint that is an IPv6 address, or a name
+with no IPv4 address, is accepted as the Rust `hk` accepts it and then not answered; that waits for an IPv6 dial in
+komira (K55). An error of a system call is said as Rust says an `io::Error`, `<strerror text> (os error <n>)`.
 
 ## 5. The formats and the switch
 

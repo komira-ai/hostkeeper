@@ -16,6 +16,9 @@
 #     directory is made), and checks each that exists.
 #   * `create_file` makes a new file with mode 0600, whatever the umask, and
 #     refuses to replace one.
+#
+# A system call's error is said as the Rust `hk` says an `io::Error`:
+# `<strerror text> (os error <n>)` (`os_error`).
 # =============================================================================
 
 from libc.at_calls import OpenFlags, at_cwd, fchmodat, mkdirat, openat, unlinkat
@@ -25,7 +28,9 @@ from libc.file_calls import fchmod
 from libc.owned_fd import OwnedFd
 from libc.path_calls import FileKind, FileStat, lstat
 from libc.sys_error import Errno, SysError
+from std.ffi import ErrNo
 
+from hostkeeper_hk.text import is_digit, slice_text
 from hostkeeper_hk.world import Stop, World
 
 
@@ -38,6 +43,29 @@ comptime _OTHERS_WRITE = 0o022
 """The bits of a mode that let group or others change what it is the mode
 of."""
 
+
+
+def os_error(error: String) -> String:
+    """The text of a failed system call as Rust writes an `io::Error`,
+    `<strerror text> (os error <n>)`, from komira's `... (errno <n>)`; any
+    other text as it is."""
+    var b = error.as_bytes()
+    var marker = "(errno ".as_bytes()
+    if len(b) < len(marker) + 2 or b[len(b) - 1] != UInt8(ord(")")):
+        return error
+    var digits = len(b) - 1
+    var start = digits
+    while start > 0 and is_digit(b[start - 1]):
+        start -= 1
+    if start == digits or start < len(marker):
+        return error
+    for k in range(len(marker)):
+        if b[start - len(marker) + k] != marker[k]:
+            return error
+    var code = 0
+    for k in range(start, digits):
+        code = code * 10 + (Int(b[k]) - ord("0"))
+    return String(ErrNo(code)) + " (os error " + slice_text(error, start, digits) + ")"
 
 struct Home(Copyable, Movable):
     """`$HOME/.hostkeeper` of the user running `hk`."""
@@ -69,7 +97,7 @@ struct Home(Copyable, Movable):
         try:
             found = lstat(path)
         except e:
-            raise Stop.usage("cannot look at " + path + ": " + String(e))
+            raise Stop.usage("cannot look at " + path + ": " + os_error(String(e)))
         if not found:
             return False
         var meta = found.value()
@@ -121,7 +149,7 @@ struct Home(Copyable, Movable):
                 # to be.
                 fchmodat(at_cwd(), dir, _DIR_MODE)
             except e:
-                raise Stop.fail("cannot make " + dir + ": " + String(e))
+                raise Stop.fail("cannot make " + dir + ": " + os_error(String(e)))
         return xcode^
 
     def create_file(self, path: String, bytes: Span[UInt8, _]) raises Stop:
@@ -138,18 +166,18 @@ struct Home(Copyable, Movable):
         except e:
             if e.errno == Errno.EEXIST:
                 raise Stop.usage(path + " exists; it is not replaced")
-            raise Stop.fail("cannot make " + path + ": " + String(e))
+            raise Stop.fail("cannot make " + path + ": " + os_error(String(e)))
         var failed = String()
         try:
             fchmod(file.raw(), _FILE_MODE)
         except e:
-            failed = String(e)
+            failed = os_error(String(e))
         if failed.byte_length() == 0:
             try:
                 _ = write_all_fd(file.raw(), bytes, path)
                 fdatasync(file.raw())
             except e:
-                failed = String(e)
+                failed = os_error(String(e))
         _ = file^
         if failed.byte_length() > 0:
             # What was made is not left half written.

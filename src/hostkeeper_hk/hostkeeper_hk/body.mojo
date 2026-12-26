@@ -84,7 +84,7 @@ def scan_object(text: String) -> Optional[Scanned]:
     var at = 0
     while at < len(b) and is_space(b[at]):
         at += 1
-    if at >= len(b) or b[at] != ord("{"):
+    if at >= len(b) or b[at] != UInt8(ord("{")):
         return None
     var open = at
     var depth = 1
@@ -103,11 +103,11 @@ def scan_object(text: String) -> Optional[Scanned]:
         if in_string:
             if escaped:
                 escaped = False
-            elif c == ord("\\"):
+            elif c == UInt8(ord("\\")):
                 escaped = True
                 if in_key:
                     found.key_escaped = True
-            elif c == ord('"'):
+            elif c == UInt8(ord('"')):
                 in_string = False
                 if in_key:
                     in_key = False
@@ -116,26 +116,26 @@ def scan_object(text: String) -> Optional[Scanned]:
                     keyed = True
             elif in_key:
                 key.append(c)
-        elif c == ord('"'):
+        elif c == UInt8(ord('"')):
             in_string = True
             if depth == 1 and expect:
                 in_key = True
                 key.clear()
-        elif c == ord("{") or c == ord("["):
+        elif c == UInt8(ord("{")) or c == UInt8(ord("[")):
             depth += 1
-        elif c == ord("}") or c == ord("]"):
+        elif c == UInt8(ord("}")) or c == UInt8(ord("]")):
             depth -= 1
             if depth == 0:
                 close = at
                 break
-        elif c == ord(":") and depth == 1:
+        elif c == UInt8(ord(":")) and depth == 1:
             # A value with no key before it: not an object.
             if not keyed:
                 return None
             keyed = False
             expect = False
             value_start = at + 1
-        elif c == ord(",") and depth == 1 and value_start >= 0:
+        elif c == UInt8(ord(",")) and depth == 1 and value_start >= 0:
             found.values[len(found.keys) - 1] = trim(
                 slice_text(text, value_start, at)
             )
@@ -231,7 +231,7 @@ def build(
                     if not read:
                         raise Stop.usage("cannot read " + what + " from " + source)
                     bytes = read.take()
-                if len(bytes) > 0 and bytes[len(bytes) - 1] == ord("\n"):
+                if len(bytes) > 0 and bytes[len(bytes) - 1] == UInt8(ord("\n")):
                     _ = bytes.pop()
                 vals = '"' + base64_encode(Span(bytes)) + '"'
             elif source == "-":

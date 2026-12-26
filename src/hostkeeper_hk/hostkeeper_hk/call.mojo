@@ -46,24 +46,24 @@ def is_endpoint(text: String) -> Bool:
     var rest = strip_suffix(strip_prefix(text, "https://"), "/")
     var b = rest.as_bytes()
     var host_len = 0
-    if len(b) > 0 and b[0] == ord("["):
-        var close = find_byte(rest, ord("]"))
+    if len(b) > 0 and b[0] == UInt8(ord("[")):
+        var close = find_byte(rest, UInt8(ord("]")))
         if close <= 1:
             return False
         for i in range(1, close):
-            if not (is_hex(b[i]) or b[i] == ord(":") or b[i] == ord(".")):
+            if not (is_hex(b[i]) or b[i] == UInt8(ord(":")) or b[i] == UInt8(ord("."))):
                 return False
         host_len = close + 1
     else:
         while host_len < len(b) and (
-            is_alnum(b[host_len]) or b[host_len] == ord(".") or b[host_len] == ord("-")
+            is_alnum(b[host_len]) or b[host_len] == UInt8(ord(".")) or b[host_len] == UInt8(ord("-"))
         ):
             host_len += 1
         if host_len == 0:
             return False
     if host_len == len(b):
         return True
-    if b[host_len] != ord(":"):
+    if b[host_len] != UInt8(ord(":")):
         return False
     var port = len(b) - host_len - 1
     if port < 1 or port > 5:
@@ -99,7 +99,7 @@ def refusal(body: List[UInt8]) -> Optional[Tuple[String, String]]:
     var rest = strip_prefix(text, head)
     var b = rest.as_bytes()
     var n = 0
-    while n < len(b) and (is_upper(b[n]) or b[n] == ord("_")):
+    while n < len(b) and (is_upper(b[n]) or b[n] == UInt8(ord("_"))):
         n += 1
     if n == 0:
         return None
@@ -120,7 +120,7 @@ def is_reason(reason: String) -> Bool:
     if len(b) < 1 or len(b) > 64:
         return False
     for c in b:
-        if not (is_lower(c) or is_digit(c) or c == ord("_")):
+        if not (is_lower(c) or is_digit(c) or c == UInt8(ord("_"))):
             return False
     return True
 
@@ -149,7 +149,7 @@ def percent(text: String) -> String:
     comptime HEX = "0123456789ABCDEF"
     var out = String()
     for b in text.as_bytes():
-        if is_alnum(b) or b == ord(".") or b == ord("_") or b == ord("~") or b == ord("-"):
+        if is_alnum(b) or b == UInt8(ord(".")) or b == UInt8(ord("_")) or b == UInt8(ord("~")) or b == UInt8(ord("-")):
             out += chr(Int(b))
         else:
             out += "%"
@@ -184,7 +184,7 @@ def _oidc(w: World, audience: String, timeout: Int) raises Stop -> String:
             "the runner set ACTIONS_ID_TOKEN_REQUEST_URL or ACTIONS_ID_TOKEN_REQUEST_TOKEN with "
             "a character that is not visible ASCII"
         )
-    var separator = "&" if find_byte(url, ord("?")) >= 0 else "?"
+    var separator = "&" if find_byte(url, UInt8(ord("?"))) >= 0 else "?"
     var full = url + separator + "audience=" + percent(audience)
     var roots = _web_roots(w)
     var status: Int
@@ -205,7 +205,7 @@ def _oidc(w: World, audience: String, timeout: Int) raises Stop -> String:
     var rest = trim(after.value())
     rest = trim(strip_prefix(rest, ":"))
     rest = strip_prefix(rest, '"')
-    var end = find_byte(rest, ord('"'))
+    var end = find_byte(rest, UInt8(ord('"')))
     var token = slice_text(rest, 0, end if end >= 0 else rest.byte_length())
     if end < 0 or not visible(token):
         raise Stop.fail("the runner's token reply has no value that is a token")
@@ -251,7 +251,7 @@ def _older(
     `GET /v1/version?at_least=<this release>` with no token: `409` says it is
     older and which version it runs, `404` is a coordinator before that
     route. Anything else leaves the refusal as it was."""
-    var plus = find_byte(w.stamp, ord("+"))
+    var plus = find_byte(w.stamp, UInt8(ord("+")))
     var want = slice_text(w.stamp, 0, plus if plus >= 0 else w.stamp.byte_length())
     if want.byte_length() == 0:
         return False
@@ -273,7 +273,7 @@ def _older(
     var after = _after(Span(body), '"version":"')
     if after:
         var rest = after.value()
-        var end = find_byte(rest, ord('"'))
+        var end = find_byte(rest, UInt8(ord('"')))
         if end >= 0 and visible(slice_text(rest, 0, end)):
             now = slice_text(rest, 0, end)
     var name = String(PROGRAM)
@@ -301,7 +301,7 @@ def deliver(w: World, body: List[UInt8], response_file: Optional[String]) raises
     """Prints the gateway's answer to stdout, or writes it to
     `--response-file`."""
     var text = body.copy()
-    text.append(ord("\n"))
+    text.append(UInt8(ord("\n")))
     if response_file:
         var path = response_file.value()
         try:

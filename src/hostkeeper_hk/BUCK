@@ -126,3 +126,18 @@ mojo_binary(
     deps = [":hostkeeper_hk"],
     visibility = ["PUBLIC"],
 )
+
+# The generated command tables, which the Rust test `mojo_table` of crates/hostkeeper-hk reads (that package's
+# `extra_srcs`) to hold them to the generator; exported by reference, so each stays at its path.
+[
+    export_file(
+        name = path,
+        src = path,
+        mode = "reference",
+        visibility = ["//crates/hostkeeper-hk:"],
+    )
+    for path in glob([
+        "hostkeeper_hk/commands*.mojo",
+        "hostkeeper_hk/fixture_commands*.mojo",
+    ])
+]

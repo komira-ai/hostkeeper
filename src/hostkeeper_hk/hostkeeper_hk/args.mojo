@@ -22,7 +22,7 @@ def value_of(args: List[String], at: Int) raises Stop -> Tuple[String, Int]:
     which must not start with `--`."""
     var first = args[at]
     if starts_with(first, "--"):
-        var eq = find_byte(first, ord("="))
+        var eq = find_byte(first, UInt8(ord("=")))
         if eq >= 0:
             return (slice_text(first, eq + 1, first.byte_length()), 1)
     if at + 1 < len(args) and not starts_with(args[at + 1], "--"):
@@ -33,7 +33,7 @@ def value_of(args: List[String], at: Int) raises Stop -> Tuple[String, Int]:
 def _switch(arg: String) raises Stop -> Int:
     """Refuses a value given to the switch `arg`; the switch is one
     argument."""
-    if find_byte(arg, ord("=")) >= 0:
+    if find_byte(arg, UInt8(ord("="))) >= 0:
         raise Stop.usage(flag_of(arg) + " takes no value")
     return 1
 
@@ -182,7 +182,7 @@ struct Given(Copyable, Movable):
         if field.label == Label.REPEATED:
             self.slots[at].append(encode(field, text))
         elif field.label == Label.MAP:
-            var split = find_byte(text, ord("="))
+            var split = find_byte(text, UInt8(ord("=")))
             if split < 0:
                 raise Stop.usage("--" + field.flag + " takes key=value")
             var key = json_string(slice_text(text, 0, split))

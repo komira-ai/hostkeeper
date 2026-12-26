@@ -30,7 +30,7 @@ from toml import TomlKind, TomlValue, parse_toml, write_toml
 from hostkeeper_hk.args import Given, Globals
 from hostkeeper_hk.call import exchange, is_endpoint
 from hostkeeper_hk.help_text import SETTINGS_HELP
-from hostkeeper_hk.home import Home
+from hostkeeper_hk.home import Home, os_error
 from hostkeeper_hk.text import flag_of, starts_with
 from hostkeeper_hk.world import PROGRAM, Stop, World
 
@@ -67,7 +67,7 @@ def _load(w: World) raises Stop -> Optional[_Settings]:
         with open(path, "r") as f:
             bytes = f.read_bytes()
     except e:
-        raise Stop.usage("cannot read " + path + ": " + String(e))
+        raise Stop.usage("cannot read " + path + ": " + os_error(String(e)))
     var text: String
     try:
         text = String(from_utf8=Span(bytes))
@@ -206,20 +206,17 @@ def _init(w: World, globals: Globals) raises Stop:
         raise Stop.fail(
             "this " + name + " has no Xcode.List method to try the settings with"
         )
+    # The usage errors of the values come first, outside the `try` that
+    # turns the TOML writer's errors into failures.
+    var endpoint_text = _text(endpoint, "--endpoint")
+    var ca_file = _absolute(globals.ca_file.value(), "--ca-file")
+    var token_file = _absolute(globals.token_file.value(), "--token-file")
     var values = TomlValue(TomlKind.TABLE)
     var text: String
     try:
-        values.set("endpoint", TomlValue(string=_text(endpoint, "--endpoint")))
-        values.set(
-            "ca_file",
-            TomlValue(string=_absolute(globals.ca_file.value(), "--ca-file")),
-        )
-        values.set(
-            "token_file",
-            TomlValue(
-                string=_absolute(globals.token_file.value(), "--token-file")
-            ),
-        )
+        values.set("endpoint", TomlValue(string=endpoint_text))
+        values.set("ca_file", TomlValue(string=ca_file))
+        values.set("token_file", TomlValue(string=token_file))
         text = write_toml(values)
     except e:
         raise Stop.fail(String(e))

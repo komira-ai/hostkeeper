@@ -4,7 +4,8 @@ load("//crates/hostkeeper-proto:program.bzl", "program")
 # What this package reads beyond src/, tests/ and build.rs, which a Buck2 action sees only when
 # declared. The build script compiles the fixture protos with hostkeeper-proto's generator and protos (and
 # rustfmt, which `:fmt` runs, follows the generator's `mod tests;` into src/ctl_gen/); the unit test of doc.rs reads docs/operator-cli.md, and the test readme_help
-# reads README.md and the wrong-flag fixture of the docs site (docs/tests/BUCK).
+# reads README.md and the wrong-flag fixture of the docs site (docs/tests/BUCK); the test mojo_table reads the generated
+# Mojo command tables of src/hostkeeper_hk (a new part of a table is a new line here).
 cargo_package(
     path = ".",
     extra_srcs = [
@@ -16,6 +17,10 @@ cargo_package(
         "//:README.md",
         "//:docs/operator-cli.md",
         "//docs/tests:wrong_flag/index.md",
+        "//src/hostkeeper_hk:hostkeeper_hk/commands.mojo",
+        "//src/hostkeeper_hk:hostkeeper_hk/commands_1.mojo",
+        "//src/hostkeeper_hk:hostkeeper_hk/fixture_commands.mojo",
+        "//src/hostkeeper_hk:hostkeeper_hk/fixture_commands_1.mojo",
     ],
 )
 

@@ -94,7 +94,7 @@ def strip_suffix(text: String, suffix: String) -> String:
 
 def flag_of(arg: String) -> String:
     """The bytes of `arg` up to the first `=`: the flag of `--flag=value`."""
-    var at = find_byte(arg, ord("="))
+    var at = find_byte(arg, UInt8(ord("=")))
     if at < 0:
         return arg
     return slice_text(arg, 0, at)
@@ -102,7 +102,7 @@ def flag_of(arg: String) -> String:
 
 def is_space(b: UInt8) -> Bool:
     """Space, tab, newline or carriage return."""
-    return b == ord(" ") or b == ord("\t") or b == ord("\n") or b == ord("\r")
+    return b == UInt8(ord(" ")) or b == UInt8(ord("\t")) or b == UInt8(ord("\n")) or b == UInt8(ord("\r"))
 
 
 def trim(text: String) -> String:
@@ -124,15 +124,15 @@ def without_newline(text: String) -> String:
 
 
 def is_digit(b: UInt8) -> Bool:
-    return b >= ord("0") and b <= ord("9")
+    return b >= UInt8(ord("0")) and b <= UInt8(ord("9"))
 
 
 def is_lower(b: UInt8) -> Bool:
-    return b >= ord("a") and b <= ord("z")
+    return b >= UInt8(ord("a")) and b <= UInt8(ord("z"))
 
 
 def is_upper(b: UInt8) -> Bool:
-    return b >= ord("A") and b <= ord("Z")
+    return b >= UInt8(ord("A")) and b <= UInt8(ord("Z"))
 
 
 def is_alnum(b: UInt8) -> Bool:
@@ -140,8 +140,8 @@ def is_alnum(b: UInt8) -> Bool:
 
 
 def is_hex(b: UInt8) -> Bool:
-    return is_digit(b) or (b >= ord("a") and b <= ord("f")) or (
-        b >= ord("A") and b <= ord("F")
+    return is_digit(b) or (b >= UInt8(ord("a")) and b <= UInt8(ord("f"))) or (
+        b >= UInt8(ord("A")) and b <= UInt8(ord("F"))
     )
 
 
@@ -150,7 +150,7 @@ def visible(text: String) -> Bool:
     if text.byte_length() == 0:
         return False
     for b in text.as_bytes():
-        if b < 0x21 or b > 0x7E or b == ord("\\"):
+        if b < 0x21 or b > 0x7E or b == UInt8(ord("\\")):
             return False
     return True
 
@@ -161,7 +161,7 @@ def one_line(text: String) -> String:
     var out = String()
     var word = List[UInt8]()
     for b in text.as_bytes():
-        if b == ord(" ") or b == ord("\t") or b == ord("\n") or b == ord(
+        if b == UInt8(ord(" ")) or b == UInt8(ord("\t")) or b == UInt8(ord("\n")) or b == ord(
             "\r"
         ) or b == 0x0B or b == 0x0C:
             if len(word) > 0:
