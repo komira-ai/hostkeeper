@@ -3,7 +3,8 @@
 Status: **steps H0 and H5 of section 6.2 are in this repository (`src/hostkeeper_wire` and `examples/hello/mojo`,
 section 4), step H1's package (`src/hostkeeper_proto`, section 4, "What step H1 settled") and step H3's packages
 (`src/hostkeeper_config`, `src/hostkeeper_release` and the test-only `src/hostkeeper_testkit`, section 4, "What step
-H3 settled") and step H28's package and program (`src/hostkeeper_hk` and the test-only `src/hostkeeper_hk_e2e`,
+H3 settled"), step H7's packages (`src/hostkeeper_enrollment`, the CA part, and `src/hostkeeper_oidc`, section 4,
+"What step H7 settled") and step H28's package and program (`src/hostkeeper_hk` and the test-only `src/hostkeeper_hk_e2e`,
 section 4, "What step H28 settled"); nothing else
 on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
@@ -570,6 +571,26 @@ TOML is refused with komira `toml`'s message after the same prefix and line, and
 komira `json`'s. The hashes of the keyring fingerprints and of a repository set's digest are komira `crypto`'s. The
 release tests' fixtures (`support.rs`, `real.rs`) are the test-only package `src/hostkeeper_testkit`, which the release
 package names in `test_deps`.
+
+**What step H7 settled.** komira is pinned at a later commit of its main, whose `crypto` issues certificates over
+aws-lc (K47) and whose `http_client` has its K31 additions; `mojo_pins.bzl` and `mopm_pins.bzl` are unchanged at that
+commit. `src/hostkeeper_enrollment` ports the `names`, `validity` and `ca` modules of `crates/hostkeeper-enrollment`.
+The durable store (`enroll`, with its `Records` port) moves with step H10, whose tests are its cases (approval, nonces,
+renewal); its file records (`FileRecords`, `fs`) are the file store the Mojo coordinator does not serve (Decision D5).
+As in H3, nothing reads a file before komira's trusted open (K57): `Ca.load` takes the bytes of the CA's key and
+certificate files with their paths, holding them to `Ca::open`'s checks after the read, and `Ca.make` gives the bytes
+`Ca::init` writes. Two things of the Rust certificates are not in the Mojo ones, because komira's
+`CertificateTemplate` does not write them: the subject and authority key identifiers that rcgen adds (no reader of a
+host or server certificate needs them for a chain of one CA), and the IP addresses of the server certificate, so
+`issue_server` takes DNS names only until komira's template carries an IP subjectAltName. The CA fixtures in
+`crates/hostkeeper-enrollment/tests/fixtures/ca` were written by the Rust crate, which holds them to what it writes
+(`tests/reads.rs`); the Mojo tests load that CA and compare the certificates they issue with the Rust ones field by
+field. `src/hostkeeper_oidc` ports `crates/hostkeeper-oidc` with every refusal's name and text; it is synchronous (a
+caller that shares one verifier serializes its calls), so the Rust tests of a key fetch running beside a verification
+have no counterpart. Its production document getter is komira's `http_client` over TLS (komira's bundled roots for
+`Roots.System`, a given PEM file for `Roots.Given`), tested on loopback; a token header or payload with a key written
+twice is refused as not JSON (komira's `json` refuses duplicate keys, where serde keeps the last). Its tests' issuer (three RSA keys, their key set and tokens) is a module of the test-only
+`hostkeeper_testkit`.
 
 **What step H28 settled.** komira is pinned at a later commit of its main, the first whose `http_client` takes a trust it
 is given (`TlsTrust`, K31); the buildrules pin stays where it was (komira's own is later, at a commit whose engine

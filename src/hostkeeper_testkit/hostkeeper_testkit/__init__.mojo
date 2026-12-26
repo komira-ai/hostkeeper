@@ -9,8 +9,31 @@ Modules:
   - release_manifests.mojo : valid manifests and entries for every installer, each passing every check.
   - release_registry.mojo  : hand-built OpenPGP packets, their fingerprints, the real keyring and valid repository
                              entries.
+  - oidc_issuer.mojo       : the three RSA keys of `crates/hostkeeper-oidc/testdata`, their JWKs, the claims of a CI
+                             token and a minter that signs it RS256 (the tests of `hostkeeper_oidc`).
 """
 
+from .oidc_issuer import (
+    AUDIENCE,
+    ISSUER_HOST,
+    NOW,
+    STATIC_ISSUER,
+    TestKey,
+    WORKFLOW,
+    WORKFLOW_REF,
+    config_text,
+    good_claims,
+    jwk,
+    jwks_of,
+    mint,
+    mint_raw,
+    mint_with,
+    rs256_header,
+    test_keys,
+    token_parts,
+    with_member,
+    without_member,
+)
 from .release_manifests import (
     LINUX,
     attested_artifact,
