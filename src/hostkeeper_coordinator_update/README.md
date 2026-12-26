@@ -58,11 +58,12 @@ A backup with no command after `--` is refused before anything is written:
 ```mojo
 from hostkeeper_coordinator_update.db_backup import run
 
+var refusal = String()
 try:
     _ = run("/var/lib/backups", 28, List[String]())
-    assert_true(False)
 except e:
-    assert_equal(String(e), "no dump command was given after --; no dump was written")
+    refusal = String(e)
+assert_equal(refusal, "no dump command was given after --; no dump was written")
 ```
 
 One update over the package's fakes (`world` of the `fakes` module, the machine of the tests: the coordinator runs v0.1.218 and

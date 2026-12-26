@@ -106,4 +106,4 @@ struct FakeWeb(Web, Movable):
             except e:
                 raise PortError(e.what, e.why)
             return Answer(step.head.copy(), List[UInt8]())
-        return Answer(step.head.copy(), step.body^)
+        return Answer(step.head.copy(), step.body.copy())

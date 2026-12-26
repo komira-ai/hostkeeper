@@ -212,7 +212,7 @@ def test_a_commit_is_forty_lowercase_hex_digits() raises:
 # taken for the separator, an empty name taken.
 def test_a_sums_line_is_a_digest_two_spaces_and_a_name() raises:
     var digest = String("0123456789abcdef") * 4
-    var line = sums_line(digest + "  hostkeeper-coordinator-1.2.3-linux-x86_64.image.tar").value()
+    var line = sums_line(digest + "  hostkeeper-coordinator-1.2.3-linux-x86_64.image.tar").value().copy()
     assert_equal(line.digest, digest)
     assert_equal(line.name, "hostkeeper-coordinator-1.2.3-linux-x86_64.image.tar")
     assert_equal(sums_line(digest + "  a  b").value().name, "a  b")

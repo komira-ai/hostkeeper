@@ -169,7 +169,8 @@ struct ClientWeb[C: Connector](Web, Movable):
         while True:
             var hop = self._fetch(url, get, to_file, what)
             if not is_redirect_status(hop.head.status) or not hop.location:
-                return Answer(hop.head^, hop.body^)
+                # Copies: a field cannot be moved out of the middle of `hop`.
+                return Answer(hop.head.copy(), hop.body.copy())
             if hops >= MAX_REDIRECTS:
                 raise PortError(what, "too many redirects")
             hops += 1

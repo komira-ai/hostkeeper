@@ -18,7 +18,7 @@
 #   package has no way to make a link, and `check` only reads its `lstat`.
 # =============================================================================
 
-from std.pathlib import Path
+from std.os.path import realpath
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from runtime_paths import test_tmpdir
@@ -285,7 +285,7 @@ def test_every_path_is_made_absolute_before_the_check_and_the_run() raises:
     except e:
         assert_equal(String(e), "")
     assert_equal(len(attested), 0)
-    var cwd = String(Path.cwd())
+    var cwd = realpath(".")
     var checked: List[String] = [join(cwd, "rel/gh"), join(cwd, "rel/root.json")]
     _assert_strs(trust.checked(), checked)
     var runs = exec.runs()
