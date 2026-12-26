@@ -230,6 +230,8 @@ filegroup(
         "//examples/hello/mojo:hello",
         "//examples/hello/mojo:hello_lib",
         "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_enrollment:hostkeeper_enrollment",
+        "//src/hostkeeper_oidc:hostkeeper_oidc",
         "//src/hostkeeper_proto:hostkeeper_proto",
         "//src/hostkeeper_release:hostkeeper_release",
         "//src/hostkeeper_testkit:hostkeeper_testkit",

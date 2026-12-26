@@ -1,0 +1,54 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The names enrollment deals in, certificate validity and the certificate authority, in Mojo
+# (docs/design/mojo-hostkeeper.md, step H7): the port of the `names`, `validity` and `ca` modules of
+# crates/hostkeeper-enrollment. Host ids, roles, service names, the SHA-256 of a public key and MAC addresses; the
+# window a certificate is valid for, over an injected clock; the profile a certificate request is held to; the host's
+# client certificate and the coordinator's server certificate the CA signs under its profiles; the CA's key and
+# certificate as bytes (`Ca.make`, `Ca.load`); and the CA certificate with its SHA-256 and a host certificate read back.
+# A package with no file and no socket: it reads no file (the CA's key file with its owner and mode check comes with
+# komira's trusted open, step K57) and its only clock is the one a caller gives. The store (`enroll`, `fs`) is step H10.
+# Every key, signature and certificate is komira's `crypto` over aws-lc (Decision D15: no cryptographic code is written
+# in Mojo).
+#
+# `buck2 build //src/hostkeeper_enrollment:hostkeeper_enrollment` runs every test of `test_srcs` and the examples of
+# README.md, and makes the package only once they all pass.
+mojo_library(
+    name = "hostkeeper_enrollment",
+    srcs = glob(["hostkeeper_enrollment/*.mojo"]),
+    # Nothing publishes this package: it is built into the programs of this repository.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: komira's `crypto` and its closure.
+    deps = [
+        "komira//src/awslc:awslc",
+        "komira//src/crypto:crypto",
+        "komira//src/encoding:encoding",
+    ],
+    # The fixtures the Rust crate wrote and the requests of other keys (crates/hostkeeper-enrollment/BUCK exports them to
+    # this package alone): the CA's key and certificates, the host and server certificates the Rust CA issued, and
+    # the requests of tests/fixtures/ca (its README says how each was made), at the same path in the test's directory.
+    test_data = {
+        "tests/test_issue.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_profile.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+            "fixtures/rsa2048-csr.der": "//crates/hostkeeper-enrollment:tests/fixtures/rsa2048-csr.der",
+        },
+        "tests/test_rust_ca.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+            "fixtures/v1/p256-csr.der": "//crates/hostkeeper-enrollment:tests/fixtures/v1/p256-csr.der",
+        },
+    },
+    test_srcs = [
+        "tests/test_bundle.mojo",
+        "tests/test_ca_key.mojo",
+        "tests/test_host_role.mojo",
+        "tests/test_issue.mojo",
+        "tests/test_names.mojo",
+        "tests/test_profile.mojo",
+        "tests/test_rust_ca.mojo",
+        "tests/test_validity.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
