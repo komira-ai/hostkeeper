@@ -1,0 +1,65 @@
+# =============================================================================
+# _posix.mojo -- rename(2), chmod(2) and usleep(3): the calls Mojo's standard
+# library and komira's packages do not offer as functions this package can use.
+# =============================================================================
+#
+# The updater moves a finished download and a finished dump into place with
+# rename(2), as the Rust code does with `std::fs::rename`, and makes a request
+# body and a dump owner-only with chmod(2), where Rust opens them with mode
+# 0600. komira's `fs` renames only inside `write_file_atomic`, which takes the
+# whole content in memory; an image tarball and a database dump are too large
+# for that. komira's `log` package declares rename(2) the same way, in its own
+# module (`log/engine/fs_ops.mojo`). The pause between two readiness checks
+# sleeps with usleep(3), not std's `time.sleep`: komira's `async_rt`, which
+# `http_client` brings in, declares its own `nanosleep`, and a second
+# declaration with another signature fails to link (komira's `job_supervisor`
+# sleeps with usleep(3) for the same reason, `loop_clock.mojo`).
+#
+# # FFI-BOUNDARY
+#
+# This module is the one owner of the `rename`, `chmod` and `usleep` external
+# calls of this package (one declaration per symbol). All three are
+# fixed-arity libc calls, so no C shim is needed. The public functions take
+# and return `String` and integers only: no pointer crosses; `usleep` takes no
+# pointer at all. Each call passes a pointer to the NUL-ended
+# bytes of a local `String` that the caller owns and that outlives the call;
+# the kernel copies the path and keeps nothing, so nothing is freed or owned
+# past the call.
+# =============================================================================
+
+from std.ffi import external_call, get_errno
+
+
+def rename_path(src: String, dst: String) raises:
+    """Moves `src` to `dst` on one filesystem, replacing `dst` (rename(2)).
+    Raises `rename <src> to <dst>: errno <n>` when the call fails."""
+    var s = src.copy()
+    var d = dst.copy()
+    # SAFETY: `s` and `d` own their NUL-ended bytes and live until the end of
+    # this function, past the synchronous call; the kernel copies the paths.
+    var rc = external_call["rename", Int32](
+        s.as_c_string_slice().unsafe_ptr(),
+        d.as_c_string_slice().unsafe_ptr(),
+    )
+    if Int(rc) != 0:
+        raise Error("rename " + src + " to " + dst + ": errno " + String(Int(get_errno().value)))
+
+
+def chmod_path(path: String, mode: Int) raises:
+    """Sets the permission bits of `path` to `mode` (chmod(2)). Raises
+    `chmod <path>: errno <n>` when the call fails."""
+    var p = path.copy()
+    # SAFETY: `p` owns its NUL-ended bytes and lives past the synchronous
+    # call; the kernel copies the path.
+    var rc = external_call["chmod", Int32](p.as_c_string_slice().unsafe_ptr(), UInt32(mode))
+    if Int(rc) != 0:
+        raise Error("chmod " + path + ": errno " + String(Int(get_errno().value)))
+
+
+def sleep_secs(secs: UInt64):
+    """Sleeps `secs` seconds, one second per usleep(3) call (POSIX lets
+    usleep refuse a million microseconds or more). A signal that wakes a
+    call ends only that second."""
+    for _ in range(Int(secs)):
+        _ = external_call["usleep", Int32](UInt32(999_999))
+        _ = external_call["usleep", Int32](UInt32(1))
