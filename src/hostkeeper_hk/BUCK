@@ -1,0 +1,131 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
+
+# `hk`, the operator's command line, in Mojo (docs/design/mojo-hostkeeper.md, step H28): the port of the gateway
+# calls of crates/hostkeeper-hk and of `hk settings`. The command tables (hostkeeper_hk/commands*.mojo, the real
+# protos, and hostkeeper_hk/fixture_commands*.mojo, the fixture protos of crates/hostkeeper-hk's tests) are written by
+# the Rust generator crates/hostkeeper-proto/src/ctl_mojo.rs; `cargo test -p hostkeeper-hk --test cli mojo_table`
+# holds them to it.
+#
+# `buck2 build //src/hostkeeper_hk:hostkeeper_hk` runs every test of `test_srcs` and the examples of README.md, and
+# makes the package only once they all pass. The tests read the help golden files of crates/hostkeeper-hk and the
+# test certificates of komira's http_core (`test_data`), and run `hk` against a stand-in coordinator on 127.0.0.1.
+mojo_library(
+    name = "hostkeeper_hk",
+    srcs = glob(["hostkeeper_hk/*.mojo"]),
+    # Nothing publishes this package: it is built into the program below.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: komira's `http_client`, `toml` and
+    # `libc`, and their closures.
+    deps = [
+        "komira//src/arrow:arrow",
+        "komira//src/arrow_ipc:arrow_ipc",
+        "komira//src/async_api:async_api",
+        "komira//src/async_rt:async_rt",
+        "komira//src/atomic_alias:atomic_alias",
+        "komira//src/awslc:awslc",
+        "komira//src/byte_buffer:byte_buffer",
+        "komira//src/clock:clock",
+        "komira//src/column_kernels:column_kernels",
+        "komira//src/compression:compression",
+        "komira//src/containers:containers",
+        "komira//src/counters:counters",
+        "komira//src/crypto:crypto",
+        "komira//src/dynamic_filter:dynamic_filter",
+        "komira//src/encoding:encoding",
+        "komira//src/hashing:hashing",
+        "komira//src/host_probe:host_probe",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
+        "komira//src/join_assembly:join_assembly",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/log:log",
+        "komira//src/lz4:lz4",
+        "komira//src/metrics:metrics",
+        "komira//src/name_registry:name_registry",
+        "komira//src/net:net",
+        "komira//src/plan_expr:plan_expr",
+        "komira//src/plan_ir:plan_ir",
+        "komira//src/plan_stats:plan_stats",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/retry:retry",
+        "komira//src/scalar_arithmetic:scalar_arithmetic",
+        "komira//src/scan_source:scan_source",
+        "komira//src/simd_ops:simd_ops",
+        "komira//src/spsc_ring:spsc_ring",
+        "komira//src/sync:sync",
+        "komira//src/toml:toml",
+        "komira//src/trace:trace",
+        "komira//src/zlib:zlib",
+        "komira//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_data = {
+        "tests/test_body.mojo": {
+            "tls/leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+            "tls/leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/leaf_key.pem",
+            "tls/other_leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/other_leaf_cert.pem",
+            "tls/other_leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/other_leaf_key.pem",
+            "tls/root_ca.pem": "komira//src/http_core:tests/fixtures/tls/root_ca.pem",
+        },
+        "tests/test_calls.mojo": {
+            "tls/leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+            "tls/leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/leaf_key.pem",
+            "tls/other_leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/other_leaf_cert.pem",
+            "tls/other_leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/other_leaf_key.pem",
+            "tls/root_ca.pem": "komira//src/http_core:tests/fixtures/tls/root_ca.pem",
+        },
+        "tests/test_help.mojo": {
+            "golden/method_gadgets_tune.txt": "//crates/hostkeeper-hk:tests/golden/method_gadgets_tune.txt",
+            "golden/method_widgets_login.txt": "//crates/hostkeeper-hk:tests/golden/method_widgets_login.txt",
+            "golden/method_widgets_make.txt": "//crates/hostkeeper-hk:tests/golden/method_widgets_make.txt",
+            "golden/service_gadgets.txt": "//crates/hostkeeper-hk:tests/golden/service_gadgets.txt",
+            "golden/service_widgets.txt": "//crates/hostkeeper-hk:tests/golden/service_widgets.txt",
+            "golden/service_xcode.txt": "//crates/hostkeeper-hk:tests/golden/service_xcode.txt",
+            "golden/settings.txt": "//crates/hostkeeper-hk:tests/golden/settings.txt",
+            "golden/ssh.txt": "//crates/hostkeeper-hk:tests/golden/ssh.txt",
+            "golden/tailnet_wait.txt": "//crates/hostkeeper-hk:tests/golden/tailnet_wait.txt",
+            "golden/top.txt": "//crates/hostkeeper-hk:tests/golden/top.txt",
+            "golden/xcode_add.txt": "//crates/hostkeeper-hk:tests/golden/xcode_add.txt",
+            "golden/xcode_push.txt": "//crates/hostkeeper-hk:tests/golden/xcode_push.txt",
+            "golden/xcode_verify.txt": "//crates/hostkeeper-hk:tests/golden/xcode_verify.txt",
+        },
+        "tests/test_settings.mojo": {
+            "tls/leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+            "tls/leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/leaf_key.pem",
+            "tls/other_leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/other_leaf_cert.pem",
+            "tls/other_leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/other_leaf_key.pem",
+            "tls/root_ca.pem": "komira//src/http_core:tests/fixtures/tls/root_ca.pem",
+        },
+        "tests/test_token.mojo": {
+            "tls/leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+            "tls/leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/leaf_key.pem",
+            "tls/other_leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/other_leaf_cert.pem",
+            "tls/other_leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/other_leaf_key.pem",
+            "tls/root_ca.pem": "komira//src/http_core:tests/fixtures/tls/root_ca.pem",
+        },
+    },
+    test_deps = [
+        "komira//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "tests/test_body.mojo",
+        "tests/test_calls.mojo",
+        "tests/test_encode.mojo",
+        "tests/test_flags.mojo",
+        "tests/test_help.mojo",
+        "tests/test_settings.mojo",
+        "tests/test_token.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# The program `hk`, built as an ordinary dynamic program like the Mojo hello: komira's static programs
+# (`mojo_binary(static = True)`) refuse a closure with C libraries, and `http_client` reaches s2n and aws-lc.
+mojo_binary(
+    name = "hk",
+    srcs = ["main/hk_main.mojo"],
+    main = "main/hk_main.mojo",
+    deps = [":hostkeeper_hk"],
+    visibility = ["PUBLIC"],
+)

@@ -29,3 +29,29 @@ program(
         "//docs/tests:",
     ],
 )
+
+# The help golden files, which the Mojo package src/hostkeeper_hk reads in its tests (its `test_data`): the Mojo `hk`
+# prints the same help as this one.
+[
+    export_file(
+        name = path,
+        src = path,
+        mode = "reference",
+        visibility = ["//src/hostkeeper_hk:"],
+    )
+    for path in [
+        "tests/golden/method_gadgets_tune.txt",
+        "tests/golden/method_widgets_login.txt",
+        "tests/golden/method_widgets_make.txt",
+        "tests/golden/service_gadgets.txt",
+        "tests/golden/service_widgets.txt",
+        "tests/golden/service_xcode.txt",
+        "tests/golden/settings.txt",
+        "tests/golden/ssh.txt",
+        "tests/golden/tailnet_wait.txt",
+        "tests/golden/top.txt",
+        "tests/golden/xcode_add.txt",
+        "tests/golden/xcode_push.txt",
+        "tests/golden/xcode_verify.txt",
+    ]
+]
