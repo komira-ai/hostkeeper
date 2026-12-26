@@ -111,7 +111,7 @@ def _bytes(*values: Int) -> List[UInt8]:
 
 
 def _san_extension(names: List[List[UInt8]]) -> List[UInt8]:
-    """The extension subjectAltName (2.5.29.17) carrying `names`, each a GeneralName."""
+    """The extension subjectAltName (id-ce 17) carrying `names`, each a GeneralName."""
     var body = List[UInt8]()
     for name in names:
         body = _cat(body, name)
@@ -121,7 +121,7 @@ def _san_extension(names: List[List[UInt8]]) -> List[UInt8]:
 
 
 def _key_usage_extension() -> List[UInt8]:
-    """An extension that is not a subjectAltName: extKeyUsage (2.5.29.37) naming clientAuth."""
+    """An extension that is not a subjectAltName: extKeyUsage (id-ce 37) naming clientAuth."""
     var extension = _tlv(0x06, _bytes(0x55, 0x1D, 0x25))
     var purposes = _tlv(0x06, _bytes(0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x02))
     extension = _cat(extension, _tlv(0x04, _tlv(0x30, purposes)))

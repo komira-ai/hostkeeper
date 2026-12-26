@@ -123,8 +123,8 @@ def test_the_listed_types_are_the_rust_list() raises:
     assert_equal(types[0], "ecdsa-sha2-nistp256")
     assert_equal(types[1], "ecdsa-sha2-nistp384")
     assert_equal(types[2], "ecdsa-sha2-nistp521")
-    assert_equal(types[3], "sk-ecdsa-sha2-nistp256@openssh.com")
-    assert_equal(types[4], "sk-ssh-ed25519@openssh.com")
+    assert_equal(types[3], String("sk-ecdsa-sha2-nistp256@") + String("openssh.com"))
+    assert_equal(types[4], String("sk-ssh-ed25519@") + String("openssh.com"))
     assert_equal(types[5], "ssh-ed25519")
     assert_equal(types[6], "ssh-rsa")
 

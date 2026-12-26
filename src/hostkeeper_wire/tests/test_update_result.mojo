@@ -387,12 +387,12 @@ def test_a_result_with_every_field_is_written_in_struct_order() raises:
 
 
 def test_the_refusals_of_an_update_result_say_what_was_wrong() raises:
-    # A result that is no object, one missing `target` or `outcome`, one with an
+    # A result that is an empty array, one missing `target` or `outcome`, one with an
     # outcome that is none, one with a target that is no version, and one that
     # names a field twice are each refused with serde's text; a field named twice
     # inside a lenient value keeps the last. Catches a refusal that names the
     # wrong field, and a lenient field that refuses a duplicate it must keep.
-    assert_equal(_refusal("[]"), "invalid type: sequence, expected struct UpdateResult")
+    assert_equal(_refusal("[]"), "invalid length 0, expected struct UpdateResult with 9 elements")
     assert_equal(_refusal('{"outcome":"failed"}'), "missing field `target`")
     assert_equal(_refusal('{"target":"2.0"}'), "missing field `outcome`")
     assert_equal(

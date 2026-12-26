@@ -202,7 +202,7 @@ def test_the_refusals_of_a_heartbeat_say_what_was_wrong() raises:
         _refusal(_doc('"linux-arm64"', '"1.0"', '"healthy"', ',"health":"healthy"')),
         "duplicate field `health`",
     )
-    assert_true(_refusal("[]").startswith("invalid type: sequence, expected struct Heartbeat"))
+    assert_equal(_refusal("[]"), "invalid length 0, expected struct Heartbeat with 19 elements")
     assert_true(_refusal("not json").startswith("JsonError"))
 
 

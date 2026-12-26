@@ -173,7 +173,7 @@ def _role(text: String) raises -> RoleName:
 
 
 def _prefix_refusal(role: String, host_role: String) raises -> PrefixError:
-    """The refusal `SanPrefixes.new` gives; raises when the pair is accepted."""
+    """The refusal the constructor `new` of `SanPrefixes` gives; raises when the pair is accepted."""
     var refusal = Optional[PrefixError]()
     try:
         _ = SanPrefixes.new(role, host_role)

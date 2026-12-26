@@ -189,7 +189,7 @@ def test_the_checks_run_in_the_order_of_the_rust_reader() raises:
     )
     assert_equal(_refusal('{"reply":"reboot","order_id":"o-1"}'), "not a reply: nothing or update")
     assert_equal(_refusal('{"reply":5}'), "invalid type: integer `5`, expected a string")
-    assert_equal(_refusal("[]"), "invalid type: sequence, expected struct RawAnswer")
+    assert_equal(_refusal("[]"), "invalid length 0, expected struct RawAnswer with 9 elements")
     assert_equal(_refusal("{}"), "missing field `reply`")
     assert_equal(_refusal('{"reply":"update","service":"Web","version":"1.0"}'), "not a service name")
     assert_true(_refusal("not json").startswith("JsonError:"))

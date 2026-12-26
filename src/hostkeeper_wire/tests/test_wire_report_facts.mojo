@@ -170,7 +170,7 @@ def test_a_step_that_is_wrong_beyond_its_deferrals_is_refused() raises:
         "invalid value: integer `4294967296`, expected u32",
     )
     assert_equal(_refusal_step('{"name":"verify","attempt":"1"}'), 'invalid type: string "1", expected u32')
-    assert_equal(_refusal_step("[1]"), "invalid type: sequence, expected struct StepRun")
+    assert_equal(_refusal_step('["verify"]'), "invalid length 1, expected struct StepRun with 3 elements")
     assert_equal(
         _refusal_step('{"name":"verify","attempt":1,"attempt":2}'),
         "duplicate field `attempt`",
@@ -268,13 +268,13 @@ def test_a_local_halt_without_a_usable_age_keeps_the_halt() raises:
 
 
 def test_a_bad_local_halt_is_refused_by_its_own_reader() raises:
-    # A local halt that is no object, or whose generation is a text, a negative
+    # A local halt that is no object (an array too short to hold its generation), or whose generation is a text, a negative
     # or missing, is refused by the reader of the type (the heartbeat that reads
     # it leniently turns the refusal into none). Catches a halt accepted without
     # its generation.
     assert_equal(_refusal_halt('"halted"'), 'invalid type: string "halted", expected struct LocalHalt')
     assert_equal(_refusal_halt("7"), "invalid type: integer `7`, expected struct LocalHalt")
-    assert_equal(_refusal_halt("[1]"), "invalid type: sequence, expected struct LocalHalt")
+    assert_equal(_refusal_halt("[1]"), "invalid length 1, expected struct LocalHalt with 3 elements")
     assert_equal(_refusal_halt('{"generation":"3"}'), 'invalid type: string "3", expected u64')
     assert_equal(_refusal_halt('{"generation":-3}'), "invalid value: integer `-3`, expected u64")
     assert_equal(_refusal_halt('{"reason":"disk_bad"}'), "missing field `generation`")

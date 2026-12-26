@@ -61,6 +61,8 @@ mojo_library(
         "tests/test_secret.mojo",
         "tests/test_secret_text.mojo",
         "tests/test_service_beat.mojo",
+        "tests/test_struct_arrays.mojo",
+        "tests/test_unit_variants.mojo",
         "tests/test_update_result.mojo",
         "tests/test_version.mojo",
         "tests/test_wire_fixtures.mojo",

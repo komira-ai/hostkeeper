@@ -955,10 +955,10 @@ strict: yes
 services_dropped: no
 dropped: none
 
-entry: step-deferrals-bad-8
+entry: step-deferrals-as-an-array
 kind: heartbeat
 input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":{"name":"verify","attempt":1,"deferrals":[1]}}
-output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":1,"deferrals":{"count":1}}}
 strict: yes
 services_dropped: no
 dropped: none
@@ -2573,4 +2573,116 @@ output: refused
 entry: service-reply-refused-not-an-object
 kind: service_reply
 input: 5
+output: refused
+
+# A struct read from an array: serde's derived readers take a sequence as the struct's fields in their declared order,
+# a field past the last element as its default when it has one, and refuse a missing field without one or an element
+# past the last field.
+
+entry: array-heartbeat-minimal
+kind: heartbeat
+input: ["linux-x86_64","1.0","healthy"]
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: array-heartbeat-empty
+kind: heartbeat
+input: []
+output: refused
+
+entry: array-heartbeat-element-past-the-last-field
+kind: heartbeat
+input: ["linux-x86_64","1.0","healthy",null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null]
+output: refused
+
+entry: array-facts-of-a-heartbeat
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":["2.0","failed"],"services":[["db","1.0","healthy",null,null,["verify",2]]],"step":["prepare",1],"local_halt":[null,3]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":{"target":"2.0","outcome":"failed"},"updating":null,"services":[{"name":"db","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"verify","attempt":2}}],"step":{"name":"prepare","attempt":1},"local_halt":{"generation":3}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: array-lenient-facts
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":["prepare",1,[2]],"local_halt":[null,3,null,9]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null,"step":{"name":"prepare","attempt":1,"deferrals":{"count":2}}}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: array-step-too-short-is-dropped
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":"healthy","step":["prepare"]}
+output: {"platform":"linux-x86_64","version":"1.0","health":"healthy","last_update":null,"updating":null}
+strict: no
+services_dropped: no
+dropped: step
+
+entry: array-answer-nothing
+kind: answer
+input: ["nothing",null,null,null,null,null,null]
+output: {"reply":"nothing"}
+
+entry: array-answer-too-short
+kind: answer
+input: ["nothing"]
+output: refused
+
+entry: array-answer-ack
+kind: answer
+input: {"reply":"nothing","acks":[["web","force-1",2]]}
+output: {"reply":"nothing","acks":[{"service":"web","order_id":"force-1","order_try":2}]}
+
+entry: array-reply-update
+kind: reply
+input: ["update","2.0"]
+output: {"reply":"update","version":"2.0"}
+
+entry: array-reply-too-short
+kind: reply
+input: ["nothing"]
+output: refused
+
+entry: array-reply-element-past-the-last-field
+kind: reply
+input: ["nothing",null,null]
+output: refused
+
+entry: array-service-reply-update
+kind: service_reply
+input: ["update","web","2.0"]
+output: {"reply":"update","service":"web","version":"2.0"}
+
+entry: array-service-reply-nothing
+kind: service_reply
+input: ["nothing",null,null]
+output: {"reply":"nothing"}
+
+# An enum of unit variants: serde_json reads a string, or an object of one member, the variant's name, whose value is
+# null.
+
+entry: unit-variant-as-a-map
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":{"unhealthy":null},"commit":{"committed":null},"last_update":{"target":"2.0","outcome":{"failed":null},"phase":{"before_commit":null},"class":{"release":null}}}
+output: {"platform":"linux-x86_64","version":"1.0","health":"unhealthy","last_update":{"target":"2.0","outcome":"failed","phase":"before_commit","class":"release"},"updating":null,"commit":"committed"}
+strict: yes
+services_dropped: no
+dropped: none
+
+entry: unit-variant-map-of-two-members
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":{"healthy":null,"absent":null}}
+output: refused
+
+entry: unit-variant-map-with-a-value
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":{"healthy":1}}
+output: refused
+
+entry: unit-variant-empty-map
+kind: heartbeat
+input: {"platform":"linux-x86_64","version":"1.0","health":{}}
 output: refused

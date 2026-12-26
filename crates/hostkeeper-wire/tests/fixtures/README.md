@@ -37,7 +37,9 @@ The expected values were derived from the Rust source (`wire.rs`, `wire_report.r
 JSON object names a key twice, serde refuses it when it reads a struct itself (a heartbeat, a step, an agent, a service entry, an
 update result) and keeps the last value inside a field that is read leniently (`local_halt`, `deferrals`) and inside a map (`step_secs`, `halts`);
 `read_heartbeat` reads the optional facts of a heartbeat that the strict read refused as such lenient values, so a key named twice inside
-one of them is the last value there when another fact was dropped, and is a refusal when nothing was dropped.
+one of them is the last value there when another fact was dropped, and is a refusal when nothing was dropped. serde also reads a struct from a JSON
+array of its fields in their declared order, and a unit variant from an object of its name alone whose value is `null`
+(`{"healthy":null}`); the entries after the comments that say so hold those spellings.
 
 The recorded sequences of `crates/hostkeeper-coordinator/tests/fixtures/recorded` and the two goldens of `.../fixtures/api` are read by the
 Mojo test `test_recorded_json.mojo` too (the Rust coordinator's own tests replay them).

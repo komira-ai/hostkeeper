@@ -76,7 +76,7 @@ def test_a_reply_is_refused_with_the_reason() raises:
     assert_equal(_reply_refusal('{"reply":"reboot"}'), "not a reply: nothing or update")
     assert_equal(_reply_refusal("{}"), "missing field `reply`")
     assert_equal(_reply_refusal('{"reply":5}'), "invalid type: integer `5`, expected a string")
-    assert_equal(_reply_refusal('["reply"]'), "invalid type: sequence, expected struct RawReply")
+    assert_equal(_reply_refusal('["reply"]'), "invalid length 1, expected struct RawReply with 2 elements")
     assert_equal(
         _reply_refusal('{"reply":"nothing","reply":"nothing"}'),
         "duplicate field `reply`",
