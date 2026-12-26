@@ -23,6 +23,11 @@ comptime STAMP = "1.2.3+0123456789ab"
 comptime TOKEN = "hk-operator-token-of-the-test"
 
 
+def _replies(var replies: List[Reply]) -> List[Reply]:
+    """A list of replies, from a list literal inside a tuple."""
+    return replies^
+
+
 def _fixture(name: String) raises -> String:
     with open("tls/" + name, "r") as f:
         return f.read()
@@ -220,13 +225,13 @@ def test_the_runners_token_request_failures() raises:
     cases.append(("STAND_IN/t", "", none.copy(), "--github-oidc-audience needs the job to have id-token: write: the runner set no ACTIONS_ID_TOKEN_REQUEST_URL and ACTIONS_ID_TOKEN_REQUEST_TOKEN"))
     cases.append(("http://localhost/t", "t", none.copy(), "ACTIONS_ID_TOKEN_REQUEST_URL is not an https URL"))
     cases.append(("STAND_IN/t", "a b", none.copy(), "the runner set ACTIONS_ID_TOKEN_REQUEST_URL or ACTIONS_ID_TOKEN_REQUEST_TOKEN with a character that is not visible ASCII"))
-    cases.append(("STAND_IN/t", "t", [Reply.answer(500, "{}")], "the runner's token request was answered HTTP 500"))
-    cases.append(("STAND_IN/t", "t", [Reply.answer(200, '{"count":1}')], "the runner's token reply has no value"))
-    cases.append(("STAND_IN/t", "t", [Reply.answer(200, '{"value":"two words"}')], "the runner's token reply has no value that is a token"))
-    cases.append(("STAND_IN/t", "t", [Reply.answer(200, '{"value":"unterminated}')], "the runner's token reply has no value that is a token"))
-    for case in cases:
-        var ran = _oidc(dir, case[0], case[1], case[2].copy())
-        assert_equal(ran.stderr, "hk: " + case[3] + "\n", case[3])
+    cases.append(("STAND_IN/t", "t", _replies([Reply.answer(500, "{}")]), "the runner's token request was answered HTTP 500"))
+    cases.append(("STAND_IN/t", "t", _replies([Reply.answer(200, '{"count":1}')]), "the runner's token reply has no value"))
+    cases.append(("STAND_IN/t", "t", _replies([Reply.answer(200, '{"value":"two words"}')]), "the runner's token reply has no value that is a token"))
+    cases.append(("STAND_IN/t", "t", _replies([Reply.answer(200, '{"value":"unterminated}')]), "the runner's token reply has no value that is a token"))
+    for c in cases:
+        var ran = _oidc(dir, c[0], c[1], c[2].copy())
+        assert_equal(ran.stderr, "hk: " + c[3] + "\n", c[3])
         assert_equal(ran.stdout, "")
         assert_equal(ran.code, 1)
     var ran = _oidc(dir, "STAND_IN/t", "t", [Reply.no_answer()])

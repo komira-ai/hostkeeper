@@ -40,8 +40,8 @@ def test_integers_are_written_as_proto3_json_writes_them() raises:
     cases.append((FieldKind.FIXED64, "1", '"1"'))
     cases.append((FieldKind.BYTES, "2", '"2"'))
     cases.append((FieldKind.MESSAGE, "3", '"3"'))
-    for case in cases:
-        assert_equal(encode(_field(case[0]), case[1]), case[2], case[1])
+    for c in cases:
+        assert_equal(encode(_field(c[0]), c[1]), c[2], c[1])
 
 
 def test_strings_bools_enums_and_numbers() raises:

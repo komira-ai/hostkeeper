@@ -23,6 +23,11 @@ comptime STAMP = "1.2.3+0123456789ab"
 carries."""
 
 
+def _words(var words: List[String]) -> List[String]:
+    """A list of words, from a list literal inside a tuple."""
+    return words^
+
+
 def _dir(name: String) raises -> String:
     var dir = test_tmpdir() + "/help_" + name
     makedirs(dir, exist_ok=True)
@@ -46,21 +51,21 @@ def test_the_help_of_the_fixture_protos_equals_the_golden_files() raises:
     # exit code, a field's kind or a generated doc that differs from the
     # Rust `hk`'s.
     var cases = List[Tuple[String, List[String]]]()
-    cases.append(("top.txt", ["--help"]))
-    cases.append(("service_widgets.txt", ["widgets", "--help"]))
-    cases.append(("service_gadgets.txt", ["gadgets", "--help"]))
-    cases.append(("method_widgets_make.txt", ["widgets", "make", "--help"]))
-    cases.append(("method_widgets_login.txt", ["widgets", "login", "--help"]))
-    cases.append(("method_gadgets_tune.txt", ["gadgets", "tune", "--help"]))
-    cases.append(("ssh.txt", ["ssh-proxy", "--help"]))
-    cases.append(("settings.txt", ["settings", "--help"]))
-    cases.append(("xcode_push.txt", ["xcode-push", "--help"]))
-    cases.append(("tailnet_wait.txt", ["tailnet-wait", "--help"]))
-    for case in cases:
-        var ran = _fixture_help(case[1])
-        assert_equal(ran.stderr, "", case[0])
-        assert_equal(ran.code, 0, case[0])
-        assert_equal(ran.stdout, _golden(case[0]), case[0])
+    cases.append(("top.txt", _words(["--help"])))
+    cases.append(("service_widgets.txt", _words(["widgets", "--help"])))
+    cases.append(("service_gadgets.txt", _words(["gadgets", "--help"])))
+    cases.append(("method_widgets_make.txt", _words(["widgets", "make", "--help"])))
+    cases.append(("method_widgets_login.txt", _words(["widgets", "login", "--help"])))
+    cases.append(("method_gadgets_tune.txt", _words(["gadgets", "tune", "--help"])))
+    cases.append(("ssh.txt", _words(["ssh-proxy", "--help"])))
+    cases.append(("settings.txt", _words(["settings", "--help"])))
+    cases.append(("xcode_push.txt", _words(["xcode-push", "--help"])))
+    cases.append(("tailnet_wait.txt", _words(["tailnet-wait", "--help"])))
+    for c in cases:
+        var ran = _fixture_help(c[1])
+        assert_equal(ran.stderr, "", c[0])
+        assert_equal(ran.code, 0, c[0])
+        assert_equal(ran.stdout, _golden(c[0]), c[0])
     var top = _golden("top.txt")
     assert_true(top.startswith("hk " + String(STAMP) + ": "))
 
@@ -72,14 +77,14 @@ def test_the_help_of_the_real_table_equals_the_golden_files() raises:
     # real RPC, doc or hand method that the Mojo table or help lacks.
     var dir = _dir("real")
     var cases = List[Tuple[String, List[String]]]()
-    cases.append(("service_xcode.txt", ["xcode", "--help"]))
-    cases.append(("xcode_add.txt", ["xcode", "add", "--help"]))
-    cases.append(("xcode_verify.txt", ["xcode", "verify", "--help"]))
-    for case in cases:
-        var ran = run_in(dir, commands(), STAMP, case[1])
-        assert_equal(ran.stderr, "", case[0])
-        assert_equal(ran.code, 0, case[0])
-        assert_equal(ran.stdout, _golden(case[0]), case[0])
+    cases.append(("service_xcode.txt", _words(["xcode", "--help"])))
+    cases.append(("xcode_add.txt", _words(["xcode", "add", "--help"])))
+    cases.append(("xcode_verify.txt", _words(["xcode", "verify", "--help"])))
+    for c in cases:
+        var ran = run_in(dir, commands(), STAMP, c[1])
+        assert_equal(ran.stderr, "", c[0])
+        assert_equal(ran.code, 0, c[0])
+        assert_equal(ran.stdout, _golden(c[0]), c[0])
 
 
 def test_help_at_each_level_with_global_flags_before_it() raises:

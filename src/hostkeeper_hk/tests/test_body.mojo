@@ -25,6 +25,11 @@ comptime STAMP = "1.2.3+0123456789ab"
 comptime TOKEN = "hk-operator-token-of-the-test"
 
 
+def _words(var words: List[String]) -> List[String]:
+    """A list of words, from a list literal inside a tuple."""
+    return words^
+
+
 def _fixture(name: String) raises -> String:
     with open("tls/" + name, "r") as f:
         return f.read()
@@ -139,14 +144,14 @@ def test_a_request_file_is_refused_when_it_cannot_be_one() raises:
     cases.append(('{: 1}', none.copy(), "the request file is not a JSON object"))
     cases.append(('{"na\\u006de": "x"}', none.copy(), "the request file has a key with an escape in it; spell each key plainly"))
     cases.append(('{"node_id": "a", "nodeId": "b"}', none.copy(), "the request file names `node_id` twice, by its proto name and its JSON name"))
-    cases.append(('{"name": "a"}', ["--name", "b"], "--name and the request file both set `name`"))
-    for case in cases:
-        _write(path, case[0])
+    cases.append(('{"name": "a"}', _words(["--name", "b"]), "--name and the request file both set `name`"))
+    for c in cases:
+        _write(path, c[0])
         var words: List[String] = ["widgets", "make", "--request", path]
-        for w in case[1]:
+        for w in c[1]:
             words.append(w)
         ran = _refused(dir, words^)
-        assert_equal(ran.stderr, "hk: " + case[2] + "\n", case[2])
+        assert_equal(ran.stderr, "hk: " + c[2] + "\n", c[2])
         assert_equal(ran.code, 2)
     _write(path, '{"password": "a"}')
     ran = _refused(dir, ["widgets", "login", "--request", path, "--password-file", path])

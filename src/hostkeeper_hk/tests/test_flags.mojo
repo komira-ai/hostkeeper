@@ -22,6 +22,11 @@ from hostkeeper_hk.testing import Ran, closed_port, run_in
 comptime STAMP = "1.2.3+0123456789ab"
 
 
+def _words(var words: List[String]) -> List[String]:
+    """A list of words, from a list literal inside a tuple."""
+    return words^
+
+
 def _dir() raises -> String:
     var dir = test_tmpdir() + "/flags"
     makedirs(dir, exist_ok=True)
@@ -106,8 +111,8 @@ def test_the_field_flags_and_their_values() raises:
     cases.append(("--weight", "1.5x", "--weight takes a number"))
     cases.append(("--weights", "e5", "--weights takes a number"))
     cases.append(("--labels", "nokey", "--labels takes key=value"))
-    for case in cases:
-        _usage(["widgets", "make", case[0], case[1]], case[2])
+    for c in cases:
+        _usage(["widgets", "make", c[0], c[1]], c[2])
     _usage(["widgets", "make", "--name", "a", "--name=b"], "--name is given twice")
     _usage(["widgets", "make", "--labels", "a=1", "--labels", "a=2"], '--labels names the key "a" twice')
     _usage(["widgets", "login", "--password-file", "a", "--password-stdin"], "--password-file and --password-stdin: give one, once")
@@ -166,15 +171,15 @@ def test_the_verbs_that_are_not_gateway_calls_are_refused_by_name() raises:
     # run as something else, or exit 0 doing nothing.
     var dir = _dir()
     var verbs = List[Tuple[List[String], String]]()
-    verbs.append((["ssh-proxy", "h-1"], "ssh-proxy"))
-    verbs.append((["ssh-revoke", "--serial", "1"], "ssh-revoke"))
-    verbs.append((["ssh-status", "--", "--help"], "ssh-status"))
-    verbs.append((["xcode-push", "27.2"], "xcode-push"))
-    verbs.append((["tailnet-wait", "--attempts", "2"], "tailnet-wait"))
-    verbs.append((["releases", "wait", "--help"], "releases wait"))
-    verbs.append((["xcode", "add"], "xcode add"))
-    verbs.append((["xcode", "verify", "a.xip"], "xcode verify"))
-    verbs.append((["ssh", "h-1"], "ssh"))
+    verbs.append((_words(["ssh-proxy", "h-1"]), "ssh-proxy"))
+    verbs.append((_words(["ssh-revoke", "--serial", "1"]), "ssh-revoke"))
+    verbs.append((_words(["ssh-status", "--", "--help"]), "ssh-status"))
+    verbs.append((_words(["xcode-push", "27.2"]), "xcode-push"))
+    verbs.append((_words(["tailnet-wait", "--attempts", "2"]), "tailnet-wait"))
+    verbs.append((_words(["releases", "wait", "--help"]), "releases wait"))
+    verbs.append((_words(["xcode", "add"]), "xcode add"))
+    verbs.append((_words(["xcode", "verify", "a.xip"]), "xcode verify"))
+    verbs.append((_words(["ssh", "h-1"]), "ssh"))
     for verb in verbs:
         var ran = run_in(dir, commands(), STAMP, verb[0].copy())
         assert_equal(ran.stderr, "hk: hk " + verb[1] + " is not in this build of hk\n", verb[1])
