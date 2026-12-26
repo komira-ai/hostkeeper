@@ -42,10 +42,12 @@
 # under the buck2 release farm.yml installs, and whose `mojo_proto_library` takes `.proto` files of
 # another package, `module_names` and `messages_only` and builds its plugin with its own
 # `:komira_rust` beside buildrules' `:rust`, escapes a field named `class` and decodes
-# map<string, uint64> and map<string, uint32> (src/hostkeeper_proto), and whose `crypto` issues
+# map<string, uint64> and map<string, uint32> (src/hostkeeper_proto), whose `http_client` takes a
+# trust it is given (`TlsTrust`, from a PEM text or file: src/hostkeeper_hk), and whose `crypto` issues
 # certificates over aws-lc (PKCS#10, P-256 keys in PKCS#8 and SEC1, X.509 signing) and whose
 # `http_client` carries its K31 additions (src/hostkeeper_enrollment, src/hostkeeper_oidc).
-# komira's own .buckconfig pins buildrules at an ancestor of the commit above; only the pin above is
+# komira's own .buckconfig pins buildrules at a later commit, whose engine tests name a cell that only
+# buildrules' own checkout has (`crates`), so `buildrules//cli` does not analyse from here; only the pin above is
 # read (buildrules is one cell, and the root's pin wins). A bump is one change: this line, and
 # toolchains/mojo_pins.bzl and mopm_pins.bzl from komira's tools/build/cells/toolchains/ at the new commit.
 [external_cell_komira]
