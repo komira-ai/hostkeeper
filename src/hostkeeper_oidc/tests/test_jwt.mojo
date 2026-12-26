@@ -74,9 +74,10 @@ def test_a_signature_holds_for_its_key_input_and_bytes_only() raises:
 def test_a_public_key_the_verification_parameters_refuse_never_holds() raises:
     var s = _signed(0)
     assert_true(signature_holds(s.key.n, _bytes(1, 0, 1), s.input, s.signature))
-    for e in List[List[UInt8]](
+    var refused: List[List[UInt8]] = [
         _bytes(1, 0, 0), _bytes(1), _bytes(2), _bytes(0), List[UInt8](), _bytes(1, 0, 0, 0, 0, 1), _bytes(3)
-    ):
+    ]
+    for e in refused:
         assert_false(signature_holds(s.key.n, e, s.input, s.signature))
     var short_n = List[UInt8]()
     for i in range(1, len(s.key.n)):

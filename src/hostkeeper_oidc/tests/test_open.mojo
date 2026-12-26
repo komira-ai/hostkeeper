@@ -173,7 +173,8 @@ def test_a_token_the_caller_refuses_is_not_spent() raises:
     var again = _open_refusal(v, t, admit)
     assert_equal(again.kind, Refusal.REPLAYED)
     assert_equal(again.name(), "replayed")
-    assert_equal(admit.asked, 1)
+    # The Rust verifier asks the caller before it spends the id, so the replayed token is judged again.
+    assert_equal(admit.asked, 2)
 
 
 def _the_other_rule(claim: String, var value: JsonValue, kind: Int, name: String, text: String) raises:
@@ -215,7 +216,8 @@ def test_the_other_rules_still_hold() raises:
 def test_the_claims_of_the_run_may_be_absent() raises:
     var v = _verifier()
     var c = good_claims(STATIC_ISSUER, "bare")
-    for name in List[String]("repository", "workflow_ref", "environment", "ref"):
+    var _names: List[String] = ["repository", "workflow_ref", "environment", "ref"]
+    for name in _names:
         c = without_member(c, name)
     var judge = _Admit()
     var who = _open(v, _token(c), judge)

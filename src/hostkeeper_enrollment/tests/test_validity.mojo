@@ -38,7 +38,7 @@ def test_a_window_is_the_time_asked_from_now() raises:
     var empty = Window.from_now(0, 0)
     assert_true(Bool(empty))
     assert_equal(empty.value().not_after, UInt64(0))
-        var from_clock = Window.from_now(FixedClock(1_800_000_000).now_unix(), 60)
+    var from_clock = Window.from_now(FixedClock(1_800_000_000).now_unix(), 60)
     assert_equal(from_clock.value().not_before, UInt64(1_800_000_000))
     assert_equal(from_clock.value().not_after, UInt64(1_800_000_060))
 

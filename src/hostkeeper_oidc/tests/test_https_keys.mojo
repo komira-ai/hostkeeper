@@ -178,17 +178,17 @@ def test_an_issuer_that_is_not_https_is_not_fetched() raises:
 # failed handshake, a name TLS cannot verify, a bad status, a body over the limit. Catches an error that drops the URL
 # or its cause from the operator's text.
 def test_a_failed_request_names_its_url_and_its_cause() raises:
-    var causes = List[Int](
+    var causes: List[Int] = [
         FetchCause.CONNECT, FetchCause.TLS, FetchCause.SERVER_NAME, FetchCause.STATUS, FetchCause.BODY, FetchCause.HTTP
-    )
-    var texts = List[String](
+    ]
+    var texts: List[String] = [
         "connection refused",
         "broken pipe",
         "invalid dns name",
         "status 503 Service Unavailable",
         "length limit exceeded",
         "connection closed before message completed",
-    )
+    ]
     for i in range(len(causes)):
         var docs = _Docs()
         docs.fail(_DISCOVERY, causes[i], texts[i])
@@ -234,7 +234,8 @@ def test_a_jwks_that_cannot_be_fetched_is_an_error_naming_its_url() raises:
 def test_a_jwks_that_is_not_utf8_is_refused() raises:
     var docs = _Docs()
     docs.serve(_DISCOVERY, _discovery_of(_ISSUER, _JWKS_URL))
-    docs.serve_bytes(_JWKS_URL, List[UInt8](0x7B, 0xFF, 0x7D))
+    var not_utf8: List[UInt8] = [0x7B, 0xFF, 0x7D]
+    docs.serve_bytes(_JWKS_URL, not_utf8)
     var keys = HttpsKeys(_ISSUER, docs^)
     var why = _failure(keys)
     assert_equal(why.kind, FetchError.NOT_UTF8)
@@ -283,13 +284,13 @@ def test_a_discovery_document_without_a_jwks_uri_is_refused() raises:
 # scheme, and a relative reference are each `jwks_uri is not on the issuer's origin`. Catches the origin comparison
 # removed or loosened to the host, which would send the verifier's key fetch to a host the issuer does not control.
 def test_a_jwks_uri_off_the_issuers_origin_is_refused() raises:
-    var off = List[String](
+    var off: List[String] = [
         "https://elsewhere.example/.well-known/jwks",
         "https://issuer.test:8443/.well-known/jwks",
         "http://issuer.test/.well-known/jwks",
         "/.well-known/jwks",
         "",
-    )
+    ]
     for i in range(len(off)):
         var why = _discovery_failure(_ISSUER, _discovery_of(_ISSUER, off[i]))
         assert_equal(why.kind, FetchError.DISCOVERY)
@@ -346,9 +347,10 @@ def test_a_jwks_uri_off_the_issuers_origin_is_not_followed() raises:
     docs.serve("https://elsewhere.test/.well-known/jwks", jwks_of(_key_list(0)))
     docs.serve(_JWKS_URL, jwks_of(_key_list(1)))
     var v = _verifier_over(docs^)
+    var token = mint(test_keys()[0], good_claims(_ISSUER))
     var caught = Optional[Refusal]()
     try:
-        _ = v.verify(mint(test_keys()[0], good_claims(_ISSUER)))
+        _ = v.verify(token)
     except e:
         caught = Optional[Refusal](e)
     assert_true(Bool(caught))

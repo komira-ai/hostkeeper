@@ -2,10 +2,10 @@
 
 The check of a GitHub Actions OIDC token against an allow-list, in Mojo: the port of the Rust crate
 `crates/hostkeeper-oidc`, as step H7 of [the design page](../../docs/design/mojo-hostkeeper.md). The caller is the
-coordinator, which verifies the token of a CI job; nothing else uses it. The package reads no file and holds no clock:
-the allow-list is read from its text, the time comes from the caller's `Clock`, the issuer's keys from its `KeySource`
-and the spent token ids from its `SpentJtis`. Reading the allow-list file itself waits for komira's trusted open (step
-K57).
+coordinator, which verifies the token of a CI job; nothing else uses it. The package reads no allow-list file and
+holds no clock: the allow-list is read from its text, the time comes from the caller's `Clock`, the issuer's keys from
+its `KeySource` and the spent token ids from its `SpentJtis`. Reading the allow-list file itself waits for komira's
+trusted open (step K57).
 
 One rule set, in this order (RFC 8725): the token's shape and header (`alg` is RS256 by fiat, no key-locating header),
 the key by `kid` and the signature, `iss`, `aud`, the times (`exp`, `nbf`, `iat` with a 60 s leeway, and a limit on
@@ -21,10 +21,36 @@ What it holds, by module:
   interval and again when the key set is older than `MAX_KEY_AGE_SECS`, keeps the keys it holds when a fetch fails and
   fails closed when the first one does.
 - `https`: `HttpsKeys`, the production `KeySource`: the issuer's discovery document, then the `jwks_uri` it names, on the
-  issuer's own origin, over HTTPS only, behind a seam (`DocumentGetter`, one GET of a URL).
+  issuer's own origin, over HTTPS only, behind a seam (`DocumentGetter`, one GET of a URL), with `Roots` and
+  `KeySourceError`.
+- `tls_getter`: `TlsDocumentGetter`, the production `DocumentGetter`, over komira's `http_client`: one connection per
+  GET, `ClientTlsConnector` trusting komira's bundled roots (`Roots.system()`) or the certificates of one PEM file
+  (`Roots.given(path)`), never the host's trust store; no redirect is followed, `Connection: close` and
+  `User-Agent: hostkeeper-oidc` are sent, a body over `MAX_DOCUMENT_BYTES` is `length limit exceeded`, a status that is
+  not a success is `status <code> <reason>`, and a request not answered within the timeout is `FetchCause.TIMED_OUT`.
+  `TlsDocumentGetter.open(roots, timeout_secs)` raises `KeySourceError` when the roots hold no certificate.
+- `fetch_error`: `FetchError` (what `KeySource.jwks` raises: failed, timed out, discovery refused, not UTF-8),
+  `FetchCause` and `DiscoveryError`, each with the Rust `#[error]` text.
 - `verifier`: `Verifier`, `Refusal` (with `name()`), `Verified`, `SpentJtis` and `RunJudge`.
 - `jwt` is internal: the compact JWS taken apart and its RS256 signature checked.
 - `testing`: a scripted `KeySource` (`FakeKeys`), `SpentInMemory` and `SettableClock`, for the tests of a caller.
+
+Not ported, and why:
+
+- Reading the allow-list from a file (`AllowList::from_file`, `ConfigError::Read`): komira's trusted open does not exist yet (step K57); the
+  caller reads the file and gives its text to `AllowList.parse`.
+- The system clock (`system_clock`): the caller supplies `Clock`; the package holds no wall clock.
+- The concurrency of the Rust verifier (`async`, a shared `Arc`): the Mojo verifier is synchronous, so the Rust tests of
+  concurrent fetches (a held key not kept waiting by a slow fetch, one fetch for many waiting tokens) have no counterpart.
+- The `tracing` warning when a refetch fails and the error log when a spent id cannot be recorded: the package logs
+  nothing; the cache keeps its keys and the refusal says why.
+- The `Debug` text of the Rust types, and `rustls` roots from the host (`Roots::System` is komira's bundle here).
+- A timeout that bounds the whole fetch: komira's client bounds the request from its sending to the response head, not
+  the connection and handshake before it.
+
+A deliberate difference: a JSON object with a repeated key in a token's header or payload is refused as malformed
+(`refuse_duplicate_keys`), where serde keeps the last value. It is stricter, never looser, and no signed token of the
+issuer has one.
 
 The verifier is synchronous: its methods take `mut self`, and whoever shares one across threads serializes the calls
 (step H11). So the Rust tests of a held key not being kept waiting by a slow fetch have no counterpart here.
@@ -50,7 +76,7 @@ job_workflow_ref = ["example-org/example-repo/.github/workflows/deploy.yml@refs/
 refs = ["refs/heads/main"]
 '''
 )
-var entry = list.entries()[0]
+var entry = list.entries()[0].copy()
 assert_equal(entry.repository_id, "4242")
 assert_equal(entry.runner_environment, "github-hosted")
 assert_equal(entry.max_lifetime_secs, UInt64(600))
@@ -113,4 +139,30 @@ except e:
 assert_equal(name, "malformed")
 assert_equal(text, "malformed token: a token has three dot-separated parts")
 assert_equal(verifier.cache.source.fetches, 0)
+```
+
+The production getter is made from roots, and roots that hold no certificate are refused before anything is fetched:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from hostkeeper_oidc import KeySourceError, Roots, TlsDocumentGetter
+
+var text = String()
+try:
+    _ = TlsDocumentGetter.open(Roots.given("/no/such/roots.pem"), 20)
+except e:
+    text = String(e)
+assert_equal(text, "no trusted root certificates for fetching the issuer's keys")
+```
+
+An issuer's keys, fetched over TLS through discovery (a server on loopback with a test certificate does this in
+`tests/test_tls_getter.mojo`):
+
+```mojo
+from hostkeeper_oidc import HttpsKeys, Roots, TlsDocumentGetter
+
+def keys_of(issuer: String) raises -> String:
+    var getter = TlsDocumentGetter.open(Roots.system(), 10)
+    var source = HttpsKeys(issuer, getter^)
+    return source.jwks()
 ```

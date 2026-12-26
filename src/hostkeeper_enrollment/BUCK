@@ -18,9 +18,10 @@ mojo_library(
     srcs = glob(["hostkeeper_enrollment/*.mojo"]),
     # Nothing publishes this package: it is built into the programs of this repository.
     conda = False,
-    # The full transitive closure of the Mojo libraries this package builds on: komira's `crypto` and its closure.
+    # The full transitive closure of the Mojo libraries this package builds on: komira's `crypto` and its closure, and `clock` (the wall clock of `SystemClock`).
     deps = [
         "komira//src/awslc:awslc",
+        "komira//src/clock:clock",
         "komira//src/crypto:crypto",
         "komira//src/encoding:encoding",
     ],

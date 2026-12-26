@@ -203,12 +203,12 @@ def test_a_wrong_repository_is_refused() raises:
 # same file at another ref, a prefix-extension of the allowed value and a value with no ref. Catches
 # `job_workflow_ref` unchecked; compared with starts_with.
 def test_a_wrong_workflow_is_refused() raises:
-    var others = List[String](
+    var others: List[String] = [
         "example-org/example-repo/.github/workflows/ci.yml@refs/heads/main",
         "example-org/example-repo/.github/workflows/ci-check.yml@refs/heads/topic",
         "example-org/example-repo/.github/workflows/ci-check.yml@refs/heads/main-evil",
         "example-org/example-repo/.github/workflows/ci-check.yml",
-    )
+    ]
     for i in range(len(others)):
         _check(
             _refused(with_member(_claims(), "job_workflow_ref", JsonValue.from_string(others[i]))),
@@ -244,7 +244,7 @@ def test_a_wrong_ref_or_environment_is_refused() raises:
 # Proves a pull request never deploys, and neither does a scheduled or other event, and that a self-hosted runner is
 # refused unless the file allows it. Catches `event_name` unchecked; `runner_environment` unchecked.
 def test_a_wrong_event_or_runner_is_refused() raises:
-    var events = List[String]("pull_request", "pull_request_target", "schedule", "workflow_run")
+    var events: List[String] = ["pull_request", "pull_request_target", "schedule", "workflow_run"]
     for i in range(len(events)):
         _check(
             _refused(with_member(_claims(), "event_name", JsonValue.from_string(events[i]))),
@@ -292,7 +292,7 @@ def test_the_times_are_checked_with_a_leeway() raises:
     _check(_refused(with_member(_claims(), "exp", _int(now))), Refusal.LIFETIME, "lifetime", lifetime)
     var missing_exp = "claim exp is absent or has the wrong type"
     _check(_refused(without_member(_claims(), "exp")), Refusal.MISSING_CLAIM, "missing_claim", missing_exp)
-    var odd = List[String]("1.5e9", "1500000000.0", "1e9", "9223372036854775808")
+    var odd: List[String] = ["1.5e9", "1500000000.0", "1e9", "9223372036854775808"]
     for i in range(len(odd)):
         _check(
             _refused(with_member(_claims(), "exp", JsonValue.from_number(odd[i]))),
@@ -375,7 +375,8 @@ def test_a_bad_signature_is_refused() raises:
     var payload = base64_url_encode_nopad(other.serialize().as_bytes())
     var tampered = parts[0] + "." + payload + "." + parts[2]
     _check(_refusal(v, tampered), Refusal.BAD_SIGNATURE, "signature", bad)
-    _check(_refusal(v, mint_raw(header, claims, List[UInt8](1, 2, 3))), Refusal.BAD_SIGNATURE, "signature", bad)
+    var signature: List[UInt8] = [1, 2, 3]
+    _check(_refusal(v, mint_raw(header, claims, signature)), Refusal.BAD_SIGNATURE, "signature", bad)
     _check(_refusal(v, mint_raw(header, claims, List[UInt8]())), Refusal.BAD_SIGNATURE, "signature", bad)
 
 

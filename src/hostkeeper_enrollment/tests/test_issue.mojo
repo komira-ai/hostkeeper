@@ -187,8 +187,10 @@ def _refusal_host(
     ca: Ca[FixedClock], validity_secs: UInt64, serial: UInt64
 ) raises -> SignError:
     var caught = Optional[SignError]()
+    var host = _id("web-1")
+    var key = _key()
     try:
-        _ = ca.issue_host(_id("web-1"), _key(), validity_secs, serial)
+        _ = ca.issue_host(host, key, validity_secs, serial)
     except e:
         caught = Optional[SignError](e)
     if not caught:
@@ -200,8 +202,9 @@ def _refusal_server(
     ca: Ca[FixedClock], dns: List[String], validity_secs: UInt64, serial: UInt64
 ) raises -> SignError:
     var caught = Optional[SignError]()
+    var key = _key()
     try:
-        _ = ca.issue_server(_key(), dns, validity_secs, serial)
+        _ = ca.issue_server(key, dns, validity_secs, serial)
     except e:
         caught = Optional[SignError](e)
     if not caught:

@@ -137,8 +137,10 @@ def test_every_host_certificate_names_the_fixed_host_role() raises:
 def test_a_host_role_prefix_that_is_not_ascii_signs_no_host_certificate() raises:
     var ca = _make().with_host_role_uri_prefix("urn:rôle:")
     var caught = Optional[SignError]()
+    var host = _id("web-1")
+    var key = _key()
     try:
-        _ = ca.issue_host(_id("web-1"), _key(), HOST_VALIDITY_SECS, 5)
+        _ = ca.issue_host(host, key, HOST_VALIDITY_SECS, 5)
     except e:
         caught = Optional[SignError](e)
     assert_true(Bool(caught))
@@ -172,7 +174,7 @@ def test_a_host_certificate_names_the_host_by_one_non_critical_dns_name() raises
             count += 1
             assert_false(parsed.extensions[i].critical)
     assert_equal(count, 1)
-    var eku = x509_extended_key_usage(parsed).value()
+    var eku = x509_extended_key_usage(parsed).value().copy()
     assert_equal(len(eku.purposes), 1)
     assert_true(eku.has(x509_oid_kp_client_auth()))
     assert_false(eku.has(x509_oid_kp_server_auth()))

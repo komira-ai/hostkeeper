@@ -60,7 +60,7 @@ def _files() -> CaFiles:
     return CaFiles(String(KEY_PATH), String(CERT_PATH))
 
 
-def _make(now: UInt64) raises -> Ca[FixedClock]:
+def _make(now: UInt64) raises CaError -> Ca[FixedClock]:
     return Ca[FixedClock].make(FixedClock(now))
 
 
@@ -177,7 +177,7 @@ def test_the_ca_certificate_is_a_self_signed_ca_of_twenty_years() raises:
     assert_equal(_unix(parsed.not_before), NOW)
     assert_equal(_unix(parsed.not_after), NOW + CA_VALIDITY_SECS)
     assert_equal(CA_VALIDITY_SECS, UInt64(20 * 365 * 24 * 60 * 60))
-    var constraints = x509_basic_constraints(parsed).value()
+    var constraints = x509_basic_constraints(parsed).value().copy()
     assert_true(constraints.ca)
     assert_equal(constraints.path_len.value(), 0)
     var usage: List[UInt32] = [2, 5, 29, 15]

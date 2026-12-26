@@ -15,7 +15,7 @@
 # is held equal to the Rust-issued certificate's but the signature (ECDSA is
 # randomised, and the Mojo certificate's is checked under the CA's key instead)
 # and the two key identifier extensions that rcgen adds on its own,
-# subjectKeyIdentifier (2.5.29.14) and authorityKeyIdentifier (2.5.29.35), which
+# subjectKeyIdentifier (id-ce 14) and authorityKeyIdentifier (id-ce 35), which
 # the certificates of this package do not carry: they are the only difference
 # (nothing of this repository reads either). Extensions are compared by OID,
 # criticality and value.
@@ -119,8 +119,8 @@ def _is_key_identifier(oid: List[UInt32]) -> Bool:
 
 def _same_certificate(got: X509Certificate, want: X509Certificate) raises:
     """Every field equal but the signature and the two key identifier extensions
-    Rust's rcgen adds (subjectKeyIdentifier 2.5.29.14 and
-    authorityKeyIdentifier 2.5.29.35), which `want` must carry."""
+    Rust's rcgen adds (subjectKeyIdentifier, id-ce 14, and
+    authorityKeyIdentifier, id-ce 35), which `want` must carry."""
     assert_equal(got.version, want.version)
     assert_true(got.serial_number == want.serial_number)
     assert_true(got.signature_algo_oid == want.signature_algo_oid)
@@ -167,7 +167,7 @@ def test_a_ca_key_and_certificate_written_by_rust_load() raises:
     var sha = bundle.sha256()
     for i in range(32):
         assert_equal(sha[i], digest[i])
-    assert_equal(len(bundle.sha256_hex()), 64)
+    assert_equal(bundle.sha256_hex().byte_length(), 64)
 
     var key = _csr_key()
     var host = ca.issue_host(HostId.parse("web-1"), key, HOST_VALIDITY_SECS, 20)

@@ -61,13 +61,13 @@ def test_the_three_keys_are_the_rust_crates_fixtures() raises:
     assert_equal(keys[0].kid, "k1")
     assert_equal(keys[1].kid, "k2")
     assert_equal(keys[2].kid, "k3")
-    var heads = List[String]("cadd1e41", "aac98395", "c0de52b0")
-    var tails = List[String]("6cb7d1a3", "4a6b6d35", "c5ffe03f")
-    var digests = List[String](
+    var heads: List[String] = ["cadd1e41", "aac98395", "c0de52b0"]
+    var tails: List[String] = ["6cb7d1a3", "4a6b6d35", "c5ffe03f"]
+    var digests: List[String] = [
         "8cf0820a66ea9303dd24a25c3acfafff6180180a7e5cebda342c7b222d7a0847",
         "8431b1d5e65c1bcd0f875ecdc0cf407d0fc55466e0cbfcb2d2ff126fad96c0fc",
         "c87582ecace525565596634c6e9a519c34d1fe7a339ed0f391b0591e6d57abae",
-    )
+    ]
     for i in range(3):
         assert_equal(len(keys[i].n), 256)
         assert_equal(hex_lower(Span(keys[i].n)[0:4]), heads[i])
@@ -143,7 +143,8 @@ def test_mint_with_signs_whatever_the_header_says() raises:
 # Catches a raw minter that signs, which the forged-signature and truncated-signature cases would not then be.
 def test_mint_raw_carries_the_signature_bytes_as_given() raises:
     var header = rs256_header("k1")
-    var token = mint_raw(header, good_claims(STATIC_ISSUER), List[UInt8](1, 2, 3))
+    var signature: List[UInt8] = [1, 2, 3]
+    var token = mint_raw(header, good_claims(STATIC_ISSUER), signature)
     var parts = token_parts(token)
     assert_equal(parts[2], "AQID")
     assert_equal(_json_of(parts[0]).serialize(), header.serialize())

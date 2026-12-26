@@ -234,12 +234,12 @@ def test_key_hashes_compare_over_every_byte() raises:
     var base = List[UInt8]()
     for i in range(32):
         base.append(UInt8(i))
-    var hash = KeyHash.from_bytes(Span(base)).value()
+    var hash = KeyHash.from_bytes(Span(base)).value().copy()
     assert_true(hash.equals_in_constant_time(hash))
     for at in [0, 15, 31]:
         var other = base.copy()
         other[at] = other[at] ^ 1
-        var changed = KeyHash.from_bytes(Span(other)).value()
+        var changed = KeyHash.from_bytes(Span(other)).value().copy()
         assert_false(hash.equals_in_constant_time(changed), String(at))
         assert_false(changed.equals_in_constant_time(hash), String(at))
         assert_false(hash == changed)

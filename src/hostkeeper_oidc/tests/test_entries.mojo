@@ -210,8 +210,8 @@ def test_no_entry_lends_its_environment_ref_or_event() raises:
         'refs = ["refs/heads/b"]',
     )
     var v = _verifier(a + b)
-    var own_a = List[String]("canary", "refs/heads/main", "push")
-    var own_b = List[String]("release", "refs/heads/b", "workflow_dispatch")
+    var own_a: List[String] = ["canary", "refs/heads/main", "push"]
+    var own_b: List[String] = ["release", "refs/heads/b", "workflow_dispatch"]
     assert_equal(_accepted(v, _run("4242", WORKFLOW, own_a, "a")).entry, 0)
     assert_equal(_accepted(v, _run("777", _OTHER_WORKFLOW, own_b, "b")).entry, 1)
     for i in range(3):

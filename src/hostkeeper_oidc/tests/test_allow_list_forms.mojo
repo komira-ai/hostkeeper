@@ -112,7 +112,8 @@ def test_an_entry_may_name_its_services() raises:
     assert_equal(_list(some.entries()[0].services), "[a, b]")
     var none = AllowList.parse(_entry("[remote_operator]", "4242", WORKFLOW, "services = []"))
     assert_equal(_list(none.entries()[0].services), "[]")
-    for bad in List[String]('services = [" a"]', 'services = [""]', 'services = ["a "]'):
+    var _bads: List[String] = ['services = [" a"]', 'services = [""]', 'services = ["a "]']
+    for bad in _bads:
         _invalid(
             _entry("[remote_operator]", "4242", WORKFLOW, bad),
             "services holds an empty entry or one with surrounding whitespace",
@@ -142,7 +143,8 @@ def test_a_host_group_name_is_carried_as_written() raises:
 # whole text, and a duplicate is not refused. Catches the blank check missing for host groups, or a duplicate
 # refused.
 def test_a_blank_or_padded_host_group_is_refused_and_a_duplicate_is_not() raises:
-    for bad in List[String]('host_groups = [""]', 'host_groups = [" a"]', 'host_groups = ["a "]'):
+    var _bads: List[String] = ['host_groups = [""]', 'host_groups = [" a"]', 'host_groups = ["a "]']
+    for bad in _bads:
         _invalid(
             _entry("[remote_operator]", "4242", WORKFLOW, bad),
             "host_groups holds an empty entry or one with surrounding whitespace",

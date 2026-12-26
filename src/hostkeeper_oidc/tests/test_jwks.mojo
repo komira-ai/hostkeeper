@@ -110,7 +110,8 @@ def test_only_rs256_signing_keys_of_a_jwks_are_kept() raises:
 # `keys`, `keys` that is not an array, a key that is not an object. Catches a document of the wrong shape read as an
 # empty set (which is the other error) or as a crash.
 def test_a_document_that_is_not_a_jwks_is_refused() raises:
-    for text in List[String]("not json", "[]", "{}", '{"keys": 3}', '{"keys": [3]}', ""):
+    var _texts: List[String] = ["not json", "[]", "{}", '{"keys": 3}', '{"keys": [3]}', ""]
+    for text in _texts:
         var why = _refusal(text)
         assert_equal(why.kind, JwksError.NOT_JSON)
         assert_true(String(why).startswith("not a JWKS: "))

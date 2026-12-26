@@ -22,9 +22,10 @@ What it holds, by module:
   4.4, the clock read once per certificate; a refusal is a `SignError`. Nothing of a request is copied into a
   certificate but its key. The server certificate names DNS names only: komira's certificate template has no IP
   subjectAltName yet.
-- `key`: the CA's key and certificate as bytes. `Ca.make` makes a key and its self-signed certificate (serial 1, valid 20
-  years) and the caller writes `key_pkcs8_der()` (mode 0600) and the bundle's certificate (0644); `Ca.load` takes the
-  bytes the caller read and the two paths, which only the refusal texts (`CaError`) name.
+- `key`: `CaFiles` (the two paths, which only the refusal texts name) and `CaError`. The CA's key and certificate are
+  bytes: `Ca.make` (in `issue`) makes a key and its self-signed certificate (serial 1, valid 20 years) and the caller
+  writes `key_pkcs8_der()` (mode 0600) and the bundle's certificate (0644); `Ca.load` takes the bytes the caller read and
+  the two paths.
 - `bundle`: `CaBundle`, the CA certificate with its SHA-256 (the value a daemon config pins) and `host_certificate`, which
   reads a certificate back as a host's (`HostCertificate`) only when this CA signed it and its subject is exactly
   `host:<id>`; and `PollBundle`.
@@ -37,6 +38,17 @@ take and return owned values only; no pointers.
 The Rust crate's tests that need no more than this package are ported (`tests/`); `tests/test_rust_ca.mojo` loads the
 CA key and certificates the Rust crate wrote and holds what this package issues to what the Rust CA issued, field by
 field.
+
+## Not ported, and why
+
+- The store (`enroll`, `fs`) and the CA's file handling (`Ca::init` and `Ca::open` over the `Fs` port, with the key file's
+  owner, mode and symbolic-link check; the `Io`, `KeyNotPrivate`, `Missing`, `Exists` and `BadPath` errors): they come with
+  komira's trusted open (step K57) and the store (step H10), whose tests are their cases.
+- IP addresses in the server certificate (`ServerNames.ips`): komira's `CertificateTemplate` has no IP subjectAltName
+  yet, so `issue_server` takes DNS names alone. The Rust tests of the address half are not ported.
+- The `Signer` trait (one implementation, rule R9), and the `subjectKeyIdentifier` and `authorityKeyIdentifier`
+  extensions rcgen adds on its own (nothing of this repository reads either; `tests/test_rust_ca.mojo` names them).
+- The Rust `Debug` forms (`KeyHash(..)`, `MacAddress(..)`): a value writes as itself.
 
 ## Examples
 
