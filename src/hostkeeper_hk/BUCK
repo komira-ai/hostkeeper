@@ -105,9 +105,6 @@ mojo_library(
             "tls/root_ca.pem": "komira//src/http_core:tests/fixtures/tls/root_ca.pem",
         },
     },
-    test_deps = [
-        "komira//tools/build/mojo/runtime_paths:runtime_paths",
-    ],
     test_srcs = [
         "tests/test_body.mojo",
         "tests/test_calls.mojo",
