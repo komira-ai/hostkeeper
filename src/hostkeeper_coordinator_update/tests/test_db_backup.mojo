@@ -21,6 +21,7 @@ from supervisor import ChildSpec, run_with_timeout
 from hostkeeper_coordinator_update._posix import chmod_path
 from hostkeeper_coordinator_update.db_backup import (
     DbBackupError,
+    CommandDump,
     Dump,
     backup,
     dump_name,
@@ -174,6 +175,37 @@ struct _Nothing(Dump):
 
     def dump(mut self, partial: String) raises DbBackupError:
         self.ran = True
+
+
+struct _Meddles(Dump):
+    """A dump that, instead of writing, tampers with the directory: kind 0
+    removes the partial file, kind 1 swaps it for a link to nothing, kind 2
+    makes a directory at `target`."""
+
+    var kind: Int
+    var target: String
+
+    def __init__(out self, kind: Int, target: String):
+        self.kind = kind
+        self.target = target.copy()
+
+    def dump(mut self, partial: String) raises DbBackupError:
+        try:
+            if self.kind == 2:
+                write_file(partial, "data", "write")
+                make_dir(self.target, "make " + self.target)
+                return
+            remove_file(partial, partial)
+        except e:
+            raise DbBackupError.io(partial, String(e))
+        if self.kind == 1:
+            var code = -1
+            try:
+                code = Int(run_with_timeout(_ln(partial + ".nothing", partial), 60_000, 4096).exit.exit_code)
+            except e:
+                raise DbBackupError.io(partial, String(e))
+            if code != 0:
+                raise DbBackupError.io(partial, "ln failed")
 
 
 def _refusal(dir: String, keep: Int) raises -> DbBackupError:
@@ -551,6 +583,248 @@ def test_number_of_and_exit_status_text_follow_the_rust_texts() raises:
     assert_equal(exit_status_text(1, -1), "exit status: 1")
     assert_equal(exit_status_text(-1, 9), "signal: 9 (SIGKILL)")
     assert_equal(exit_status_text(-1, 15), "signal: 15 (SIGTERM)")
+
+
+# Proves: when the dump removes its own file, or leaves a link to nothing in its
+# place, the backup is refused as an IO error naming the partial file, and no
+# dump is kept.
+# Catches: a dump counted as good when its file is gone or cannot be flushed.
+def test_a_partial_file_that_is_gone_or_cannot_be_flushed_is_refused() raises:
+    var dir = _dumps("meddled", 0o700, _lines2("hostkeeper-db-1.dump", "one"))
+    var partial = join(dir, "hostkeeper-db-2.dump.partial")
+    var gone = _Meddles(0, "")
+    var why = DbBackupError.empty()
+    try:
+        _ = backup(dir, 5, gone)
+    except e:
+        why = e^
+    assert_equal(why.kind, DbBackupError.IO)
+    assert_true(String(why).startswith(partial + ": "))
+    var dangling = _Meddles(1, "")
+    why = DbBackupError.empty()
+    try:
+        _ = backup(dir, 5, dangling)
+    except e:
+        why = e^
+    assert_equal(why.kind, DbBackupError.IO)
+    assert_true(String(why).startswith(partial + ": "))
+    assert_equal(_join(_files(dir)), _join(_owned(_lines2("hostkeeper-db-1.dump", "one"))))
+
+
+# Proves: when the new dump's name is taken by a directory made while the dump
+# ran, the rename fails and the backup is refused as an IO error naming the
+# dump's file.
+# Catches: a failed rename reported as a written dump.
+def test_a_dump_that_cannot_be_renamed_into_place_is_refused() raises:
+    var dir = _dumps("rename", 0o700, List[String]())
+    var target = join(dir, "hostkeeper-db-1.dump")
+    var taken = _Meddles(2, target)
+    var why = DbBackupError.empty()
+    try:
+        _ = backup(dir, 5, taken)
+    except e:
+        why = e^
+    assert_equal(why.kind, DbBackupError.IO)
+    assert_true(String(why).startswith(target + ": "))
+
+
+# Proves: a leftover partial file that cannot be removed, and an old dump that
+# cannot be removed, are each refused as an IO error naming that file.
+# Catches: a rotation that goes on, or reports success, past a file it could
+# not remove.
+def test_a_file_that_cannot_be_removed_is_refused_naming_it() raises:
+    var dir = _dumps("unremovable-partial", 0o700, List[String]())
+    var stuck = join(dir, "hostkeeper-db-3.dump.partial")
+    make_dir(stuck, "make " + stuck)
+    var never = _Nothing()
+    var why = DbBackupError.empty()
+    try:
+        _ = backup(dir, 1, never)
+    except e:
+        why = e^
+    assert_equal(why.kind, DbBackupError.IO)
+    assert_true(String(why).startswith(stuck + ": "))
+    assert_false(never.ran, "the dump must not run")
+
+    var dir2 = _dumps("unremovable-dump", 0o700, List[String]())
+    var old = join(dir2, "hostkeeper-db-1.dump")
+    make_dir(old, "make " + old)
+    var dump = _Writes("two")
+    why = DbBackupError.empty()
+    try:
+        _ = backup(dir2, 1, dump)
+    except e:
+        why = e^
+    assert_equal(why.kind, DbBackupError.IO)
+    assert_true(String(why).startswith(old + ": "))
+
+
+# Proves: a directory the owner cannot list is refused as an IO error naming it
+# before the dump runs; for a user the mode does not stop (root) the dump runs.
+# Catches: a backup that goes on with a directory it could not read.
+def test_a_directory_its_owner_cannot_list_is_refused_before_the_dump() raises:
+    var dir = _dumps("unlistable", 0o700, List[String]())
+    chmod_path(dir, 0o300)
+    var privileged = False
+    try:
+        _ = list_names(dir, dir)
+        privileged = True
+    except:
+        pass
+    var never = _Nothing()
+    var why = DbBackupError.empty()
+    try:
+        _ = backup(dir, 1, never)
+    except e:
+        why = e^
+    chmod_path(dir, 0o700)
+    if privileged:
+        assert_true(never.ran)
+        assert_equal(why.kind, DbBackupError.EMPTY)
+        return
+    assert_false(never.ran, "the dump must not run")
+    assert_equal(why.kind, DbBackupError.IO)
+    assert_true(String(why).startswith(dir + ": "))
+
+
+# Proves: dumps whose names list out of numeric order (1 to 12) are rotated by
+# number, so the oldest by number go and the newest stay.
+# Catches: a rotation ordered by directory listing or by name instead of number.
+def test_rotation_removes_the_lowest_numbers_whatever_the_listing_order() raises:
+    var before = List[String]()
+    for n in range(1, 13):
+        before.append("hostkeeper-db-" + String(n) + ".dump")
+        before.append("d" + String(n))
+    var dir = _dumps("order", 0o700, before)
+    var dump = _Writes("new")
+    var lines = backup(dir, 3, dump)
+    var want = List[String]()
+    want.append("db-backup: wrote hostkeeper-db-13.dump, 3 bytes")
+    for n in range(1, 11):
+        want.append("db-backup: removed hostkeeper-db-" + String(n) + ".dump")
+    want.append("db-backup: 3 dumps kept, the newest hostkeeper-db-13.dump")
+    assert_equal(_join(lines), _join(want))
+    var after = List[String]()
+    after.append("hostkeeper-db-11.dump")
+    after.append("d11")
+    after.append("hostkeeper-db-12.dump")
+    after.append("d12")
+    after.append("hostkeeper-db-13.dump")
+    after.append("new")
+    assert_equal(_join(_files(dir)), _join(_owned(after)))
+
+
+# Proves: a command that writes only after a pause is still dumped whole.
+# Catches: a dump cut short because the command had nothing to say at first.
+def test_run_waits_for_a_command_that_writes_late() raises:
+    var dir = _dumps("run-late", 0o700, List[String]())
+    var lines = run(dir, 28, _sh("sleep 1; printf late"))
+    assert_equal(
+        _join(lines),
+        _join(
+            _lines2(
+                "db-backup: wrote hostkeeper-db-1.dump, 4 bytes",
+                "db-backup: 1 dumps kept, the newest hostkeeper-db-1.dump",
+            )
+        ),
+    )
+    assert_equal(_join(_files(dir)), _join(_owned(_lines2("hostkeeper-db-1.dump", "late"))))
+
+
+# Proves: a command dump given no command is refused, and one whose partial
+# file is not there is stopped and refused as an IO error naming that file.
+# Catches: a command left running when its output has nowhere to go.
+def test_a_command_dump_without_a_command_or_a_file_to_write_is_refused() raises:
+    var empty = CommandDump(List[String]())
+    var text = String()
+    try:
+        empty.dump("unused")
+    except e:
+        text = String(e)
+    assert_equal(text, "no dump command was given after --; no dump was written")
+    var dir = _dumps("no-partial", 0o700, List[String]())
+    var partial = join(dir, "missing.partial")
+    var waiting = CommandDump(_sh("exec sleep 30"))
+    var why = DbBackupError.empty()
+    try:
+        waiting.dump(partial)
+    except e:
+        why = e^
+    assert_equal(why.kind, DbBackupError.IO)
+    assert_true(String(why).startswith(partial + ": "))
+
+
+# Proves: every signal Rust's `ExitStatus` names is written with its name, and
+# one it has no name for is written as the number alone.
+# Catches: a signal reported under another signal's name.
+def test_exit_status_text_names_every_signal() raises:
+    var numbers = List[Int]()
+    var names = List[String]()
+    numbers.append(1)
+    names.append("SIGHUP")
+    numbers.append(2)
+    names.append("SIGINT")
+    numbers.append(3)
+    names.append("SIGQUIT")
+    numbers.append(4)
+    names.append("SIGILL")
+    numbers.append(5)
+    names.append("SIGTRAP")
+    numbers.append(6)
+    names.append("SIGABRT")
+    numbers.append(7)
+    names.append("SIGBUS")
+    numbers.append(8)
+    names.append("SIGFPE")
+    numbers.append(9)
+    names.append("SIGKILL")
+    numbers.append(10)
+    names.append("SIGUSR1")
+    numbers.append(11)
+    names.append("SIGSEGV")
+    numbers.append(12)
+    names.append("SIGUSR2")
+    numbers.append(13)
+    names.append("SIGPIPE")
+    numbers.append(14)
+    names.append("SIGALRM")
+    numbers.append(15)
+    names.append("SIGTERM")
+    numbers.append(17)
+    names.append("SIGCHLD")
+    numbers.append(18)
+    names.append("SIGCONT")
+    numbers.append(19)
+    names.append("SIGSTOP")
+    numbers.append(20)
+    names.append("SIGTSTP")
+    numbers.append(21)
+    names.append("SIGTTIN")
+    numbers.append(22)
+    names.append("SIGTTOU")
+    numbers.append(23)
+    names.append("SIGURG")
+    numbers.append(24)
+    names.append("SIGXCPU")
+    numbers.append(25)
+    names.append("SIGXFSZ")
+    numbers.append(26)
+    names.append("SIGVTALRM")
+    numbers.append(27)
+    names.append("SIGPROF")
+    numbers.append(28)
+    names.append("SIGWINCH")
+    numbers.append(29)
+    names.append("SIGIO")
+    numbers.append(31)
+    names.append("SIGSYS")
+    for i in range(len(numbers)):
+        assert_equal(
+            exit_status_text(-1, numbers[i]),
+            "signal: " + String(numbers[i]) + " (" + names[i] + ")",
+        )
+    assert_equal(exit_status_text(-1, 16), "signal: 16")
+    assert_equal(exit_status_text(-1, 30), "signal: 30")
 
 
 def main() raises:

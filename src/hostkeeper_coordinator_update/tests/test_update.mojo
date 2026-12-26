@@ -29,16 +29,18 @@ from hostkeeper_coordinator_update.fakes import (
     dir_names,
     manifest_id,
     member_set,
+    nth_commit,
     old_container,
     old_image,
     update_text,
     v,
     world,
 )
-from hostkeeper_coordinator_update.files import join, make_dir, write_file
-from hostkeeper_coordinator_update.ports import Probed
+from hostkeeper_coordinator_update.files import IoError, join, make_dir, write_file
+from hostkeeper_coordinator_update.ports import PortError, Probed, StoredAsset
 from hostkeeper_coordinator_update.rebase import create_body
-from hostkeeper_coordinator_update.replace import json_field, json_path
+from hostkeeper_coordinator_update.replace import StepError, json_field, json_path
+from hostkeeper_coordinator_update.update import UpdateError
 
 
 def json_equal(a: JsonValue, b: JsonValue) -> Bool:
@@ -320,6 +322,87 @@ def test_the_container_must_exist_run_and_have_no_leftover_next() raises:
         "the image of hostkeeper-coordinator is not in docker, so what it supplies cannot be told from what the container sets",
     )
     assert_equal(len(no_image.source.downloads), 0)
+
+
+# Proves: a coordinator whose route is missing, run from a container whose image
+# docker no longer holds, is refused for the missing image and nothing is
+# downloaded. Catches: a missing image taken for a coordinator of unknown
+# version, or a download before the image is known.
+def test_a_missing_image_with_no_version_route_is_refused_before_any_download() raises:
+    var w = world(test_tmpdir(), "cu-noimage-noroute")
+    w.engine.clear_images()
+    w.probe = FakeProbe(Probed.not_found(), List[Probed]())
+    assert_equal(
+        w.refused(),
+        "the image of hostkeeper-coordinator is not in docker, so what it supplies cannot be told from what the container sets",
+    )
+    assert_equal(len(w.source.downloads), 0)
+
+
+# Proves: a container whose inspect has no `Config` object is refused with the
+# rebase's own text, after the image is loaded and before any container is
+# created. Catches: a create body made from an inspect that lacks the config.
+def test_an_inspect_without_a_config_is_refused_before_the_new_container_is_created() raises:
+    var w = world(test_tmpdir(), "cu-no-config")
+    w.engine.containers[0].inspect = member_set(old_container(), "Config", JsonValue.from_string(String("none")))
+    assert_equal(w.refused(), "the container's inspect has no Config")
+    assert_equal(len(w.engine.created_names), 0)
+    assert_true(w.engine.is_running(NAME))
+
+
+# Proves: the error of a swap or a prune keeps its kind (a begun change that
+# did not finish, docker's error, a file error) and its whole text in the
+# update's error. Catches: a file error of the prune reported as another kind.
+def test_the_errors_of_the_swap_and_the_prune_keep_their_kind_and_text() raises:
+    var failed = UpdateError.from_step(StepError(StepError.FAILED, "it stopped half way"))
+    assert_equal(failed.kind, UpdateError.FAILED)
+    assert_equal(failed.text, "it stopped half way")
+    var engine = UpdateError.from_step(StepError.engine(PortError("docker stop x", "HTTP 500")))
+    assert_equal(engine.kind, UpdateError.ENGINE)
+    assert_equal(engine.text, "docker stop x: HTTP 500")
+    var release = UpdateError.from_step(StepError.release(IoError("remove /d/v0.1.1", "denied")))
+    assert_equal(release.kind, UpdateError.RELEASE)
+    assert_equal(release.text, "remove /d/v0.1.1: denied")
+
+
+# Proves: a probe answer writes as `Running(<version>)`, `Older`, `NotFound` or
+# `Failed(<why>)`, and an asset equals another only by name and digest.
+# Catches: a probe answer reported under the wrong name, or two assets of
+# different digests taken as one.
+def test_probe_answers_write_their_kind_and_stored_assets_compare_by_name_and_digest() raises:
+    assert_equal(String(Probed.running(v("0.1.219"))), "Running(0.1.219)")
+    assert_equal(String(Probed.older()), "Older")
+    assert_equal(String(Probed.not_found()), "NotFound")
+    assert_equal(String(Probed.failed("HTTP 502")), "Failed(HTTP 502)")
+
+    var plain = StoredAsset(String("SHA256SUMS"), Optional[String]())
+    assert_true(plain == StoredAsset(String("SHA256SUMS"), Optional[String]()))
+    assert_false(plain != StoredAsset(String("SHA256SUMS"), Optional[String]()))
+    assert_true(plain != StoredAsset(String("other"), Optional[String]()))
+    assert_true(plain != StoredAsset(String("SHA256SUMS"), Optional[String](String("a"))))
+    var summed = StoredAsset(String("SHA256SUMS"), Optional[String](String("a")))
+    assert_true(summed == StoredAsset(String("SHA256SUMS"), Optional[String](String("a"))))
+    assert_true(summed != StoredAsset(String("SHA256SUMS"), Optional[String](String("b"))))
+
+
+# Proves: the fake history's commits are the number in 40 hex digits (letters
+# included), a version text of the tests that is not three numbers is refused
+# naming it, and a run that loads an image is told so by the world.
+# Catches: a fake commit that drops the digits above nine, or a helper that
+# lets a malformed version through.
+def test_the_fake_history_and_the_helpers_of_the_world_say_what_they_hold() raises:
+    assert_equal(nth_commit(255).as_str(), String("0") * 37 + "0ff")
+    assert_equal(nth_commit(10).as_str(), String("0") * 39 + "a")
+    var got = String()
+    try:
+        _ = v("0.1")
+    except e:
+        got = String(e)
+    assert_true(got.startswith("not a version: "), got)
+    var w = world(test_tmpdir(), "cu-loaded")
+    assert_false(w.loaded())
+    _ = w.update()
+    assert_true(w.loaded())
 
 
 def main() raises:

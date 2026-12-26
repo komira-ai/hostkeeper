@@ -40,7 +40,7 @@ from hostkeeper_coordinator_update.fakes import (
 )
 from hostkeeper_coordinator_update.files import join, make_dir, make_dirs, path_exists, remove_file, write_file, write_new
 from hostkeeper_coordinator_update.ports import Exec, PortError, Ran
-from hostkeeper_coordinator_update.update import PART, Flags, field, run
+from hostkeeper_coordinator_update.update import PART, Flags, field, image_ids, run
 
 
 struct UnscriptedExec(Copyable, Exec, Movable):
@@ -342,6 +342,128 @@ def test_the_program_needs_an_existing_download_directory_and_runs_docker_throug
         _run_text(w, flags, exec),
         "docker GET /containers/hostkeeper-coordinator/json: curl could not be started: not scripted: curl -q --silent --show-error --unix-socket /run/docker.sock -X GET --write-out \n%{http_code} http://localhost/v1.43/containers/hostkeeper-coordinator/json",
     )
+
+
+# Proves: a field missing at a path of two names is refused naming both,
+# joined by a dot. Catches: a refusal that names only the last name of the
+# path.
+def test_a_missing_nested_field_is_refused_with_its_dotted_path() raises:
+    var both: List[String] = ["A", "B"]
+    assert_equal(_field_text('{"A":{"B":3}}', both, "it"), "it has no A.B")
+
+
+# Proves: a download directory that cannot be made (a file is where the
+# release's directory goes) ends the run with the file error naming the
+# directory, and nothing is downloaded. Catches: a run that goes on, or fails
+# with no word of which directory it could not make.
+def test_a_release_directory_that_cannot_be_made_is_the_error_of_the_run() raises:
+    var w = world(test_tmpdir(), "cu-dir-is-file")
+    var dir = join(w.download, "v0.1.219")
+    write_file(dir, "not a directory", "a file in the way")
+    var text = w.refused()
+    assert_true(text.startswith("make " + dir + ": "), text)
+    assert_equal(len(w.source.downloads), 0)
+    assert_false(w.loaded())
+
+
+# Proves: a release that lacks one of the three files is refused naming the
+# file and the release, and nothing is loaded. Catches: a release without its
+# sums that is installed on the files it does have.
+def test_a_release_without_one_of_its_files_is_refused_naming_it() raises:
+    var w = world(test_tmpdir(), "cu-no-asset")
+    var tar = image_name(v("0.1.219"), Platform.LINUX_X86_64)
+    var source = FakeSource()
+    var assets = List[FakeAsset]()
+    assets.append(FakeAsset(tar.copy(), image_tar()))
+    assets.append(FakeAsset(tar + ".sigstore.json", utf8("{}")))
+    source.publish(String(REPO), "v0.1.219", commit_text(), assets^)
+    var flags = w.flags()
+    assert_equal(
+        update_text(source, w, flags),
+        "download SHA256SUMS of v0.1.219: download SHA256SUMS of komira-ai/hostkeeper v0.1.219: no such asset",
+    )
+    assert_false(w.loaded())
+
+
+# Proves: an attestation that fails two checks (another signer workflow and
+# another commit) is refused with both problems, one per line, in that order.
+# Catches: a refusal that reports only the first problem.
+def test_an_attestation_that_fails_two_checks_is_refused_with_both_problems() raises:
+    var tar = image_name(v("0.1.219"), Platform.LINUX_X86_64)
+    var other_commit = nth_commit(8).as_str()
+    _attest_case(
+        "cu-attest-two",
+        FakeVerifier.signed_by(other_commit, "komira-ai/kbf/.github/workflows/artifacts.yml"),
+        tar
+        + " (offline): signed by komira-ai/kbf/.github/workflows/artifacts.yml, not "
+        + Signer.hostkeeper().workflow
+        + "\n"
+        + tar
+        + " (offline): attests the commit "
+        + other_commit
+        + ", not the pin "
+        + commit_text(),
+    )
+
+
+# Proves: the names a tarball gives its members with a leading `./` (and the
+# digests with their `sha256:` prefix) are read to the manifest and config
+# digests it names; a tarball that is not there is a file error naming it.
+# Catches: a tarball made by a tool that writes `./index.json` that is refused
+# as having no index.
+def test_a_tarball_whose_members_start_with_dot_slash_names_its_digests() raises:
+    var w = world(test_tmpdir(), "cu-dot-slash")
+    var manifest = '{"config":{"digest":"sha256:cfg"}}'
+    var manifest_hash = sha(utf8(manifest))
+    var index = '{"manifests":[{"digest":"sha256:' + manifest_hash + '"}]}'
+    var paths: List[String] = ["./index.json", "./blobs/sha256/" + manifest_hash]
+    var datas: List[String] = [index, manifest]
+    var bytes = _tar_of(paths, datas)
+    var tar = join(w.download, "dot.tar")
+    write_new(tar, Span(bytes), "a tarball")
+    var ids = image_ids(tar)
+    assert_equal(ids.manifest, "sha256:" + manifest_hash)
+    assert_equal(ids.config, "sha256:cfg")
+
+    var missing = join(w.download, "absent.tar")
+    var got = String()
+    try:
+        _ = image_ids(missing)
+    except e:
+        got = String(e)
+    assert_true(got.startswith("read " + missing + ": "), got)
+
+
+# Proves: the fake release source writes a download as a new file, so a file
+# already there is an error naming the download and the file; and the fake
+# verifier of a file that cannot be read is an error naming the hash it could
+# not make. Catches: a fake that overwrites a file, or answers for a file it
+# could not read.
+def test_the_fakes_refuse_to_overwrite_a_download_and_to_attest_a_missing_file() raises:
+    var w = world(test_tmpdir(), "cu-fake-edges")
+    var tar = image_name(v("0.1.219"), Platform.LINUX_X86_64)
+    var source = FakeSource()
+    publish(source, "v0.1.219", False, image_tar())
+    write_file(join(w.download, tar), "already here", "a file in the way")
+    var got = String()
+    try:
+        source.download(String(REPO), "v0.1.219", tar, w.download)
+    except e:
+        got = String(e)
+    var want = "download " + tar + " of komira-ai/hostkeeper v0.1.219: write " + join(w.download, tar) + ": "
+    assert_true(got.startswith(want), got)
+    assert_equal(len(source.downloads), 0)
+
+    var verifier = FakeVerifier.good(nth_commit(7))
+    var missing = join(w.download, "absent.tar")
+    var failed = String()
+    try:
+        _ = verifier.verify(
+            Signer.hostkeeper(), missing, Optional[String](join(w.download, "absent.bundle")), nth_commit(7)
+        )
+    except e:
+        failed = String(e)
+    assert_true(failed.startswith("hash the attested file: read " + missing + ": "), failed)
 
 
 def main() raises:

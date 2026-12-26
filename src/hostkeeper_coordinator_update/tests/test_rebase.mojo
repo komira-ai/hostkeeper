@@ -431,5 +431,27 @@ def test_an_inspect_without_a_config_is_refused() raises:
     assert_equal(caught.value(), "the container's inspect has no Config")
 
 
+# Proves: an image field that differs from the container's in an array element, in an object's member count, in an object's keys, or in a member's value is kept, and one that is equal down to a boolean is dropped.
+# Catches: a comparison that calls different arrays or objects equal, or equal ones different.
+def test_an_image_field_is_dropped_only_when_it_equals_the_containers_down_to_the_leaves() raises:
+    var cases: List[List[String]] = [
+        ['["serve","a"]', '["serve","b"]'],
+        ['{"Interval":1}', '{"Interval":1,"Retries":2}'],
+        ['{"8444/tcp":{}}', '{"9000/tcp":{}}'],
+        ['{"Interval":1}', '{"Interval":2}'],
+    ]
+    var names: List[String] = ["Cmd", "Healthcheck", "ExposedPorts", "Healthcheck"]
+    for i in range(len(cases)):
+        var old = _set(old_container(), _path("Config", names[i]), _json(cases[i][0]))
+        var image = _set(old_image(), _path("Config", names[i]), _json(cases[i][1]))
+        var body = _body(old, image)
+        _same(_field(body, names[i]), _json(cases[i][0]))
+
+    var flagged = '{"Test":["CMD","true"],"Disabled":true}'
+    var old = _set(old_container(), _path("Config", "Healthcheck"), _json(flagged))
+    var image = _set(old_image(), _path("Config", "Healthcheck"), _json(flagged))
+    assert_false(_body(old, image).has("Healthcheck"))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

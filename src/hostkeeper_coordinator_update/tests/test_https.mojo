@@ -24,6 +24,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from runtime_paths import test_tmpdir
 
+from hostkeeper_config import debug_str
 from hostkeeper_coordinator_update.contract import REPO
 from hostkeeper_coordinator_update.files import join, make_dirs, path_exists, read_text
 from hostkeeper_coordinator_update.ports import Answer, Get, PortError, Release, StoredAsset
@@ -334,6 +335,62 @@ def test_the_https_client_writes_a_200_body_to_the_new_file_and_no_other() raise
         assert_equal(e.what, "GET https://127.0.0.1/asset")
     assert_true(failed)
     assert_equal(read_text(asset), "the asset")
+
+
+def test_the_https_client_refuses_a_url_with_credentials_and_dials_nothing() raises:
+    """A URL carrying a user name and password is refused whole, naming the
+    request, and nothing is written to any connection."""
+    var replies = List[String]()
+    replies.append(_reply(200, "OK", "", "secret"))
+    var captures = Captures()
+    var web = _wire(replies, captures)
+    var url = "https://user:pw@127.0.0.1/x"
+    var err = _refusal(web, url, Optional[UInt64]())
+    assert_equal(String(err), "GET " + url + ": a URL with credentials is not fetched")
+    assert_equal(len(captures[0][]), 0)
+
+
+def test_the_https_client_stops_after_five_redirects() raises:
+    """A chain of redirects is followed five times and the sixth is refused as
+    `too many redirects`, naming the first request."""
+    var replies = List[String]()
+    for _ in range(6):
+        replies.append(_reply(302, "Found", "location: https://127.0.0.1/loop\r\n", ""))
+    var captures = Captures()
+    var web = _wire(replies, captures)
+    var url = "https://127.0.0.1/loop"
+    var err = _refusal(web, url, Optional[UInt64]())
+    assert_equal(String(err), "GET " + url + ": too many redirects")
+    assert_equal(len(captures), 6)
+
+
+def test_the_https_client_refuses_a_redirect_it_cannot_resolve() raises:
+    """A redirect to a path-relative location, or to a host with no path, is
+    refused naming the location as written; it is not guessed at."""
+    var replies = List[String]()
+    replies.append(_reply(302, "Found", "location: relative/page\r\n", ""))
+    replies.append(_reply(302, "Found", "location: https://127.0.0.1\r\n", ""))
+    var captures = Captures()
+    var web = _wire(replies, captures)
+    var first = "https://127.0.0.1/a"
+    var err = _refusal(web, first, Optional[UInt64]())
+    assert_equal(String(err), "GET " + first + ": cannot follow the redirect to " + debug_str("relative/page"))
+    var second = "https://127.0.0.1/b"
+    var err2 = _refusal(web, second, Optional[UInt64]())
+    assert_equal(String(err2), "GET " + second + ": cannot follow the redirect to " + debug_str("https://127.0.0.1"))
+
+
+def test_the_https_client_refuses_a_body_cut_short() raises:
+    """A 200 whose connection ends before the length it announced is an error
+    naming the request, not a shorter answer."""
+    var replies = List[String]()
+    replies.append("HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\nabc")
+    var captures = Captures()
+    var web = _wire(replies, captures)
+    var url = "https://127.0.0.1/cut"
+    var err = _refusal(web, url, Optional[UInt64]())
+    assert_equal(err.what, "GET " + url)
+    assert_true(err.why.byte_length() > 0)
 
 
 def main() raises:

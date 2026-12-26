@@ -56,9 +56,8 @@ comptime WHAT = "gh attestation verify (offline)"
 
 
 def _octal(value: Int) -> String:
-    """`value` in base 8 with no leading zero, as Rust's `{:o}`."""
-    if value <= 0:
-        return String("0")
+    """`value`, which is positive (it has a bit of `0o022` set), in base 8 with
+    no leading zero, as Rust's `{:o}`."""
     var digits = List[UInt8]()
     var rest = value
     while rest > 0:
@@ -104,14 +103,9 @@ struct OwnedByRootOr(Copyable, FileTrust, Movable):
         var why = self.judge(path, m.uid, m.mode)
         if why:
             return why
-        # The caller passes an absolute path, so a file has a parent; a path
-        # with no `/` has the empty one, as Rust's `Path::parent` says.
-        var cut = path.rfind("/")
-        var dir = String("")
-        if cut == 0:
-            dir = String("/")
-        elif cut > 0:
-            dir = String(path[byte=:cut])
+        # The caller passes an absolute path, so a file has a parent: the
+        # text before its last `/`, and `/` for a file in the root.
+        var dir = String(path[byte=: max(path.rfind("/"), 1)])
         var d = meta(dir)
         return self.judge(dir, d.uid, d.mode)
 

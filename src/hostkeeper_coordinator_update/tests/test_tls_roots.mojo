@@ -13,11 +13,12 @@
 # =============================================================================
 
 from std.pathlib import Path
-from std.testing import TestSuite, assert_false, assert_true
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from http_core.tls import TLS_OUTCOME_DONE, TLS_OUTCOME_ERROR, TlsConfig, TlsConnection
 
 from hostkeeper_coordinator_update._posix import close_fd, socket_pair
+from hostkeeper_coordinator_update.ports import PortError
 from hostkeeper_coordinator_update.web import https_web, roots_config
 
 
@@ -100,6 +101,18 @@ def test_a_client_refuses_a_server_that_does_not_chain_to_its_roots() raises:
 # Catches: a client that cannot be made from a good bundle.
 def test_https_web_is_made_from_a_ca_bundle() raises:
     _ = https_web(_fixture("root_ca.pem"))
+
+
+def test_roots_config_refuses_a_certificate_that_cannot_be_read() raises:
+    """A PEM text that has the certificate markers but no readable certificate
+    inside is refused by name, so the client never trusts nothing."""
+    var got = PortError(String(), String())
+    try:
+        _ = roots_config("-----BEGIN CERTIFICATE-----\n!!not base64!!\n-----END CERTIFICATE-----\n")
+    except e:
+        got = e.copy()
+    assert_equal(got.what, "TLS roots")
+    assert_true(got.why.byte_length() > 0)
 
 
 def main() raises:

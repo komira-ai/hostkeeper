@@ -11,11 +11,12 @@
 # =============================================================================
 
 from std.os import makedirs
-from std.os.path import realpath
+from std.os.path import exists, realpath
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from runtime_paths import test_tmpdir
 
+from hostkeeper_coordinator_update._posix import chmod_path, close_fd, rename_path
 from hostkeeper_coordinator_update.ports import Ran, Sealed
 from hostkeeper_coordinator_update.system import SystemExec
 
@@ -106,6 +107,40 @@ def test_a_program_that_is_not_there_cannot_start() raises:
         assert_true(False, "a missing program started sealed")
     except e:
         assert_equal(String(e), "run_with_timeout: cannot start /nonexistent/hk-system-probe: errno 2")
+
+
+def test_renaming_a_missing_path_raises_with_the_errno() raises:
+    """Renaming a path that is not there raises a message naming both paths
+    and errno 2, and creates nothing at the destination."""
+    var dir = _scratch("rename")
+    var src = dir + "/no-such-source"
+    var dst = dir + "/destination"
+    var got = String()
+    try:
+        rename_path(src, dst)
+    except e:
+        got = String(e)
+    assert_equal(got, "rename " + src + " to " + dst + ": errno 2")
+    assert_false(exists(dst))
+
+
+def test_chmod_of_a_missing_path_raises_with_the_errno() raises:
+    """Changing the mode of a path that is not there raises a message naming
+    the path and errno 2."""
+    var dir = _scratch("chmod")
+    var path = dir + "/no-such-file"
+    var got = String()
+    try:
+        chmod_path(path, 0o600)
+    except e:
+        got = String(e)
+    assert_equal(got, "chmod " + path + ": errno 2")
+
+
+def test_closing_a_negative_descriptor_is_left_alone() raises:
+    """Closing a descriptor of -1 does nothing and returns, as the caller of a
+    failed socketpair expects."""
+    close_fd(Int32(-1))
 
 
 def main() raises:

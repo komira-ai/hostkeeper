@@ -25,7 +25,7 @@ from hostkeeper_coordinator_update.cli import (
     parse,
     platform_refusal,
 )
-from hostkeeper_coordinator_update.files import join, list_names, make_dirs, read_text
+from hostkeeper_coordinator_update.files import join, list_names, make_dirs, read_text, write_file
 
 
 def _error_of(args: List[String]) raises -> CliError:
@@ -292,6 +292,75 @@ def test_main_with_exit_statuses() raises:
         join(dir, "no-such-bundle.pem"),
     ]
     assert_equal(main_with(args), 1)
+
+
+def test_a_port_with_a_letter_is_refused() raises:
+    """A coordinator URL whose port holds a non-digit is refused with the
+    host-or-port reason, not read as a number."""
+    assert_equal(
+        https_url_refusal(String("https://h.example:80a")).value(),
+        "not an https://<host>[:<port>] URL: \"https://h.example:80a\" (the host is empty or the port is not 1 to 65535)",
+    )
+
+
+def _root_pem() -> String:
+    """komira's test root certificate."""
+    return String(
+        "-----BEGIN CERTIFICATE-----\n"
+        "MIIDOjCCAiKgAwIBAgIUL+tVwI06lBOxNkCi4+ybAbBf6vIwDQYJKoZIhvcNAQEL\n"
+        "BQAwIzEhMB8GA1UEAwwYa29taXJhX2h0dHAgVGVzdCBSb290IENBMB4XDTI2MDkx\n"
+        "NTAwMDAwMFoXDTM2MDkxMjAwMDAwMFowIzEhMB8GA1UEAwwYa29taXJhX2h0dHAg\n"
+        "VGVzdCBSb290IENBMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz2xx\n"
+        "ZC7stVW5viy1U4Hfg/OuwuieFX3Mh0bmy1M/Oqp/5VmbK9Ej9NWITuGdaDasVdF1\n"
+        "Pwjtf2AAdUBMTj33ic7V6zBv2KJdKz0lX57OAvkXmFte6BzAfH4x9GD50FN0P5lR\n"
+        "IKRqhqPvdWZ/JapzyT9qCHzAnawnyX7Omwg2lIFyAdxEfF78pHlo/bkmGZoNrWme\n"
+        "ZD+EV1U0qn09AXfvOHu0EYmhS1x7UwtB7dXgVSjbd6QLFYtOootOreCRDvNZL4hb\n"
+        "QrEQluWjrC+Jz+aizK1NFubpztpJzikvFltGipJjXfqdegiQ6AWkhntP88/KpcsB\n"
+        "gbOrBsj0IGWf5v92rwIDAQABo2YwZDAdBgNVHQ4EFgQUM2M353qchkPIcADf7MGq\n"
+        "vGUzWbUwHwYDVR0jBBgwFoAUM2M353qchkPIcADf7MGqvGUzWbUwEgYDVR0TAQH/\n"
+        "BAgwBgEB/wIBADAOBgNVHQ8BAf8EBAMCAQYwDQYJKoZIhvcNAQELBQADggEBAGcV\n"
+        "2S2P/mIMXEdqlWiuFtev7J0kR9UH+ArgER2uF/tBYmatuV1yyGYsUib8MU0YgWA7\n"
+        "OPJRXmUh8r0pgQHJcgxb2rWykDOOLSJ3cCY9IHcCs6fHMgocYKYossVYa6zmZgpV\n"
+        "C8tiCepgvvXdsgnyt3qqWApE/tqcp4Mtr5ivsYzjbnu8DBEt4a245sV/qHgAEz77\n"
+        "moB8gb8OiOttvhmrDNkDaNlD85fPlwJLEUTsO4YpgRpsr+Dy4+xle9DeylZ8PSHB\n"
+        "A5SMd2fS+AH2zDU4fjEJzk4XI4ztVlsOnX9fwPJGcgu6tEOBcNyRuod6wSqAkcdv\n"
+        "syLPHd+jRNKe+6wHopk=\n"
+        "-----END CERTIFICATE-----\n"
+    )
+
+
+def _update_args(dir: String, bundle: String) -> List[String]:
+    """An update whose download directory is not there, with `bundle` as its
+    CA bundle."""
+    return [
+        "--download-dir",
+        join(dir, "absent"),
+        "--coordinator-url",
+        "https://c.example.com",
+        "--ca-file",
+        "/c",
+        "--ca-bundle",
+        bundle.copy(),
+    ]
+
+
+def test_main_with_reaches_the_update_past_a_good_ca_bundle() raises:
+    """An update whose CA bundle holds a real certificate builds its client and
+    goes on to run, and ends with exit status 1 because its download directory
+    is not a directory, without any network."""
+    var dir = _scratch("update_roots")
+    var bundle = join(dir, "roots.pem")
+    write_file(bundle, _root_pem(), "write the bundle")
+    assert_equal(main_with(_update_args(dir, bundle)), 1)
+
+
+def test_main_with_refuses_a_ca_bundle_tls_cannot_read() raises:
+    """An update whose CA bundle names a certificate with nothing readable in
+    it ends with exit status 1 and makes no request."""
+    var dir = _scratch("update_bad_roots")
+    var bundle = join(dir, "bad.pem")
+    write_file(bundle, "-----BEGIN CERTIFICATE-----\nbm90IGEgY2VydA==\n-----END CERTIFICATE-----\n", "write the bundle")
+    assert_equal(main_with(_update_args(dir, bundle)), 1)
 
 
 def main() raises:

@@ -27,6 +27,7 @@ from hostkeeper_coordinator_update.fakes import (
 )
 from hostkeeper_coordinator_update.files import join, make_dir
 from hostkeeper_coordinator_update.ports import Probed
+from hostkeeper_coordinator_update.replace import StepError, prune
 
 
 def _rolled_back_text(extra: String) -> String:
@@ -238,6 +239,23 @@ def test_a_docker_error_while_waiting_rolls_back_instead_of_ending_the_run() rai
         marker.value(),
         "v0.1.219 did not become ready within 3 checks: the old container runs again\n",
     )
+
+
+# Proves: pruning a download directory that cannot be read is a release error, `read <dir>` followed by the reason, and removes nothing.
+def test_pruning_a_directory_that_cannot_be_read_is_a_release_error() raises:
+    var dir = join(test_tmpdir(), "cu-prune-missing")
+    var kind = -1
+    var got = String()
+    var floor = v("0.1.0")
+    try:
+        _ = prune(dir, floor)
+    except e:
+        kind = e.kind
+        got = String(e)
+    assert_equal(kind, StepError.RELEASE)
+    var want = "read " + dir + ": "
+    assert_true(got.startswith(want), got)
+    assert_true(got.byte_length() > want.byte_length(), got)
 
 
 def main() raises:

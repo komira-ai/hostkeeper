@@ -14,11 +14,34 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from json import JsonValue, parse_json_bytes
+
 from runtime_paths import test_tmpdir
+from supervisor import ChildSpec, run_with_timeout
+
+from hostkeeper_config import debug_str
 
 from hostkeeper_coordinator_update.contract import REPO
 from hostkeeper_coordinator_update.fakes_web import FakeWeb, head_of
-from hostkeeper_coordinator_update.files import join, make_dirs, make_dir, path_exists, read_text, write_file
+from hostkeeper_coordinator_update._posix import chmod_path
+from hostkeeper_coordinator_update.files import (
+    IoError,
+    file_sha256,
+    join,
+    list_names,
+    make_dir,
+    make_dirs,
+    meta,
+    move,
+    path_exists,
+    read_bytes,
+    read_text,
+    remove_tree,
+    sync_dir,
+    sync_file,
+    write_file,
+)
+from hostkeeper_coordinator_update.github import attestations_of, releases_of
 from hostkeeper_coordinator_update.ports import FetchError, Get, Head, PortError, Release, StoredAsset
 from hostkeeper_coordinator_update.public import (
     API_JSON,
@@ -299,6 +322,233 @@ def test_the_roots_are_the_ca_bundles_certificates() raises:
     assert_true(
         _roots_error(empty) == PortError("--ca-bundle " + empty, "no certificate could be read")
     )
+
+
+def _json(text: String) raises -> JsonValue:
+    var bytes = List[UInt8]()
+    var raw = text.as_bytes()
+    for i in range(len(raw)):
+        bytes.append(raw[i])
+    return parse_json_bytes(bytes)
+
+
+def _releases_why(text: String) raises -> String:
+    """The `why` of the refusal of the releases JSON `text` (its `what` is
+    asserted by the caller's table)."""
+    var parsed = _json(text)
+    try:
+        _ = releases_of(parsed, "GET releases")
+    except e:
+        assert_equal(e.what, "GET releases")
+        return e.why.copy()
+    raise Error("the releases were accepted: " + text)
+
+
+def test_a_release_list_names_each_field_that_is_missing_or_of_the_wrong_kind() raises:
+    """A releases reply that is not a list, or whose release or asset lacks a
+    field of its kind, is refused naming the request and the field."""
+    var head = '"tag_name":"v1","target_commitish":"c"'
+    assert_equal(_releases_why("{}"), "the reply is missing or not a list")
+    assert_equal(_releases_why('[{"tag_name":5}]'), "tag_name is missing or not a string")
+    assert_equal(
+        _releases_why("[{" + head + ',"draft":"no"}]'), "draft is missing or not true or false"
+    )
+    assert_equal(_releases_why("[{" + head + ',"draft":false}]'), "assets is missing or not a list")
+    assert_equal(
+        _releases_why("[{" + head + ',"draft":false,"assets":[{}]}]'), "name is missing or not a string"
+    )
+
+
+def test_an_asset_digest_is_read_only_from_sha256_text() raises:
+    """An asset's digest `sha256:<hex>` is read as its hex; any other text, or
+    a digest that is not text, gives none."""
+    var text = (
+        '[{"tag_name":"v1","target_commitish":"c","draft":true,"assets":['
+        '{"name":"a","digest":"sha256:abc123"},{"name":"b","digest":"md5:zz"},{"name":"c","digest":7}]}]'
+    )
+    var got = releases_of(_json(text), "GET releases")
+    assert_equal(len(got), 1)
+    assert_true(got[0].draft)
+    assert_equal(len(got[0].assets), 3)
+    assert_equal(got[0].assets[0].sha256.value(), "abc123")
+    assert_false(Bool(got[0].assets[1].sha256))
+    assert_false(Bool(got[0].assets[2].sha256))
+
+
+def _attestation_why(text: String) raises -> String:
+    var parsed = _json(text)
+    try:
+        _ = attestations_of(parsed, "gh attestation verify")
+    except e:
+        assert_equal(e.what, "gh attestation verify")
+        return e.why.copy()
+    raise Error("the attestations were accepted: " + text)
+
+
+def test_an_attestation_whose_signer_uri_is_not_a_github_workflow_ref_is_refused() raises:
+    """A certificate's `buildSignerURI` that lacks the GitHub prefix or the
+    `@<ref>` is refused with the URI quoted, and a reply that is not a list
+    is refused."""
+    var shape = " is not https://github.com/<workflow>@<ref>"
+    var uris = List[String]()
+    uris.append("https://example.com/o/r/.github/workflows/a.yml@refs/heads/main")
+    uris.append("https://github.com/o/r/a.yml")
+    for i in range(len(uris)):
+        var text = '[{"verificationResult":{"signature":{"certificate":{"buildSignerURI":"' + uris[i] + '"}}}}]'
+        assert_equal(_attestation_why(text), "buildSignerURI " + debug_str(uris[i]) + shape)
+    assert_equal(_attestation_why("[{}]"), "buildSignerURI is missing or not a string")
+    assert_equal(_attestation_why("{}"), "the reply is missing or not a list")
+
+
+def _ln(target: String, link: String) -> ChildSpec:
+    var spec = ChildSpec("/bin/ln")
+    spec.with_arg("-s")
+    spec.with_arg(target)
+    spec.with_arg(link)
+    return spec^
+
+
+def test_join_adds_one_slash_and_make_dirs_accepts_a_trailing_slash() raises:
+    """`join` does not double a slash the directory ends in, and `make_dirs`
+    of a path ending in a slash makes the directory and its parents."""
+    assert_equal(join("/a/", "b"), "/a/b")
+    assert_equal(join("/a", "b"), "/a/b")
+    var dir = join(_scratch("cu-files-slash"), "x/y/")
+    make_dirs(dir, "make " + dir)
+    assert_true(path_exists(join(dir, ".")))
+
+
+def test_a_failed_file_operation_names_the_operation_it_was() raises:
+    """Reading, hashing, listing, moving, syncing and `stat` of a path that is
+    not there each fail with an `IoError` naming the operation, as the caller
+    gave it."""
+    var dir = _scratch("cu-files-missing")
+    var gone = join(dir, "gone")
+    var got = IoError(String(), String())
+    try:
+        _ = meta(gone)
+    except e:
+        got = e.copy()
+    assert_equal(got.what, gone)
+    assert_true(got.why.byte_length() > 0)
+    got = IoError(String(), String())
+    try:
+        _ = read_bytes(gone)
+    except e:
+        got = e.copy()
+    assert_equal(got.what, "read " + gone)
+    assert_true(got.why.byte_length() > 0)
+    got = IoError(String(), String())
+    try:
+        _ = file_sha256(gone)
+    except e:
+        got = e.copy()
+    assert_equal(got.what, "read " + gone)
+    assert_true(got.why.byte_length() > 0)
+    got = IoError(String(), String())
+    try:
+        _ = list_names(gone, "list gone")
+    except e:
+        got = e.copy()
+    assert_equal(got.what, "list gone")
+    assert_true(got.why.byte_length() > 0)
+    got = IoError(String(), String())
+    try:
+        move(gone, join(dir, "elsewhere"), "move gone")
+    except e:
+        got = e.copy()
+    assert_equal(got.what, "move gone")
+    assert_true(got.why.byte_length() > 0)
+    got = IoError(String(), String())
+    try:
+        sync_file(gone)
+    except e:
+        got = e.copy()
+    assert_equal(got.what, gone)
+    assert_true(got.why.byte_length() > 0)
+    got = IoError(String(), String())
+    try:
+        sync_dir(gone)
+    except e:
+        got = e.copy()
+    assert_equal(got.what, gone)
+    assert_true(got.why.byte_length() > 0)
+
+
+def test_remove_tree_removes_a_link_and_never_what_it_points_to() raises:
+    """Removing a symbolic link removes the link and leaves its target
+    directory and the files in it."""
+    var dir = _scratch("cu-files-link")
+    var real = join(dir, "real")
+    make_dir(real, "make " + real)
+    var kept = join(real, "kept")
+    write_file(kept, "kept", "write kept")
+    var link = join(dir, "link")
+    var made = run_with_timeout(_ln(real, link), 60_000, 4096)
+    assert_equal(Int(made.exit.exit_code), 0)
+    remove_tree(link, "remove " + link)
+    assert_false(path_exists(link))
+    assert_equal(read_text(kept), "kept")
+
+
+def test_remove_tree_that_cannot_remove_a_file_names_what_it_was_removing() raises:
+    """A tree holding a file its directory does not let the owner remove fails
+    with the operation the caller named; for a user the mode does not stop
+    (root) the tree is removed."""
+    var dir = _scratch("cu-files-locked")
+    var outer = join(dir, "outer")
+    make_dir(outer, "make " + outer)
+    write_file(join(outer, "inner"), "inner", "write inner")
+    chmod_path(outer, 0o500)
+    var what = "remove the locked tree"
+    var got = IoError(String(), String())
+    var failed = False
+    try:
+        remove_tree(outer, what)
+    except e:
+        got = e.copy()
+        failed = True
+    if not failed:
+        # The mode did not stop this user (root): the tree is gone.
+        assert_false(path_exists(outer))
+        return
+    chmod_path(outer, 0o700)
+    assert_equal(got.what, what)
+    assert_true(got.why.byte_length() > 0)
+
+
+def _get_of(url: String) -> Get:
+    return Get(url.copy(), String(API_JSON), Optional[String](), Optional[UInt64]())
+
+
+def test_the_scripted_web_with_no_answer_left_fails_the_get() raises:
+    """A scripted web that has given every answer it had raises
+    `GET: no scripted answer is left`."""
+    var web = FakeWeb()
+    var got = PortError(String(), String())
+    try:
+        _ = web.get(_get_of("https://x.example.com/a"), Optional[String]())
+    except e:
+        got = e.copy()
+    assert_equal(got.what, "GET")
+    assert_equal(got.why, "no scripted answer is left")
+
+
+def test_the_scripted_web_refuses_to_overwrite_the_file_a_200_is_written_to() raises:
+    """A scripted 200 whose target file exists fails naming `write <path>`
+    and leaves the file as it was."""
+    var dir = _scratch("cu-fake-target")
+    var target = join(dir, "there")
+    write_file(target, "old", "write there")
+    var web = FakeWeb().then(head_of(200), "new")
+    var got = PortError(String(), String())
+    try:
+        _ = web.get(_get_of("https://x.example.com/a"), Optional[String](target))
+    except e:
+        got = e.copy()
+    assert_equal(got.what, "write " + target)
+    assert_true(got.why.byte_length() > 0)
+    assert_equal(read_text(target), "old")
 
 
 def main() raises:

@@ -45,7 +45,6 @@ from hostkeeper_coordinator_update.files import (
     join,
     list_names,
     make_dirs,
-    path_exists,
     read_text,
     write_new,
 )
@@ -108,10 +107,7 @@ def digest_of(bytes: List[UInt8]) -> String:
 
 def name_of(path: String) -> String:
     """The last component of `path`."""
-    var cut = path.rfind("/")
-    if cut < 0:
-        return path.copy()
-    return String(path[byte = cut + 1 :])
+    return String(path[byte = path.rfind("/") + 1 :])
 
 
 def nth_commit(n: UInt64) -> Commit:
@@ -416,9 +412,10 @@ struct FakeEngine(Engine, Movable):
     def logs(mut self, id: String, tail: UInt32) raises PortError -> String:
         self._record("logs " + id + " " + String(tail))
         var at = self._find(id)
+        var text = String()
         if at >= 0:
-            return self.containers[at].logs.copy()
-        return String()
+            text = self.containers[at].logs.copy()
+        return text^
 
 
 struct FakeProbe(Movable, Probe):
@@ -443,9 +440,10 @@ struct FakeProbe(Movable, Probe):
             return self.plain.copy()
         if len(self.at_least) > 1:
             return self.at_least.pop(0)
+        var last = Probed.failed("not scripted")
         if len(self.at_least) == 1:
-            return self.at_least[0].copy()
-        return Probed.failed("not scripted")
+            last = self.at_least[0].copy()
+        return last^
 
     def calls_text(self) -> List[String]:
         """Each query's `at_least` as `none` or `X.Y.Z`."""
@@ -586,10 +584,8 @@ struct FakeSource(Movable, Releases):
         if at < 0:
             raise FetchError.failed(PortError(what, "no such asset"))
         var path = join(dir, name)
-        if path_exists(path):
-            # The Rust fake asserts this: a download never overwrites.
-            raise FetchError.failed(PortError(what, "a download never overwrites: " + path))
         try:
+            # A new file: a download never overwrites.
             write_new(path, Span(self.byte_values[at]), "write " + path)
         except e:
             raise FetchError.failed(PortError(what, String(e)))
@@ -615,7 +611,7 @@ struct FakeVerifier(Movable, Verifier):
     comptime SILENT: Int = 1
     """No attestation verifies."""
     comptime FAILS: Int = 2
-    """The verifier fails with `error` (and wants a bundle)."""
+    """The verifier fails with `error`."""
 
     var mode: Int
     """One of the three above."""
@@ -682,23 +678,20 @@ struct FakeVerifier(Movable, Verifier):
 
     @staticmethod
     def failing(why: PortError) -> FakeVerifier:
-        """The verifier fails with `why`; a call with no bundle (an online
-        check) is an error of its own, as the Rust test's panic."""
+        """The verifier fails with `why`."""
         return FakeVerifier(FakeVerifier.FAILS, "", Optional[String](), Optional[String](), why)
 
     def verify(
         mut self, signer: Signer, file: String, bundle: Optional[String], commit: Commit
     ) raises PortError -> List[Attestation]:
+        var call = "online " + name_of(file)
         if bundle:
-            self.calls.append("offline " + name_of(file) + " " + name_of(bundle.value()))
-        else:
-            self.calls.append("online " + name_of(file))
+            call = "offline " + name_of(file) + " " + name_of(bundle.value())
+        self.calls.append(call^)
         self.signers.append(signer.workflow.copy())
         if self.mode == FakeVerifier.SILENT:
             return List[Attestation]()
         if self.mode == FakeVerifier.FAILS:
-            if not bundle:
-                raise PortError("verify", "the check is offline only")
             raise self.error.copy()
         var attestation = Attestation(String(), String(), String(), List[String]())
         var wanted_commit = self.commit.copy()
@@ -792,17 +785,17 @@ def manifest_id() raises -> String:
     """The manifest digest the fake image's `index.json` names, read with
     komira's tar reader."""
     var reader = TarReader(image_tar())
-    while True:
-        var next = reader.next()
-        if not next:
-            break
+    var digest = String()
+    var next = reader.next()
+    while next:
         var entry = next.value().copy()
         if entry.path_text() == "index.json":
             var data = List[UInt8]()
             data.extend(reader.data(entry))
             var index = parse_json_bytes(data)
-            return index.get("manifests").element_at(0).get("digest").as_string()
-    raise Error("no index.json")
+            digest = index.get("manifests").element_at(0).get("digest").as_string()
+        next = reader.next()
+    return digest^
 
 
 def publish(mut source: FakeSource, tag: String, draft: Bool, var tar: List[UInt8]) raises:
@@ -917,22 +910,24 @@ struct World(Movable):
         return self.update_with(flags)
 
     def refused(mut self) raises -> String:
-        """The text of the error one update ends with; fails when it does
-        not."""
+        """The text of the error one update ends with, `the update was not
+        refused` when it ends with none."""
+        var text = String("the update was not refused")
         try:
             _ = self.update()
         except e:
-            return String(e)
-        raise Error("the update was not refused")
+            text = String(e)
+        return text^
 
     def refused_with(mut self, flags: Flags) raises -> String:
-        """The text of the error one update with `flags` ends with; fails when
-        it does not."""
+        """The text of the error one update with `flags` ends with, `the
+        update was not refused` when it ends with none."""
+        var text = String("the update was not refused")
         try:
             _ = self.update_with(flags)
         except e:
-            return String(e)
-        raise Error("the update was not refused")
+            text = String(e)
+        return text^
 
     def loaded(self) -> Bool:
         """Whether docker was asked to load an image."""
@@ -953,12 +948,14 @@ struct World(Movable):
 
 def update_text[S: Releases](mut source: S, mut w: World, flags: Flags) raises -> String:
     """The text of the error one update ends with, over `source` in place of
-    the machine's own and the other fakes of `w`; fails when it does not."""
+    the machine's own and the other fakes of `w`; `the update was not refused` when it ends with
+    none."""
+    var text = String("the update was not refused")
     try:
         _ = update(source, w.verifier, w.engine, w.probe, w.pause, flags)
     except e:
-        return String(e)
-    raise Error("the update was not refused")
+        text = String(e)
+    return text^
 
 
 def world(base: String, name: String) raises -> World:

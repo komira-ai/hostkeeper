@@ -423,5 +423,94 @@ def test_the_version_probe_tells_a_missing_route_from_trouble() raises:
     )
 
 
+# Proves: a status tail that is a lone plus sign, empty, or above 65535 is no status, so the call fails with `curl printed no HTTP status`.
+def test_a_status_tail_that_is_not_a_u16_is_no_status() raises:
+    var dir = _scratch("badstatus")
+    var replies = List[FakeReply]()
+    replies.append(FakeReply.ended(True, bytes_of("x\n+"), List[UInt8]()))
+    replies.append(FakeReply.ended(True, bytes_of("x\n"), List[UInt8]()))
+    replies.append(FakeReply.ended(True, bytes_of("x\n70000"), List[UInt8]()))
+    var exec = FakeExec.answering(replies^)
+    var engine = Engine(exec.copy(), "curl", SOCKET, dir)
+    var head = "docker GET /containers/a/json: "
+    assert_equal(_container_error(engine, "a"), head + "curl printed no HTTP status")
+    assert_equal(_container_error(engine, "a"), head + "curl printed no HTTP status")
+    assert_equal(_container_error(engine, "a"), head + "curl printed no HTTP status")
+
+
+# Proves: a call after the script ran out is reported as a program that could not be started (`not scripted`).
+def test_a_call_past_the_script_cannot_be_started() raises:
+    var dir = _scratch("notscripted")
+    var exec = FakeExec.answering(List[FakeReply]())
+    var engine = Engine(exec.copy(), "curl", SOCKET, dir)
+    assert_equal(
+        _container_error(engine, "a"),
+        "docker GET /containers/a/json: curl could not be started: not scripted",
+    )
+
+
+# Proves: a request whose body file named `engine-request.json` cannot be read by the fake makes the program fail to start, and the engine reports it as such.
+def test_a_body_file_that_cannot_be_read_fails_the_start() raises:
+    var dir = _scratch("unreadable")
+    var exec = FakeExec.answering(List[FakeReply]())
+    var engine = Engine(exec.copy(), "curl", SOCKET, dir)
+    var tar = join(dir, "missing/engine-request.json")
+    var err = _load_error(engine, tar)
+    var want = "docker POST /images/load: curl could not be started: "
+    assert_true(err.startswith(want), err)
+    assert_true(err.byte_length() > want.byte_length(), err)
+
+
+# Proves: a load stream with CRLF line ends still reports an `error` line, without the carriage return.
+def test_a_load_stream_with_crlf_line_ends_reports_its_error_line() raises:
+    var dir = _scratch("crlf")
+    var replies = List[FakeReply]()
+    replies.append(FakeReply.says(200, '{"stream":"a"}\r\n{"error":"bad layer"}\r\n'))
+    var exec = FakeExec.answering(replies^)
+    var engine = Engine(exec.copy(), "curl", SOCKET, dir)
+    assert_equal(_load_error(engine, join(dir, "image.tar")), "docker POST /images/load: bad layer")
+
+
+# Proves: a create answer whose `Id` is not a string is an error saying the answer has no Id.
+def test_a_create_answer_with_a_non_string_id_has_no_id() raises:
+    var dir = _scratch("numid")
+    var replies = List[FakeReply]()
+    replies.append(FakeReply.says(201, '{"Id":5}'))
+    var exec = FakeExec.answering(replies^)
+    var engine = Engine(exec.copy(), "curl", SOCKET, dir)
+    assert_equal(
+        _create_error(engine, JsonValue.empty_object()),
+        "docker POST /containers/create?name=n: the answer has no Id",
+    )
+
+
+# Proves: a log stream shorter than one frame header comes back as it is.
+def test_a_log_stream_shorter_than_a_frame_header_comes_back_as_it_is() raises:
+    var dir = _scratch("shortlogs")
+    var short = _raw([1, 0, 0])
+    var replies = List[FakeReply]()
+    replies.append(FakeReply.says_bytes(200, short))
+    var exec = FakeExec.answering(replies^)
+    var engine = Engine(exec.copy(), "curl", SOCKET, dir)
+    assert_equal(engine.logs("abc", 5), _lossy(short))
+
+
+# Proves: a 200 answer of the version route whose body is not an object, has no `version`, or has a `version` that is not a string is a failure naming the body.
+def test_the_version_probe_refuses_a_body_without_a_string_version() raises:
+    var replies = List[FakeReply]()
+    replies.append(FakeReply.says(200, "[1]"))
+    replies.append(FakeReply.says(200, "{}"))
+    replies.append(FakeReply.says(200, '{"version":1}'))
+    var exec = FakeExec.answering(replies^)
+    var probe = Probing(exec.copy(), "curl", "https://c.example.com:8444", "/ca.pem")
+    var url = "GET https://c.example.com:8444/v1/version"
+    assert_equal(probe.version(Optional[Version]()), Probed.failed(url + ': no version in "[1]"'))
+    assert_equal(probe.version(Optional[Version]()), Probed.failed(url + ': no version in "{}"'))
+    assert_equal(
+        probe.version(Optional[Version]()),
+        Probed.failed(url + ': no version in "{\\"version\\":1}"'),
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
