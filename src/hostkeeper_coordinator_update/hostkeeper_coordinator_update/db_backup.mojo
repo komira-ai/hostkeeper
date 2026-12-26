@@ -141,7 +141,7 @@ struct DbBackupError(Copyable, Movable, Writable):
             writer.write(self.path, ": ", self.why)
 
 
-trait Dump(Movable):
+trait Dump(Movable, Deinitable):
     """What writes one dump into the file it is given: the existing, empty,
     owner-only file `partial`."""
 

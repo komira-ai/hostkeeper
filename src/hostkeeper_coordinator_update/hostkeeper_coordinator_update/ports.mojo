@@ -310,7 +310,7 @@ struct Answer(Movable):
     """The body of a 200 asked for in memory; empty otherwise."""
 
 
-trait Releases(Movable):
+trait Releases(Movable, Deinitable):
     """Where the update reads the published releases of a repository and
     their assets: reads only, of public release assets, with no token
     (`PublicReleases`)."""
@@ -327,7 +327,7 @@ trait Releases(Movable):
         ...
 
 
-trait Verifier(Movable):
+trait Verifier(Movable, Deinitable):
     """Verifies the attestations of a file offline, from a bundle file."""
 
     def verify(
@@ -339,7 +339,7 @@ trait Verifier(Movable):
         ...
 
 
-trait Engine(Movable):
+trait Engine(Movable, Deinitable):
     """What the program asks of Docker. Every method answers what it did or
     the error of the call; a container or image that is not there is none,
     not an error."""
@@ -383,7 +383,7 @@ trait Engine(Movable):
         ...
 
 
-trait Probe(Movable):
+trait Probe(Movable, Deinitable):
     """The coordinator's version route."""
 
     def version(mut self, at_least: Optional[Version]) -> Probed:
@@ -391,7 +391,7 @@ trait Probe(Movable):
         ...
 
 
-trait Pause(Movable):
+trait Pause(Movable, Deinitable):
     """What waits between two readiness checks."""
 
     def pause(mut self, secs: UInt64):
@@ -399,7 +399,7 @@ trait Pause(Movable):
         ...
 
 
-trait Exec(Movable):
+trait Exec(Movable, Deinitable):
     """Starts a program with arguments in the current directory and waits for
     it."""
 
@@ -408,7 +408,7 @@ trait Exec(Movable):
         ...
 
 
-trait ExecSealed(Movable):
+trait ExecSealed(Movable, Deinitable):
     """Starts a `Sealed` run and waits for it (the offline `gh`)."""
 
     def spawn_sealed(mut self, run: Sealed) raises -> Ran:
@@ -416,7 +416,7 @@ trait ExecSealed(Movable):
         ...
 
 
-trait FileTrust(Movable):
+trait FileTrust(Movable, Deinitable):
     """Whether a file may be believed without reading its content."""
 
     def check(mut self, path: String) -> Optional[String]:
@@ -424,7 +424,7 @@ trait FileTrust(Movable):
         ...
 
 
-trait Web(Movable):
+trait Web(Movable, Deinitable):
     """Sends a GET and follows its redirects."""
 
     def get(mut self, get: Get, to_file: Optional[String]) raises PortError -> Answer:

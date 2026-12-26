@@ -74,7 +74,7 @@ struct _Hop(Movable):
     """The body of a 200 asked for in memory."""
 
 
-struct ClientWeb[C: Connector & Movable & Deinitable](Web, Movable):
+struct ClientWeb[C: Connector](Web, Movable):
     """A `Web` over komira's `HttpClient` on the connector `C` (see the
     module)."""
 

@@ -78,7 +78,7 @@ comptime USLEEP_MAX: UInt32 = 999_999
 million microseconds or more."""
 
 
-trait Usleep(Movable):
+trait Usleep(Movable, Deinitable):
     """Where the pause sleeps: one usleep(3) call of `micros` microseconds."""
 
     def usleep(mut self, micros: UInt32):
@@ -102,10 +102,10 @@ struct SleepPause[U: Usleep](Movable, Pause):
     one second as two usleep calls (`USLEEP_MAX` and the one microsecond
     left), so a signal that wakes a call ends at most that second."""
 
-    var sleeper: U
+    var sleeper: Self.U
     """Where it sleeps: `LibcUsleep` on a host."""
 
-    def __init__(out self, var sleeper: U):
+    def __init__(out self, var sleeper: Self.U):
         self.sleeper = sleeper^
 
     def pause(mut self, secs: UInt64):

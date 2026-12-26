@@ -11,8 +11,7 @@
 # =============================================================================
 
 from std.os import listdir, lstat, mkdir, remove, rmdir, stat
-from std.os.path import exists, isdir, islink
-from std.pathlib import Path
+from std.os.path import exists, isdir, islink, realpath
 
 from crypto import Sha256, hex_lower_array_32
 from libc.posix_io import RawWriteFd, fsync_dir, fsync_path
@@ -273,12 +272,12 @@ def sync_dir(path: String) raises IoError:
 
 
 def absolute(path: String) raises IoError -> String:
-    """`path` made absolute against the working directory, without looking
-    at the filesystem."""
+    """`path` made absolute against the working directory (its real path);
+    `path` itself is not looked up."""
     if path.startswith("/"):
         return path.copy()
     try:
-        return join(String(Path.cwd()), path)
+        return join(realpath("."), path)
     except e:
         raise IoError(path, String(e))
 

@@ -666,7 +666,8 @@ def _trim_dot_slash(path: String) -> String:
     """`path` without any leading `./` (Rust's `trim_start_matches("./")`)."""
     var out = path.copy()
     while out.startswith("./"):
-        out = String(out[byte=2:])
+        var rest = String(out[byte=2:])
+        out = rest^
     return out^
 
 
@@ -707,7 +708,8 @@ def image_ids(tar: String) raises UpdateError -> ImageIds:
     )
     var blob = String(manifest)
     while blob.startswith("sha256:"):
-        blob = String(blob[byte=7:])
+        var rest = String(blob[byte=7:])
+        blob = rest^
     var manifest_json = files.json("blobs/sha256/" + blob)
     var config_path: List[String] = ["config", "digest"]
     var config = _digest_text(tar, json_path(manifest_json, config_path), "the manifest")

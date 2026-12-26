@@ -177,7 +177,7 @@ def _id_of(made: JsonValue) -> Optional[String]:
 struct CurlEngine[X: Exec & Copyable](Engine, Movable):
     """The Engine API through `curl --unix-socket`."""
 
-    var exec: X
+    var exec: Self.X
     """What starts curl (public: a test reads its fake's record)."""
     var curl: String
     """The program that is run, `curl` or a path."""
@@ -186,7 +186,7 @@ struct CurlEngine[X: Exec & Copyable](Engine, Movable):
     var scratch: String
     """The directory a JSON body is written to for the length of a request."""
 
-    def __init__(out self, exec: X, curl: String, socket: String, scratch: String):
+    def __init__(out self, exec: Self.X, curl: String, socket: String, scratch: String):
         """An engine that runs `curl` through `exec`, over the docker socket
         `socket`, writing request bodies in `scratch`."""
         self.exec = exec.copy()
@@ -273,7 +273,8 @@ struct CurlEngine[X: Exec & Copyable](Engine, Movable):
         for i in range(len(lines)):
             var line = String(lines[i])
             if line.endswith("\r"):
-                line = String(line[byte=: line.byte_length() - 1])
+                var cut = String(line[byte=: line.byte_length() - 1])
+                line = cut^
             var why = _error_line(line)
             if why:
                 raise PortError("docker POST /images/load", why.value())
@@ -370,7 +371,7 @@ struct CurlProbe[X: Exec & Copyable](Probe, Movable):
     """The coordinator's version route through `curl` over HTTPS, trusting the
     CA file alone."""
 
-    var exec: X
+    var exec: Self.X
     """What starts curl (public: a test reads its fake's record)."""
     var curl: String
     """The program that is run, `curl` or a path."""
@@ -379,7 +380,7 @@ struct CurlProbe[X: Exec & Copyable](Probe, Movable):
     var ca_file: String
     """The one file of certificates that are trusted."""
 
-    def __init__(out self, exec: X, curl: String, url: String, ca_file: String):
+    def __init__(out self, exec: Self.X, curl: String, url: String, ca_file: String):
         """A probe that runs `curl` through `exec` against `url`, trusting the
         certificates of `ca_file` alone."""
         self.exec = exec.copy()
