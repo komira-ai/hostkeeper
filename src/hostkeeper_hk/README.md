@@ -44,3 +44,55 @@ assert_true(command_help(make).startswith("hk widgets make: /hostkeeper.fixture.
 assert_true(is_endpoint("https://coordinator.example:8443"))
 assert_equal(json_string('say "hi"'), '"say \\"hi\\""')
 ```
+
+A command table of one's own, and a command line run in a `World` whose output and error streams are files:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from libc.at_calls import OpenFlags, at_cwd, openat
+from runtime_paths import test_tmpdir
+
+from hostkeeper_hk import (
+    PROGRAM, VERSION, Command, EnumValue, Field, FieldKind, Input, Label, Stop, World,
+    commands, run, service_help, top_help,
+)
+
+# One method, `hk lamps dim`, whose request has an enum field.
+var levels = List[EnumValue]()
+levels.append(EnumValue("low", "LEVEL_LOW", 1))
+levels.append(EnumValue("high", "LEVEL_HIGH", 2))
+var fields = List[Field]()
+fields.append(Field(
+    "level", "level", FieldKind.ENUM, "example.v1.Level", Label.SINGULAR, Input.FLAG, False, levels^,
+    "How bright.",
+))
+var table = List[Command]()
+table.append(Command(
+    "example.v1", "Lamps", "Dim", "/example.v1.Lamps/Dim", "lamps", "dim", "The lamps.", "Dims a lamp.",
+    "example.v1.DimRequest", "example.v1.DimResponse", fields^,
+))
+assert_true("lamps" in top_help(table, String(VERSION)))
+
+# `hk --version`, then `hk lamps` (a service with no method: its help on stderr, exit 2),
+# then `hk no-such-service` (a usage error, exit 2).
+var dir = test_tmpdir()
+var flags = OpenFlags.WRITE_ONLY | OpenFlags.CREATE | OpenFlags.TRUNCATE
+var out = openat(at_cwd(), dir + "/out", flags)
+var err = openat(at_cwd(), dir + "/err", flags)
+var world = World(
+    table.copy(), String(VERSION), "/dev/null", out.raw(), err.raw(), String(), UInt32(0), String(), String(),
+    String(),
+)
+assert_equal(run(world, ["--version"]), 0)
+assert_equal(run(world, ["lamps"]), 2)
+assert_equal(run(world, ["no-such-service"]), Stop.usage("").code)
+_ = out^
+_ = err^
+with open(dir + "/out", "r") as f:
+    assert_equal(f.read(), String(PROGRAM) + " " + String(VERSION) + "\n")
+with open(dir + "/err", "r") as f:
+    assert_equal(f.read(), service_help(table) + "\nhk: no service no-such-service; 'hk --help' lists them\n")
+
+# The program's own table: every RPC of the coordinator's JSON gateway.
+assert_true(len(commands()) > len(table))
+```

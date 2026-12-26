@@ -21,18 +21,6 @@ def bytes_of(text: String) -> List[UInt8]:
     return out^
 
 
-def append_text(mut out: List[UInt8], text: String):
-    """Appends the bytes of `text` to `out`."""
-    for b in text.as_bytes():
-        out.append(b)
-
-
-def append_bytes(mut out: List[UInt8], bytes: Span[UInt8, _]):
-    """Appends `bytes` to `out`."""
-    for b in bytes:
-        out.append(b)
-
-
 def slice_text(text: String, start: Int, end: Int) -> String:
     """The bytes `start` to `end` of `text`, clamped to it."""
     var b = text.as_bytes()

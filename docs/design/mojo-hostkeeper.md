@@ -3,7 +3,8 @@
 Status: **steps H0 and H5 of section 6.2 are in this repository (`src/hostkeeper_wire` and `examples/hello/mojo`,
 section 4), step H1's package (`src/hostkeeper_proto`, section 4, "What step H1 settled") and step H3's packages
 (`src/hostkeeper_config`, `src/hostkeeper_release` and the test-only `src/hostkeeper_testkit`, section 4, "What step
-H3 settled") and step H28's package and program (`src/hostkeeper_hk`, section 4, "What step H28 settled"); nothing else
+H3 settled") and step H28's package and program (`src/hostkeeper_hk` and the test-only `src/hostkeeper_hk_e2e`,
+section 4, "What step H28 settled"); nothing else
 on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
@@ -587,7 +588,10 @@ D12): `crates/hostkeeper-proto/src/ctl_mojo.rs` writes `commands*.mojo` from the
 `cargo test -p hostkeeper-hk --test cli mojo_table` holds the committed files to it. The help is held, byte for byte, to
 the Rust golden files (`crates/hostkeeper-hk/tests/golden`). The program `hk` (`//src/hostkeeper_hk:hk`) is an ordinary
 dynamic program, like the Mojo hello: komira's static programs (K60) refuse a closure with C libraries, and
-`http_client` reaches s2n and aws-lc. `http_client` dials TCP within its own fixed bound, so `--timeout-secs` bounds the
+`http_client` reaches s2n and aws-lc. The test-only package `src/hostkeeper_hk_e2e` runs that program as a child
+process: a package of its own, as komira's `komira_sql_shell_e2e` is, because a test of `hostkeeper_hk` that ran a
+program built from it would make the library depend on itself.
+`http_client` dials TCP within its own fixed bound, so `--timeout-secs` bounds the
 TLS handshake (at most a day, the longest budget komira's TLS connector takes) and the whole call, where the Rust `hk`
 bounds the TCP connect and the call. `http_client` dials IPv4 alone, so an endpoint that is an IPv6 address, or a name
 with no IPv4 address, is accepted as the Rust `hk` accepts it and then not answered; that waits for an IPv6 dial in
