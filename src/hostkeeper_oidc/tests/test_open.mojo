@@ -24,6 +24,7 @@ from hostkeeper_testkit import (
     good_claims,
     jwks_of,
     mint,
+    mint_with,
     test_keys,
     with_member,
     without_member,
@@ -191,10 +192,25 @@ def _the_other_rule(claim: String, var value: JsonValue, kind: Int, name: String
     assert_equal(judge.asked, 0)
 
 
-# Proves the rules that do not name the run hold in the open check: audience, event, runner and the signed times
-# (the judge is not asked of any), and a token with no `job_workflow_ref` is a missing claim. Catches an open check
-# that skips them.
+# Proves the rules that do not name the run hold in the open check: the signature, issuer, audience, event, runner and
+# the signed times (the judge is not asked of any, and nothing is spent), and a token with no `job_workflow_ref` is a
+# missing claim. Catches an open check that skips them, which would hand the judge a run no issuer vouched for.
 def test_the_other_rules_still_hold() raises:
+    _the_other_rule(
+        "iss", JsonValue.from_string(String(STATIC_ISSUER) + "/"), Refusal.ISSUER, "issuer", "iss does not match"
+    )
+    var signed = _verifier()
+    var not_asked = _Admit()
+    var header = JsonValue.empty_object()
+    header.set_member("alg", JsonValue.from_string("RS256"))
+    header.set_member("kid", JsonValue.from_string(test_keys()[0].kid))
+    var forged = mint_with(test_keys()[1], header, good_claims(STATIC_ISSUER, "forged"))
+    var bad = _open_refusal(signed, forged, not_asked)
+    assert_equal(bad.kind, Refusal.BAD_SIGNATURE)
+    assert_equal(bad.name(), "signature")
+    assert_equal(String(bad), "the signature does not hold")
+    assert_equal(not_asked.asked, 0)
+    assert_equal(signed.remembered(), 0)
     _the_other_rule("aud", JsonValue.from_string("elsewhere"), Refusal.AUDIENCE, "audience", "aud does not match")
     _the_other_rule(
         "event_name", JsonValue.from_string("pull_request"), Refusal.EVENT, "event", "event_name does not match"
