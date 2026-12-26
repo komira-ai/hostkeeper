@@ -33,24 +33,32 @@
   buildrules = git
   komira = git
 
+# buildrules main at the merge of komira-ai/buildrules#366, from which `buildrules//cli:buildrules` (farm.yml builds
+# it) builds where buildrules is an external cell, as here. It holds the commit komira moved to in
+# komira-ai/komira#2825, which gives every Mojo program and test compile of its `mojo_package` (komira's libraries,
+# such as komira//src/simd_ops) a fixed CPU: `--target-cpu x86-64-v3` on linux x86_64 and `apple-m1` on macOS arm64,
+# never the CPU of the worker that runs the compile, so a test built on one worker runs the same on any other. Its
+# Rust, Zig and C rules compile x86_64 code for the same level (its rules/isa.bzl, `DEFAULT_X86_64_LEVEL`).
 [external_cell_buildrules]
   git_origin = https://github.com/komira-ai/buildrules
-  commit_hash = e4921f02fb38a4bdd8b00b6bcc0c9329afb2575d
+  commit_hash = 51aa2c3ea4af06b5781f5c4914fa001ae6359f83
 
 # komira main at the commit below, which holds `json` (komira//src/json:json), `cli_flags` and
 # `hostkeeper_hook` (the Mojo hello, examples/hello/mojo), whose tools/build/mojo/cxx.bzl loads
 # under the buck2 release farm.yml installs, and whose `mojo_proto_library` takes `.proto` files of
 # another package, `module_names` and `messages_only` and builds its plugin with its own
 # `:komira_rust` beside buildrules' `:rust`, escapes a field named `class` and decodes
-# map<string, uint64> and map<string, uint32> (src/hostkeeper_proto), and whose `http_client` takes a
-# trust it is given (`TlsTrust`, from a PEM text or file: src/hostkeeper_hk).
+# map<string, uint64> and map<string, uint32> (src/hostkeeper_proto), whose `http_client` takes a
+# trust it is given (`TlsTrust`, from a PEM text or file: src/hostkeeper_hk), and whose `crypto` issues
+# certificates over aws-lc (PKCS#10, P-256 keys in PKCS#8 and SEC1, X.509 signing) and whose
+# `http_client` carries its K31 additions (src/hostkeeper_enrollment, src/hostkeeper_oidc).
 # komira's own .buckconfig pins buildrules at a later commit, whose engine tests name a cell that only
 # buildrules' own checkout has (`crates`), so `buildrules//cli` does not analyse from here; only the pin above is
 # read (buildrules is one cell, and the root's pin wins). A bump is one change: this line, and
 # toolchains/mojo_pins.bzl and mopm_pins.bzl from komira's tools/build/cells/toolchains/ at the new commit.
 [external_cell_komira]
   git_origin = https://github.com/komira-ai/komira.git
-  commit_hash = dc9c8e04582ae3018cde225bba8c26dcd9e587a2
+  commit_hash = 1294d3b5fe6290790c98bbf1825d14790d16d65c
 
 # The farm's linux x86_64 worker property set, for buildrules, which reads it from this (the root)
 # cell. In CI, komira's farm-connect action (.github/workflows/farm.yml) writes it under

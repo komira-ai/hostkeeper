@@ -8,3 +8,20 @@ cargo_package(
         "proto",
     ],
 )
+
+# The fixtures the Mojo package src/hostkeeper_enrollment reads in its tests (its `test_data`), exported by reference so
+# each stays at its path: tests/fixtures/ca holds the CA key and certificates and the requests the Rust crate wrote
+# (see its README), the others are requests of one RSA key and one P-256 key.
+[
+    export_file(
+        name = path,
+        src = path,
+        mode = "reference",
+        visibility = ["//src/hostkeeper_enrollment:"],
+    )
+    for path in [
+        "tests/fixtures/ca",
+        "tests/fixtures/rsa2048-csr.der",
+        "tests/fixtures/v1/p256-csr.der",
+    ]
+]
