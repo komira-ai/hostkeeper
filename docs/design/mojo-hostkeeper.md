@@ -4,7 +4,8 @@ Status: **steps H0 and H5 of section 6.2 are in this repository (`src/hostkeeper
 section 4), step H1's package (`src/hostkeeper_proto`, section 4, "What step H1 settled") and step H3's packages
 (`src/hostkeeper_config`, `src/hostkeeper_release` and the test-only `src/hostkeeper_testkit`, section 4, "What step
 H3 settled"), step H7's packages (`src/hostkeeper_enrollment`, the CA part, and `src/hostkeeper_oidc`, section 4,
-"What step H7 settled") and step H28's package and program (`src/hostkeeper_hk` and the test-only `src/hostkeeper_hk_e2e`,
+"What step H7 settled"), step H26's package and program (`src/hostkeeper_coordinator_update`, section 4, "What step H26
+settled") and step H28's package and program (`src/hostkeeper_hk` and the test-only `src/hostkeeper_hk_e2e`,
 section 4, "What step H28 settled"); nothing else
 on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
@@ -591,6 +592,20 @@ have no counterpart. Its production document getter is komira's `http_client` ov
 `Roots.System`, a given PEM file for `Roots.Given`), tested on loopback; a token header or payload with a key written
 twice is refused as not JSON (komira's `json` refuses duplicate keys, where serde keeps the last). Its tests' issuer (three RSA keys, their key set and tokens) is a module of the test-only
 `hostkeeper_testkit`.
+
+**What step H26 settled.** `src/hostkeeper_coordinator_update` ports the coordinator's updater
+(`crates/xtask/src/coordinator_update`, `src/bin/hostkeeper-coordinator-update.rs`) as it is on main, step for step,
+with its report lines and error texts word for word. `db-backup` (`crates/xtask/src/db_backup.rs`) is the program's
+second verb (open question 11). The program, `:hostkeeper_coordinator_update_bin`, is dynamic: K60's static link refuses
+a closure with C libraries, and this one has aws-lc and s2n (komira's `crypto` and `http_core`). A release keeps
+shipping the static Rust program and the units keep running it; the switch is a later step. The package keeps its own
+copy of the release contract's names, and a test reads them from `crates/xtask/src/release/contract.rs`. rename(2),
+chmod(2) and usleep(3) are the package's own external calls in one module, as komira's `log` declares rename(2): no
+std or komira function offers them. A child process (`curl`, `gh`, the dump command) runs through komira's
+`supervisor`, bounded in time and output where the Rust waits without a bound. The list and downloads from GitHub go
+over komira's `http_client`, trusting only `--ca-bundle`, with redirects followed by hand (at most five, https only).
+Where only a library's own message differs (an operating-system error, komira `json`'s parse message), the tests pin
+the Mojo text.
 
 **What step H28 settled.** komira is pinned at a later commit of its main, the first whose `http_client` takes a trust it
 is given (`TlsTrust`, K31); the buildrules pin stays where it was (komira's own is later, at a commit whose engine

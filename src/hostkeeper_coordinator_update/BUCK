@@ -1,0 +1,113 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
+
+# The coordinator's updater in Mojo (docs/design/mojo-hostkeeper.md, step H26): the port of
+# crates/xtask/src/coordinator_update and src/bin/hostkeeper-coordinator-update.rs, with `db-backup`
+# (crates/xtask/src/db_backup.rs) as its second verb (open question 11 of the page). It reads GitHub's public release
+# list over komira's `http_client`, checks the image tarball's sum with komira's `crypto` (aws-lc: Decision D15) and its
+# attestation offline with the pinned `gh`, reads the tarball with komira's `tar`, drives Docker with `curl` through
+# komira's `supervisor`, and reads its command line with komira's `cli_flags`. The Rust updater stays the one a release
+# ships: this package is built and tested here, and the switch is a later step.
+#
+# `buck2 build //src/hostkeeper_coordinator_update:hostkeeper_coordinator_update` runs every test of `test_srcs` and the
+# examples of README.md, and makes the package only once they all pass; `:hostkeeper_coordinator_update_bin` is the
+# program, whose `main` forwards to the package.
+mojo_library(
+    name = "hostkeeper_coordinator_update",
+    srcs = glob(["hostkeeper_coordinator_update/*.mojo"]),
+    # Nothing publishes this package: it is built into the program below.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: komira's `cli_flags`, `crypto`,
+    # `http_client`, `json`, `libc`, `supervisor` and `tar` with their closures (`async_rt`'s is most of it), and
+    # hostkeeper_config with its own, and komira's `runtime_paths`, whose scratch directory the README's example of an
+    # update runs in (README examples see `deps` only). One line per library, sorted.
+    deps = [
+        "komira//src/arrow:arrow",
+        "komira//src/arrow_ipc:arrow_ipc",
+        "komira//src/async_api:async_api",
+        "komira//src/async_rt:async_rt",
+        "komira//src/atomic_alias:atomic_alias",
+        "komira//src/awslc:awslc",
+        "komira//src/byte_buffer:byte_buffer",
+        "komira//src/cli_flags:cli_flags",
+        "komira//src/clock:clock",
+        "komira//src/column_kernels:column_kernels",
+        "komira//src/compression:compression",
+        "komira//src/containers:containers",
+        "komira//src/counters:counters",
+        "komira//src/crypto:crypto",
+        "komira//src/dynamic_filter:dynamic_filter",
+        "komira//src/encoding:encoding",
+        "komira//src/hashing:hashing",
+        "komira//src/host_probe:host_probe",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
+        "komira//src/join_assembly:join_assembly",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/log:log",
+        "komira//src/lz4:lz4",
+        "komira//src/metrics:metrics",
+        "komira//src/name_registry:name_registry",
+        "komira//src/net:net",
+        "komira//src/plan_expr:plan_expr",
+        "komira//src/plan_ir:plan_ir",
+        "komira//src/plan_stats:plan_stats",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/retry:retry",
+        "komira//src/runtime_paths:runtime_paths",
+        "komira//src/scalar_arithmetic:scalar_arithmetic",
+        "komira//src/scan_source:scan_source",
+        "komira//src/simd_ops:simd_ops",
+        "komira//src/spsc_ring:spsc_ring",
+        "komira//src/supervisor:supervisor",
+        "komira//src/sync:sync",
+        "komira//src/tar:tar",
+        "komira//src/toml:toml",
+        "komira//src/trace:trace",
+        "komira//src/zlib:zlib",
+        "//src/hostkeeper_config:hostkeeper_config",
+    ],
+    # The test that holds this package's copy of the release contract's names to xtask's own text, and the TLS
+    # fixtures of komira's http_core the test of the client's TLS roots handshakes with: each in its test's directory
+    # under golden/.
+    test_data = {
+        "tests/test_contract.mojo": {"golden/contract.rs": "//crates/xtask:src/release/contract.rs"},
+        "tests/test_tls_roots.mojo": {
+            "golden/leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+            "golden/leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/leaf_key.pem",
+            "golden/root_ca.pem": "komira//src/http_core:tests/fixtures/tls/root_ca.pem",
+            "golden/smoke_cert.pem": "komira//src/http_core:tests/fixtures/smoke_cert.pem",
+        },
+    },
+    test_srcs = [
+        "tests/test_cli.mojo",
+        "tests/test_contract.mojo",
+        "tests/test_db_backup.mojo",
+        "tests/test_engine.mojo",
+        "tests/test_flags.mojo",
+        "tests/test_https.mojo",
+        "tests/test_judge.mojo",
+        "tests/test_offline.mojo",
+        "tests/test_public.mojo",
+        "tests/test_rebase.mojo",
+        "tests/test_replace.mojo",
+        "tests/test_system.mojo",
+        "tests/test_tls_roots.mojo",
+        "tests/test_update.mojo",
+        "tests/test_update_release.mojo",
+        "tests/test_wait.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# The program `hostkeeper-coordinator-update`. Until the static link of komira's C libraries for musl (K60's step 2),
+# it is a dynamic glibc program with komira's libraries beside it, as the Mojo hello is; the release keeps shipping the
+# static Rust program.
+mojo_binary(
+    name = "hostkeeper_coordinator_update_bin",
+    srcs = ["main/hostkeeper_coordinator_update_main.mojo"],
+    main = "main/hostkeeper_coordinator_update_main.mojo",
+    deps = [":hostkeeper_coordinator_update"],
+    visibility = ["PUBLIC"],
+)
