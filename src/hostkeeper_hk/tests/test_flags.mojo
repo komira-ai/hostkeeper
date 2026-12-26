@@ -123,9 +123,10 @@ def test_the_target_of_a_call() raises:
     # URL with a path, or one with no CA to trust.
     _usage(["gadgets", "list", "--token-stdin"], "a call needs --endpoint")
     var bad: List[String] = [
-        "http://localhost", "https://", "https://host/path", "https://[]",
-        "https://[zz]", "https://host:", "https://host:123456", "https://host:8a",
-        "https://ho_st", "https://[::1", "https://host?x",
+        "http://localhost", "https://", "https://host.example/path", "https://[]",
+        "https://[zz]", "https://host.example:", "https://host.example:123456",
+        "https://host.example:8a", "https://ho_st", "https://[::1",
+        "https://host.example?x",
     ]
     for endpoint in bad:
         _usage(["gadgets", "list", "--endpoint", endpoint], "--endpoint takes https://<host>[:<port>]")
@@ -148,7 +149,7 @@ def test_an_endpoint_of_an_address_or_with_a_slash_is_one() raises:
     var dir = _dir()
     with open(dir + "/ca.pem", "w") as f:
         f.write("x")
-    var good: List[String] = ["https://[::1]:1", "https://h-1.example/", "https://h:65535"]
+    var good: List[String] = ["https://[::1]:1", "https://h-1.example/", "https://h.example:65535"]
     for endpoint in good:
         _usage(
             ["gadgets", "list", "--endpoint", endpoint, "--ca-file", dir + "/ca.pem"],

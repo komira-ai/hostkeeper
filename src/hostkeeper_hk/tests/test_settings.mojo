@@ -281,7 +281,7 @@ def test_the_usage_errors_of_settings() raises:
     var good = "https://localhost:1"
     var all: List[String] = ["settings", "init", "--endpoint", good, "--ca-file", home.ca(), "--token-file", home.token()]
     _usage(
-        home.hk(["settings", "init", "--endpoint", "http://x", "--ca-file", home.ca(), "--token-file", home.token()]),
+        home.hk(["settings", "init", "--endpoint", "http://x.example", "--ca-file", home.ca(), "--token-file", home.token()]),
         "--endpoint takes https://<host>[:<port>]",
     )
     ran = home.hk(all.copy())
@@ -298,8 +298,8 @@ def test_the_usage_errors_of_settings() raises:
     ran = run_in(home.dir, commands(), STAMP, all.copy())
     assert_equal(ran.stderr, "hk: hk settings init keeps its file under $HOME, which is not set\n")
     assert_equal(ran.code, 1)
-    ran = run_in(home.dir, commands(), STAMP, all.copy(), home=home.dir + "/missing/home", uid=geteuid())
-    assert_true(ran.stderr.startswith("hk: cannot make " + home.dir + "/missing/home/.hostkeeper: "), ran.stderr)
+    ran = run_in(home.dir, commands(), STAMP, all.copy(), home=home.dir + "/missing/house", uid=geteuid())
+    assert_true(ran.stderr.startswith("hk: cannot make " + home.dir + "/missing/house/.hostkeeper: "), ran.stderr)
     assert_equal(ran.code, 1)
     ran = home.hk(["settings", "-h"])
     assert_equal(ran.code, 0)

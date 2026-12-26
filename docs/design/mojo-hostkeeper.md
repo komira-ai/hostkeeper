@@ -571,8 +571,9 @@ release tests' fixtures (`support.rs`, `real.rs`) are the test-only package `src
 package names in `test_deps`.
 
 **What step H28 settled.** komira is pinned at a later commit of its main, the first whose `http_client` takes a trust it
-is given (`TlsTrust`, K31); its `.buckconfig` pins buildrules at a later commit too, and the buildrules pin above is
-that one, since the root's pin is the only one read; `mojo_pins.bzl` and `mopm_pins.bzl` are unchanged at that commit.
+is given (`TlsTrust`, K31); the buildrules pin stays where it was (komira's own is later, at a commit whose engine
+tests name a cell that only buildrules' checkout has), and `mojo_pins.bzl` and `mopm_pins.bzl` are unchanged at that
+commit.
 `src/hostkeeper_hk` ports the gateway calls of `crates/hostkeeper-hk` and `hk settings`: the command line at its three
 levels, the global and field flags with every usage error, the request body, the credential (a token file only its
 owner may read, stdin, or the GitHub Actions runner's ID token, which the program asks trusting komira's bundled public

@@ -240,7 +240,10 @@ pub fn mojo_files(
     let mut entry = String::from(HEADER);
     entry.push_str("\nfrom hostkeeper_hk.command import Command\n");
     for n in 1..=parts.len() {
-        let _ = writeln!(entry, "from hostkeeper_hk.{module}_{n} import add_{module}_{n}");
+        let _ = writeln!(
+            entry,
+            "from hostkeeper_hk.{module}_{n} import add_{module}_{n}"
+        );
     }
     let _ = write!(
         entry,

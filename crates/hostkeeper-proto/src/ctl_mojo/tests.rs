@@ -131,7 +131,11 @@ fn a_small_table_is_one_part_with_every_text_escaped() {
     );
     // The second command of a part has lists of its own.
     let two = mojo_files(&[SMALL[0], SMALL[0]], "two", "two").expect("written");
-    assert!(two[1].text.contains("    var fields_2 = List[Field]()\n    var values_2_1 = "));
+    assert!(
+        two[1]
+            .text
+            .contains("    var fields_2 = List[Field]()\n    var values_2_1 = ")
+    );
     assert!(two[1].text.contains(", fields_2^))\n"));
 }
 
@@ -179,13 +183,19 @@ fn every_kind_label_and_input_has_its_own_name() {
     assert_eq!(
         kinds,
         [
-            "DOUBLE", "FLOAT", "INT32", "INT64", "UINT32", "UINT64", "SINT32", "SINT64",
-            "FIXED32", "FIXED64", "SFIXED32", "SFIXED64", "BOOL", "STRING", "BYTES", "ENUM",
-            "MESSAGE", "BOOL", "MESSAGE"
+            "DOUBLE", "FLOAT", "INT32", "INT64", "UINT32", "UINT64", "SINT32", "SINT64", "FIXED32",
+            "FIXED64", "SFIXED32", "SFIXED64", "BOOL", "STRING", "BYTES", "ENUM", "MESSAGE",
+            "BOOL", "MESSAGE"
         ]
     );
-    assert!(part.contains("Label.OPTIONAL, Input.FLAG"));
-    assert!(part.contains("Label.MAP, Input.FLAG"));
+    let labels: Vec<&str> = part
+        .lines()
+        .filter_map(|line| line.split("Label.").nth(1))
+        .filter_map(|rest| rest.split(',').next())
+        .collect();
+    let mut wanted = vec!["SINGULAR"; KINDS.len()];
+    wanted.extend(["OPTIONAL", "MAP"]);
+    assert_eq!(labels, wanted);
 }
 
 /// Proves: a table longer than a part is cut between whole commands into parts of at most
@@ -218,7 +228,9 @@ fn a_long_table_is_cut_into_parts_of_whole_commands() {
     }
     assert_eq!(appended, 400);
 
-    let wide: Vec<Field> = (0..PART_LINES).map(|_| field("w", FieldKind::Bool)).collect();
+    let wide: Vec<Field> = (0..PART_LINES)
+        .map(|_| field("w", FieldKind::Bool))
+        .collect();
     let wide: &'static [Field] = Box::leak(wide.into_boxed_slice());
     let table = [command("", MANY), command("", wide), command("", MANY)];
     let files = mojo_files(&table, "wide", "wide").expect("the table is written");

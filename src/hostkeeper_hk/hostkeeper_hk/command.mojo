@@ -21,7 +21,7 @@
 
 struct FieldKind(Equatable, ImplicitlyCopyable, Movable):
     """The protobuf type of a field. A map field is a `MESSAGE` (its entry)
-    with `Label.MAP`."""
+    whose label is `MAP`."""
 
     var _value: Int
 
