@@ -161,9 +161,7 @@ def one_line(text: String) -> String:
     var out = String()
     var word = List[UInt8]()
     for b in text.as_bytes():
-        if b == UInt8(ord(" ")) or b == UInt8(ord("\t")) or b == UInt8(ord("\n")) or b == ord(
-            "\r"
-        ) or b == 0x0B or b == 0x0C:
+        if is_space(b) or b == 0x0B or b == 0x0C:
             if len(word) > 0:
                 if out.byte_length() > 0:
                     out += " "

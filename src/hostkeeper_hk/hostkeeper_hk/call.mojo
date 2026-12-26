@@ -192,7 +192,7 @@ def _oidc(w: World, audience: String, timeout: Int) raises Stop -> String:
     try:
         var answer = send(full, Request.get(request), roots, timeout, timeout)
         status = answer.status
-        body = answer.body^
+        body = answer.body.copy()
     except e:
         raise Stop.fail("the runner's token request failed (" + String(e) + ")")
     if status != 200:
@@ -266,7 +266,7 @@ def _older(
             timeout,
         )
         status = answer.status
-        body = answer.body^
+        body = answer.body.copy()
     except:
         return False
     var now = String()
@@ -374,7 +374,7 @@ def post(
             total,
         )
         status = answer.status
-        answer_body = answer.body^
+        answer_body = answer.body.copy()
     except e:
         raise Stop.fail("no answer from " + endpoint + " (" + String(e) + ")")
     if status == 200:
@@ -424,7 +424,7 @@ def exchange(
         total_secs(timeout, body.hold_text),
     )
     if not posted.refused:
-        return posted.body^
+        return posted.body.copy()
     raise said_refused(w, target[0], roots, timeout, posted.refused.value())
 
 

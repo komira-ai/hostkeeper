@@ -90,11 +90,14 @@ def dispatch(w: World, args: List[String]) raises Stop:
     var service = args[at]
     var tail = _rest(args, at + 1)
     if service == "ssh-proxy" or service == "ssh-revoke" or service == "ssh-status":
-        raise _not_here(w, globals^, service, tail, SSH_HELP)
+        _not_here(w, globals^, service, tail, SSH_HELP)
+        return
     if service == "xcode-push":
-        raise _not_here(w, globals^, service, tail, XCODE_PUSH_HELP)
+        _not_here(w, globals^, service, tail, XCODE_PUSH_HELP)
+        return
     if service == "tailnet-wait":
-        raise _not_here(w, globals^, service, tail, TAILNET_WAIT_HELP)
+        _not_here(w, globals^, service, tail, TAILNET_WAIT_HELP)
+        return
     if service == "settings":
         settings(w, globals^, tail)
         return
@@ -133,10 +136,12 @@ def dispatch(w: World, args: List[String]) raises Stop:
     elif service == "releases" and method == "wait":
         help = String()
     if help:
-        raise _not_here(w, globals^, service + " " + method, after, help.value())
+        _not_here(w, globals^, service + " " + method, after, help.value())
+        return
     if service == "ssh":
         # Not a method of the service `ssh`: a host id.
-        raise _not_here(w, globals^, service, _rest(tail, at), SSH_HELP)
+        _not_here(w, globals^, service, _rest(tail, at), SSH_HELP)
+        return
     raise Stop.usage(
         "the service "
         + service
@@ -152,10 +157,10 @@ def dispatch(w: World, args: List[String]) raises Stop:
 
 def _not_here(
     w: World, var globals: Globals, verb: String, args: List[String], help: String
-) raises Stop -> Stop:
+) raises Stop:
     """A verb of the Rust `hk` that this build does not have: its `--help`
     (until a `--`) when it has one, and its global flags checked; then the
-    refusal, by name, to raise."""
+    refusal, by name. It always raises."""
     var at = 0
     while at < len(args):
         var arg = args[at]
@@ -166,7 +171,7 @@ def _not_here(
             raise Stop.exit(0)
         var took = globals.take(args, at)
         at += took if took > 0 else 1
-    return Stop.fail(
+    raise Stop.fail(
         String(PROGRAM) + " " + verb + " is not in this build of " + String(PROGRAM)
     )
 
