@@ -160,7 +160,7 @@ def test_a_name_of_the_wrong_type_is_refused_with_the_type_it_is() raises:
     _parse_refused(head + "name = 5\n", "invalid type: integer `5`, expected a string")
     _parse_refused(head + "name = true\n", "invalid type: boolean `true`, expected a string")
     _parse_refused(head + "name = 1.5\n", "invalid type: floating point `1.5`, expected a string")
-    _parse_refused(head + "name = 1979-05-27\n", "invalid type: map, expected a string")
+    _parse_refused(head + "name = 2026-09-27\n", "invalid type: map, expected a string")
 
 
 # services_tests.rs `each_removed_key_is_refused_by_name`: the keys of an earlier build, then the table form of roles
@@ -202,7 +202,7 @@ def test_roles_that_are_not_a_list_of_names_are_refused_with_their_type() raises
         "roles = true",
         'roles = ["daemon", 3]',
         "roles = { daemon = 1 }",
-        "roles = 1979-05-27",
+        "roles = 2026-09-27",
     ]
     for i in range(len(kinds)):
         _invalid(
