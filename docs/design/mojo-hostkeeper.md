@@ -8,7 +8,8 @@ H3 settled"), step H7's packages (`src/hostkeeper_enrollment`, the CA part, and 
 "What step H7 settled"), step H26's package and program (`src/hostkeeper_coordinator_update`, section 4, "What step H26
 settled"), step H16's package (`src/hostkeeper_steps`, section 4, "What step H16
 settled") and step H28's package and program (`src/hostkeeper_hk` and the test-only `src/hostkeeper_hk_e2e`,
-section 4, "What step H28 settled"); nothing else
+section 4, "What step H28 settled") and step H6's package (`src/hostkeeper_decide`, section 4, "What step H6
+settled"); nothing else
 on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
@@ -651,6 +652,24 @@ TLS handshake (at most a day, the longest budget komira's TLS connector takes) a
 bounds the TCP connect and the call. `http_client` dials IPv4 alone, so an endpoint that is an IPv6 address, or a name
 with no IPv4 address, is accepted as the Rust `hk` accepts it and then not answered; that waits for an IPv6 dial in
 komira (K55). An error of a system call is said as Rust says an `io::Error`, `<strerror text> (os error <n>)`.
+
+**What step H6 settled.** `src/hostkeeper_decide` ports the decision (`decide`, `install_order`, `orderable`,
+`group_scope`) and the update plans (`stages`, `canary`, `bake`, `plan_memo`, and the parts of `rollouts` and
+`group_rollouts` that read where a plan stands) as they are on main, with every rule in the Rust order. It also holds,
+as plain data, the model they read: the fleet state with the effects of a heartbeat on the orders, the bakes and the
+deferrals (`fleet`, `fleet_orders`, `fleet_groups`, `defer`, `silent`, `failed_hosts`, `live`, `queue`), the services
+of the rollout file read with komira's `toml`, the desired state, the picks, the marks and holds, the moves and the halt
+scope. The rest of the fleet row (the views, the waits, the retries, autoretry and the shared store), the operator
+calls, the proto mapping, the ops store and the readers of files come with steps H8, H9 and H11; so does
+`group_decision_support`, which is a test rig. `plan_memo` is ported without its cache: it only saves work. A time is
+an `Int` count of seconds, which every `Duration` of this closure is, with the saturating arithmetic of the Rust kept
+explicitly. The Rust maps are sorted lists (`SMap`, `SSet`) that iterate in the order a `BTreeMap` does, not
+`containers`' `SortedMap`, whose capacity is fixed when it is made. The tests read the expected lines of
+`decide_golden_tests.rs` from that file, byte for byte, and replay the recorded sequences through
+`read_heartbeat`, `record_in` and `decide_in`. Every heartbeat answer recorded there is `nothing`, because a version
+set by the desired-state call keeps no release, so the replay holds only that side; the orders, stages, bakes, canaries
+and slots are held by the ported unit tests. A refusal of the rollout file or the desired state has the Rust text
+without the frame of line and column that the `toml` crate and serde put around it.
 
 **What step H16 settled.** The komira pin is step H2's: its commit holds everything this step stands on (K3's manual
 clock, K28's timed wait, K46's `hostkeeper_hook`, K57's `libc`), and `mojo_pins.bzl` and `mopm_pins.bzl` are unchanged.
