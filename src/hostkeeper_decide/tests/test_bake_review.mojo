@@ -11,7 +11,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from hostkeeper_wire import DeferredReport, Heartbeat, Reply, Token
 
-from hostkeeper_decide.consts import QUIET_START
+from hostkeeper_decide.consts import QUIET_START, SILENT_UPDATE_AFTER
 from hostkeeper_decide.decide_types import Decision, Gate, Skip
 from hostkeeper_decide.desired import Desired
 from hostkeeper_decide.fleet import Fleet
@@ -151,9 +151,10 @@ def test_an_unhealthy_host_at_the_desired_version_holds_baking() raises:
 
 
 def test_a_silent_pending_host_holds_its_slot() raises:
-    """A host whose promotion is pending holds its slot also when it goes silent, as an updating host and a failed one
-    do: the coordinator has no bound of its own on a promotion, and a dead host mid-promotion keeps the slot until it
-    is fixed."""
+    """A host whose promotion is pending holds its slot also when it goes silent, as an updating host does: the
+    coordinator has no bound of its own on a promotion, and a silent host mid-promotion keeps the slot while it has
+    been silent for less than `SILENT_UPDATE_AFTER`. At that bound its last word holds nothing and the slot is
+    free."""
     var s = _services("")
     var f = _fresh()
     _beats(f, "a", _pending("2.0"), 100)
@@ -165,6 +166,10 @@ def test_a_silent_pending_host_holds_its_slot() raises:
         _go(),
         "the default for the daemon role is two at a time",
     )
+    _beats(f, "b", beat("1.0"), 100 + SILENT_UPDATE_AFTER - 1)
+    assert_equal(_why_under(one, s, f, "b", 100 + SILENT_UPDATE_AFTER - 1), _gate(Gate.NO_SLOT), "a second before")
+    _beats(f, "b", beat("1.0"), 100 + SILENT_UPDATE_AFTER)
+    assert_equal(_why_under(one, s, f, "b", 100 + SILENT_UPDATE_AFTER), _go(), "at the bound")
 
 
 def _ask(s: Services, f: Fleet, want: String) raises -> Decision:

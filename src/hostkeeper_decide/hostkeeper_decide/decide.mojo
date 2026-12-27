@@ -22,9 +22,10 @@
 # before every numbered rule (`Gate.HELD`).
 #
 # The decision records nothing: the caller notes an order it returns with `Fleet.order` or `Fleet.order_uninstall`. An
-# update, an install and an uninstall go only as typed orders: the JSON reply carries no order (`reply_of`). A
-# `Gate` is a rule that is closed at this moment and opens by itself or when something changes; a `Skip` is a question
-# that does not apply. `decide_in` drops the reason; `decide_marked` is the only implementation of the rules.
+# update goes out as the JSON reply too (`reply_of` maps it to `Reply.update`); an install and an uninstall go only as
+# typed orders, and the JSON reply for them is nothing. A `Gate` is a rule that is closed at this moment and opens by
+# itself or when something changes; a `Skip` is a question that does not apply. `decide_in` drops the reason;
+# `decide_marked` is the only implementation of the rules.
 #
 # `decide_in` and `decide_why` hand over to `decide_marked`, which settles the service's membership, the move, the
 # uninstall intent and the desired state, then hands the host to `_order_or_hold` or `_uninstall`.

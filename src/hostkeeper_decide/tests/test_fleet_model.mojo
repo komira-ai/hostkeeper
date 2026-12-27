@@ -663,5 +663,64 @@ def test_a_node_runs_a_service_as_its_agent_when_it_announced_the_order_feature_
     assert_false(runs_itself(featured, "db"), "another service")
 
 
+def test_regroup_moves_the_host_in_its_node_and_every_record_of_it() raises:
+    """Proves: `regroup` puts the host in the new group in its node, in the record a service counts and in the record of
+    a service that no longer counts it, and leaves every other host and the other kind of record as they were. A host
+    with no node gets no node from it. Catches a regroup that misses the node or the outside records (the host then
+    reads as the old group to one rule and as the new one to another), or that moves a host it was not given."""
+    var f = Fleet(0, QUIET_START)
+    f.note_node(id("a"), Node("storage", Platform.LINUX_X86_64, AT))
+    f.record_named_in("web", id("a"), "storage", beat("1.0"), AT)
+    f.record_outside_in("db", id("a"), "storage", beat("1.0"), AT)
+    f.record_named_in("web", id("b"), "storage", beat("1.0"), AT)
+    f.record_named_in("web", id("c"), "storage", beat("1.0"), AT)
+    f.regroup(id("a"), "edge")
+    f.regroup(id("c"), "edge")
+    assert_equal(f.node(id("a")).value().role, "edge", "the node")
+    assert_equal(f.get_in("web", id("a")).value().role, "edge", "the counted record")
+    assert_false(Bool(f.get_in("db", id("a"))), "the outside record stays outside")
+    assert_equal(f.occupant("db", id("a")).value().role, "edge", "the outside record")
+    assert_equal(f.get_in("web", id("b")).value().role, "storage", "another host")
+    assert_false(Bool(f.node(id("c"))), "no node is made")
+    assert_equal(f.get_in("web", id("c")).value().role, "edge", "a host with records and no node")
+
+
+def test_set_quiet_replaces_the_quiet_window_from_the_same_start() raises:
+    """Proves: `started` is the start the fleet was made with, and `set_quiet` replaces how long the fleet is quiet
+    after that start, counted from the same start with the end exclusive. Catches a quiet window that keeps the old
+    length, is counted from the time it was set, or ends a second early or late."""
+    var f = Fleet(500, 30)
+    assert_equal(f.started(), 500)
+    assert_true(f.is_quiet(529))
+    assert_false(f.is_quiet(530))
+    f.set_quiet(100)
+    assert_equal(f.started(), 500, "the start is kept")
+    assert_true(f.is_quiet(530))
+    assert_true(f.is_quiet(599))
+    assert_false(f.is_quiet(600))
+    f.set_quiet(0)
+    assert_false(f.is_quiet(500), "no quiet window")
+
+
+def test_nodes_lists_every_host_with_its_node_in_id_order() raises:
+    """Proves: `nodes` gives each host with a node once, with that node, in id order whatever order they were heard in,
+    and a node heard again replaces the old one. A fleet with no node gives none. Catches a listing in the order heard,
+    a host listed twice, or an entry paired with another host's node."""
+    var f = Fleet(0, QUIET_START)
+    assert_equal(len(f.nodes()), 0)
+    f.note_node(id("b"), Node("storage", Platform.LINUX_X86_64, 7))
+    f.note_node(id("a"), Node("daemon", Platform.DARWIN_ARM64, 5))
+    f.note_node(id("b"), Node("frontend", Platform.LINUX_X86_64, 9))
+    var all = f.nodes()
+    assert_equal(len(all), 2)
+    assert_equal(all[0].id.as_str(), "a")
+    assert_equal(all[0].node.role, "daemon")
+    assert_equal(all[0].node.seen, 5)
+    assert_true(all[0].node.platform == Platform.DARWIN_ARM64)
+    assert_equal(all[1].id.as_str(), "b")
+    assert_equal(all[1].node.role, "frontend")
+    assert_equal(all[1].node.seen, 9)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

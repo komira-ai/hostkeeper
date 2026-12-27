@@ -57,6 +57,43 @@ why = decide_why(kbf_services(), wants, String(LEGACY), fleet(1000, current), id
 assert_equal(String(why), "skip up_to_date")
 ```
 
+Reading the inputs the decision takes: a rollout file, whose `stages` key is the plan `Plan.read` makes of the same
+stages; a desired state from its JSON body, which names its `min_up` and takes the default `max_updating` it leaves out;
+and the services of a host group, its listed packages first with the group's role and then a package leaving it, on no
+role and offered last:
+
+```mojo
+from std.testing import assert_equal, assert_true
+
+from hostkeeper_decide.desired import Desired
+from hostkeeper_decide.group_scope import GroupPolicy, GroupState, HostGroup, Leaving, group_services
+from hostkeeper_decide.plan import Plan, RawStage
+from hostkeeper_decide.services import Services
+from hostkeeper_decide.settings import Canary, GroupName
+
+var file = Services.parse('[[service]]\nname = "web"\nroles = ["daemon"]\nstages = [50, 100]\n')
+var web = file.get("web").value().copy()
+var stages = List[RawStage]()
+stages.append(RawStage.of_percent(50))
+stages.append(RawStage.of_percent(100))
+assert_true(web.plan == Plan.read(Optional[List[RawStage]](stages^), Optional[Canary]()))
+
+var want = Desired.parse('{"version": "2.0", "min_up": {"storage": 1, "frontend": 0}}')
+assert_equal(String(want.version.as_str()), "2.0")
+assert_equal(want.min_up.get("storage").value(), 1)
+
+var packages = List[String]()
+packages.append("web")
+var leaving = List[Leaving]()
+leaving.append(Leaving("old", UInt64(4)))
+var group = group_services(GroupName.parse("rack-a"), HostGroup(packages^, GroupPolicy()), file, GroupState(), leaving)
+assert_equal(len(group), 2)
+assert_true(group.get("web").value().roles.contains("rack-a"))
+assert_equal(group.get("web").value().priority, 1)
+assert_equal(len(group.get("old").value().roles), 0)
+assert_equal(group.get("old").value().priority, -4)
+```
+
 ## Build files
 
 `BUCK` builds the package with komira's `mojo_library` (komira is the git external cell `komira`, `.buckconfig`).

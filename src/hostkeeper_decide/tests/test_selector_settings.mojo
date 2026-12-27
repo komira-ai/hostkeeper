@@ -22,7 +22,9 @@ from hostkeeper_decide.settings import (
     FailedHosts,
     GroupName,
     GroupScope,
+    VersionScheme,
 )
+from hostkeeper_decide.testing import version
 
 
 def _roles(names: List[String]) -> SSet:
@@ -275,6 +277,38 @@ def test_plans_are_equal_when_their_stages_are() raises:
     assert_true(_plan([10, 100], none) != _plan([10, 90, 100], none))
     assert_true(_plan([100], none) != _plan([100], Optional[Canary](Canary(1))))
     assert_true(_plan([100], Optional[Canary](Canary(1))) == _plan([100], Optional[Canary](Canary(1))))
+
+
+# state_safety_digest_tests.rs `the_semver_scheme_reads_release_numbers_and_a_suffix_only`, with the 64-bit edge.
+def test_the_semver_scheme_reads_release_numbers_and_a_suffix_only() raises:
+    """Proves: `VersionScheme.SEMVER` reads a version made of release numbers (decimal, split by single dots, no
+    leading zero but `0` itself, each fitting 64 bits) that ends or goes on with `-`, `+` or `~`, and no other.
+    `18446744073709551615` is the largest number read and one more is refused. Catches the scheme reading a version it
+    would order by a guess: an empty number, a leading zero, a letter after the numbers, or a number past 64 bits."""
+    var good: List[String] = [
+        "1",
+        "0",
+        "1.0",
+        "0.1.10+g0123456789ab-8",
+        "1.2.3~rc1-1",
+        "7.0.0-1~deb12u1",
+        "20261021.1+git9ba38c2-2",
+        "18446744073709551615.0",
+    ]
+    for i in range(len(good)):
+        assert_true(VersionScheme.SEMVER.parses(version(good[i])), good[i])
+    var bad: List[String] = [
+        "1..2",
+        "1.",
+        "1.0a",
+        "01.2",
+        "1.02",
+        "00",
+        "99999999999999999999.0",
+        "18446744073709551616.0",
+    ]
+    for i in range(len(bad)):
+        assert_false(VersionScheme.SEMVER.parses(version(bad[i])), bad[i])
 
 
 def main() raises:
