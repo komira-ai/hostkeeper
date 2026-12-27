@@ -31,7 +31,7 @@
 from crypto import sha256
 from libc.unix_socket import unix_listen
 from runtime_paths import test_tmpdir
-from std.os import setenv, unsetenv
+from std.os import getenv, setenv, unsetenv
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_observe.command import MAX_STDOUT, ProcessRunner, child_env
@@ -176,14 +176,14 @@ def test_systemd_asks_for_the_state_and_restart_properties_of_one_unit() raises:
     assert_true(got == _unit(ActiveState.ACTIVE, "running", 4242))
     var calls = runner.calls()
     assert_equal(len(calls), 1)
-    var argv = calls[0][0].copy()
+    var argv = calls[0].argv.copy()
     assert_equal(len(argv), 5)
     assert_equal(argv[0], "systemctl")
     assert_equal(argv[1], "show")
     assert_equal(argv[2], SHOW_PROPERTIES)
     assert_equal(argv[3], "--")
     assert_equal(argv[4], UNIT)
-    assert_equal(Int(calls[0][1]), 5000)
+    assert_equal(Int(calls[0].deadline_ms), 5000)
     assert_equal(
         SHOW_PROPERTIES,
         "--property=ActiveState,SubState,MainPID,LoadState,NRestarts,Result,ExecMainCode,ExecMainStatus",
@@ -398,7 +398,11 @@ def test_the_real_runner_gives_its_child_none_of_the_service_managers_variables(
     var dir = _dir("runner_env")
     var printer = _script(dir, "prints", "exec /usr/bin/env")
     var names = _manager_only()
+    names.append(KEPT_NAME)
+    # What the process held under these names before is put back, in this test and not after it.
+    var before = List[String]()
     for i in range(len(names)):
+        before.append(getenv(names[i], ""))
         _ = setenv(names[i], "1", True)
     _ = setenv("NOTIFY_SOCKET", "@hostkeeper-test-notify", True)
     _ = setenv(KEPT_NAME, "kept", True)
@@ -411,8 +415,10 @@ def test_the_real_runner_gives_its_child_none_of_the_service_managers_variables(
     except e:
         failure = String(e)
     for i in range(len(names)):
-        _ = unsetenv(names[i])
-    _ = unsetenv(KEPT_NAME)
+        if before[i] == "":
+            _ = unsetenv(names[i])
+        else:
+            _ = setenv(names[i], before[i], True)
     assert_equal(failure, "")
     assert_equal(_code(out.exit_code), 0)
     var seen = List[String]()

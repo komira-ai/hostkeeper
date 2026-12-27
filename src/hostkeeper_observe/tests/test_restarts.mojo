@@ -20,6 +20,8 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from hostkeeper_config._text import same_optional
+
 from hostkeeper_proto.host_health import ServiceRestarts
 
 from hostkeeper_observe.error import ObserveError
@@ -318,7 +320,7 @@ def test_an_observation_carries_each_run_units_restarts_in_run_order() raises:
     rig.manager.set_state(B, _state(ActiveState.FAILED, "failed", None, limit))
     var stopped = rig.observer.observe(_tierstore(_two(A, B)), _deadline())
     assert_true(stopped.state == ServiceState.stopped())
-    assert_true(stopped.reason_token() == Optional[String]("stopped"))
+    assert_true(same_optional(stopped.reason_token(), Optional[String]("stopped")))
     var stopped_want = List[RunUnitRestarts]()
     stopped_want.append(_of(A, _restarts(5, "start-limit-hit", _code(1))))
     stopped_want.append(_of(B, _restarts(5, "start-limit-hit", _code(1))))
@@ -384,7 +386,7 @@ def _restarted_is(
     assert_equal(seen.count, count, what)
     assert_equal(seen.recent, recent, what)
     assert_equal(seen.last_result, last_result, what)
-    assert_true(seen.exit_status == exit_status, what)
+    assert_true(same_optional(seen.exit_status, exit_status), what)
 
 
 def _looping(unit: String, count: UInt32) -> List[RunUnitRestarts]:

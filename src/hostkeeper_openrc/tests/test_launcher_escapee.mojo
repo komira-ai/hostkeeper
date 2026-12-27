@@ -14,11 +14,15 @@
 # step; here the process that holds the pipes is the shell the helper started, and its pid is what `<ready>` holds, which is
 # the process the test checks is still there.
 #
+# The step runs with an empty environment, so the script gives the helper the test's library search path (the Mojo test
+# binary is not static, as the Rust one is) and runs it in the foreground: it ends at once, and the script says its exit code.
+#
 # The reader grace is 0, so the launcher ends the run at once when the leader has ended and its group is killed, and the test
 # asserts what the run gave and that the escapee is alive: no time is read or asserted.
 # =============================================================================
 
 from runtime_paths import test_tmpdir
+from std.os import getenv
 from std.sys import argv, exit
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -59,7 +63,9 @@ def test_a_descendant_that_left_the_group_holds_the_pipe_open_only_for_the_grace
     var exe = readlink("/proc/self/exe")
     var hook = rig.script(
         "hook",
-        "'"
+        "LD_LIBRARY_PATH='"
+        + getenv("LD_LIBRARY_PATH")
+        + "' '"
         + exe
         + "' "
         + _ESCAPEE
@@ -67,12 +73,14 @@ def test_a_descendant_that_left_the_group_holds_the_pipe_open_only_for_the_grace
         + hold
         + "' '"
         + ready
-        + "' &\nwhile [ ! -e '"
-        + ready
-        + "' ]; do :; done\necho leader-done",
+        + "'\necho \"leader-done $?\"",
     )
     var got = rig.launcher.run(step_call(hook, UNIT, secs(1000)))
     # The step ended, and the launcher did not wait for the pipe the escapee holds.
+    var said = String(exe)
+    for i in range(len(got.stderr_tail)):
+        said += " | " + got.stderr_tail[i]
+    assert_equal(got.last_line.or_else(String("(no last line)")), "leader-done 0", said)
     assert_equal(got.code.value(), 0)
     # The group's kill did not reach it.
     var escapee = pid_in(ready)

@@ -578,6 +578,9 @@ struct Orphan(Movable):
         var launch = Launch(ChildStdio(from_null.raw(), to_null.raw(), to_null.raw()))
         self._child = LaunchedChild()
         var pid = self._child.spawn(spec, launch)
+        # The two descriptors are used again here, so they stay open until the child has been started.
+        _ = from_null.raw()
+        _ = to_null.raw()
         if pid <= 0:
             raise Error("the script " + script + " did not start: " + String(Int(pid)))
 

@@ -26,6 +26,7 @@ from hostkeeper_observe.limits import Digest, digest_of, hex_digest
 from hostkeeper_observe.observe import (
     Current,
     HealthView,
+    RunUnitRestarts,
     Observation,
     ObserveOptions,
     ServiceInput,
@@ -441,7 +442,7 @@ def test_version_comes_from_the_record_and_the_hash_only_confirms_it() raises:
     other.expected.seal("tierstore", "1.5.0", _wrapper())
     var seen = other.observe(_tierstore(_some("1.5.0")))
     assert_true(seen.version.kind == VersionView.MISMATCH, String(seen))
-    assert_equal(seen.version.recorded, "1.5.0")
+    assert_equal(seen.version.version, "1.5.0")
 
     # No version in the step record: live, version unknown, nothing hashed.
     var none = _rig()

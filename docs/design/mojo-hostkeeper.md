@@ -7,9 +7,9 @@ H2 settled"), step H1's package (`src/hostkeeper_proto`, section 4, "What step H
 H3 settled"), step H7's packages (`src/hostkeeper_enrollment`, the CA part, and `src/hostkeeper_oidc`, section 4,
 "What step H7 settled"), step H26's package and program (`src/hostkeeper_coordinator_update`, section 4, "What step H26
 settled"), step H16's package (`src/hostkeeper_steps`, section 4, "What step H16
+settled"), step H19's packages (`src/hostkeeper_observe` and `src/hostkeeper_openrc`, section 4, "What step H19
 settled") and step H28's package and program (`src/hostkeeper_hk` and the test-only `src/hostkeeper_hk_e2e`,
-section 4, "What step H28 settled"); nothing else
-on this page is built.** The owner approved
+section 4, "What step H28 settled"); nothing else on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
 switches. Until then the Rust tree gets its normal work, and the Mojo port follows
@@ -668,6 +668,14 @@ parameter. `Finished` sits in the record's module, and the self-update's error i
 imports. The dead-man has no `spawn`, since komira has no thread handle at this commit: its caller gives it a thread.
 `at_start` only decides a hand-over; the daemon makes the `execve`. A directory entry whose name is not UTF-8 is refused
 with its directory by komira's `dir_walk`, where Rust's prune skips it; that one Rust case is not ported.
+
+**What step H19 settled.** The pin is H2's. `src/hostkeeper_observe` ports `crates/hostkeeper-observe`; `Ports` is
+four type parameters. The runner is komira's `run_with_timeout`: input closed at once, all output read (Rust stops at
+the cap), the process group killed at the deadline, and an environment left empty after the service manager's
+variables are dropped refused (komira reads it as the parent's). The health transport dials IPv4 alone (`[::1]` waits
+for K55) and tells errors apart by errno. `src/hostkeeper_openrc`'s launcher reads both streams in the loop that
+watches the step, with `SIGTERM` and `SIGKILL` on the injected clock. `Captured` and `StepLog` are `hostkeeper_steps`'
+`step_log`; `RcService`, whose ports are `hostkeeper_placed`'s (H17), comes with the daemon's adapters (H20).
 
 ## 5. The formats and the switch
 

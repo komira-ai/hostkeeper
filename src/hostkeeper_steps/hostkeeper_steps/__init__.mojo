@@ -10,6 +10,7 @@ Rust crate `hostkeeper-steps` (crates/hostkeeper-steps), module by module, each 
 - `layout`, `selfupdate`, `handover`, `bad`: the updater's own update (links, follow-on, settlement, hand-over, bad versions).
 - `prune`: pruning a package directory to the versions a host keeps.
 - `launcher`: `StepLauncher`, the port a step is run through, with the values it takes and gives.
+- `step_log`: `Captured`, `StepLog` and `NoLog`: what a launcher hands its log after each run.
 - `clock`, `capture`, `ceiling`, `reader`: `StepClock`, `BootId` and `Stamp`; the bounded tail of a hook's output; the prepare
   ceiling; `oldest_reader`.
 - `fakes`, `rig`: the test support: a clock that moves when told to, a launcher that plays a script, scratch directories, and

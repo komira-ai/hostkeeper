@@ -25,9 +25,9 @@ def _ring_of(text: String) -> Ring:
     return ring^
 
 
-def _captured(code: Optional[Int], out: String, err: String) -> Captured:
+def _captured(code: Optional[Int], text_out: String, text_err: String) -> Captured:
     """A capture of a program that ended with `code` after writing `out` and `err`."""
-    return Captured(code.copy(), _ring_of(out), _ring_of(err))
+    return Captured(code.copy(), _ring_of(text_out), _ring_of(text_err))
 
 
 struct _TapState(Movable):
@@ -82,8 +82,8 @@ struct _Caller[L: StepLog](Copyable, Movable):
     def __init__(out self, var log: Self.L):
         self.log = log^
 
-    def after_run(self, unit: String, code: Optional[Int], out: String, err: String):
-        self.log.log(unit, _captured(code, out, err))
+    def after_run(self, unit: String, code: Optional[Int], text_out: String, text_err: String):
+        self.log.log(unit, _captured(code, text_out, text_err))
 
 
 # Proves two captures are equal when their exit code and both streams are, and differ in any of the three: a code against no

@@ -195,17 +195,17 @@ def test_the_probe_reads_at_most_160_bytes_of_a_body_and_none_of_a_2xx() raises:
     assert_equal(long[1], MAX_REPLY_BYTES)
 
 
-def _early(case: Int, head: String) -> List[Chunk]:
-    """The chunks of case `case` of the body that ends early, after the status line `head`."""
-    if case == 0:
+def _early(which: Int, head: String) -> List[Chunk]:
+    """The chunks of the early-ending body numbered `which`, after the status line `head`."""
+    if which == 0:
         return _chunks2(_bytes(head), _bytes("not placea"))
-    if case == 1:
+    if which == 1:
         return _chunks3(_bytes(head), _bytes("not"), Chunk.fail(_etimedout()))
-    if case == 2:
+    if which == 2:
         return _chunks2(_bytes(head), Chunk.fail(_econnreset()))
-    if case == 3:
+    if which == 3:
         return _chunks1(_bytes(head))
-    if case == 4:
+    if which == 4:
         return _chunks3(_bytes(head), Chunk.fail(_eintr()), _bytes("again"))
     return _chunks2(_bytes("HTTP/1.1 503 Busy\r\nRetry-After: 5\r\n"), _bytes("body?"))
 

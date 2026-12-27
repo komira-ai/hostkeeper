@@ -12,6 +12,8 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from hostkeeper_config._text import same_optional
+
 from hostkeeper_hook import Step, Verdict
 from hostkeeper_proto.agent import Health
 
@@ -112,7 +114,7 @@ def _beat_is(seen: Observation, want: Int, version: Optional[String], what: Stri
     """The beat of `seen` has health `want` and version `version`."""
     var beat = beat_health(seen)
     assert_equal(beat[0].value, want, what)
-    assert_true(beat[1] == version, what)
+    assert_true(same_optional(beat[1], version), what)
 
 
 # Catches a hook's verdict standing in for the service: the same `Succeeded` record gives an unhealthy beat while the units
@@ -126,12 +128,12 @@ def test_a_hook_that_says_ok_while_the_service_is_down_never_bakes() raises:
     var down = _host(ActiveState.INACTIVE, UInt16(200)).observe(svc, _deadline())
     assert_true(down.state == ServiceState.stopped())
     _beat_is(down, Health.HEALTH_UNHEALTHY, v, "down")
-    assert_true(down.reason_token() == Optional[String]("stopped"))
+    assert_true(same_optional(down.reason_token(), Optional[String]("stopped")))
 
     var failing = _host(ActiveState.ACTIVE, UInt16(500)).observe(svc, _deadline())
     assert_true(failing.state == ServiceState.live())
     _beat_is(failing, Health.HEALTH_UNHEALTHY, v, "failing")
-    assert_true(failing.reason_token() == Optional[String]("status_non_2xx"))
+    assert_true(same_optional(failing.reason_token(), Optional[String]("status_non_2xx")))
 
     var serving = _host(ActiveState.ACTIVE, UInt16(200)).observe(svc, _deadline())
     _beat_is(serving, Health.HEALTH_HEALTHY, v, "serving")
@@ -181,7 +183,7 @@ def _case(
     if versioned:
         want_version = Optional[String]("1.5.0")
     _beat_is(seen, want, want_version, "case " + String(n) + ": " + String(seen))
-    assert_true(seen.reason_token() == token, "case " + String(n) + ": " + String(seen))
+    assert_true(same_optional(seen.reason_token(), token), "case " + String(n) + ": " + String(seen))
 
 
 # Catches any shape of observation mapped to the wrong `Health`, version or reason token.
@@ -348,9 +350,9 @@ def test_status_reports_the_reason_tokens_apart() raises:
     var unobserved = _observation(
         ServiceState.unobserved(UnobservedReason.PROC_ERROR, "x"), VersionView.not_live(), HealthView.not_probed()
     )
-    assert_true(stopped.reason_token() == Optional[String]("stopped"))
-    assert_true(mismatch.reason_token() == Optional[String]("version_mismatch"))
-    assert_true(unobserved.reason_token() == Optional[String]("unobserved"))
+    assert_true(same_optional(stopped.reason_token(), Optional[String]("stopped")))
+    assert_true(same_optional(mismatch.reason_token(), Optional[String]("version_mismatch")))
+    assert_true(same_optional(unobserved.reason_token(), Optional[String]("unobserved")))
     # All three are unhealthy in the beat: the token is what tells them apart.
     assert_equal(beat_health(stopped)[0].value, Health.HEALTH_UNHEALTHY)
     assert_equal(beat_health(mismatch)[0].value, Health.HEALTH_UNHEALTHY)

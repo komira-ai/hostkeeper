@@ -68,7 +68,12 @@ struct _Host(Movable):
     def init_script(self, service: String) raises -> String:
         """An init script of `service`."""
         var path = join(join(self.dir, "init.d"), service)
-        _put(path, "#!/sbin/openrc-run\n")
+        if service.byte_length() > 200:
+            # A file of the longest name a directory takes cannot be written through its temporary name (`<name>.tmp` is
+            # longer than any name); a link is as much an init script to the manager, which only looks that the name is there.
+            symlink("/sbin/openrc-run", path)
+        else:
+            _put(path, "#!/sbin/openrc-run\n")
         return path
 
     def options_dir(self, service: String) raises -> String:

@@ -307,12 +307,12 @@ def test_the_request_is_one_get_that_closes_the_connection() raises:
     assert_equal(Int(connected[0][1].read_ms), 2000)
 
 
-def _status(reply: String, status: Int, read: Int) raises:
-    """A peer that plays `reply` is read as `status`, with `read` bytes counted after the header block and none kept."""
+def _status(reply: String, status: Int, counted: Int) raises:
+    """A peer that plays `reply` is read as `status`, with `counted` bytes counted after the header block and none kept."""
     var peer = FakeConnect()
     peer.reply(_one(_bytes(reply)))
     var got = _get(HttpHealthClient(peer^), _url("http://127.0.0.1/"))
-    _is_reply(got, status, read, List[UInt8](), reply)
+    _is_reply(got, status, counted, List[UInt8](), reply)
 
 
 # Proves the code is read from an HTTP/1.x status line, and what follows the header block in the same read is counted, not

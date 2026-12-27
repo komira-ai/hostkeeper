@@ -8,7 +8,7 @@
 # How it works: `_ScriptRunner` is a `CommandRunner` that swaps the first word of the argv (`systemctl`) for the absolute path
 # of the script and calls the real `ProcessRunner`. The script takes the unit from the last word, counts its calls in
 # `<unit>.calls`, records its arguments in `<unit>.args`, and then answers from the files the test wrote: `<unit>.<n>` for
-# its n-th call when there is one, else `<unit>.steady`; with `<unit>.fail` present it exits 1; with a FIFO `<unit>.hang`
+# its n-th call when there is one, else `<unit>.steady`; with `<unit>.broken` present it exits 1; with a FIFO `<unit>.hang`
 # present it blocks reading it, which nobody writes, until the runner's deadline kills it. Nothing here depends on time: the
 # hang case passes because the script never ends, whatever the deadline.
 #
@@ -18,6 +18,8 @@
 
 from runtime_paths import test_tmpdir
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
+
+from hostkeeper_config._text import same_optional
 
 from hostkeeper_steps._sys import chmod, join, lstat, mkfifo, read_text, write_atomic
 from hostkeeper_steps.fakes import scratch
@@ -93,7 +95,7 @@ def _script_text(dir: String) -> String:
         + 'n=$((n + 1))\necho "$n" > "$dir/$unit.calls"\n'
         + 'for a; do echo "$a"; done > "$dir/$unit.args"\n'
         + 'if [ -p "$dir/$unit.hang" ]; then read line < "$dir/$unit.hang"; fi\n'
-        + 'if [ -f "$dir/$unit.fail" ]; then echo "systemctl exploded" >&2; exit 1; fi\n'
+        + 'if [ -f "$dir/$unit.broken" ]; then echo "systemctl exploded" >&2; exit 1; fi\n'
         + 'if [ -f "$dir/$unit.$n" ]; then cat "$dir/$unit.$n"; else cat "$dir/$unit.steady"; fi\n'
     )
 
@@ -236,7 +238,7 @@ def test_a_scripted_systemctl_gives_a_stopped_service() raises:
     )
     var seen = bench.observe_all()
     assert_true(seen.state == ServiceState.stopped(), String(seen))
-    assert_true(seen.reason_token() == Optional[String]("stopped"))
+    assert_true(same_optional(seen.reason_token(), Optional[String]("stopped")))
     assert_equal(len(seen.restarts), 2)
     assert_true(seen.restarts[1].restarts == UnitRestarts(UInt32(3), "exit-code", Optional[Int32](Int32(1))))
 
@@ -297,7 +299,7 @@ def test_a_scripted_systemctl_that_changes_between_the_reads_is_unobserved() rai
 # Catches: a failing systemctl read as a stopped or absent service.
 def test_a_scripted_systemctl_that_fails_is_unobserved() raises:
     var bench = _Bench("scripted_systemctl_fails", UInt64(5000))
-    _put(bench.dir, A + ".fail", "")
+    _put(bench.dir, A + ".broken", "")
     bench.answer(B, _standby())
     var state = bench.observe()
     assert_true(
