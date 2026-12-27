@@ -9,7 +9,7 @@
 #
 # The runner runs inside the daemon, the one root process of the host (docs/design/hostkeeper-design.md, 6.2). It asks
 # `hostkeeper_hook.next` what follows each step, it runs nothing that is not in a staged release it has checked against the
-# digest the updater verified, and a crash at any point leaves a record that `StepRunner.run` picks up: a step found `running`
+# digest the updater verified, and a crash at any point leaves a record that `StepRunner.run()` picks up: a step found `running`
 # has its unit stopped by name and is run again, a step found `done` is not.
 #
 # The daemon's own moves around the hook's steps, `current` and `previous` switched to the target immediately before `cutover`

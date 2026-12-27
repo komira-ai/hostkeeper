@@ -14,7 +14,7 @@
 #     `detail`, `deferrals`, `cause`, `stderr_tail`, `cause_stderr_tail`,
 #     `rollback_deferred`, `unbounded`, and the optional members of the small
 #     structs), `null` for every other `Option`; `record_to_pretty` is
-#     `serde_json::to_vec_pretty` (the bytes `RecordStore.save` writes),
+#     `serde_json::to_vec_pretty` (the bytes `RecordStore.save()` writes),
 #     `record_to_json` the compact `serde_json::to_string` a test pins;
 #   * reading: unknown members are ignored at every level, an `Option` that is
 #     absent or `null` is none, a member that is not an `Option` and has no
@@ -677,7 +677,7 @@ def record_from_value(value: JsonValue) raises JsonShape -> Record:
 
 
 def record_to_pretty(record: Record) raises -> List[UInt8]:
-    """The bytes `serde_json::to_vec_pretty` writes for the record: what `RecordStore.save` writes."""
+    """The bytes `serde_json::to_vec_pretty` writes for the record: what `RecordStore.save()` writes."""
     return to_pretty(record_to_value(record))
 
 

@@ -23,7 +23,7 @@
 #   * The text of a file that is not a list is komira's parse message, or serde's
 #     message for a derive (`missing field \`versions\``, `invalid type: ...`), as
 #     `_json` words them; only the file's path is part of what the tests pin.
-#   * `Shape.rest` (serde's flattened `Map<String, Value>`) is two lists, the keys
+#   * the `rest` of `Shape` (serde's flattened `Map<String, Value>`) is two lists, the keys
 #     in the order the file had them and their values; the write puts every key
 #     in byte order, as a `BTreeMap` writes it, and the object is written by hand
 #     (the text of `serde_json::Value::to_string`: compact, `write_json_string`

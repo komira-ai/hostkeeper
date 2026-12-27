@@ -54,7 +54,7 @@ Where the port differs from the Rust, a module's header says so. The decisions t
   imports).
 - Rust's `impl Layout` in `prune.rs` is free functions in `prune` taking the `Layout` (`prune_inputs`, `prune`,
   `prune_with`, `delete_version`).
-- `DeadMan` has no `spawn`: komira has no thread handle at this commit, so the daemon runs `DeadMan.run` on its dead-man lane
+- `DeadMan` has no `spawn`: komira has no thread handle at this commit, so the daemon runs `DeadMan.run()` on its dead-man lane
   and the tests run it with komira's `fork_join`.
 - `handover.at_start` only decides: it raises the start count durably and answers `AtStart.exec(binary, starts)`; the
   daemon makes the `execve` and calls `exec_failed` when it returns.
@@ -205,7 +205,8 @@ var rec = Record(
     Step.PREPARE,
     1,
     State.running(Stamp.now(clock), 600),
-    HookSel.NEW,
+    HookSel
+    .NEW,
     Progress(),
 )
 var store = RecordStore(dir)
@@ -276,7 +277,8 @@ var rec = Record(
     Step.CUTOVER,
     1,
     State.running(Stamp.now(clock), 600),
-    HookSel.NEW,
+    HookSel
+    .NEW,
     Progress(),
 )
 assert_true(resume_action(rec, False) == ResumeAction(ResumeAction.STOP_UNIT_AND_RERUN))

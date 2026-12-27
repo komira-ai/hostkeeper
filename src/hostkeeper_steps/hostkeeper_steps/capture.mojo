@@ -111,7 +111,7 @@ struct Ring(Copyable, Equatable, Movable):
         return not (self == other)
 
     def last_line(self) -> Optional[String]:
-        """The last line that is not blank, as `hostkeeper_hook::StepReport.read` picks it from the whole output (lines end at
+        """The last line that is not blank, as `hostkeeper_hook::StepReport.read()` picks it from the whole output (lines end at
         a line feed, a carriage return before it is dropped, a line is blank when it is only white space, bytes that are
         not UTF-8 are replaced). `None` when there is none, when it is longer than `LAST_LINE_MAX` bytes, or when it is the
         first kept line of a ring that dropped bytes, so that its beginning is lost."""

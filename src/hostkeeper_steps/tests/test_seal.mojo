@@ -243,7 +243,7 @@ def test_a_seal_that_is_not_one_is_unreadable() raises:
 
 
 def _refuses(tree: String, package: String, bad: String) raises:
-    """`Seal.new` of the two digests is refused as BadDigest of `bad`, with the Rust text."""
+    """`Seal.new()` of the two digests is refused as BadDigest of `bad`, with the Rust text."""
     try:
         _ = Seal.new(tree, package)
     except e:

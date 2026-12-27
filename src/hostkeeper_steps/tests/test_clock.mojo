@@ -295,7 +295,7 @@ def test_the_system_clock_answers_and_names_the_boot() raises:
 
 # Proves a Linux host's boot id is read from the kernel's UUID file: the host's
 # source names `/proc/sys/kernel/random/boot_id` (the reads themselves are proved on
-# scratch files through `ProcBootId.at`, as a unit test reads no file of the host).
+# scratch files through `ProcBootId.at()`, as a unit test reads no file of the host).
 # Catches a host source that reads another file, which would give every boot one id.
 def test_the_linux_host_names_its_boot_by_the_kernels_uuid() raises:
     assert_equal(ProcBootId.host().path(), "/proc/sys/kernel/random/boot_id")

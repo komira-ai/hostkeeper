@@ -11,9 +11,9 @@
 # decision of the world about a `verify` that is pending until it is cleaned up (`reply_with`) are one `RunHook`, `_Watch`, which
 # every runner of a scenario is given (the Rust hangs them on the one fake, which every runner shares); what it sees it notes
 # (`Notes`) and the test asserts after the run, as a hook cannot fail a test itself. The gate that stops at a point (or at none) is
-# `CrashGate.at` (`CrashGate.never` for none), the highest write number of the uninterrupted play is the gate's `before_writes`,
+# `CrashGate.at()` (`CrashGate.never()` for none), the highest write number of the uninterrupted play is the gate's `before_writes`,
 # and a step run twice for the same attempt and watcher is found by comparing the notes of the runs pairwise. A scenario's rigs
-# reuse one directory (`Rig.new` removes what an earlier one left), so a sweep does not leave a directory for each boundary.
+# reuse one directory (`Rig.new()` removes what an earlier one left), so a sweep does not leave a directory for each boundary.
 #
 # No fixture file is read.
 # =============================================================================

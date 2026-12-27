@@ -1,11 +1,11 @@
 # =============================================================================
 # test_capture.mojo -- what is kept of a hook's output: the last bytes of each
-# stream, and the last line of standard output read as `StepReport.read` reads
+# stream, and the last line of standard output read as `StepReport.read()` reads
 # it, within its bound.
 # =============================================================================
 #
 # The port of crates/hostkeeper-steps/tests/capture.rs. `Report::read` is komira's
-# `StepReport.read`. All the Rust tests are ported.
+# `StepReport.read()`. All the Rust tests are ported.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -160,7 +160,7 @@ def _check_sample(bytes: List[UInt8], want: Optional[String]) raises:
 # Proves the last line is read as the updater reads the whole output (blank lines
 # after it, a carriage return, bytes that are not UTF-8, no line at all): for each
 # sample the report of the kept line is the report of the whole text. Catches a last
-# line read differently from how `StepReport.read` reads the whole output.
+# line read differently from how `StepReport.read()` reads the whole output.
 def test_the_last_line_is_read_as_report_read_reads_the_output() raises:
     _check_sample(_b(""), None)
     _check_sample(_b("\n\n  \n\t\n"), None)

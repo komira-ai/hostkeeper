@@ -8,7 +8,7 @@
 # (staged from //crates/hostkeeper-steps:tests/fixtures/before-order-try).
 #
 # Changes from the Rust: the gate, the stopping points and the writes the store
-# counts are data (`CrashGate.at`, `file_at`, `calls`), not a closure over an atomic;
+# counts are data (`CrashGate.at()`, `file_at`, `calls`), not a closure over an atomic;
 # the JSON pins read a value with `record_json` where Rust reads it with serde; the
 # key-order-independent compare of a re-serialised fixture is a compare of its parsed
 # values' compact text (komira's `json` keeps the order of the members, and the

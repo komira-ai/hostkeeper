@@ -243,7 +243,7 @@ struct UpdateOrder(Copyable, Movable):
 
 
 struct RunError(Copyable, Equatable, Movable, Writable):
-    """Why the runner stopped without a verdict. The record says where it was; calling `StepRunner.run` again resumes."""
+    """Why the runner stopped without a verdict. The record says where it was; calling `StepRunner.run()` again resumes."""
 
     comptime RECORD: Int = 0
     """The record cannot be read or written (`#[error(transparent)]`)."""

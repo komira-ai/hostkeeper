@@ -19,7 +19,7 @@
 # record_detail.rs, kbf_tag.rs, deadman.rs and artifact.rs is in the test file of its module.
 #
 # Changes from the Rust: the gate that kills the updater at the first write that leaves a deferral on disk, which the Rust makes of a
-# closure reading the file, is a `CrashGate.at` the point of which the test finds first by playing the update once with a gate that
+# closure reading the file, is a `CrashGate.at()` the point of which the test finds first by playing the update once with a gate that
 # stops nowhere (`CrashGate.file_at` gives the record as it was durable at each point); the clock that asks the runner to abort
 # holds the `AbortHandle` the runner reads (`StepRunner.with_abort`) where the Rust holds the runner itself; the dead-man of the two
 # deadman.rs tests is called by the hook of the fake launcher at the moment the step runs (`RunHook.on_run`), as the Rust calls it

@@ -487,7 +487,7 @@ struct Progress(Copyable, Equatable, Movable):
         self.rollback_deferred = None
 
     def read_line(mut self, code: Optional[Int], last_line: Optional[String]) -> StepReport:
-        """The report of a step that exited with `code` (none when it was killed) and wrote `last_line` (`StepReport.read`),
+        """The report of a step that exited with `code` (none when it was killed) and wrote `last_line` (`StepReport.read()`),
         its `detail` kept (`keep_detail`) when the step did not succeed."""
         var text = String()
         if last_line:

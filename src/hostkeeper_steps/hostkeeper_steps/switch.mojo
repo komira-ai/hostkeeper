@@ -104,7 +104,7 @@ struct SwitchError(Copyable, Equatable, Movable, Writable):
 
 
 trait SwitchPort(Copyable, Deinitable, Movable):
-    """The daemon's switch of `current` and `previous` around the hook's steps: called with `Toward.TARGET` before each run of
+    """The daemon's switch of `current` and `previous` around the hook's steps: called with `TARGET` (a `Toward`) before each run of
     `cutover`, `Toward.BACK` before each run of `rollback` and `Toward.CONFIRMED` after a `cleanup` that succeeded, with the
     order. `SwitchError.failed` says why it could not switch: the step does not run (for `CONFIRMED`, the verdict is not
     written), and the runner stops with `RunError.switch`. `SwitchError.ended` is the step's own end: the hook is not run and

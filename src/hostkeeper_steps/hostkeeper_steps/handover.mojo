@@ -7,7 +7,7 @@
 #
 # A hand-over is the way a later release updates the updater: it stages the new
 # binary as `versions/<N>`, points the link `next` of the binary directory at it, and
-# only then writes the record as waiting for the restart into `N` (`AwaitingRestart.next`
+# only then writes the record as waiting for the restart into `N` (the `next` of `AwaitingRestart`
 # set, a start count of 0), and exits; `current` is not moved. The unit then starts the
 # binary `current` names, the old one. This module is what every binary's start reads
 # of it, before the daemon reads its configuration (`at_start`):
@@ -26,7 +26,7 @@
 #     (`exec_failed`). Nothing was switched, so nothing switches back, and no wait is
 #     left standing.
 #
-# A wait without `AwaitingRestart.next`, written the old way by a release that switched
+# A wait without the `next` of `AwaitingRestart`, written the old way by a release that switched
 # `current` first, is none of these: the start leaves it to the settlement, which settles
 # it as it always did. A record a newer binary wrote is never changed.
 #
@@ -130,7 +130,7 @@ struct AtStart(Copyable, Equatable, Movable, Writable):
 
 
 def pending(store: RecordStore) raises SelfUpdateError -> Optional[AwaitingRestart]:
-    """The hand-over the record of `store` waits for, when it waits for one: a wait that carries `AwaitingRestart.next`.
+    """The hand-over the record of `store` waits for, when it waits for one: a wait that carries the `next` of `AwaitingRestart`.
     Reads only; a record that is absent, newer, or waits the old way or not at all gives none."""
     var loaded: Loaded
     try:

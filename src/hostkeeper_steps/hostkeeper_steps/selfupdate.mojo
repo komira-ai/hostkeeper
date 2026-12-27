@@ -25,7 +25,7 @@
 # one finishes the switch (`previous` to the old `current`, then `current` to itself) and
 # confirms it `Succeeded`, and any other closes it `Failed` after the commit, of class
 # release, `REASON_SELF_UPDATE_FALLBACK`, and adds the version to the local list of bad
-# versions (`bad.mojo`). A wait without `AwaitingRestart.next`, the record shape of the
+# versions (`bad.mojo`). A wait without the `next` of `AwaitingRestart`, the record shape of the
 # releases before the hand-over, is settled by the same function: the new binary confirms
 # it when `current` names it, and any other binary closes it `Failed`.
 #
@@ -198,7 +198,7 @@ def follow_on(
     """The follow-on step of an update whose steps ended: when it succeeded and this updater (version `running`) is not
     `version`, hands over to the updater binary of the verified release `release` (docs/design/two-programs.md, 4.3):
     stages it as `version`, points the link `next` at it, and only then writes in the record of `store` that the update
-    waits for the restart (`AwaitingRestart`, `AwaitingRestart.next` set, a start count of 0). `current` is not moved: the
+    waits for the restart (`AwaitingRestart`, the `next` of `AwaitingRestart` set, a start count of 0). `current` is not moved: the
     unit starts the binary it names, which execs `next` while the count lasts (`handover.mojo`), and the new binary's start
     finishes the switch and confirms. When this updater already is `version`, the binary that runs is the new one, and an
     unfinished record of the update to it is finished `Succeeded` here.
@@ -294,7 +294,7 @@ def settle_with[
     - No update waits (`Settled.NOT_PENDING`): a link `next` of `layout` is removed (a hand-over that crashed between the
       link and the wait, or a confirmation between its write and the removal), and nothing else is written. A record a
       newer binary wrote is left as it is, and so is `next`.
-    - A hand-over waits (`AwaitingRestart.next` set, docs/design/two-programs.md, 4.3), and its version is `running`: the
+    - A hand-over waits (the `next` of `AwaitingRestart` set, docs/design/two-programs.md, 4.3), and its version is `running`: the
       switch is finished (`Layout.switch`: `previous` to the old `current`, then `current` to `running`, nothing when
       `current` names it already), then `before_confirm` runs, the record is rewritten `Succeeded` in one write, and only
       then is `next` removed (`Settled.CONFIRMED`). A crash at any point leaves the wait, and the next start of this binary

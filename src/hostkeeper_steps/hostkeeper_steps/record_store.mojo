@@ -26,7 +26,7 @@
 #     value after its last use, so the caller ends the hold with `_ = held^` where the
 #     Rust guard ends with its scope. The store's own operations lock and unlock in
 #     plain code, on every path, and so never depend on where a value is destroyed.
-#   * `RecordError.Io` carries the `IoError`, with its errno; the text of `Corrupt` is
+#   * the `Io` kind of `RecordError` carries the `IoError`, with its errno; the text of `Corrupt` is
 #     komira's parse message, or the missing member or wrong type serde names.
 # =============================================================================
 

@@ -13,7 +13,7 @@
 # The host of every case loads the record the Rust crate wrote, `golden/hand-over/record.json`
 # (and `golden/awaiting-restart/record.json` for the old way): the "hand-over cases of
 # handover.rs, with a Rust-written record" of the step. The crash cases go through the crash
-# gate of the record store (`CrashGate.at`).
+# gate of the record store (`CrashGate.at()`).
 #
 # The `before_confirm` closure of the Rust is a `BeforeConfirm`: `_Look` (looks at the links and
 # the record when the settlement calls it) and `_Stops` (returns an error).

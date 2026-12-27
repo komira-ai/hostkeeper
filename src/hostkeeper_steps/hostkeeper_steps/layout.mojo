@@ -35,7 +35,7 @@
 #     settlement calls the hand-over's step 3 (`handover.hand_over_failed`), which
 #     returns a `Settled` and raises a `SelfUpdateError`, and Mojo has no cyclic
 #     imports. `NEXT_LINK` is the Rust `handover::NEXT`, here for the same reason
-#     (`handover.NEXT` is the same text).
+#     (the `NEXT` of `handover` is the same text).
 #   * A path is a `String`. `stage_tree` compares the parent of the tree with the
 #     directory as text, where Rust compares path components: the two spellings of
 #     one directory (`a//b`, `a/b/`) are not the same here.
@@ -69,7 +69,7 @@ from hostkeeper_steps.record_store import RecordError
 from hostkeeper_steps.seal import Seal, read_seal
 
 comptime NEXT_LINK = "next"
-"""The link of the binary directory that names the binary a hand-over waits to start (`handover.NEXT`)."""
+"""The link of the binary directory that names the binary a hand-over waits to start (the `NEXT` of `handover`)."""
 
 comptime PACKAGE_AFFIX: Int = 10
 """What the longest name a package directory derives from a version adds to it: `.<version>.seal.tmp`, the seal
@@ -255,7 +255,7 @@ def _trusts(trusted: List[UInt32], uid: UInt32) -> Bool:
 
 
 struct Layout(Copyable, Movable):
-    """A directory of versions with a `current` and a `previous` link: the updater's own binaries (`Layout.new`) or the
+    """A directory of versions with a `current` and a `previous` link: the updater's own binaries (`Layout.new()`) or the
     unpacked versions of one package (`Layout.package`)."""
 
     var _dir: String
