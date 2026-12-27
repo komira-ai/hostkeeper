@@ -38,7 +38,11 @@ cargo_package(
         name = path,
         src = path,
         mode = "reference",
-        visibility = ["//src/hostkeeper_proto:"],
+        # src/hostkeeper_wire reads agent.proto in a test (its `test_data`): the bounds of the operator keys.
+        visibility = [
+            "//src/hostkeeper_proto:",
+            "//src/hostkeeper_wire:",
+        ],
     )
     for path in glob(
         ["proto/hostkeeper/**/*.proto"],

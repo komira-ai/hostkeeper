@@ -1,7 +1,8 @@
 # hostkeeper in Mojo: the package map, the threads, the build and the switch
 
 Status: **steps H0 and H5 of section 6.2 are in this repository (`src/hostkeeper_wire` and `examples/hello/mojo`,
-section 4), step H1's package (`src/hostkeeper_proto`, section 4, "What step H1 settled") and step H3's packages
+section 4), step H2's port of the rest of `crates/hostkeeper-wire` into `src/hostkeeper_wire` (section 4, "What step
+H2 settled"), step H1's package (`src/hostkeeper_proto`, section 4, "What step H1 settled") and step H3's packages
 (`src/hostkeeper_config`, `src/hostkeeper_release` and the test-only `src/hostkeeper_testkit`, section 4, "What step
 H3 settled"), step H7's packages (`src/hostkeeper_enrollment`, the CA part, and `src/hostkeeper_oidc`, section 4,
 "What step H7 settled"), step H26's package and program (`src/hostkeeper_coordinator_update`, section 4, "What step H26
@@ -506,6 +507,23 @@ package is `src/hostkeeper_wire`, seeded with the port of `crates/hostkeeper-wir
 is read and written with komira's `json`); step H2 ports the rest of the crate into it. The root `BUCK`'s `//:mojo` lists
 every Mojo package, and the farm lane (`farm.yml`) builds it beside `//:ci` on every pull request from a branch of this
 repository.
+
+**What step H2 settled.** komira is pinned at a later commit of its main, the first whose `libc` holds the trusted
+open (K57); `mojo_pins.bzl` and `mopm_pins.bzl` are unchanged at that commit. `src/hostkeeper_wire` holds every module
+of `crates/hostkeeper-wire`, with each Rust test ported. Its JSON is held both ways to one fixture,
+`crates/hostkeeper-wire/tests/fixtures/wire_json.txt`: the Rust test `tests/json_fixtures.rs` and the Mojo test
+`test_wire_fixtures.mojo` read each heartbeat, answer and reply in it and write the same bytes, refuse the same inputs,
+and drop the same facts in `read_heartbeat`. The Mojo test `test_recorded_json.mojo` also reads every heartbeat and
+answer of the coordinator's recorded sequences and its two answer goldens. An error the Rust crate words itself has the
+same words; where serde makes the error (a wrong JSON type, a missing or unknown field), the Mojo text is serde's words
+without its line and column, and the tests compare those by prefix, as the Rust tests do. serde's other spellings are read
+as serde reads them: a struct from a JSON array (its fields in their declared order, a missing one its default when it
+has one) and a unit variant from `{"variant":null}`. Rust's `BTreeMap`s of an answer and a
+heartbeat are sorted lists. The package has its own `{:?}` text for strings and lists, because the Rust crate depends on
+no other crate of this repository. A secret file is opened with komira's `open_trusted` and read up to the size the
+fstat of its descriptor gives; a read that fails after the open is `uncategorized error`, because Mojo's read gives no
+errno. A certificate's IP subjectAltNames are kept as their 4 or 16 bytes, and an error of komira's certificate parser
+follows the Rust prefix with komira's own words.
 
 **What step H5 settled.** komira is pinned at a later commit of its main, the first that holds `cli_flags` (K25) and
 `hostkeeper_hook` with its conformance harness (K26, K46); its Mojo and mopm pins are the same bytes as at H0's commit.

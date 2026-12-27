@@ -8,3 +8,13 @@ cargo_package(
         "//crates/hostkeeper-proto:proto",
     ],
 )
+
+# Read by the Mojo package src/hostkeeper_wire in its tests (its `test_data`); exported by reference, so it stays at
+# its path. The heartbeats, answers and replies of the JSON wire as this crate reads and writes them
+# (tests/json_fixtures.rs holds the crate to it; the Mojo tests hold the port to the same bytes).
+export_file(
+    name = "tests/fixtures/wire_json.txt",
+    src = "tests/fixtures/wire_json.txt",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
