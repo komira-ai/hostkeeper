@@ -232,6 +232,7 @@ filegroup(
         "//src/hostkeeper_config:hostkeeper_config",
         "//src/hostkeeper_coordinator_update:hostkeeper_coordinator_update",
         "//src/hostkeeper_coordinator_update:hostkeeper_coordinator_update_bin",
+        "//src/hostkeeper_decide:hostkeeper_decide",
         "//src/hostkeeper_enrollment:hostkeeper_enrollment",
         "//src/hostkeeper_hk:hk",
         "//src/hostkeeper_hk:hostkeeper_hk",

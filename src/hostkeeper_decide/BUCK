@@ -1,0 +1,66 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The decision of the update coordinator and its update plans, in Mojo (docs/design/mojo-hostkeeper.md, step H6): the
+# port of crates/hostkeeper-coordinator's `decide`, `install_order`, `orderable`, `stages`, `canary`, `bake`,
+# `plan_memo` and the pure model of `rollouts`, `group_rollouts` and `group_scope`, with the plain-data model the
+# decision reads (README.md lists the modules): the fleet state, the services of the rollout file, the desired state,
+# the picks, the marks and holds, the moves, the deferrals, the silence of a host, the live rollouts and the queue,
+# the failed hosts and the halt scope. A pure package: it reads no clock (a time is always an argument), opens no
+# socket and reads no file.
+#
+# `buck2 build //src/hostkeeper_decide:hostkeeper_decide` runs every test of `test_srcs` and the examples of
+# README.md, and makes the package only once they all pass.
+mojo_library(
+    name = "hostkeeper_decide",
+    srcs = glob(["hostkeeper_decide/*.mojo"]),
+    # Nothing publishes this package: it is built into the programs of this repository.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: the wire package, komira's `json` and
+    # `toml` (the rollout file) with the closure of the wire package's `crypto` (over aws-lc), `encoding` and `libc`.
+    deps = [
+        "//src/hostkeeper_wire:hostkeeper_wire",
+        "komira//src/awslc:awslc",
+        "komira//src/crypto:crypto",
+        "komira//src/encoding:encoding",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/toml:toml",
+    ],
+    # The files the tests read, at the same path in each test's directory: the rollout files of kbf's entry and
+    # tierstore's, which the builders of `hostkeeper_decide.testing` are held to; the calls kbf's coordinator answered,
+    # which the decision is replayed over; and the Rust file of the decision's golden tests, whose expected lines the
+    # Mojo tests compare against.
+    test_data = {
+        "tests/test_decide_golden.mojo": {
+            "fixtures/decide_golden_tests.rs": "//crates/hostkeeper-coordinator:src/decide_golden_tests.rs",
+        },
+        "tests/test_model.mojo": {
+            "fixtures/kbf.services.toml": "//crates/hostkeeper-coordinator:tests/fixtures/recorded/kbf.services.toml",
+            "fixtures/tierstore.services.toml": "//crates/hostkeeper-coordinator:tests/fixtures/recorded/tierstore.services.toml",
+        },
+        "tests/test_recorded_decide.mojo": {
+            "recorded/kbf.services.toml": "//crates/hostkeeper-coordinator:tests/fixtures/recorded/kbf.services.toml",
+            "recorded/sequences": "//crates/hostkeeper-coordinator:tests/fixtures/recorded/sequences",
+            "recorded/tierstore.services.toml": "//crates/hostkeeper-coordinator:tests/fixtures/recorded/tierstore.services.toml",
+        },
+    },
+    test_srcs = [
+        "tests/test_bake_canary.mojo",
+        "tests/test_bake_review.mojo",
+        "tests/test_decide.mojo",
+        "tests/test_decide_golden.mojo",
+        "tests/test_decide_groups.mojo",
+        "tests/test_decide_rules.mojo",
+        "tests/test_decide_why.mojo",
+        "tests/test_failed_hosts.mojo",
+        "tests/test_group_scope.mojo",
+        "tests/test_live.mojo",
+        "tests/test_live_converged.mojo",
+        "tests/test_model.mojo",
+        "tests/test_queue.mojo",
+        "tests/test_recorded_decide.mojo",
+        "tests/test_stages.mojo",
+        "tests/test_stages_edge.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
