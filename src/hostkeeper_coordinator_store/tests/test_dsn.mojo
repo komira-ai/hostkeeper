@@ -57,7 +57,7 @@ def _refused(text: String) raises -> DsnError:
 
 
 def _refused_read(path: String) raises -> DsnError:
-    """The refusal `Dsn.read` answers for the file at `path`; raises when it is read."""
+    """The refusal `Dsn`'s `read` answers for the file at `path`; raises when it is read."""
     var err = Optional[DsnError]()
     try:
         _ = Dsn.read(path)
@@ -290,7 +290,7 @@ def test_the_keyword_form_reads_as_tokio_postgres_reads_it() raises:
     unread.append("host=db password='open")  # an unterminated quote
     unread.append("host=db password='open\\")  # a quote ended by a backslash
     unread.append("host=db unknown=1")  # a key the client does not know
-    unread.append("postgres://u@db/x")  # a URL
+    unread.append("postgres://db.example/x")  # a URL
     for i in range(len(unread)):
         var err = _refused(unread[i])
         assert_true(err.kind == DsnErrorKind.MALFORMED)

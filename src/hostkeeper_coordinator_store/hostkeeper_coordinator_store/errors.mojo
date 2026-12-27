@@ -9,7 +9,7 @@
 # a file: errors_accounts.mojo (`AccountsError`, `TokenNameError`), errors_layout.mojo (`LayoutError`) and
 # errors_backend.mojo (`BackendError`, which holds all six, and `ops_of_backend`).
 #
-# Each Rust enum is a struct here: a `kind` (the `comptime` constant of the variant, `StoreError.IO`) and every field
+# Each Rust enum is a struct here: a `kind` (the `comptime` constant of the variant, `StoreError`'s `IO`) and every field
 # any variant has; a variant sets its own fields and leaves the others empty. The constructors are static methods
 # named after the variant (`StoreError.io(path, source)`). An error holding another error (`OpsError` over
 # `StoreError`, `BackendError` over all six) holds it as a field, set by the variant that holds it (`Io(#[from]

@@ -251,7 +251,7 @@ struct FailKind(Equatable, ImplicitlyCopyable, Movable):
 
 
 struct Fail(Copyable, Movable, Writable):
-    """Why a session could not be made: the client's error (`Fail.pg`: the text of komira's error, and whether its
+    """Why a session could not be made: the client's error (`Fail`'s `pg`: the text of komira's error, and whether its
     connection is now closed) or the server's answer the store refuses (`Fail.refused`: a setting, a schema)."""
 
     var kind: FailKind

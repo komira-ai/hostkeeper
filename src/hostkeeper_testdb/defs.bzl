@@ -11,7 +11,7 @@ load("@buildrules//rules/core:unpack.bzl", "UNPACK", "unpack_cmd")
 _MAX_OUTPUT = 160 * 1024 * 1024
 
 def _impl(ctx):
-    out = ctx.actions.declare_output(ctx.label.name, dir = True)
+    out = ctx.actions.declare_output("unpacked", dir = True)
     ctx.actions.run(
         unpack_cmd(ctx.label, ctx.attrs.unpack, ctx.attrs.archive[DefaultInfo].default_outputs[0], out, ctx.attrs.sha256, ctx.attrs.size_bytes, _MAX_OUTPUT, 1, "tar.gz"),
         category = "postgres_unpack",
