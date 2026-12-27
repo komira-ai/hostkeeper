@@ -115,6 +115,7 @@ mojo_library(
         "tests/test_selfupdate.mojo",
         "tests/test_selfupdate_activate.mojo",
         "tests/test_selfupdate_settle.mojo",
+        "tests/test_step_log.mojo",
         "tests/test_steps_gaps.mojo",
         "tests/test_switch.mojo",
         "tests/test_sys.mojo",
