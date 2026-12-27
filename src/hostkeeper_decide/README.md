@@ -57,7 +57,7 @@ why = decide_why(kbf_services(), wants, String(LEGACY), fleet(1000, current), id
 assert_equal(String(why), "skip up_to_date")
 ```
 
-Reading the inputs the decision takes: a rollout file, whose `stages` key is the plan `Plan.read` makes of the same
+Reading the inputs the decision takes: a rollout file, whose `stages` key is the plan `Plan`'s `read` makes of the same
 stages; a desired state from its JSON body, which names its `min_up` and takes the default `max_updating` it leaves out;
 and the services of a host group, its listed packages first with the group's role and then a package leaving it, on no
 role and offered last:
