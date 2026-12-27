@@ -496,15 +496,6 @@ struct Fleet(Copyable, Movable):
         var node = self._nodes.get(id.as_str())
         return Bool(node) and node.value().role == def_.scope.value().group.as_str()
 
-    def hosts_in(self, def_: ServiceDef) -> List[HostEntry]:
-        """The hosts `def_`'s service counts: of its group alone, for a service made for one."""
-        var out = List[HostEntry]()
-        var all = self.hosts_of(def_.name)
-        for i in range(len(all)):
-            if not def_.scope or all[i].host.role == def_.scope.value().group.as_str():
-                out.append(all[i].copy())
-        return out^
-
     def occupants_in(self, def_: ServiceDef) -> List[HostEntry]:
         """`occupants_of` for `def_`: the hosts of its group alone, for a service made for one."""
         var out = List[HostEntry]()

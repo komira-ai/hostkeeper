@@ -10,13 +10,12 @@
 # rest. A halt is checked first, so that a halted host is told nothing: not an order, and not the reason a version is
 # bad. What the Rust function reads of the ops store under one lock (the standing halt's scope, the generation issued,
 # the versions marked bad) is passed in.
-#
-# This module holds no decision logic yet: the body is a placeholder until the port.
 # =============================================================================
 
 from hostkeeper_wire import HostId, Version
 
-from hostkeeper_decide.decide_types import Decision, Skip
+from hostkeeper_decide.decide import decide_marked
+from hostkeeper_decide.decide_types import Decision, Gate
 from hostkeeper_decide.desired import Desired
 from hostkeeper_decide.fleet import Fleet
 from hostkeeper_decide.marks import HaltScope
@@ -38,5 +37,15 @@ def decide(
     """The decision for the host `id` about `service` at `now` under the halt of the service. `scope` is whom the
     standing halt holds (none: no halt stands), `issued` the generation of the halts this coordinator has issued for
     the service, `bad` the versions of the service marked bad, `wants` the desired state of every service by name."""
-    # placeholder until the port
-    return Decision.skip(Skip.NO_DESIRED)
+    var wanted = Optional[Version]()
+    var want = wants.get(service)
+    if want:
+        wanted = Optional[Version](want.value().version.copy())
+    if scope and scope.value().holds(wanted, id.as_str()):
+        return Decision.gate(Gate.HALTED)
+    var host = fleet.occupant(service, id)
+    if host and host.value().beat.local_halt:
+        if host.value().beat.local_halt.value().generation > issued:
+            return Decision.gate(Gate.STALE_HALT_HERE)
+        return Decision.gate(Gate.HALTED_HERE)
+    return decide_marked(services, wants, bad, service, fleet, id, now)

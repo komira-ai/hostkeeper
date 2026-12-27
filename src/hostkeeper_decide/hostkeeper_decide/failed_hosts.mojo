@@ -13,28 +13,30 @@
 # The `FailedHosts` type and `clears_by_itself` are `settings.mojo`'s. Mojo has no methods added to a type after it,
 # so the four reads of the plan (`View.failed`, `failed_holds`, `at_ceiling`, `in_canary`) are the functions here over
 # what they read of the plan, and the methods of `View` in `stages.mojo` call them.
-#
-# This module holds no decision logic yet: the bodies are placeholders until the port.
 # =============================================================================
 
+from hostkeeper_decide.consts import sat_sub
 from hostkeeper_decide.fleet import Fleet
 from hostkeeper_decide.plan import PlanStage
 from hostkeeper_decide.services import ServiceDef
-from hostkeeper_decide.stage_types import Member
+from hostkeeper_decide.settings import FailedHosts, clears_by_itself
+from hostkeeper_decide.stage_types import HostState, Member
 
 
 def continues(def_: ServiceDef) -> Bool:
     """Whether the plan of `def_` goes on past its failed hosts: a package of a host group whose `failed_hosts` is
     `FailedHosts.CONTINUE`."""
-    # placeholder until the port
-    return False
+    if not def_.scope:
+        return False
+    return def_.scope.value().failed_hosts == FailedHosts.CONTINUE
 
 
 def ceiling(def_: ServiceDef, hosts: Int) -> Optional[Int]:
     """The ceiling of the plan of `def_` over `hosts` eligible hosts: how many failed hosts stop it, under
     `FailedHosts.CONTINUE` (`rollback_after_failed`: the larger of its percent of the hosts, rounded up, and its
     `min_hosts`); none under `FailedHosts.STOP`, where one does."""
-    # placeholder until the port
+    if continues(def_):
+        return Optional[Int](def_.rollback_after_failed.hosts(hosts))
     return Optional[Int]()
 
 
@@ -42,34 +44,42 @@ def retrying(def_: ServiceDef, fleet: Fleet, members: List[Member]) -> Int:
     """How many of `members`, the plan of `def_`, failed for a reason they can clear by itself, in a plan that goes on
     past its failed hosts: the coordinator retries them, and they say nothing of the release, so they count for no
     ceiling. None under `FailedHosts.STOP`."""
-    # placeholder until the port
-    return 0
+    if not continues(def_):
+        return 0
+    var count = 0
+    for i in range(len(members)):
+        if members[i].state != HostState.FAILED:
+            continue
+        var host = fleet.get_in(def_.name, members[i].id)
+        if host and host.value().beat.last_update and clears_by_itself(host.value().beat.last_update.value()):
+            count += 1
+    return count
 
 
 def failed_count(members: List[Member]) -> Int:
     """How many of the plan's hosts failed the desired version (`View.failed`)."""
-    # placeholder until the port
-    return 0
+    var count = 0
+    for i in range(len(members)):
+        if members[i].state == HostState.FAILED:
+            count += 1
+    return count
 
 
 def in_canary(entered_stages: Int, stages: List[PlanStage]) -> Bool:
     """Whether the current stage is the canary: the plan has entered one stage (`entered_stages`, `View.current`) and
     that has no percent (`View.in_canary`)."""
-    # placeholder until the port
-    return False
+    return entered_stages == 1 and len(stages) > 0 and not stages[0].percent
 
 
 def at_ceiling(limit: Optional[Int], failed: Int, retried: Int) -> Bool:
     """Whether the plan goes on past its failed hosts (`limit`, `View.ceiling`, is some) and as many have failed as
     that ceiling, the `retried` ones the coordinator retries left out: no host is ordered that was not
     (`View.at_ceiling`)."""
-    # placeholder until the port
-    return False
+    return Bool(limit) and sat_sub(failed, retried) >= limit.value()
 
 
 def failed_holds(limit: Optional[Int], failed: Int, retried: Int, canary: Bool) -> Bool:
     """Whether the plan's failed hosts hold it, as an operator must resolve them: under `FailedHosts.STOP` any failed
     host does; under `FailedHosts.CONTINUE` one does while the canary is the current stage (`canary`), and so do as many
     as the ceiling `limit` (`View.failed_holds`)."""
-    # placeholder until the port
-    return False
+    return failed > 0 and (not limit or canary or at_ceiling(limit, failed, retried))

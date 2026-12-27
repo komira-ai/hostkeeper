@@ -6,7 +6,7 @@ The decision of the update coordinator and its update plans, in Mojo: the port o
 clock (a time is always an argument, a count of seconds since the coordinator started), opens no socket and reads
 no file.
 
-This part of the package holds the plain-data model the decision and the update plans read, one module for each
+The package holds the plain-data model the decision and the update plans read, one module for each
 part of the Rust coordinator, each module's header naming its Rust file:
 
 - `ordered.mojo`: the ordered maps and sets (`SMap`, `SSet`) the model keeps its state in, which iterate as Rust's
@@ -26,15 +26,40 @@ part of the Rust coordinator, each module's header naming its Rust file:
   (`Gate`, `Skip`, `Why`, `Decision`), the rules before the plan (`consider`), the order of installs in a host
   group, the update plan over the eligible hosts (`View`), which rollouts are live and how services queue, the gate
   the plan puts on an order, the definitions of a host group's packages, the halt and `decide_in`, `decide_why` and
-  `decide_marked`. The bodies of the decision's rules are placeholders (marked `# placeholder until the port`) until
-  the port; the data types are whole.
+  `decide_marked`.
 - `testing.mojo`: the builders the tests share, with `decide`, `decide_in`, `decide_why` and `decide_marked` over
   `native`; `_text.mojo`: Rust's `{:?}` of a name and the grammar of the short names, for this package alone.
+
+## An example
+
+The decision for a daemon of the recorded kbf service behind the desired version, and for one at it, asked 1000
+seconds after the coordinator started (the builders are `hostkeeper_decide.testing`'s, which give every host a build
+to install):
+
+```mojo
+from std.testing import assert_equal
+
+from hostkeeper_decide.desired import Desired
+from hostkeeper_decide.ordered import SMap
+from hostkeeper_decide.testing import HostSpec, LEGACY, beat, desired, decide_why, fleet, id, kbf_services
+
+var wants = SMap[Desired]()
+wants.put(String(LEGACY), desired("2.0", 0, 0))
+
+var behind = List[HostSpec]()
+behind.append(HostSpec("d1", "daemon", beat("1.0")))
+var why = decide_why(kbf_services(), wants, String(LEGACY), fleet(1000, behind), id("d1"), 1000)
+assert_equal(String(why), "update 2.0")
+
+var current = List[HostSpec]()
+current.append(HostSpec("d2", "daemon", beat("2.0")))
+why = decide_why(kbf_services(), wants, String(LEGACY), fleet(1000, current), id("d2"), 1000)
+assert_equal(String(why), "skip up_to_date")
+```
 
 ## Build files
 
 `BUCK` builds the package with komira's `mojo_library` (komira is the git external cell `komira`, `.buckconfig`).
 `buck2 build //src/hostkeeper_decide:hostkeeper_decide` runs every test of `tests/`, and makes the package only once
-they all pass; the farm lane builds it as part of `//:mojo` (`docs/farm.md`). The package holds no `coverage_held` yet:
-the tests of this part cover a few of its modules, and the file is added with the tests that bring the package to
-komira's 99% of its lines.
+they all pass; the farm lane builds it as part of `//:mojo` (`docs/farm.md`). `coverage_held` holds the package's line
+coverage at komira's 99%; branch coverage is not measured for this repository's packages.

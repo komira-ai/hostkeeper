@@ -11,15 +11,16 @@
 # desired version, a service at a version marked bad, and a plan held by its failed hosts order nothing until an
 # operator acts, so they never hold another service's rollout. `live_elsewhere`, which asks this of every other
 # service, is `queue.mojo`'s (it reads the cluster's entries).
-#
-# This module holds no decision logic yet: the bodies of `why_live` and `is_baking` are placeholders until the port.
 # =============================================================================
 
-from hostkeeper_wire import HostId
+from hostkeeper_wire import HostId, Outcome
 
+from hostkeeper_decide.consider import heard
 from hostkeeper_decide.desired import Desired
-from hostkeeper_decide.fleet import Fleet
+from hostkeeper_decide.fleet import Fleet, HostEntry
+from hostkeeper_decide.orderable import can_order
 from hostkeeper_decide.services import ServiceDef
+from hostkeeper_decide.stages import current
 
 
 @fieldwise_init
@@ -102,7 +103,50 @@ def why_live(def_: ServiceDef, want: Optional[Desired], fleet: Fleet, now: Int) 
     a plan under way that is neither halted nor at a version marked bad, nor held by its failed hosts, and has a host
     left that a rule before the plan's gate does not hold. The pairs a standing force orders are left out; a held
     host's promotion counts only while it is not held."""
-    # placeholder until the port
+    var service = def_.name
+    var occupants = List[HostEntry]()
+    var all = fleet.occupants_in(def_)
+    for i in range(len(all)):
+        if not fleet.is_forced_in(def_, all[i].id):
+            occupants.append(all[i].copy())
+    for i in range(len(occupants)):
+        if occupants[i].host.is_updating(now):
+            return Optional[Live](Live.of(LiveWhy.UPDATING, occupants[i].id.copy()))
+    for i in range(len(occupants)):
+        if occupants[i].host.is_promoting(now) and not fleet.is_held(service, occupants[i].id):
+            return Optional[Live](Live.of(LiveWhy.PROMOTION_PENDING, occupants[i].id.copy()))
+    var ordered = Optional[HostId]()
+    var unseen = fleet.ordered_unseen_in(def_, now)
+    for i in range(len(unseen)):
+        if not fleet.is_forced_in(def_, unseen[i]) and fleet.order_is_live(service, unseen[i], now):
+            if not ordered or unseen[i] < ordered.value():
+                ordered = Optional[HostId](unseen[i].copy())
+    for i in range(len(occupants)):
+        if fleet.order_is_live(service, occupants[i].id, now):
+            if not ordered or occupants[i].id < ordered.value():
+                ordered = Optional[HostId](occupants[i].id.copy())
+    if ordered:
+        return Optional[Live](Live.of(LiveWhy.ORDERED, ordered.take()))
+    if not want:
+        return Optional[Live]()
+    ref desired = want.value()
+    if fleet.is_stopped_in(def_, desired.version):
+        return Optional[Live]()
+    var view = current(def_, desired, fleet, now)
+    var baking = Optional[HostId]()
+    for i in range(len(view.members)):
+        ref member = view.members[i]
+        if fleet.in_maintenance(member.id) or not _is_baking(def_, desired, fleet, member.id, now):
+            continue
+        if not baking or member.id < baking.value():
+            baking = Optional[HostId](member.id.copy())
+    if baking:
+        return Optional[Live](Live.of(LiveWhy.BAKING, baking.take()))
+    # A plan under way whose every host left to order is held by a rule before the plan's gate (a host's own halt, the
+    # order of installs, a move) orders nobody: it is not live.
+    var under_way = view.under_way() and can_order(def_, desired, view, fleet, now)
+    if under_way and not view.failed_holds():
+        return Optional[Live](Live(LiveWhy.PLAN_UNDER_WAY, Optional[HostId]()))
     return Optional[Live]()
 
 
@@ -111,5 +155,15 @@ def _is_baking(def_: ServiceDef, want: Desired, fleet: Fleet, id: HostId, now: I
     bakes the desired version `want` for `why_live`: it runs `want`'s version and has not yet beaten healthy as often
     as the bake needs, its update to that version did not fail, and the coordinator saw it move there (one it first
     heard, after it started, already settled at the version, proves no update by its bake)."""
-    # placeholder until the port
-    return False
+    var host = heard(fleet, def_.name, id)
+    if not host:
+        return False
+    var failed = False
+    if host.value().beat.last_update:
+        ref report = host.value().beat.last_update.value()
+        failed = report.outcome == Outcome.FAILED and report.target == want.version
+    return (
+        not failed
+        and not fleet.found_at(def_.name, id, want.version)
+        and fleet.is_baking(def_.name, id, host.value(), want.version, def_.bake_beats, now)
+    )

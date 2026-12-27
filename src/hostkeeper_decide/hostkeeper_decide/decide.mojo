@@ -26,17 +26,22 @@
 # `Gate` is a rule that is closed at this moment and opens by itself or when something changes; a `Skip` is a question
 # that does not apply. `decide_in` drops the reason; `decide_marked` is the only implementation of the rules.
 #
-# `decide_in` and `decide_why` hand over to `decide_marked`; the bodies of `decide_marked` and of the two rule lists
-# it uses are placeholders until the port.
+# `decide_in` and `decide_why` hand over to `decide_marked`, which settles the service's membership, the move, the
+# uninstall intent and the desired state, then hands the host to `_order_or_hold` or `_uninstall`.
 # =============================================================================
 
-from hostkeeper_wire import HostId, Reply, Version
+from hostkeeper_wire import HostId, Outcome, Reply, Version
 
-from hostkeeper_decide.decide_types import Decision, Skip, reply_of
+from hostkeeper_decide.consider import consider
+from hostkeeper_decide.consts import INSTALL_FEATURE
+from hostkeeper_decide.decide_types import Decision, Gate, Skip, reply_of
 from hostkeeper_decide.desired import Desired
 from hostkeeper_decide.fleet import Fleet
+from hostkeeper_decide.host import Host
+from hostkeeper_decide.install_order import uninstall_waits, waits
 from hostkeeper_decide.ordered import SMap
 from hostkeeper_decide.services import ServiceDef, Services
+from hostkeeper_decide.stage_gate import gate, uninstall_gate
 
 
 def decide_in(
@@ -65,8 +70,24 @@ def decide_marked(
     now: Int,
 ) -> Decision:
     """`decide_why` for a service whose versions `bad` are marked bad: the only implementation of the rules."""
-    # placeholder until the port
-    return Decision.skip(Skip.NO_DESIRED)
+    var found = services.get(service)
+    if not found:
+        return Decision.skip(Skip.NOT_A_MEMBER)
+    ref def_ = found.value()
+    if def_.scope and fleet.holds_moving(id):
+        return Decision.gate(Gate.MOVING)
+    var excluded = fleet.is_excluded(service, id)
+    var member = not excluded and fleet.is_assigned(def_, id)
+    if not member and not excluded:
+        var order_id = fleet.uninstall_order(service, id)
+        if order_id:
+            return _uninstall(services, def_, wants, fleet, id, order_id.value(), now)
+    var want = wants.get(service)
+    if not want:
+        return Decision.skip(Skip.NO_DESIRED)
+    if not member:
+        return Decision.skip(Skip.NOT_A_MEMBER)
+    return _order_or_hold(services, def_, want.value(), wants, bad, fleet, id, now)
 
 
 def _order_or_hold(
@@ -82,8 +103,22 @@ def _order_or_hold(
     """The update or the install the host `id`, assigned `def_`, is told, or the first rule that holds it back: the
     rules before the plan (`consider`), a move whose uninstalls are not done, the order of installs, the plan's gate
     (not asked of a host admitted to the plan at this version), then the order, or `Skip.NO_DIGEST`."""
-    # placeholder until the port
-    return Decision.skip(Skip.NO_DESIRED)
+    var considered = consider(def_, want, bad, fleet, id, now)
+    if considered.hold:
+        return considered.hold.value().copy()
+    if def_.scope and fleet.is_moving(id) and fleet.uninstalls_pending(services, id):
+        return Decision.gate(Gate.MOVING)
+    if not considered.installed and waits(services, def_, wants, fleet, id, now):
+        return Decision.gate(Gate.INSTALL_ORDER)
+    # A host admitted to the plan at this version has its place: it goes past the gate.
+    var admitted_at = fleet.admitted_at(def_, id)
+    var admitted = Bool(admitted_at) and admitted_at.value() == want.version
+    var closed = gate(services, wants, def_, want, fleet, id, now)
+    if closed and not admitted:
+        return Decision.gate(closed.value())
+    if considered.order:
+        return considered.order.value().copy()
+    return Decision.skip(Skip.NO_DIGEST)
 
 
 def _uninstall(
@@ -99,5 +134,39 @@ def _uninstall(
     must still list the service, and the hold, the quiet start, the one thing at a time on the host, its failure or
     deferral of this uninstall (keyed by the version the host runs), an uninstall of a package of its group that goes
     before it and the other services' live rollouts hold it."""
-    # placeholder until the port
-    return Decision.skip(Skip.NO_DESIRED)
+    var service = def_.name
+    var host = Optional[Host]()
+    if fleet.lists(id, service):
+        host = fleet.occupant(service, id)
+    if not host:
+        return Decision.skip(Skip.NOT_A_MEMBER)
+    ref beat = host.value().beat
+    var failed = False
+    if beat.last_update:
+        ref report = beat.last_update.value()
+        if report.outcome == Outcome.FAILED and report.order_id:
+            failed = report.order_id.value().as_str() == order_id
+    if fleet.is_held(service, id):
+        return Decision.gate(Gate.HELD)
+    if fleet.is_quiet(now):
+        return Decision.gate(Gate.QUIET)
+    if beat.updating:
+        return Decision.gate(Gate.UPDATING)
+    if fleet.cordoned_for_repair(id):
+        return Decision.gate(Gate.CORDONED_FOR_REPAIR)
+    if fleet.is_busy_besides(service, id, now) or fleet.in_maintenance(id):
+        return Decision.gate(Gate.BUSY_ELSEWHERE)
+    if not fleet.announced(id, String(INSTALL_FEATURE)):
+        return Decision.skip(Skip.UNSUPPORTED)
+    if failed:
+        return Decision.skip(Skip.FAILED_HERE)
+    var until = fleet.deferred_until(service, id, beat.version, def_.defer_backoff)
+    if until and now < until.value():
+        return Decision.skip(Skip.DEFERRED)
+    if uninstall_waits(services, def_, fleet, id):
+        return Decision.gate(Gate.UNINSTALL_ORDER)
+    # A host admitted to its move has its place in the group: it goes past the gate.
+    var closed = uninstall_gate(services, wants, def_, fleet, id, now)
+    if closed and not fleet.is_admitted(id):
+        return Decision.gate(closed.value())
+    return Decision.uninstall(order_id, beat.version.copy())

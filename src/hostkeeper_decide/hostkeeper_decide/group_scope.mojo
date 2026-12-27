@@ -18,14 +18,12 @@
 # default plan, as `Policy::plan().unwrap_or_default()`), and `GroupState` (the group's minimum version of each package
 # and the repository set for each package). The `Basis`, the enrollment lookups and the cluster's entries of the
 # coordinator (`membership_of`, `desired_in`, `desired_for`, `cluster_entries`, `basis_of`) are the glue of a later
-# step. `GroupScope`, `GroupName` and `ServiceDef.group` are `settings.mojo`'s and `services.mojo`'s.
-#
-# This module holds no decision logic yet: the bodies are placeholders until the port.
+# step. `GroupScope`, `GroupName` and `ServiceDef`'s `group` are `settings.mojo`'s and `services.mojo`'s.
 # =============================================================================
 
 from hostkeeper_wire import Version
 
-from hostkeeper_decide.consts import MAX_COUNT
+from hostkeeper_decide.consts import DEFAULT_REPOSITORY, MAX_COUNT
 from hostkeeper_decide.ordered import SMap
 from hostkeeper_decide.plan import Plan
 from hostkeeper_decide.services import ServiceDef, Services
@@ -35,6 +33,7 @@ from hostkeeper_decide.settings import (
     FailedHosts,
     FailThreshold,
     GroupName,
+    GroupScope,
     Rollback,
 )
 
@@ -122,17 +121,41 @@ struct Leaving(Copyable, Movable):
         self.generation = generation
 
 
+comptime _INT32_MAX: Int = 2147483647
+
+
 def higher(a: Optional[Version], b: Optional[Version]) -> Optional[Version]:
     """The higher of two minimum versions, either of which may be absent."""
-    # placeholder until the port
-    return Optional[Version]()
+    if Bool(a) and Bool(b):
+        if a.value().at_least(b.value()):
+            return a.copy()
+        return b.copy()
+    if a:
+        return a.copy()
+    return b.copy()
 
 
 def repository_of(state: GroupState, file: Services, package: String) -> String:
     """The repository `package` comes from: the one set for it, else the one the rollout file `file` defines it with,
     else the default (`OpsState::repository_of`)."""
-    # placeholder until the port
-    return String()
+    var set = state.repositories.get(package)
+    if set:
+        return set.value()
+    var base = file.get(package)
+    if base:
+        return base.value().repository.copy()
+    return String(DEFAULT_REPOSITORY)
+
+
+def _scope_of(group: GroupName, listed: HostGroup) -> GroupScope:
+    """The scope a definition of `group` carries: what the group's policy says that no key of the definition does."""
+    return GroupScope(
+        group.copy(),
+        listed.policy.live_rollouts.copy(),
+        listed.policy.max_updating,
+        listed.policy.failed_hosts,
+        listed.policy.self_heal_paused,
+    )
 
 
 def def_of(
@@ -140,15 +163,38 @@ def def_of(
 ) -> ServiceDef:
     """The definition of `package` in `group`, listed at `place` in the group's list: the earlier in the list, the
     higher its priority (the length of the list less `place`, at most `Int32.MAX`)."""
-    # placeholder until the port
-    return ServiceDef(package, List[String]())
+    var base = file.get(package)
+    var roles = List[String]()
+    roles.append(group.as_str())
+    var def_ = ServiceDef(package, roles^)
+    ref policy = listed.policy
+    var base_min = Optional[Version]()
+    if base:
+        def_.version_scheme = base.value().version_scheme
+        base_min = base.value().min_version.copy()
+    var left = len(listed.packages) - place
+    if left > _INT32_MAX:
+        left = _INT32_MAX
+    def_.priority = left
+    def_.bake_beats = policy.bake_beats
+    def_.canary = policy.canary.copy()
+    def_.plan = policy.plan.copy()
+    def_.rollback = policy.rollback
+    def_.rollback_after_failed = policy.rollback_after_failed.copy()
+    def_.min_version = higher(base_min, state.min_versions.get(package))
+    def_.defer_backoff = policy.defer_backoff.copy()
+    def_.repository = repository_of(state, file, package)
+    def_.scope = Optional[GroupScope](_scope_of(group, listed))
+    return def_^
 
 
 def package_def(
     group: GroupName, listed: HostGroup, file: Services, state: GroupState, package: String
 ) -> Optional[ServiceDef]:
     """The definition of `package` in `group`, as `listed` holds it: none when `listed` does not list the package."""
-    # placeholder until the port
+    for place in range(len(listed.packages)):
+        if listed.packages[place] == package:
+            return Optional[ServiceDef](def_of(group, listed, file, state, package, place))
     return Optional[ServiceDef]()
 
 
@@ -157,10 +203,19 @@ def leaving_def(
 ) -> ServiceDef:
     """The definition of `package`, which the group lists no longer and a host has the uninstall intent of the
     generation `generation` for: it runs on no role, so no host is assigned it, and is offered after every package
-    the group lists, the intent of the lowest generation first (its priority is minus the generation, at least
-    `Int32.MIN`)."""
-    # placeholder until the port
-    return ServiceDef(package, List[String]())
+    the group lists, the intent of the lowest generation first (its priority is minus the generation, the generation
+    counted as at most `Int32.MAX`)."""
+    var base = file.get(package)
+    var def_ = ServiceDef(package, List[String]())
+    if base:
+        def_.version_scheme = base.value().version_scheme
+    var held = _INT32_MAX
+    if generation < UInt64(_INT32_MAX):
+        held = Int(generation)
+    def_.priority = -held
+    def_.repository = repository_of(state, file, package)
+    def_.scope = Optional[GroupScope](_scope_of(group, listed))
+    return def_^
 
 
 def group_services(
@@ -169,5 +224,14 @@ def group_services(
     """The services of the group `group`, as `listed` holds it, over the rollout file `file` and the state `state`: its
     packages in the order of its list, then the packages in `leaving` the group does not list, each with the generation
     of its uninstall intent."""
-    # placeholder until the port
-    return Services()
+    var defs = List[ServiceDef]()
+    for place in range(len(listed.packages)):
+        defs.append(def_of(group, listed, file, state, listed.packages[place], place))
+    for i in range(len(leaving)):
+        var listed_still = False
+        for place in range(len(listed.packages)):
+            if listed.packages[place] == leaving[i].package:
+                listed_still = True
+        if not listed_still:
+            defs.append(leaving_def(group, listed, file, state, leaving[i].package, leaving[i].generation))
+    return Services.from_defs(defs)

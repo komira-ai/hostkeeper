@@ -306,9 +306,9 @@ def _what(value: TomlValue) -> String:
         pass
     if kind == TomlKind.ARRAY:
         return String("sequence")
-    if kind == TomlKind.TABLE:
-        return String("map")
-    return String("datetime")
+    # A table, and a datetime too: the `toml` crate gives a datetime to serde as a map (`de/deserializer/value.rs`,
+    # `DeValue::Datetime(v) => visitor.visit_map(..)`).
+    return String("map")
 
 
 def _type_str(value: TomlValue) -> String:
@@ -553,15 +553,38 @@ def _read_backoff(value: TomlValue) raises ServicesError -> DeferBackoff:
     return out^
 
 
-def _read_rollback(value: TomlValue) raises ServicesError -> Rollback:
-    if value.kind() != TomlKind.STRING:
-        raise _invalid_type(value, "string or table")
-    var word = _text_of(value)
+def _rollback_word(word: String) raises ServicesError -> Rollback:
     if word == "manual":
         return Rollback.MANUAL
     if word == "automatic":
         return Rollback.AUTOMATIC
     raise _parse_error(String("unknown variant `", word, "`, expected `manual` or `automatic`"))
+
+
+def _read_rollback(value: TomlValue) raises ServicesError -> Rollback:
+    """`Rollback` read as the `toml` crate reads an enum (`de/deserializer/value.rs` `deserialize_enum`): a string
+    names the variant; a table of one entry names it by its key, with an empty table or array as its value
+    (`table.rs`, `table_enum.rs` `unit_variant`); anything else is refused."""
+    if value.kind() == TomlKind.STRING:
+        return _rollback_word(_text_of(value))
+    if value.kind() != TomlKind.TABLE:
+        raise _parse_error("wanted string or table")
+    var keys = _keys_of(value)
+    if len(keys) == 0:
+        raise _parse_error("wanted exactly 1 element, found 0 elements")
+    if len(keys) != 1:
+        raise _parse_error("wanted exactly 1 element, more than 1 element")
+    var variant = _rollback_word(keys[0])
+    var inner = _value_of(value, keys[0])
+    if inner.kind() == TomlKind.ARRAY:
+        if len(inner) != 0:
+            raise _parse_error("expected empty array")
+        return variant
+    if inner.kind() == TomlKind.TABLE:
+        if len(_keys_of(inner)) != 0:
+            raise _parse_error("expected empty table")
+        return variant
+    raise _parse_error(String("expected table, found ", _type_str(inner)))
 
 
 struct _RawService(Copyable, Movable):
