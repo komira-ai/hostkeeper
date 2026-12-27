@@ -45,3 +45,17 @@ cargo_package(
         "tests/fixtures/recorded/sequences",
     ]
 ]
+
+# The migration files of the Postgres store, which the Mojo package src/hostkeeper_coordinator_store reads in its tests
+# (`test_data`): its embedded copy of each is held to the file byte for byte.
+[
+    export_file(
+        name = path,
+        src = path,
+        mode = "reference",
+        visibility = ["//src/hostkeeper_coordinator_store:"],
+    )
+    for path in [
+        "src/store/postgres/migrations",
+    ]
+]
