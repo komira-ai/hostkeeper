@@ -345,6 +345,13 @@ def test_prefixes_are_refused_when_empty_invisible_or_overlapping() raises:
     var accent = "urn:" + chr(0xE9) + ":"
     assert_true(_prefix_refusal(accent, "urn:b:") == PrefixError.not_visible(accent))
     assert_true(_prefix_refusal("urn:a:", "\t") == PrefixError.not_visible("\t"))
+    # The refusal quotes the prefix as Rust's `{:?}` does: NUL, tab, CR, LF, backslash and quote by their escapes,
+    # the other C0 and C1 controls and DEL as `\u{hex}`. Catches an escape written another way.
+    var controls = String("u") + chr(0) + "\t\r\\\"" + chr(0x1F) + chr(0x7F) + chr(0x9F) + "\n"
+    assert_equal(
+        String(_prefix_refusal(controls, "urn:b:")),
+        'a URI prefix must be visible ASCII without spaces: "u\\0\\t\\r\\\\\\"\\u{1f}\\u{7f}\\u{9f}\\n"',
+    )
     assert_true(_prefix_refusal("urn:a:", "urn:a:") == PrefixError.overlap())
     assert_true(_prefix_refusal("urn:a:", "urn:a:b:") == PrefixError.overlap())
     assert_true(_prefix_refusal("urn:a:b:", "urn:a:") == PrefixError.overlap())

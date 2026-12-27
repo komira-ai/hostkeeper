@@ -216,6 +216,7 @@ def test_json_that_is_no_string_is_refused_as_serde_refuses_it() raises:
     # `invalid type` refusal for a String. Catches a non-string read as text.
     assert_equal(_json_refusal("5"), "invalid type: integer `5`, expected a string")
     assert_equal(_json_refusal("null"), "invalid type: null, expected a string")
+    assert_equal(_json_refusal("false"), "invalid type: boolean `false`, expected a string")
     assert_equal(_json_refusal("{}"), "invalid type: map, expected a string")
     assert_equal(_json_refusal("[]"), "invalid type: sequence, expected a string")
 

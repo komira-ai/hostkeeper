@@ -16,9 +16,7 @@ comptime _QUOTE = 0x22
 
 
 def _hex_lower(value: Int) -> String:
-    """`value` (at least 0) in lower-case hex, without leading zeros."""
-    if value == 0:
-        return String("0")
+    """`value` (at least 1: a NUL is written `\\0`) in lower-case hex, without leading zeros."""
     var out = String()
     var rest = value
     while rest > 0:
