@@ -6,6 +6,7 @@ H2 settled"), step H1's package (`src/hostkeeper_proto`, section 4, "What step H
 (`src/hostkeeper_config`, `src/hostkeeper_release` and the test-only `src/hostkeeper_testkit`, section 4, "What step
 H3 settled"), step H7's packages (`src/hostkeeper_enrollment`, the CA part, and `src/hostkeeper_oidc`, section 4,
 "What step H7 settled"), step H26's package and program (`src/hostkeeper_coordinator_update`, section 4, "What step H26
+settled"), step H16's package (`src/hostkeeper_steps`, section 4, "What step H16
 settled") and step H28's package and program (`src/hostkeeper_hk` and the test-only `src/hostkeeper_hk_e2e`,
 section 4, "What step H28 settled") and step H6's package (`src/hostkeeper_decide`, section 4, "What step H6
 settled"); nothing else
@@ -669,6 +670,23 @@ explicitly. The Rust maps are sorted lists (`SMap`, `SSet`) that iterate in the 
 set by the desired-state call keeps no release, so the replay holds only that side; the orders, stages, bakes, canaries
 and slots are held by the ported unit tests. A refusal of the rollout file or the desired state has the Rust text
 without the frame of line and column that the `toml` crate and serde put around it.
+
+**What step H16 settled.** The komira pin is step H2's: its commit holds everything this step stands on (K3's manual
+clock, K28's timed wait, K46's `hostkeeper_hook`, K57's `libc`), and `mojo_pins.bzl` and `mopm_pins.bzl` are unchanged.
+`src/hostkeeper_steps` ports `crates/hostkeeper-steps` as it is on main: the runner with its verify and rollback windows,
+the step record (its JSON written as serde_json's pretty bytes and read as serde reads it, unknown keys kept by being
+ignored), its store with the lock and the durable write, resume, the force journal, the dead-man, the staged tree with
+its digest (docs/tree-digest.md) and the seal, the layout of versions with its links, the self-update and its
+settlement, the hand-over, the list of bad versions, prune, and the port a step is run through (`StepLauncher`) with
+the capture of a hook's output and the ceiling of a `prepare`. The maintenance turn (step H22) and the systemd launcher
+(steps H19 and H20) are not ported, nor their tests; `unit_name` is. The record fixtures of the Rust tests
+(`crates/hostkeeper-steps/tests/fixtures`) are read by the Mojo tests and written back byte for byte. Where Rust hands
+a closure (the record store's crash and write seams, the runner's switch and built-in steps, the settlement's
+`before_confirm`, the owner of a path, prune's `at`), the port takes a trait or a value, and every port is a type
+parameter. `Finished` sits in the record's module, and the self-update's error in the layout's, as Mojo has no cyclic
+imports. The dead-man has no `spawn`, since komira has no thread handle at this commit: its caller gives it a thread.
+`at_start` only decides a hand-over; the daemon makes the `execve`. A directory entry whose name is not UTF-8 is refused
+with its directory by komira's `dir_walk`, where Rust's prune skips it; that one Rust case is not ported.
 
 ## 5. The formats and the switch
 

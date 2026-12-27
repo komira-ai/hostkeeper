@@ -240,6 +240,7 @@ filegroup(
         "//src/hostkeeper_oidc:hostkeeper_oidc",
         "//src/hostkeeper_proto:hostkeeper_proto",
         "//src/hostkeeper_release:hostkeeper_release",
+        "//src/hostkeeper_steps:hostkeeper_steps",
         "//src/hostkeeper_testkit:hostkeeper_testkit",
         "//src/hostkeeper_wire:hostkeeper_wire",
     ],
