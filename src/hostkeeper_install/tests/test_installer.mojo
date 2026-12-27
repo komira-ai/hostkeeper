@@ -56,7 +56,7 @@ def test_macos_pkg_has_no_backend_here() raises:
 def test_a_stage_order_carries_its_service_version_and_digest() raises:
     var service = ServiceName.parse("tierstore")
     var version = Version.parse("1.5.0")
-    var digest = Sha256Hex.parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef").value()
+    var digest = Sha256Hex.parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef").value().copy()
     var order = StageOrder(service.copy(), version.copy(), digest.copy())
     assert_equal(order.service.as_str(), "tierstore")
     assert_equal(order.version.as_str(), "1.5.0")

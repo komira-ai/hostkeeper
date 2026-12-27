@@ -1,7 +1,13 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # The host's record of what the daemon installed in Mojo (docs/design/mojo-hostkeeper.md, step H17): the port of
-# crates/hostkeeper-placed. TODO(module list).
+# crates/hostkeeper-placed. It holds the directories the host is read under (`roots`), the filesystem port with its real
+# implementation (`fs`), `placed.json` with its unknown keys kept (`store`), the lock of that record (`lock`), the switch of a
+# service's `current` and `previous` links (`placer`), the paths an archive version of an earlier release placed and their
+# removal (`archive`), the write side of the service manager through a command launcher (`unit_control`), the errors of all of
+# them (`error`), and what the tests stand on (`fakes`, the recording and failing filesystem, the fake unit control and the
+# fake launcher, and `rig`, the tests' scratch host). `_sys` is the package's file layer over komira's `libc` (the one owner of
+# its external calls) and `_json` is serde_json's pretty layout, sorted objects and field readers over komira's `json`.
 #
 # `buck2 build //src/hostkeeper_placed:hostkeeper_placed` runs every test of `test_srcs` and the examples of README.md, and
 # makes the package only once they all pass.
@@ -66,10 +72,12 @@ mojo_library(
         "tests/test_fakes.mojo",
         "tests/test_installed.mojo",
         "tests/test_realfs.mojo",
+        "tests/test_shapes.mojo",
         "tests/test_store_fixtures.mojo",
         "tests/test_store_load.mojo",
         "tests/test_store_save.mojo",
         "tests/test_switch.mojo",
+        "tests/test_sys.mojo",
         "tests/test_unit_control.mojo",
     ],
     test_data = {

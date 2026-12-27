@@ -90,11 +90,11 @@ def _is_none(found: Optional[String]) -> Bool:
 # Proves a short length is one byte and the rest of the input is handed back. Catches a reader that drops the trailing
 # bytes or misreads the length.
 def test_a_short_length_is_read_and_the_rest_is_returned() raises:
-    var found = tlv(_b(0x04, 0x02, 1, 2, 3, 4)).value()
+    var found = tlv(_b(0x04, 0x02, 1, 2, 3, 4)).value().copy()
     assert_equal(found.tag, UInt8(0x04))
     assert_bytes(found.content, _b(1, 2))
     assert_bytes(found.rest, _b(3, 4))
-    var empty = tlv(_b(0x05, 0x00)).value()
+    var empty = tlv(_b(0x05, 0x00)).value().copy()
     assert_equal(empty.tag, UInt8(0x05))
     assert_equal(len(empty.content), 0)
     assert_equal(len(empty.rest), 0)
@@ -106,19 +106,19 @@ def test_long_lengths_of_one_two_and_four_bytes_are_read() raises:
     var one = _b(0x04, 0x81, 0x80)
     one.extend(_repeat(7, 0x80))
     one.append(9)
-    var first = tlv(one).value()
+    var first = tlv(one).value().copy()
     assert_equal(first.tag, UInt8(0x04))
     assert_equal(len(first.content), 0x80)
     assert_bytes(first.rest, _b(9))
 
     var two = _b(0x30, 0x82, 0x01, 0x02)
     two.extend(_repeat(8, 0x102))
-    var second = tlv(two).value()
+    var second = tlv(two).value().copy()
     assert_equal(second.tag, UInt8(0x30))
     assert_equal(len(second.content), 0x102)
     assert_equal(len(second.rest), 0)
 
-    var third = tlv(_b(0x04, 0x84, 0, 0, 0, 2, 9, 8, 7)).value()
+    var third = tlv(_b(0x04, 0x84, 0, 0, 0, 2, 9, 8, 7)).value().copy()
     assert_bytes(third.content, _b(9, 8))
     assert_bytes(third.rest, _b(7))
 

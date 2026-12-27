@@ -6,7 +6,7 @@
 # =============================================================================
 #
 # The port of crates/hostkeeper-install/tests/apt/policy.rs (all ten tests, under the same
-# names), on the scripted apt-get of `hostkeeper_install.fakes`, whose every call records the text
+# names), on the scripted apt-get of `hostkeeper_install.fakes_apt`, whose every call records the text
 # and the mode of the host root's policy file as it saw it (`Call.policy`, an `Optional` of
 # `PolicySeen(text, mode)`). A `Guard` is dropped with `_ = guard^`, as `drop(guard)` is in Rust.
 #
@@ -19,7 +19,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import join, mkdir, mkdir_p, remove_tree, symlink, unlink
 
-from hostkeeper_install.fakes import Call
+from hostkeeper_install.fakes_apt import Call
 from hostkeeper_install.fakes_env import (
     REMOVE_SECS,
     RUN1,
@@ -170,7 +170,7 @@ def test_a_stale_policy_file_of_ours_is_reused_and_removed() raises:
     write(_policy_path(env), TEXT)
     var planned = env.staged(deb(V1), RUN1())
     _ = env.installer().activate(planned.order, planned.dir)
-    var seen = env.host.calls_of("apt-get install")[0].policy
+    var seen = env.host.calls_of("apt-get install")[0].policy.copy()
     assert_equal(seen.value().text, TEXT)
     assert_false(exists(_policy_path(env)))
 

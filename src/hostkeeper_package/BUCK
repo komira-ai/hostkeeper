@@ -1,7 +1,12 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # The pinned fetch of a package in Mojo (docs/design/mojo-hostkeeper.md, step H17): the port of crates/hostkeeper-package.
-# TODO(module list).
+# It holds the network and the pinned fetch's store adapters (`net`: the `NetFetcher` over komira's `http_client` with its redirects,
+# store credential, OCI token challenge, deadlines and streamed body; `gh`: the `gh attestation verify` child run through komira's
+# `supervisor`, and the trust judgement of the files it reads), the ports and their records (`ports`), the stores' rules
+# (`stores`), the staging of a download (`stage`), the entry point (`entry`), the bundle and its DER reader (`bundle`, `der`), the
+# failure kinds (`failure`) and what the tests stand on (`fakes`). `_sys` is the package's file layer (the one owner of its
+# external calls) and `_text` is Rust's `str` helpers that Mojo's `String` does not have.
 #
 # `buck2 build //src/hostkeeper_package:hostkeeper_package` runs every test of `test_srcs` and the examples of README.md, and
 # makes the package only once they all pass.
@@ -103,6 +108,17 @@ mojo_library(
         },
         "tests/test_net_tls.mojo": {
             "fixtures": "//crates/hostkeeper-package:tests/fixtures",
+        },
+        "tests/test_package_sources.mojo": {
+            "sources/bundle.mojo": "hostkeeper_package/bundle.mojo",
+            "sources/der.mojo": "hostkeeper_package/der.mojo",
+            "sources/entry.mojo": "hostkeeper_package/entry.mojo",
+            "sources/failure.mojo": "hostkeeper_package/failure.mojo",
+            "sources/gh.mojo": "hostkeeper_package/gh.mojo",
+            "sources/net.mojo": "hostkeeper_package/net.mojo",
+            "sources/ports.mojo": "hostkeeper_package/ports.mojo",
+            "sources/stage.mojo": "hostkeeper_package/stage.mojo",
+            "sources/stores.mojo": "hostkeeper_package/stores.mojo",
         },
     },
     visibility = ["PUBLIC"],

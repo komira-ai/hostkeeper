@@ -210,12 +210,15 @@ def _run_on(var net: _Net, clock: FakeClock, request: Request) raises -> _Result
     var fetcher = NetFetcher(_Routes(shared), clock.copy())
     var sink = _Collect()
     var result = _Result()
+    var complete = False
     try:
         var got = fetcher.get_request(request, sink, _limit(clock))
-        assert_true(got == Got.complete())
+        complete = got == Got.complete()
         result.body = sink.bytes.copy()
     except e:
         result.error = Optional[NetError](e.copy())
+    if not result.error:
+        assert_true(complete)
     result.seen = shared[].seen.copy()
     return result^
 

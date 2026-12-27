@@ -7,7 +7,8 @@
 # The port of the `owned_by_*` tests and `the_judgment_accepts_the_wanted_owner_or_root_for_a_directory_and_nobody_else` of
 # crates/hostkeeper-package/src/gh_tests.rs, with the same names. The Rust `TrustError` (of hostkeeper-config's trust.rs) is
 # `hostkeeper_package.gh.TrustError`, one struct with a kind (`IO`, `NOT_REGULAR`, `NOT_DIRECTORY`, `OWNER`, `WRITABLE`) whose
-# text is the Rust `Display`; `io::Error::kind()` of an `IO` error is `err.io.value().kind` (`IoError`). A path is text;
+# text is the Rust `Display`; `io::Error::kind()` of an `IO` error is `err.io.value().kind` (`IoError`, of the package's `_sys`); the Rust `TrustError::Io(e)`
+# is `TrustError.from_io(e)` (a struct cannot have a field and a method of one name). A path is text;
 # `fs::set_permissions` is `chmod`.
 #
 # New in the Mojo port: `TrustError`'s own texts (the Rust crate that has them is not ported here), that the owner is judged before
@@ -18,7 +19,7 @@ from runtime_paths import test_tmpdir
 from std.testing import TestSuite, assert_equal, assert_true
 
 from hostkeeper_package.gh import OwnedBy, TrustError, judge
-from hostkeeper_steps._sys import IoError, chmod, join, lstat, mkdir, symlink, write_atomic
+from hostkeeper_package._sys import IoError, chmod, join, lstat, mkdir, symlink, write_atomic
 from hostkeeper_steps.fakes import scratch
 
 
@@ -197,7 +198,7 @@ def test_the_trust_errors_read_as_the_rust_crate_wrote_them() raises:
     assert_equal(String(TrustError.not_directory()), "not a directory")
     assert_equal(String(TrustError.owner(3, 4)), "owned by uid 3, not the trusted uid 4")
     assert_equal(String(TrustError.writable(0o664)), "mode 664 lets the group or others write it")
-    assert_equal(String(TrustError.io(IoError.own(IoError.OTHER, "disk"))), "disk")
+    assert_equal(String(TrustError.from_io(IoError.own(IoError.OTHER, "disk"))), "disk")
 
 
 def main() raises:

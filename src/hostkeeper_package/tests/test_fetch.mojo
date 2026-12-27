@@ -39,7 +39,7 @@ from hostkeeper_package.fakes import (
     wrong,
 )
 from hostkeeper_proto.release import Blob, Target
-from hostkeeper_steps._sys import chmod, join, lstat, mkdir, read_text, write_atomic
+from hostkeeper_package._sys import chmod, join, lstat, mkdir, read_text, write_atomic
 
 
 def _host(name: String, mirrors: Bool) raises -> Host:

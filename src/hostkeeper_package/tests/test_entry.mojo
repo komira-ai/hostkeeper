@@ -45,7 +45,7 @@ from hostkeeper_package.ports import NetError
 from hostkeeper_package.stage import PlainWriter, StageWriter
 from hostkeeper_package.stores import Stores, parse
 from hostkeeper_proto.release import Blob, Location, Target
-from hostkeeper_steps._sys import chmod, join, list_names, lstat, read_text, write_atomic
+from hostkeeper_package._sys import chmod, join, list_names, lstat, read_text, write_atomic
 from hostkeeper_steps.fakes import FakeClock, scratch
 
 comptime ARCHIVE = "the bytes of svc 1.0.0"
@@ -120,8 +120,10 @@ def _attempt[
     W: StageWriter
 ](root: String, fetcher: FakeFetcher, stores: Stores, target: Target, writer: W) raises -> Optional[PackageFailure]:
     """What the pinned fetch is refused with, none when it pins (the file is removed at once)."""
+    var env = PinnedEnv(fetcher.copy(), Optional[FakeFetcher](), FakeClock(), Bounds(), stores.copy(), root)
+    var name = _service()
     try:
-        _ = _pin_with(root, fetcher, stores, target, writer.copy())
+        _ = fetch_pinned_with(env, name, target, writer.copy())
     except e:
         return Optional[PackageFailure](e.copy())
     return None
@@ -192,6 +194,7 @@ def test_an_orphan_that_cannot_be_removed_defers_before_any_request() raises:
     _same(list_names(dir), _one(".fetch-1-0"))
     var pinned = _pin(root, fetcher, _entry())
     assert_equal(read_text(pinned.path()), ARCHIVE)
+    _ = pinned^
 
 
 # Proves a store that gave other bytes at its first two locations is reported once, and its third location, which has the
@@ -273,6 +276,7 @@ def test_a_pinned_fetch_records_a_mirror_that_gave_other_bytes() raises:
     var pinned = _pin_with(root, fetcher, _stores_with_mirror(), _entry(), PlainWriter())
     _same(pinned.other_bytes, _one("lan"))
     assert_equal(read_text(pinned.path()), ARCHIVE)
+    _ = pinned^
     var asked = List[String]()
     asked.append(_lan_url())
     asked.append(CHANNEL + "/one/svc.pkg")
@@ -334,8 +338,10 @@ def _pin_via(
 def _via_refusal(
     root: String, fetcher: FakeFetcher, coordinator: Optional[FakeFetcher], target: Target
 ) raises -> PackageFailure:
+    var env = PinnedEnv(fetcher.copy(), coordinator.copy(), FakeClock(), Bounds(), _channel_only(), root)
+    var name = _service()
     try:
-        _ = _pin_via(root, fetcher, coordinator, target)
+        _ = fetch_pinned(env, name, target)
     except e:
         return e.copy()
     raise Error("taken: the entry was pinned")
@@ -415,6 +421,7 @@ def test_a_files_own_store_named_coordinator_is_fetched_through_the_web() raises
     var env = PinnedEnv(web.copy(), Optional[FakeFetcher](coordinator.copy()), FakeClock(), Bounds(), stores.copy(), root)
     var pinned = fetch_pinned(env, _service(), target)
     assert_equal(read_text(pinned.path()), ARCHIVE)
+    _ = pinned^
     assert_equal(len(coordinator.calls()), 0)
     _same(_asked(web), _one(CHANNEL + "/one/svc.pkg"))
 

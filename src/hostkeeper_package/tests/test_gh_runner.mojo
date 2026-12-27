@@ -26,7 +26,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_package.fakes import stamp_at
 from hostkeeper_package.gh import STDERR_BYTES, EnvVar, Ran, Spawn, SystemRunner
-from hostkeeper_steps._sys import IoError, chmod, join, list_names, real_path, write_atomic
+from hostkeeper_package._sys import IoError, chmod, join, list_names, real_path, write_atomic
 from hostkeeper_steps.clock import BootId, BootIdError, Stamp, StepClock
 from hostkeeper_steps.fakes import FakeClock, scratch
 

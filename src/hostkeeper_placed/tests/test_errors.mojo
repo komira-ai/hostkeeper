@@ -132,7 +132,7 @@ def test_failing_reload_is_a_units_error() raises:
         failed = Optional[PlacedError](e.copy())
     assert_true(Bool(failed))
     assert_equal(failed.value().kind, PlacedError.UNITS)
-    assert_true(failed.value().units.value() == UnitControlError("DaemonReload", "the fake fails every call"))
+    assert_true(failed.value().units_error.value() == UnitControlError("DaemonReload", "the fake fails every call"))
     assert_true(failed.value().class_() == Class.ENVIRONMENT)
     assert_equal(failed.value().reason(), "daemon_reload_failed")
     expect_list(world.unit_calls_text(), lines("DaemonReload"))

@@ -11,21 +11,19 @@
 # The Rust `FakeRunner` (a closure answers each spawn) is `_FakeRunner`: it records every spawn in a list its copies share and
 # answers from data (`_Answer`: an exit code or none for a signal, whether the deadline killed it, the standard error, or that
 # the program cannot start). `FakeTrust` refuses the paths it was told to. Paths are text. A `Path::absolute` of the Rust
-# tests is the working directory (`getcwd`) joined with the relative path, which is what it is without touching the file system.
+# tests is the working directory (`cwd`) joined with the relative path, which is what it is without touching the file system.
 #
 # `the_signer_pattern_matches_the_complete_signer_uri_and_only_that` compiles the pattern with Rust's `regex`; komira has no
-# regular-expression library, so here the pattern is matched by the host's `grep -E` (the pattern uses only what an extended
-# expression has: classes, `+`, anchors and escaped metacharacters), run through komira's supervisor.
+# regular-expression library, so here the pattern is read by a matcher of the test itself (`_compile`, `_match_from`) that
+# understands what the pattern uses (anchors, escaped metacharacters, `[^x]+`) and raises on anything else. Every case is kept.
 #
 # New in the Mojo port: the arguments and the environment are asked of `args` and `env` directly too; a complaint is cut at 160
 # characters (not bytes) and a first line that is empty is empty.
 # =============================================================================
 
 from std.memory import ArcPointer
-from std.os import getcwd
+from std.pathlib import cwd
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
-
-from supervisor import ChildSpec, run_with_timeout
 
 from hostkeeper_config.daemon import Sha256Hex, TrustedSigners
 from hostkeeper_package.fakes import signers, stamp_at
@@ -45,7 +43,7 @@ from hostkeeper_package.gh import (
     signer_identity,
 )
 from hostkeeper_package.ports import Attest, Attested, CommitId, SourceRef, VerifyError
-from hostkeeper_steps._sys import IoError
+from hostkeeper_package._sys import IoError
 from hostkeeper_steps.clock import Stamp
 from hostkeeper_steps.fakes import FakeClock
 
@@ -73,9 +71,9 @@ struct _Case(Copyable, Movable):
         self.signers = signers^
         self.archive = "/srv/pkg/archive.tar.zst"
         self.bundle = "/srv/pkg/archive.bundle.json"
-        self.sha = Sha256Hex.parse(String("ab") * 32).value()
-        self.commit = CommitId.new(COMMIT).value()
-        self.source_ref = SourceRef.new(source_ref).value()
+        self.sha = Sha256Hex.parse(String("ab") * 32).value().copy()
+        self.commit = CommitId.new(COMMIT).value().copy()
+        self.source_ref = SourceRef.new(source_ref).value().copy()
         self.deadline = stamp_at(FakeClock(), 1500)
 
     def request(self) -> Attest:
@@ -192,18 +190,18 @@ def _rig_refusing(var answer: _Answer, refuse: String) -> _Rig:
     return _rig_at(GH, ROOT, HOME, answer^, _refs(refuse))
 
 
-def _attested(rig: _Rig, case: _Case) raises -> Attested:
+def _attested(rig: _Rig, scenario: _Case) raises -> Attested:
     """What the verifier confirms; raises when it refuses."""
     try:
-        return rig.verifier.verify(case.request())
+        return rig.verifier.verify(scenario.request())
     except e:
         raise Error("refused: " + String(e))
 
 
-def _refusal(rig: _Rig, case: _Case) raises -> VerifyError:
+def _refusal(rig: _Rig, scenario: _Case) raises -> VerifyError:
     """What the verifier refuses with; raises when it confirms."""
     try:
-        _ = rig.verifier.verify(case.request())
+        _ = rig.verifier.verify(scenario.request())
     except e:
         return e.copy()
     raise Error("taken: the verifier confirmed")
@@ -215,8 +213,8 @@ def _same(got: List[String], want: List[String]) raises:
         assert_equal(got[i], want[i], "argument " + String(i))
 
 
-def _expected_args(case: _Case) -> List[String]:
-    """The arguments `gh` should get for `case` under the sample rig."""
+def _expected_args(scenario: _Case) -> List[String]:
+    """The arguments `gh` should get for `scenario` under the sample rig."""
     var args = _refs("attestation", "verify", "/srv/pkg/archive.tar.zst")
     args.append("--bundle")
     args.append("/srv/pkg/archive.bundle.json")
@@ -229,18 +227,18 @@ def _expected_args(case: _Case) -> List[String]:
     args.append("--cert-oidc-issuer")
     args.append(ISSUER)
     args.append("--source-ref")
-    args.append(case.source_ref.as_str())
+    args.append(scenario.source_ref.as_str())
     args.append("--source-digest")
     args.append(COMMIT)
     args.append("--predicate-type")
     args.append(PREDICATE)
-    if case.signers.hosted_runner:
+    if scenario.signers.hosted_runner:
         args.append("--deny-self-hosted-runners")
     return args^
 
 
 def _absolute(text: String) raises -> String:
-    return getcwd() + "/" + text
+    return String(cwd()) + "/" + text
 
 
 def _has_env(env: List[EnvVar], name: String, value: String) -> Bool:
@@ -254,15 +252,15 @@ def _has_env(env: List[EnvVar], name: String, value: String) -> Bool:
 # the home as its working directory with the request's deadline, runs once, and exit 0 is the attested commit and ref. Catches an
 # argument dropped, reordered or taken from anywhere but the config and request.
 def test_gh_is_asked_for_exactly_the_configured_signer() raises:
-    var case = _sample()
+    var scenario = _sample()
     var rig = _rig(_exit_zero())
-    var attested = _attested(rig, case)
-    assert_true(attested == Attested(case.commit.copy(), case.source_ref.copy()))
+    var attested = _attested(rig, scenario)
+    assert_true(attested == Attested(scenario.commit.copy(), scenario.source_ref.copy()))
     assert_equal(len(rig.spawns[].all), 1)
     var spawn = rig.spawns[].all[0].copy()
     assert_equal(spawn.program, GH)
     assert_equal(spawn.cwd, HOME)
-    assert_true(spawn.deadline == case.deadline)
+    assert_true(spawn.deadline == scenario.deadline)
     var want = _refs("attestation", "verify", "/srv/pkg/archive.tar.zst")
     want.append("--bundle")
     want.append("/srv/pkg/archive.bundle.json")
@@ -282,7 +280,7 @@ def test_gh_is_asked_for_exactly_the_configured_signer() raises:
     want.append("https://slsa.dev/provenance/v1")
     want.append("--deny-self-hosted-runners")
     _same(spawn.args, want)
-    _same(rig.verifier.args(case.request(), ROOT), want)
+    _same(rig.verifier.args(scenario.request(), ROOT), want)
 
 
 # Proves `--deny-self-hosted-runners` is passed only when the config asks for hosted runners, and is the only difference. Catches
@@ -309,9 +307,9 @@ def test_hosted_runner_false_omits_the_self_hosted_denial() raises:
 # notices or colour) and a proxy that refuses connections, and nothing else: nine variables, none inherited. Catches a token, a
 # real proxy or any host variable reaching `gh`.
 def test_gh_gets_a_fixed_environment_and_a_dead_proxy() raises:
-    var case = _sample()
+    var scenario = _sample()
     var rig = _rig(_exit_zero())
-    _ = _attested(rig, case)
+    _ = _attested(rig, scenario)
     var env = rig.spawns[].all[0].env.copy()
     assert_equal(len(env), 9)
     assert_true(_has_env(env, "ALL_PROXY", "http://127.0.0.1:9"))
@@ -341,23 +339,23 @@ def test_each_configured_ref_pattern_is_matched_and_a_ref_outside_them_is_reject
 
     var outside = _refs("refs/tags/v1.2.3", "refs/heads/topic", "refs/heads")
     for i in range(len(outside)):
-        var case = _Case(
+        var scenario = _Case(
             signers("example-org", ".github/workflows/artifacts.yml", _refs("refs/heads/main")), outside[i]
         )
         var rig_out = _rig(_exit_zero())
-        var refusal = _refusal(rig_out, case)
+        var refusal = _refusal(rig_out, scenario)
         assert_equal(String(refusal), "not attested by the trusted signer: the ref " + outside[i] + " matches none of the trusted signer's refs")
         assert_true(refusal == VerifyError.rejected("the ref " + outside[i] + " matches none of the trusted signer's refs"))
         assert_equal(len(rig_out.spawns[].all), 0)
 
     var allowed = _refs("refs/heads/main", "refs/heads/release/1")
     for i in range(len(allowed)):
-        var case = _Case(
+        var scenario = _Case(
             signers("example-org", ".github/workflows/artifacts.yml", _refs("refs/heads/main", "refs/heads/release/*")),
             allowed[i],
         )
         var rig_two = _rig(_exit_zero())
-        _ = _attested(rig_two, case)
+        _ = _attested(rig_two, scenario)
         assert_equal(len(rig_two.spawns[].all), 1)
 
 
@@ -388,50 +386,99 @@ def test_the_workflow_value_is_escaped_not_interpolated() raises:
 # Catches a start failure reported as a verdict, a timeout reported as a rejection, a signal taken for a verdict, and a
 # complaint passed on raw or uncut.
 def test_a_gh_that_cannot_start_is_unavailable_a_gh_killed_at_the_deadline_is_timed_out_and_a_nonzero_exit_is_rejected() raises:
-    var case = _sample()
+    var scenario = _sample()
     var missing = _rig(_Answer(None, False, "", True))
-    assert_true(_refusal(missing, case) == VerifyError.unavailable())
+    assert_true(_refusal(missing, scenario) == VerifyError.unavailable())
 
     var slow = _rig(_Answer(None, True, "killed"))
-    assert_true(_refusal(slow, case) == VerifyError.timed_out())
+    assert_true(_refusal(slow, scenario) == VerifyError.timed_out())
 
     var slow_exit = _rig(_Answer(Optional[Int](0), True))
-    assert_true(_refusal(slow_exit, case) == VerifyError.timed_out())
+    assert_true(_refusal(slow_exit, scenario) == VerifyError.timed_out())
 
     var long = "gh: " + chr(7) + "bell " + String("y") * 200 + "\nsecond line"
     var failed = _rig(_Answer(Optional[Int](1), False, long))
     var want = "gh: ?bell " + String("y") * 150
     assert_equal(want.byte_length(), 160)
-    assert_true(_refusal(failed, case) == VerifyError.rejected(want))
+    assert_true(_refusal(failed, scenario) == VerifyError.rejected(want))
 
     var silent = _rig(_Answer(Optional[Int](2)))
-    assert_true(_refusal(silent, case) == VerifyError.rejected(""))
+    assert_true(_refusal(silent, scenario) == VerifyError.rejected(""))
 
     var signalled = _rig(_Answer(None))
-    assert_true(_refusal(signalled, case) == VerifyError.unavailable())
+    assert_true(_refusal(signalled, scenario) == VerifyError.unavailable())
 
 
 # Proves an untrusted `gh`, or an untrusted trusted root, gives no verdict and runs nothing: unavailable, not a rejection of the
 # package. Catches a `gh` or root run without the trust check, or a refusal reported as a rejection.
 def test_an_untrusted_gh_or_trusted_root_is_unavailable_and_nothing_runs() raises:
-    var case = _sample()
+    var scenario = _sample()
     var refused = _refs(GH, ROOT)
     for i in range(len(refused)):
         var rig = _rig_refusing(_exit_zero(), refused[i])
-        assert_true(_refusal(rig, case) == VerifyError.unavailable(), refused[i])
+        assert_true(_refusal(rig, scenario) == VerifyError.unavailable(), refused[i])
         assert_equal(len(rig.spawns[].all), 0, refused[i])
 
 
+struct _Piece(Copyable, Movable):
+    """One piece of the signer pattern: a byte that must be there, or one or more bytes that are not `byte`."""
+
+    var literal: Bool
+    var byte: UInt8
+
+    def __init__(out self, literal: Bool, byte: UInt8):
+        self.literal = literal
+        self.byte = byte
+
+
+def _compile(pattern: String) raises -> List[_Piece]:
+    """The pieces of an anchored pattern of the shape the verifier writes: `^`, bytes (a metacharacter escaped by a backslash),
+    classes `[^x]+`, and `$`. Raises on any other construct, so a pattern that grows one cannot be taken for matched."""
+    var bytes = pattern.as_bytes()
+    var n = len(bytes)
+    if n < 2 or bytes[0] != UInt8(ord("^")) or bytes[n - 1] != UInt8(ord("$")):
+        raise Error("not anchored: " + pattern)
+    var out = List[_Piece]()
+    var i = 1
+    while i < n - 1:
+        var c = bytes[i]
+        if c == UInt8(ord("\\")):
+            if i + 1 >= n - 1:
+                raise Error("dangling escape: " + pattern)
+            out.append(_Piece(True, bytes[i + 1]))
+            i += 2
+        elif c == UInt8(ord("[")):
+            if i + 4 >= n - 1 or bytes[i + 1] != UInt8(ord("^")) or bytes[i + 3] != UInt8(ord("]")) or bytes[i + 4] != UInt8(ord("+")):
+                raise Error("not a class of the shape [^x]+: " + pattern)
+            out.append(_Piece(False, bytes[i + 2]))
+            i += 5
+        elif c == UInt8(ord("+")) or c == UInt8(ord("*")) or c == UInt8(ord("?")) or c == UInt8(ord("(")) or c == UInt8(ord("|")):
+            raise Error("a construct the matcher does not read: " + pattern)
+        else:
+            out.append(_Piece(True, c))
+            i += 1
+    return out^
+
+
+def _match_from(pieces: List[_Piece], piece: Int, text: Span[UInt8, _], at: Int) -> Bool:
+    """Whether `pieces[piece:]` match all of `text[at:]`."""
+    if piece == len(pieces):
+        return at == len(text)
+    if pieces[piece].literal:
+        return at < len(text) and text[at] == pieces[piece].byte and _match_from(pieces, piece + 1, text, at + 1)
+    var length = 0
+    while at + length < len(text) and text[at + length] != pieces[piece].byte:
+        length += 1
+        if _match_from(pieces, piece + 1, text, at + length):
+            return True
+    return False
+
+
 def _matches(pattern: String, text: String) raises -> Bool:
-    """Whether the extended regular expression `pattern` matches `text`, by the host's `grep -E`."""
-    var spec = ChildSpec("/bin/sh")
-    spec.with_arg("-c")
-    spec.with_arg('printf %s "$1" | grep -Eq -- "$2"')
-    spec.with_arg("sh")
-    spec.with_arg(text)
-    spec.with_arg(pattern)
-    var out = run_with_timeout(spec^, 60000, 4096)
-    return out.exit.exit_code == 0
+    """Whether the anchored pattern `pattern` matches all of `text`. The pattern uses only what an extended regular
+    expression has and the verifier writes (escaped metacharacters, `[^x]+`, the two anchors); komira has no regular-expression
+    library, so it is read here."""
+    return _match_from(_compile(pattern), 0, text.as_bytes(), 0)
 
 
 # Proves the signer pattern matches the whole signer URI of the configured workflow in any repository of the organisation, and
@@ -468,11 +515,11 @@ def test_the_signer_pattern_matches_the_complete_signer_uri_and_only_that() rais
 # directory, the trust check is made on the absolute `gh`, and one that is refused runs nothing. Catches a relative path handed
 # to a child that runs in another directory.
 def test_relative_paths_reach_gh_as_absolute_paths() raises:
-    var case = _sample()
-    case.archive = "packages/svc/archive.tar.zst"
-    case.bundle = "packages/svc/.fetch-1-2.json"
+    var scenario = _sample()
+    scenario.archive = "packages/svc/archive.tar.zst"
+    scenario.bundle = "packages/svc/.fetch-1-2.json"
     var rig = _rig_at("bin/gh", "etc/root.json", "state/home", _exit_zero(), List[String]())
-    _ = _attested(rig, case)
+    _ = _attested(rig, scenario)
     var spawn = rig.spawns[].all[0].copy()
     assert_equal(spawn.program, _absolute("bin/gh"))
     assert_equal(spawn.cwd, _absolute("state/home"))
@@ -485,7 +532,7 @@ def test_relative_paths_reach_gh_as_absolute_paths() raises:
     assert_true(_has_env(spawn.env, "GH_CONFIG_DIR", home + "/config"))
 
     var refused = _rig_at("bin/gh", "etc/root.json", "state/home", _exit_zero(), _refs(_absolute("bin/gh")))
-    assert_true(_refusal(refused, case) == VerifyError.unavailable())
+    assert_true(_refusal(refused, scenario) == VerifyError.unavailable())
     assert_equal(len(refused.spawns[].all), 0)
 
 

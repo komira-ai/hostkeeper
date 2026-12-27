@@ -1,7 +1,17 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
-# The host daemon's installers in Mojo (docs/design/mojo-hostkeeper.md, step H17): the port of crates/hostkeeper-install
-# but its `macos-pkg` installer and `mac_verify` (step H29). TODO(module list).
+# The host daemon's installers in Mojo (docs/design/mojo-hostkeeper.md, step H17): the port of crates/hostkeeper-install but its
+# `macos-pkg` installer and `mac_verify` (step H29). It holds the installers' outcome, tools, lock and registry (`outcome`,
+# `tools`, `lock`, `installer`), the host's file system and the hook program (`host`, `program`), the announced installers
+# (`announce`), the version directory (`version`, `version_error`, `version_fill`, `version_fs`, `version_publish`,
+# `version_seal`, `version_service`), the repository installer (`repository`, `repository_config`, `repository_outcome`,
+# `repository_tools`, `repository_record`, `repository_lock`, `repository_tree`, `repository_enable`, `repository_loaded`,
+# `repository_policy`, `repository_mirror`, `repository_announce`, `repository_launcher`, `repository_backend`, its steps
+# `repository_stage`, `repository_activate`, `repository_remove`, `repository_wait` and its struct `repository_installer`),
+# the `apt` backend (`apt`, `apt_parse`, `apt_version`), and what the tests stand on (`fakes`, the version rig, and `fakes_apt`,
+# `fakes_apt_model`, `fakes_apt_verbs`, `fakes_env`, the scripted package manager and the host of one test). `_sys` is the
+# package's file layer over komira's `libc` (the one owner of its external calls), `_path` is Rust's `Path` and `BTreeSet`
+# for Mojo's `String` and `List`, and `_text` is Rust's `str` helpers.
 #
 # `buck2 build //src/hostkeeper_install:hostkeeper_install` runs every test of `test_srcs` and the examples of README.md, and
 # makes the package only once they all pass.
@@ -107,5 +117,7 @@ mojo_library(
         "tests/test_version_formats.mojo",
         "tests/test_version_host_fs.mojo",
     ],
+    # The fixtures the order tests break one rule at a time (`hostkeeper_testkit.release_manifests`).
+    test_deps = ["//src/hostkeeper_testkit:hostkeeper_testkit"],
     visibility = ["PUBLIC"],
 )

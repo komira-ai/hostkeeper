@@ -64,7 +64,7 @@ comptime EDQUOT = 122
 
 def _digest(version: String) -> Sha256Hex:
     """The package digest the tests give `version`."""
-    return Sha256Hex.parse(sha256_hex("the package of " + version)).value()
+    return Sha256Hex.parse(sha256_hex("the package of " + version)).value().copy()
 
 
 struct _NoSame(SameCheck, Copyable, Movable):
@@ -83,24 +83,27 @@ struct _Fill(FillTree, Copyable, Movable):
     def __init__(out self):
         pass
 
+    def _write(self, stage: String) raises:
+        mkdir(join(stage, "tree"))
+        mkdir(join(stage, "tree/usr"))
+        mkdir(join(stage, "tree/usr/bin"))
+        for name in ["tree", "tree/usr", "tree/usr/bin"]:
+            chmod(join(stage, String(name)), 0o755)
+        with open(join(stage, "tree/usr/bin/x"), "w") as f:
+            f.write("#!x\n")
+        chmod(join(stage, "tree/usr/bin/x"), 0o755)
+        var big = List[UInt8]()
+        for _ in range(200 * 1024):
+            big.append(UInt8(9))
+        write_atomic(join(stage, "tree/usr/bin"), "big", Span(big))
+        chmod(join(stage, "tree/usr/bin/big"), 0o644)
+        with open(join(stage, "target.json"), "w") as f:
+            f.write("{}\n")
+        chmod(join(stage, "target.json"), 0o644)
+
     def fill(self, stage: String) raises CallerError:
         try:
-            mkdir(join(stage, "tree"))
-            mkdir(join(stage, "tree/usr"))
-            mkdir(join(stage, "tree/usr/bin"))
-            for name in ["tree", "tree/usr", "tree/usr/bin"]:
-                chmod(join(stage, String(name)), 0o755)
-            with open(join(stage, "tree/usr/bin/x"), "w") as f:
-                f.write("#!x\n")
-            chmod(join(stage, "tree/usr/bin/x"), 0o755)
-            var big = List[UInt8]()
-            for _ in range(200 * 1024):
-                big.append(UInt8(9))
-            write_atomic(join(stage, "tree/usr/bin"), "big", Span(big))
-            chmod(join(stage, "tree/usr/bin/big"), 0o644)
-            with open(join(stage, "target.json"), "w") as f:
-                f.write("{}\n")
-            chmod(join(stage, "target.json"), 0o644)
+            self._write(stage)
         except e:
             raise CallerError(String(e))
 
@@ -119,27 +122,27 @@ struct _Published(Movable):
 def _publish[F: PackageFs](fs: F, version: String) raises -> _Published:
     """Publishes `version` through `fs`, filling it with `_Fill`."""
     var order = FillOrder(ServiceName.parse(SERVICE), Version.parse(version), _digest(version))
-    var out = _Published()
+    var res = _Published()
     try:
-        out.filled = stage_filled(order, fs, _NoSame(), _Fill())
+        res.filled = stage_filled(order, fs, _NoSame(), _Fill())
     except e:
         if e.kind == FillError.UNPACK:
-            out.error = e.unpack.copy()
+            res.error = e.unpack.copy()
         else:
             raise Error("the fill failed: " + String(e))
-    return out^
+    return res^
 
 
-def _filled(out: _Published) raises -> Filled:
-    if not out.filled:
-        raise Error("the publish failed: " + String(out.error.value()))
-    return out.filled.value().copy()
+def _filled(res: _Published) raises -> Filled:
+    if not res.filled:
+        raise Error("the publish failed: " + String(res.error.value()))
+    return res.filled.value().copy()
 
 
-def _error(out: _Published) raises -> UnpackError:
-    if not out.error:
+def _error(res: _Published) raises -> UnpackError:
+    if not res.error:
         raise Error("the publish passed")
-    return out.error.value().copy()
+    return res.error.value().copy()
 
 
 def _install(rig: VersionRig, version: String) raises:
@@ -149,14 +152,14 @@ def _install(rig: VersionRig, version: String) raises:
 
 def _state(rig: VersionRig) raises -> String:
     """What is in the service directory: each name with what a link points at."""
-    var out = String()
+    var text = String()
     for name in rig.listing():
         var path = join(rig.service(), name)
-        out += name
+        text += name
         if lstat(path).value().kind == FileKind.SYMLINK:
-            out += "->" + readlink(path)
-        out += ";"
-    return out^
+            text += "->" + readlink(path)
+        text += ";"
+    return text^
 
 
 def _published() -> String:
@@ -169,8 +172,9 @@ def _exists(path: String) raises -> Bool:
 
 def _orphans[F: PackageFs](service: String, fs: F) raises -> String:
     """The reason `remove_orphans` fails with, or `ok`."""
+    var name = ServiceName.parse(service)
     try:
-        remove_orphans(ServiceName.parse(service), fs)
+        remove_orphans(name, fs)
     except e:
         return e.reason()
     return "ok"
@@ -191,12 +195,12 @@ def _two_installed(rig: VersionRig) raises -> Layout:
     return layout^
 
 
-def _enospc_matcher(case: Int) -> Matcher:
-    if case == 0:
+def _enospc_matcher(which: Int) -> Matcher:
+    if which == 0:
         return Matcher.of(Call.WRITE).with_path_suffix(".1.5.0.seal.tmp")
-    if case == 1:
+    if which == 1:
         return Matcher.of(Call.FILE_SYNC)
-    if case == 2:
+    if which == 2:
         return Matcher.of(Call.SYNC_DIR)
     return Matcher.of(Call.CREATE_FILE)
 
@@ -207,19 +211,19 @@ def _enospc_matcher(case: Int) -> Matcher:
 # `previous` point at, their seals and both links are as they were. Catches a full disk that leaves a
 # partial version, or makes room by deleting.
 def test_enospc_while_publishing_leaves_no_partial_version() raises:
-    for case in range(4):
+    for which in range(4):
         var rig = VersionRig.new(test_tmpdir(), "f_enospc")
         if rig.place_is_open():
             return
         var layout = _two_installed(rig)
         var before = _state(rig)
         var fake = faulty(rig.host())
-        fake.fail(_enospc_matcher(case), 0, EDQUOT if case == 3 else ENOSPC)
+        fake.fail(_enospc_matcher(which), 0, EDQUOT if which == 3 else ENOSPC)
         var err = _error(_publish(fake, VERSION))
-        assert_true(err.kind == UnpackError.NO_SPACE, String(case))
-        assert_equal(err.reason(), "no_space", String(case))
+        assert_true(err.kind == UnpackError.NO_SPACE, String(which))
+        assert_equal(err.reason(), "no_space", String(which))
         assert_true(String(err).startswith("no space left"), String(err))
-        assert_equal(_state(rig), before, String(case))
+        assert_equal(_state(rig), before, String(which))
         layout.check_tree("1.4.1")
         layout.check_tree("1.4.2")
         assert_equal(layout.current().value(), "1.4.2")
@@ -397,8 +401,10 @@ def test_a_crashed_staging_directory_is_removed_at_start() raises:
 
     _put(join(rig.packages, "afile"), "x")
     var err = String()
+    var afile = ServiceName.parse("afile")
+    var host = rig.host()
     try:
-        remove_orphans(ServiceName.parse("afile"), rig.host())
+        remove_orphans(afile, host)
     except e:
         assert_true(e.kind == UnpackError.IO)
         err = e.reason()
@@ -493,23 +499,26 @@ struct _Nested(CallHook, Copyable, Movable):
         self.packages = packages.copy()
         self.seen = seen.copy()
 
+    def _run(self) raises:
+        var other = HostFs.open(self.packages, me())
+        var published = _publish(other, VERSION)
+        var said = String("ok")
+        if published.error:
+            said = published.error.value().reason()
+        self.seen.add("publish " + said)
+        self.seen.add("remove " + _orphans(SERVICE, other))
+        var stage = False
+        var sealed = False
+        for name in list_names(join(self.packages, SERVICE)):
+            if name.startswith(".stage-"):
+                stage = True
+            if name == VERSION + ".seal":
+                sealed = True
+        self.seen.add("stage and seal " + String(stage and sealed))
+
     def on_call(self, call: Call):
         try:
-            var other = HostFs.open(self.packages, me())
-            var published = _publish(other, VERSION)
-            var said = String("ok")
-            if published.error:
-                said = published.error.value().reason()
-            self.seen.add("publish " + said)
-            self.seen.add("remove " + _orphans(SERVICE, other))
-            var stage = False
-            var sealed = False
-            for name in list_names(join(self.packages, SERVICE)):
-                if name.startswith(".stage-"):
-                    stage = True
-                if name == VERSION + ".seal":
-                    sealed = True
-            self.seen.add("stage and seal " + String(stage and sealed))
+            self._run()
         except e:
             self.seen.add("the hook failed: " + String(e))
 
@@ -568,8 +577,9 @@ def test_a_service_directory_that_cannot_be_made_or_looked_at_stops_the_work() r
     fake.fail(Matcher.of(Call.EXISTS), 0, EIO)
     var said = String()
     var what = String()
+    var named = ServiceName.parse(SERVICE)
     try:
-        remove_orphans(ServiceName.parse(SERVICE), fake)
+        remove_orphans(named, fake)
     except e:
         said = e.reason()
         what = e.what

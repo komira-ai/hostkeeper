@@ -26,7 +26,7 @@ from hostkeeper_package.fakes import (
     statement,
 )
 from hostkeeper_package.ports import MAX_SOURCE_REF, CommitId, SourceRef
-from hostkeeper_steps._sys import read_file
+from hostkeeper_package._sys import read_file
 
 comptime COMMIT = "0123456789abcdef0123456789abcdef01234567"
 comptime OTHER = "fedcba9876543210fedcba9876543210fedcba98"

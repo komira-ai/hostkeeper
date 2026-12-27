@@ -3,17 +3,17 @@
 # =============================================================================
 #
 # The port of `no_signer_constant_exists_in_the_crate` of crates/hostkeeper-package/src/crate_tests.rs, with the same name.
-# The Rust test scans every non-test source of the crate; this one scans the modules of this package that are the
-# subject of this file: failure, der, stores, stage, entry, ports and bundle (the network and `gh` adapters add their own
-# modules to a scan of their own, in their own test file). The check is also run on a text that breaks it.
+# The Rust test scans every non-test source of the crate; this one scans every module of this package that is not a private
+# helper or the tests' own support: failure, der, stores, stage, entry, ports, bundle and the adapters net and gh. The check is
+# also run on a text that breaks it.
 #
 # Files read, staged from the package's own sources under sources/<module>.mojo (target
-# //src/hostkeeper_package:hostkeeper_package/<module>.mojo): the seven modules above.
+# //src/hostkeeper_package:hostkeeper_package/<module>.mojo): the nine modules above.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from hostkeeper_steps._sys import read_text
+from hostkeeper_package._sys import read_text
 
 
 def _modules() -> List[String]:
@@ -25,6 +25,8 @@ def _modules() -> List[String]:
     out.append("entry")
     out.append("ports")
     out.append("bundle")
+    out.append("net")
+    out.append("gh")
     return out^
 
 

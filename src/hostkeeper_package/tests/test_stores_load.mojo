@@ -35,7 +35,7 @@ from hostkeeper_package.stores import (
     load,
     parse,
 )
-from hostkeeper_steps._sys import chmod, join, lstat, mkdir, symlink, write_atomic
+from hostkeeper_package._sys import chmod, join, lstat, mkdir, symlink, write_atomic
 from hostkeeper_steps.fakes import scratch
 
 comptime DIGEST = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -66,8 +66,10 @@ def _load_text(dir: String, text: String) raises -> Stores:
 
 def _refusal(dir: String, text: String) raises -> StoresError:
     """What loading `text` is refused with; raises when it loads."""
+    var path = _put_text(dir, "stores.toml", text, 0o644)
+    var owner = _me(dir)
     try:
-        _ = _load_text(dir, text)
+        _ = load(path, owner)
     except e:
         return e.copy()
     raise Error("taken: the stores file was loaded: " + text)
@@ -139,7 +141,7 @@ def test_a_good_file_gives_its_stores_in_order_and_their_urls() raises:
     _same(_names(stores.mirrors()), mirrors)
     assert_false(Bool(stores.get("nope")))
 
-    var github = stores.get("github").value()
+    var github = stores.get("github").value().copy()
     assert_true(github.kind() == Kind.HTTPS)
     assert_equal(github.redirects(), UInt32(5))
     assert_equal(github.origin(), "https://github.com:443")
@@ -153,7 +155,7 @@ def test_a_good_file_gives_its_stores_in_order_and_their_urls() raises:
     assert_false(github.is_mirror())
     assert_false(Bool(github.repository()))
 
-    var lan = stores.get("lan").value()
+    var lan = stores.get("lan").value().copy()
     assert_true(lan.kind() == Kind.OCI)
     assert_equal(lan.redirects(), OCI_REDIRECTS)
     assert_true(lan.is_mirror())
@@ -168,10 +170,10 @@ def test_a_good_file_gives_its_stores_in_order_and_their_urls() raises:
         "https://mirror.example:443/pre/v2/team/app/blobs/sha256:" + DIGEST,
     )
 
-    var plain = stores.get("plain").value()
+    var plain = stores.get("plain").value().copy()
     assert_equal(plain.redirects(), UInt32(0))
     assert_false(Bool(plain.authorization()))
-    var reg = stores.get("reg").value()
+    var reg = stores.get("reg").value().copy()
     assert_false(Bool(reg.mirror_url(DIGEST)))
     assert_equal(reg.redirects(), OCI_REDIRECTS)
 
@@ -316,7 +318,7 @@ def test_the_coordinator_store_is_there_with_and_without_a_stores_file() raises:
     both.append(none^)
     both.append(file.copy())
     for i in range(len(both)):
-        var store = both[i].get(COORDINATOR_STORE).value()
+        var store = both[i].get(COORDINATOR_STORE).value().copy()
         assert_equal(store.name(), "coordinator")
         assert_true(store.kind() == Kind.COORDINATOR)
         assert_equal(store.redirects(), UInt32(0))
@@ -340,7 +342,7 @@ def test_a_files_own_store_named_coordinator_is_kept_and_found_first() raises:
     var dir = scratch(test_tmpdir(), "stores_coordinator_named")
     var text = '[[store]]\nname = "coordinator"\nkind = "https"\nbase = "https://a.example/"\n'
     var stores = _load_text(dir, text)
-    var store = stores.get(COORDINATOR_STORE).value()
+    var store = stores.get(COORDINATOR_STORE).value().copy()
     assert_true(store.kind() == Kind.HTTPS)
     assert_equal(store.blob_url("a/b.pkg", DIGEST).as_str(), "https://a.example/a/b.pkg")
     assert_equal(len(stores.all()), 1)

@@ -73,27 +73,30 @@ struct _Tree(FillTree, Copyable, Movable):
         self.modes.append(mode)
         self.texts.append(text)
 
+    def _write(self, stage: String) raises:
+        var dirs = List[String]()
+        for i in range(len(self.names)):
+            var path = join(stage, self.names[i])
+            if self.is_dir[i]:
+                mkdir(path)
+                dirs.append(self.names[i])
+            else:
+                with open(path, "w") as f:
+                    f.write(self.texts[i])
+                chmod(path, 0o555 if (self.modes[i] & 0o111) != 0 else 0o444)
+        # The deepest first: a directory is made read-only after what is in it.
+        var left = dirs.copy()
+        while len(left) > 0:
+            var at = 0
+            for j in range(len(left)):
+                if left[j].byte_length() > left[at].byte_length():
+                    at = j
+            chmod(join(stage, left[at]), 0o555)
+            _ = left.pop(at)
+
     def fill(self, stage: String) raises CallerError:
         try:
-            var dirs = List[String]()
-            for i in range(len(self.names)):
-                var path = join(stage, self.names[i])
-                if self.is_dir[i]:
-                    mkdir(path)
-                    dirs.append(self.names[i])
-                else:
-                    with open(path, "w") as f:
-                        f.write(self.texts[i])
-                    chmod(path, 0o555 if (self.modes[i] & 0o111) != 0 else 0o444)
-            # The deepest first: a directory is made read-only after what is in it.
-            var left = dirs.copy()
-            while len(left) > 0:
-                var at = 0
-                for j in range(len(left)):
-                    if left[j].byte_length() > left[at].byte_length():
-                        at = j
-                chmod(join(stage, left[at]), 0o555)
-                _ = left.pop(at)
+            self._write(stage)
         except e:
             raise CallerError(String(e))
 
@@ -117,7 +120,7 @@ struct _Pass(SameCheck, Copyable, Movable):
 
 
 def _digest() -> Sha256Hex:
-    return Sha256Hex.parse(sha256_hex("the package")).value()
+    return Sha256Hex.parse(sha256_hex("the package")).value().copy()
 
 
 def _package_tree() -> _Tree:
@@ -148,8 +151,9 @@ def _taken_as_it_is(rig: VersionRig) raises -> UnpackError:
     """The core's error of the fill-free path of `stage_filled` on a version that is there; raises when the version is
     taken as it is (the caller then asks `_taken` instead)."""
     var order = FillOrder(ServiceName.parse(SERVICE), Version.parse(VERSION), _digest())
+    var host = rig.host()
     try:
-        _ = stage_filled(order, rig.host(), _Pass(), _Refuse())
+        _ = stage_filled(order, host, _Pass(), _Refuse())
     except e:
         if e.kind == FillError.UNPACK:
             return e.unpack.copy()

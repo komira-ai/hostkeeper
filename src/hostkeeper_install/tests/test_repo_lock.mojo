@@ -79,15 +79,17 @@ def test_a_lock_is_taken_again_after_each_release_and_a_directory_is_no_lock() r
         var held = lock.hold()
         assert_false(Bool(lock.try_hold()))
         _ = held^
+    var missing = join(join(_dir("again_missing"), "x"), "l")
     var held_failed = False
     try:
-        _ = InstallerLock(join(join(_dir("again_missing"), "x"), "l")).hold()
+        _ = InstallerLock(missing).hold()
     except e:
         held_failed = e.kind == IoError.NOT_FOUND
     assert_true(held_failed)
+    var directory = _dir("again_dir")
     var dir_failed = False
     try:
-        _ = InstallerLock(_dir("again_dir")).try_hold()
+        _ = InstallerLock(directory).try_hold()
     except e:
         dir_failed = e.kind == IoError.IS_A_DIRECTORY
     assert_true(dir_failed)

@@ -31,7 +31,7 @@ from hostkeeper_package.failure import (
     PackageFailure,
     reasons,
 )
-from hostkeeper_steps._sys import read_text
+from hostkeeper_package._sys import read_text
 
 
 def _shipped() -> List[String]:

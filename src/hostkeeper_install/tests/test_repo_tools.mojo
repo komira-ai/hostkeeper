@@ -116,17 +116,17 @@ def test_the_run_builders_set_their_own_part() raises:
     var in_dir = base.in_dir("/d")
     assert_equal(in_dir.working_dir.value(), "/d")
     assert_false(Bool(in_dir.writable))
-    var with = base.with_env("A", "1").with_env("B", "2")
-    assert_equal(len(with.env), 3)
-    assert_true(with.env[0] == _env("LC_ALL", "C"))
-    assert_true(with.env[1] == _env("A", "1"))
-    assert_true(with.env[2] == _env("B", "2"))
+    var extra = base.with_env("A", "1").with_env("B", "2")
+    assert_equal(len(extra.env), 3)
+    assert_true(extra.env[0] == _env("LC_ALL", "C"))
+    assert_true(extra.env[1] == _env("A", "1"))
+    assert_true(extra.env[2] == _env("B", "2"))
     assert_equal(len(base.env), 1, "a builder leaves the run it was called on as it was")
     assert_true(base == Run.offline(Tool.DPKG, _args("--purge", "mdm"), 12))
     assert_true(base != fetching)
     assert_true(base != writing)
     assert_true(base != in_dir)
-    assert_true(base != with)
+    assert_true(base != extra)
 
 
 # Proves `ToolOutput.exit` has the code and stdout alone, and only an exit code of 0 succeeded.

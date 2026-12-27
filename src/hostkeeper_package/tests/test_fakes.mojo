@@ -48,7 +48,7 @@ from hostkeeper_package.fakes import (
 )
 from hostkeeper_package.ports import Got, Limit, NetError, Sink, Stop, Url
 from hostkeeper_package.stage import create
-from hostkeeper_steps._sys import IoError, join, list_names, lstat, read_file, read_text
+from hostkeeper_package._sys import IoError, join, list_names, lstat, read_file, read_text
 from hostkeeper_steps.fakes import FakeClock, scratch
 
 
@@ -346,6 +346,7 @@ def test_the_test_writer_fails_every_write() raises:
     assert_equal(refused[0], ENOSPC)
     assert_equal(refused[1], EACCES)
     assert_equal(len(read_file(made.temp.path())), 0)
+    _ = made^
 
 
 # Proves `service_dir` makes the directory and its parents and sets the mode of the directory to 0755 whatever the umask.

@@ -5,7 +5,7 @@
 #
 # The port of crates/hostkeeper-install/tests/apt/stage.rs (all twenty-two tests, under the same
 # names). The scripted apt-get, apt-cache, dpkg, dpkg-deb and systemctl are the `FakeHost` of
-# `hostkeeper_install.fakes` (the port of tests/support/apt_fake.rs); the host of one test
+# `hostkeeper_install.fakes_apt` (the port of tests/support/apt_fake.rs); the host of one test
 # (scratch directory, the fake, the records port, the lock, the recording pause) is the `Env` of
 # `hostkeeper_install.fakes_env` (the port of tests/apt/harness.rs). A Rust closure given to
 # `host.edit` is a named setter of the fake here (`set_download`, `set_unmet`, `set_busy`, ...),
@@ -21,7 +21,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import join
 
-from hostkeeper_install.fakes import Deb, Download, Health, Sig
+from hostkeeper_install.fakes_apt import Deb, Download, Health, Sig
 from hostkeeper_install.fakes_env import (
     MAX,
     PACKAGE,
@@ -122,7 +122,7 @@ def test_a_held_package_is_updated() raises:
     assert_true(env.host.installed(PACKAGE).value().held)
     var planned = env.staged(deb(V2), RUN1())
     _ = env.installer().activate(planned.order, planned.dir)
-    var now = env.host.installed(PACKAGE).value()
+    var now = env.host.installed(PACKAGE).value().copy()
     assert_equal(now.version, V2)
     assert_true(now.held)
 

@@ -168,9 +168,13 @@ def _edit(which: Int, mut target: Target):
         var command: List[String] = ["bin/x"]
         target.manifest.value().hook = Optional[Hook](_hook_with_command(command))
     elif which == 8:
-        target.manifest.value().place = List[Place](place("file", "a", "/b"))
+        var places = List[Place]()
+        places.append(place("file", "a", "/b"))
+        target.manifest.value().place = places^
     elif which == 9:
-        target.manifest.value().containers = List[Container](container())
+        var containers = List[Container]()
+        containers.append(container())
+        target.manifest.value().containers = containers^
     elif which == 10:
         target.manifest.value().run = List[String]()
     elif which == 11:
@@ -234,13 +238,19 @@ def test_the_entry_must_be_the_backends_and_name_no_artifact() raises:
     var failure = _refused(other, Reason.ORDER_INVALID)
     assert_equal(failure.detail(), 'the entry is for "tarball", not apt')
     var located = _entry()
-    located.locations = List[Location](Location("s", "l"))
+    var locations = List[Location]()
+    locations.append(Location("s", "l"))
+    located.locations = locations^
     var sized = _entry()
     sized.bytes = 1
     var attested = _entry()
     attested.attestation = Optional[Blob](Blob(String(PIN), UInt64(1), List[Location]()))
-    for target in List[Target](located^, sized^, attested^):
-        var refused = _refused(target, Reason.ORDER_INVALID)
+    var targets = List[Target]()
+    targets.append(located^)
+    targets.append(sized^)
+    targets.append(attested^)
+    for i in range(len(targets)):
+        var refused = _refused(targets[i], Reason.ORDER_INVALID)
         assert_failure(refused, Reason.ORDER_INVALID, Class.RELEASE, Outcome.FAILED)
 
 
@@ -305,10 +315,13 @@ def test_an_artifact_entry_names_no_repository() raises:
     with_repository.repository = Optional[String]("main")
     var with_version = artifact.copy()
     with_version.package_version = Optional[String]("1-1")
-    for target in List[Target](with_repository^, with_version^):
+    var targets = List[Target]()
+    targets.append(with_repository^)
+    targets.append(with_version^)
+    for i in range(len(targets)):
         var refused = False
         try:
-            judge_kind(Installer.MACOS_PKG, target)
+            judge_kind(Installer.MACOS_PKG, targets[i])
         except e:
             refused = True
             assert_failure(e, Reason.ORDER_INVALID, Class.RELEASE, Outcome.FAILED)
@@ -342,9 +355,9 @@ def test_a_hook_command_with_no_run_unit_is_an_order() raises:
 # hook has an empty command, which names no program.
 # Catches 0 run units accepted for every entry, not only one with a hook command.
 def test_no_run_unit_and_no_hook_command_is_refused() raises:
-    for case in range(2):
+    for which in range(2):
         var target = _config_entry(0)
-        if case == 0:
+        if which == 0:
             target.manifest.value().hook = Optional[Hook]()
         else:
             target.manifest.value().hook = Optional[Hook](_hook())

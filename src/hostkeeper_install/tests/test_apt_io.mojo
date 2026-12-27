@@ -5,7 +5,7 @@
 # =============================================================================
 #
 # The port of crates/hostkeeper-install/tests/apt/io.rs (all fifteen tests, under the same
-# names), on the scripted apt-get of `hostkeeper_install.fakes` and the `Env` of
+# names), on the scripted apt-get of `hostkeeper_install.fakes_apt` and the `Env` of
 # `hostkeeper_install.fakes_env`. The Rust tables of cases with a function pointer are the case
 # numbers of `_download_case` and the loops below. A tool that "cannot run" is the fake's
 # `Answer.error` (the Rust `Err(ToolError)`); an answer is `Answer.output(ToolOutput)`.
@@ -24,7 +24,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from hostkeeper_steps._sys import chmod, geteuid, join, mkdir, mkdir_p, remove_tree, symlink
 
 from hostkeeper_install.apt import Apt
-from hostkeeper_install.fakes import Answer, Download
+from hostkeeper_install.fakes_apt import Answer, Download
 from hostkeeper_install.fakes_env import (
     PACKAGE,
     REMOVE_SECS,

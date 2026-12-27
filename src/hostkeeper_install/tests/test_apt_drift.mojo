@@ -4,7 +4,7 @@
 # =============================================================================
 #
 # The port of crates/hostkeeper-install/tests/apt/drift.rs (all six tests, under the same names),
-# on the scripted apt-get of `hostkeeper_install.fakes`. `Drift` is a struct of two
+# on the scripted apt-get of `hostkeeper_install.fakes_apt`. `Drift` is a struct of two
 # `Optional[String]`s with `==`, so the Rust `Option<Drift>` comparisons are `drift_is`.
 #
 # New in the Mojo port: a package half-configured at another version than the recorded one.
@@ -51,7 +51,7 @@ def test_a_version_moved_by_hand_is_reported_and_repaired() raises:
     assert_true(_drift_is(_check(env), _some("2.0-1"), _some(V1)))
     var activated = env.installer().activate(done.order, done.dir)
     assert_true(_drift_is(activated.drift, _some("2.0-1"), _some(V1)))
-    var now = env.host.installed(PACKAGE).value()
+    var now = env.host.installed(PACKAGE).value().copy()
     assert_equal(now.version, V1)
     assert_true(now.held)
     assert_false(Bool(_check(env)))
@@ -95,7 +95,7 @@ def test_a_pending_record_is_no_drift() raises:
 def test_nothing_recorded_and_nothing_installed_is_no_drift() raises:
     var env = Env("apt-drift-none")
     assert_false(Bool(_check(env)))
-    var args = env.host.calls()[0].run.args
+    var args = env.host.calls()[0].run.args.copy()
     assert_equal(args[len(args) - 1], PACKAGE)
 
 

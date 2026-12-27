@@ -4,7 +4,7 @@
 # =============================================================================
 #
 # The port of crates/hostkeeper-package/tests/fetch/network.rs (the rows that are the fetcher's own: the other rows of
-# tests/fetch.rs are test_fetch.mojo's, over the scripted `FakeFetcher`), with the same names. The host is `fakes.Host` (a
+# tests/fetch.rs are test_fetch.mojo's, over the scripted `FakeFetcher`), with the same names. The host is `Host` of `fakes` (a
 # scratch directory with the stores `lan`, an oci store with the basic credential `Basic dXNlcjpzZWNyZXQ=`, and `b`, an https
 # store that follows one redirect, as test_fakes.mojo describes it), the entries are `fakes.entry_of`, and the network is the
 # table of answers per URL of test_net_request.mojo (each answer once, in order, and a 404 after), with the URL and the

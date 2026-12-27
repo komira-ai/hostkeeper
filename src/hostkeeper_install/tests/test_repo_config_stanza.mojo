@@ -318,8 +318,8 @@ def test_an_unknown_key_and_a_duplicate_key_are_refused() raises:
     assert_true(twice == Rule.duplicate("suites"))
     assert_equal(String(twice), 'has the key "suites" twice')
     # Keys differing only in case are the same key.
-    var case = _repo_dir("duplicate_case")
-    assert_true(_rule_in(case, _good(case) + "SUITES: testing\n") == Rule.duplicate("suites"))
+    var upper = _repo_dir("duplicate_case")
+    assert_true(_rule_in(upper, _good(upper) + "SUITES: testing\n") == Rule.duplicate("suites"))
 
 
 # Proves each of the five required keys, left out, is refused naming it.

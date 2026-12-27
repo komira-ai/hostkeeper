@@ -18,7 +18,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from hostkeeper_install.fakes import Answer, out
+from hostkeeper_install.fakes_apt import Answer, out
 from hostkeeper_install.fakes_env import (
     LOCK_WAIT_SECS,
     PACKAGE,
@@ -79,7 +79,7 @@ def test_an_install_whose_hold_finds_the_lock_held_for_three_polls_succeeds() ra
     _ = env.installer().activate(planned.order, planned.dir)
     assert_true(_same(env.pause.calls(), _twos(3)))
     assert_equal(len(env.host.calls_of("apt-mark hold")), 4)
-    var installed = env.host.installed(PACKAGE).value()
+    var installed = env.host.installed(PACKAGE).value().copy()
     assert_equal(installed.version, V1)
     assert_true(installed.held)
     assert_false(env.records.get(SERVICE).value().pending, "the record is done")

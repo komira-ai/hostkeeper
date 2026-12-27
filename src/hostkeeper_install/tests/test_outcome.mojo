@@ -19,7 +19,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from hostkeeper_install.outcome import Class, DRIFT_REPAIRED, Failure, Outcome, Reason
 
 
-def _expect(reason: Reason, token: String, class_: Class, outcome: Outcome):
+def _expect(reason: Reason, token: String, class_: Class, outcome: Outcome) raises:
     """The row of the failure table of section 4.7 that `reason` must be."""
     assert_equal(reason.token(), token)
     assert_true(reason.class_of() == class_, token + ": class")

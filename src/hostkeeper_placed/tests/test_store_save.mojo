@@ -54,7 +54,7 @@ def _good() -> PlacedRecord:
 
 def _save_in[F: Fs](world: World, fs: F, dir: String, record: PlacedRecord) raises PlacedError:
     """Saves `record` into the state directory `dir` through `fs`, holding the lock of the world's placed.json for the call,
-    as `Store.save` asks."""
+    as `Store.save()` asks."""
     var lock = world.placer().lock()
     Store[F](fs, dir).save(record, lock)
 
@@ -68,7 +68,7 @@ def _save_err[F: Fs](world: World, fs: F, dir: String, record: PlacedRecord) -> 
     return None
 
 
-def _io_parts(error: Optional[PlacedError]) -> String:
+def _io_parts(error: Optional[PlacedError]) raises -> String:
     """`<op>|<path>` of an Io error; anything else fails the test."""
     assert_true(Bool(error))
     assert_equal(error.value().kind, PlacedError.IO)
@@ -188,7 +188,7 @@ def test_the_store_names_its_file_and_a_record_its_installers() raises:
 
 def test_a_save_is_made_under_the_lock_of_placer_lock() raises:
     """Proves the lock `Placer.lock` returns is the token a save takes, and that with it held a second lock is refused while
-    the save still works. Catches a `Store.save` that needs no lock."""
+    the save still works. Catches a `Store.save()` that needs no lock."""
     var world = World.new(test_tmpdir(), "store_save_lock")
     var placer = world.placer()
     var lock = placer.lock()
@@ -201,6 +201,7 @@ def test_a_save_is_made_under_the_lock_of_placer_lock() raises:
     assert_true(Bool(second))
     assert_equal(second.value().kind, PlacedError.LOCKED)
     assert_equal(world.record().installer_of("web").value(), "apt")
+    _ = lock^
 
 
 def test_a_save_under_the_lock_of_another_state_directory_is_refused() raises:

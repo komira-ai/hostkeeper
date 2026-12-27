@@ -29,7 +29,7 @@ from hostkeeper_package.fakes import (
     sha256_hex,
     signers,
 )
-from hostkeeper_steps._sys import list_names, read_file, read_text
+from hostkeeper_package._sys import list_names, read_file, read_text
 
 comptime ARCHIVE = "the archive the fixture bundles attest\n"
 comptime ARCHIVE_SHA256 = "0945ab7be8afba90be37c6f80edcac4bc03ef09e31a0c4d616b19541e50de412"
@@ -121,7 +121,7 @@ struct _Row(Copyable, Movable):
         self.reason = reason.copy()
 
 
-def _readme_rows() -> List[_Row]:
+def _readme_rows() raises -> List[_Row]:
     """The rows of the fixtures' README table: each file and its last column."""
     var text = read_text("fixtures/README.md")
     var out = List[_Row]()

@@ -36,7 +36,7 @@ from hostkeeper_package.fakes import (
     ARCHIVE,
 )
 from hostkeeper_proto.release import Target
-from hostkeeper_steps._sys import join, lstat, read_text
+from hostkeeper_package._sys import join, lstat, read_text
 
 
 def _host(name: String, mirrors: Bool) raises -> Host:

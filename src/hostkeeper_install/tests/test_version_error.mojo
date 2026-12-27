@@ -41,7 +41,7 @@ comptime EDQUOT = 122
 """EDQUOT on Linux, where these tests run."""
 
 
-def _expect(error: UnpackError, reason: String, text: String):
+def _expect(error: UnpackError, reason: String, text: String) raises:
     assert_equal(error.reason(), reason)
     assert_equal(String(error), text)
 

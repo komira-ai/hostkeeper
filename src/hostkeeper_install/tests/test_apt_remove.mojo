@@ -5,7 +5,7 @@
 # =============================================================================
 #
 # The port of crates/hostkeeper-install/tests/apt/remove.rs (all thirteen tests, under the same
-# names), on the scripted apt-get of `hostkeeper_install.fakes`.
+# names), on the scripted apt-get of `hostkeeper_install.fakes_apt`.
 #
 # New in the Mojo port: a remove whose record names links that are all gone already (a remove
 # with nothing to take away).
@@ -17,7 +17,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import chmod, join, mkdir_p, remove_tree, symlink, unlink
 
-from hostkeeper_install.fakes import Answer
+from hostkeeper_install.fakes_apt import Answer
 from hostkeeper_install.fakes_env import (
     LOCK_WAIT_SECS,
     PACKAGE,
@@ -297,7 +297,7 @@ def test_a_purge_that_fails_holds_the_package_again() raises:
             env.host.set_interrupted(True)
         var failure = env.remove_refusal(service(SERVICE), REMOVE_SECS)
         assert_true(failure.reason() == reasons[which], names[which])
-        var left = env.host.installed(PACKAGE).value()
+        var left = env.host.installed(PACKAGE).value().copy()
         assert_true(left.held, names[which] + ": held again")
 
 

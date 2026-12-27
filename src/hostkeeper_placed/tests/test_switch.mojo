@@ -293,7 +293,7 @@ def test_temporary_names_stay_short_for_long_service_names() raises:
     var other = _repeat("s", 254) + "t"
     for owner in lines(long, longest, other):
         var name = temporary_name(owner)
-        assert_equal(len(name), len(".hk~#~tmp") + 16, name)
+        assert_equal(name.byte_length(), ".hk~#~tmp".byte_length() + 16, name)
         assert_true(name.startswith(".hk~#") and is_temporary(name), name)
         assert_equal(temporary_name(owner), name, "the same owner, the same name")
     assert_true(temporary_name(longest) != temporary_name(other))

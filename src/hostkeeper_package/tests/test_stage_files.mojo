@@ -32,7 +32,7 @@ from hostkeeper_package.stage import (
     names,
     remove_orphan_fetches,
 )
-from hostkeeper_steps._sys import (
+from hostkeeper_package._sys import (
     IoError,
     chmod,
     join,
@@ -94,8 +94,9 @@ def _make_dir_refusal(dir: String) raises -> IoError:
 
 
 def _sweep_refusal(root: String, service: String) raises -> IoError:
+    var name = _service(service)
     try:
-        remove_orphan_fetches(root, _service(service))
+        remove_orphan_fetches(root, name)
     except e:
         return e.copy()
     raise Error("taken: the sweep of " + service + " was done")

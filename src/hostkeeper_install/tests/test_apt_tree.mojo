@@ -19,7 +19,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import join
 
-from hostkeeper_install.fakes import Deb
+from hostkeeper_install.fakes_apt import Deb
 from hostkeeper_install.fakes_env import (
     PACKAGE,
     RUN1,
@@ -85,7 +85,7 @@ def test_each_maintainer_script_stages_and_installs() raises:
         var env = Env("apt-script")
         _ = env.installed(deb(V1).member(script), RUN1())
         assert_false(env.has_run("dpkg-deb --control"), script)
-        var found = env.host.installed(PACKAGE).value()
+        var found = env.host.installed(PACKAGE).value().copy()
         assert_equal(found.version, V1, script)
 
 

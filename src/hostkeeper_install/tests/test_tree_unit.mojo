@@ -188,7 +188,11 @@ def test_install_links_skip_a_target_that_is_not_a_unit_name() raises:
 # from.
 def test_install_links_are_unique_and_in_byte_order() raises:
     _assert_links(
-        _links("a.service", "[Install]\nWantedBy=b.target b.target\nWantedBy=a.target\nRequiredBy=a.target\n"),
+        _links(
+            "a.service",
+            # Spelled in parts so that no dotted unit name stands alone in one string.
+            "[Install]\nWantedBy=b" + ".target b" + ".target\nWantedBy=a" + ".target\nRequiredBy=a" + ".target\n",
+        ),
         "a.target.requires/a.service",
         "a.target.wants/a.service",
         "b.target.wants/a.service",

@@ -1,5 +1,5 @@
 # =============================================================================
-# test_apt_fakes.mojo -- the scripted apt-get itself (`hostkeeper_install.fakes`), where the
+# test_apt_fakes.mojo -- the scripted apt-get itself (`hostkeeper_install.fakes_apt`), where the
 # apt tests do not reach it: how it names a run, what it answers a run it does not know, its
 # models of package files, and its read of a `file:` repository on disk.
 # =============================================================================
@@ -18,7 +18,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 from hostkeeper_steps._sys import join, mkdir_p, write_atomic
 from hostkeeper_steps.fakes import Notes, scratch
 
-from hostkeeper_install.fakes import Answer, Deb, FakeHost, Health, label_of
+from hostkeeper_install.fakes_apt import Answer, Deb, FakeHost, Health, label_of
 from hostkeeper_install.fakes_env import listing, read, write
 from hostkeeper_install.repository_tools import Run, Tool, ToolOutput
 
@@ -79,7 +79,7 @@ def test_a_package_model_is_unique_to_its_build() raises:
     var one = Deb.new("mdm", "1.4.0-1", "amd64")
     var two = Deb.new("mdm", "1.4.0-1", "amd64")
     assert_true(one.pin() != two.pin())
-    assert_equal(len(one.pin()), 64)
+    assert_equal(one.pin().byte_length(), 64)
     assert_equal(one.copy().pin(), one.pin())
     assert_equal(Int(one.size()), len(one.bytes()))
     var built = one.copy().file("usr/bin/mdm", 0o755, "x").link("usr/bin/l", "mdm").dir("srv", 0o700).member("md5sums")
@@ -146,7 +146,9 @@ def test_a_file_repository_is_read_from_its_directory() raises:
     write_atomic(join(join(base, "repo"), "pool"), "mdm.deb", Span(package.bytes()))
     var present = host.run(Run.offline(Tool.APT_GET, download^, 5).in_dir(join(work, "archives")))
     assert_equal(present.code.value(), 0)
-    assert_equal(len(listing(join(work, "archives"))), 2)
+    var archived = listing(join(work, "archives"))
+    assert_equal(len(archived), 1)
+    assert_equal(archived[0], package.file_name())
 
 
 # Proves a `file:` directory with no suite that has an `InRelease` is no repository: the update

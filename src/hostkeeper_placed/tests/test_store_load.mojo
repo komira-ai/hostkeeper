@@ -31,11 +31,11 @@ comptime STATE = "/var/lib/hostkeeper"
 def _original() -> String:
     """The record of the Rust test: every kind of key this release does not know."""
     return (
-    '{"schema":1,"future_top":{"a":[1,2,3]},'
-    + '"paths":{"/etc/x.conf":{"service":"x","version":"1.0.0","kind":"file","state":"placed",'
-    + '"link_target":"/var/lib/hostkeeper/packages/x/current/files/x.conf","future_entry":"kept"}},'
-    + '"reload_pending":true,"uninstalling":{"y":{"future_tombstone":7}},'
-    + '"installed":{"web":{"installer":"apt","future_installed":[1]}}}'
+        '{"schema":1,"future_top":{"a":[1,2,3]},'
+        + '"paths":{"/etc/x.conf":{"service":"x","version":"1.0.0","kind":"file","state":"placed",'
+        + '"link_target":"/var/lib/hostkeeper/packages/x/current/files/x.conf","future_entry":"kept"}},'
+        + '"reload_pending":true,"uninstalling":{"y":{"future_tombstone":7}},'
+        + '"installed":{"web":{"installer":"apt","future_installed":[1]}}}'
     )
 
 
@@ -94,7 +94,7 @@ def test_a_corrupt_placed_json_is_an_error_and_is_not_rewritten() raises:
     assert_true(Bool(failed))
     assert_equal(failed.value().kind, PlacedError.CORRUPT)
     assert_equal(failed.value().path, PLACED)
-    assert_true(len(failed.value().why) > 0)
+    assert_true(failed.value().why.byte_length() > 0)
     assert_equal(world.placed_text().value(), truncated)
     assert_equal(len(world.writes_text()), 0)
 

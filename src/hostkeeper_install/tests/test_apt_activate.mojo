@@ -5,7 +5,7 @@
 # =============================================================================
 #
 # The port of crates/hostkeeper-install/tests/apt/activate.rs (all thirteen tests, under the
-# same names), on the scripted apt-get of `hostkeeper_install.fakes` and the `Env` of
+# same names), on the scripted apt-get of `hostkeeper_install.fakes_apt` and the `Env` of
 # `hostkeeper_install.fakes_env`. A fault the Rust test sets through a function pointer in a
 # table is the number of its case here (`_fault(env, which)`).
 #
@@ -19,7 +19,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import join, mkdir_p, remove_tree, symlink, unlink
 
-from hostkeeper_install.fakes import Deb, Health, served_dir
+from hostkeeper_install.fakes_apt import Deb, Health, served_dir
 from hostkeeper_install.fakes_env import (
     ACTIVATE_SECS,
     PACKAGE,
@@ -70,11 +70,11 @@ def test_an_activate_installs_holds_enables_and_records() raises:
     var planned = env.staged(mdm_deb(V1), RUN3())
     var activated = env.installer().activate(planned.order, planned.dir)
     assert_false(Bool(activated.drift))
-    var held = env.host.installed(PACKAGE).value()
+    var held = env.host.installed(PACKAGE).value().copy()
     assert_equal(held.version, V1)
     assert_equal(held.state, "i")
     assert_true(held.held)
-    var record = env.records.get(SERVICE).value()
+    var record = env.records.get(SERVICE).value().copy()
     assert_true(record == PackageRecord("apt", PACKAGE, V1, REPO, run3_links(), False))
     var links: List[String] = [
         "multi-user.target.wants/mdm.service",
@@ -90,7 +90,7 @@ def test_an_activate_installs_holds_enables_and_records() raises:
     assert_true(index_of(log, "run apt-get install") < index_of(log, "run apt-mark hold"))
     assert_true(index_of(log, "run apt-mark hold") < index_of(log, "run systemctl daemon-reload"))
     assert_true(index_of(log, "run systemctl daemon-reload") < index_of(log, "save done " + String(V1)))
-    var install = env.host.calls_of("apt-get install")[0]
+    var install = env.host.calls_of("apt-get install")[0].copy()
     var flags: List[String] = ["--no-download", "--allow-downgrades", "--allow-change-held-packages", "-y"]
     for flag in flags:
         assert_true(flag in install.run.args, flag)
@@ -147,7 +147,7 @@ def test_a_link_not_written_by_hostkeeper_is_left_and_not_recorded() raises:
     symlink("/elsewhere", join(wants, "mdm-worker.service"))
     var planned = env.staged(mdm_deb(V1), RUN3())
     _ = env.installer().activate(planned.order, planned.dir)
-    var links = env.records.get(SERVICE).value().links
+    var links = env.records.get(SERVICE).value().links.copy()
     assert_equal(len(links), 1)
     assert_true("/etc/systemd/system/timers.target.wants/mdm.timer" in links)
     var kept = _link(env, "/etc/systemd/system/multi-user.target.wants/mdm-worker.service")
@@ -187,8 +187,8 @@ def test_a_crash_between_the_install_and_the_record_resumes() raises:
     var b = calm.snapshot()
     assert_true(a.installed == b.installed)
     assert_true(a.root == b.root)
-    var ra = a.record_of(SERVICE).value()
-    var rb = b.record_of(SERVICE).value()
+    var ra = a.record_of(SERVICE).value().copy()
+    var rb = b.record_of(SERVICE).value().copy()
     assert_equal(ra.version, rb.version)
     assert_equal(ra.repository, rb.repository)
     assert_equal(ra.pending, rb.pending)
@@ -234,11 +234,11 @@ def test_a_failing_maintainer_script_rolls_back_with_no_fetch() raises:
     for fetch in fetches:
         assert_false(fetch in after, fetch + " ran in the rollback")
     assert_true("apt-get install" in after)
-    var now = env.host.installed(PACKAGE).value()
+    var now = env.host.installed(PACKAGE).value().copy()
     assert_equal(now.version, V1)
     assert_equal(now.state, "i")
     assert_true(now.held)
-    var record = env.records.get(SERVICE).value()
+    var record = env.records.get(SERVICE).value().copy()
     assert_equal(record.version, V1)
     assert_false(record.pending)
     assert_equal(len(record.links), 1)
@@ -253,7 +253,7 @@ def test_a_rollback_does_not_ask_the_repository_or_its_validity() raises:
     env.host.empty_repositories()
     env.host.set_health(URI, Health.unreachable())
     _ = env.installer().activate(o1.order, o1.dir)
-    var install = env.host.calls_of("apt-get install")[1].run
+    var install = env.host.calls_of("apt-get install")[1].run.copy()
     var found = False
     for i in range(len(install.args) - 1):
         if install.args[i] == "-o" and install.args[i + 1] == "Acquire::Check-Valid-Until=false":
@@ -367,10 +367,10 @@ def test_a_hook_only_package_activates_with_no_link() raises:
     assert_true(result.ok().hook)
     var activated = env.installer().activate(order, result.dir)
     assert_false(Bool(activated.drift))
-    var held = env.host.installed(PACKAGE).value()
+    var held = env.host.installed(PACKAGE).value().copy()
     assert_equal(held.version, V1)
     assert_true(held.held)
-    var record = env.records.get(SERVICE).value()
+    var record = env.records.get(SERVICE).value().copy()
     assert_equal(len(record.links), 0)
     assert_false(record.pending)
     assert_false(exists(at_root(env, "/etc/systemd/system")))
@@ -384,7 +384,7 @@ def test_the_install_run_is_bounded_by_the_step_bound_and_the_lock_wait() raises
     var env = Env("apt-activate-bound")
     var planned = env.staged(deb(V1), RUN1())
     _ = env.installer().activate(planned.order, planned.dir)
-    var install = env.host.calls_of("apt-get install")[0].run
+    var install = env.host.calls_of("apt-get install")[0].run.copy()
     assert_equal(install.bound_secs, ACTIVATE_SECS + env.lock_wait_secs)
 
 

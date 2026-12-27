@@ -166,11 +166,11 @@ def test_only_the_update_and_the_download_fetch_and_both_are_confined() raises:
             var writable = call.run.writable.value().copy()
             assert_equal(len(writable), 1, call.label)
             assert_equal(writable[0], work)
-    var download = env.host.calls_of("apt-get download")[0].run
+    var download = env.host.calls_of("apt-get download")[0].run.copy()
     assert_equal(download.working_dir.value(), join(work, "archives"))
     var labels: List[String] = ["apt-get install", "dpkg --purge"]
     for label in labels:
-        var run = env.host.calls_of(label)[0].run
+        var run = env.host.calls_of(label)[0].run.copy()
         assert_false(Bool(run.writable), label + " writes the host")
         var found = False
         for item in run.env:
@@ -272,18 +272,18 @@ def test_a_work_directories_parent_left_open_is_closed_by_the_next_stage() raise
 def test_dpkg_deb_runs_write_only_the_tree_and_read_no_control_members() raises:
     var env = Env("apt-confined")
     var staged = env.staged(deb(V1), RUN1())
-    var field = env.host.calls_of("dpkg-deb --field")[0].run
+    var field = env.host.calls_of("dpkg-deb --field")[0].run.copy()
     assert_equal(len(field.writable.value()), 0)
     assert_equal(len(env.host.calls_of("dpkg-deb --control")), 0)
     assert_false(exists(join(env.work(), "control")))
-    var extract = env.host.calls_of("dpkg-deb --extract")[0].run
+    var extract = env.host.calls_of("dpkg-deb --extract")[0].run.copy()
     var writable = extract.writable.value().copy()
     assert_equal(len(writable), 1)
     assert_equal(writable[0], join(staged.dir, "tree"))
     var labels: List[String] = ["dpkg-deb --field", "dpkg-deb --extract"]
     for label in labels:
         assert_equal(env.host.calls_of(label)[0].run.bound_secs, STAGE_SECS)
-    var arch = env.host.calls_of("dpkg --print-architecture")[0].run
+    var arch = env.host.calls_of("dpkg --print-architecture")[0].run.copy()
     assert_equal(len(arch.writable.value()), 0)
 
 

@@ -59,11 +59,11 @@ comptime ENOSPC = 28
 
 
 def digest() -> Sha256Hex:
-    return Sha256Hex.parse(sha256_hex("the .deb")).value()
+    return Sha256Hex.parse(sha256_hex("the .deb")).value().copy()
 
 
 def other_digest() -> Sha256Hex:
-    return Sha256Hex.parse(sha256_hex("another .deb")).value()
+    return Sha256Hex.parse(sha256_hex("another .deb")).value().copy()
 
 
 comptime INSTALL = 0
@@ -89,8 +89,11 @@ def _mk(path: String) raises IoError:
 
 
 def _put(path: String, text: String, mode: Int) raises IoError:
-    with open(path, "w") as f:
-        f.write(text)
+    try:
+        with open(path, "w") as f:
+            f.write(text)
+    except e:
+        raise IoError.other(String(e))
     chmod(path, mode)
 
 
@@ -378,8 +381,11 @@ def test_a_reserved_or_too_long_version_is_refused_before_anything_is_made() rai
 
 
 def _put(path: String, text: String) raises IoError:
-    with open(path, "w") as f:
-        f.write(text)
+    try:
+        with open(path, "w") as f:
+            f.write(text)
+    except e:
+        raise IoError.other(String(e))
 
 
 # Proves orphans do not survive into a publish: a `.stage-*` directory with read-only contents, a

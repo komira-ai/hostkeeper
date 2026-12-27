@@ -214,11 +214,11 @@ struct _Running(Movable):
     """A server that was started: the port it listens on and its job."""
 
     var port: Int
-    var ticket: IoTicket[_TlsServer]
+    var ticket: Optional[IoTicket[_TlsServer]]
 
     def __init__(out self, port: Int, var ticket: IoTicket[_TlsServer]):
         self.port = port
-        self.ticket = ticket^
+        self.ticket = Optional[IoTicket[_TlsServer]](ticket^)
 
     def url(self, path: String) -> String:
         return "https://127.0.0.1:" + String(self.port) + path
@@ -239,7 +239,8 @@ def _start(mut lane: PerCoreAsyncRuntime[NoopSink], connections: Int) raises -> 
 
 def _finish(var running: _Running) raises -> List[_Served]:
     """Waits for the server's job and gives what it saw on each connection."""
-    var server = running.ticket^.wait()
+    var held = running.ticket.take()
+    var server = held^.wait()
     return server.served.copy()
 
 

@@ -46,7 +46,7 @@ def _dir(name: String) raises -> String:
     return scratch(test_tmpdir(), "host_" + name)
 
 
-def _ids(dir: String) raises -> Ids:
+def _ids(dir: String) raises IoError -> Ids:
     """The accounts of the test: the scratch owner is root, its group is `wheel`."""
     var st = lstat(dir).value()
     return Ids(st.uid, st.gid, st.gid + 7)

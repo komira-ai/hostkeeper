@@ -302,12 +302,12 @@ def test_a_debian_host_with_rpm_present_still_gets_apt_alone() raises:
 # Catches a coordinator that orders an entry the host would defer.
 def test_announced_adds_a_native_installer_only_when_registered() raises:
     var base = Announcement()
-    var with = announced(base.copy(), Optional[Installer](Installer.APT), _registered_apt())
-    assert_equal(len(with.installers), 1)
-    assert_true(with.installers[0] == Installer.APT)
-    assert_false(Bool(with.family))
-    assert_equal(len(with.names()), 1)
-    assert_equal(with.names()[0], "apt")
+    var added = announced(base.copy(), Optional[Installer](Installer.APT), _registered_apt())
+    assert_equal(len(added.installers), 1)
+    assert_true(added.installers[0] == Installer.APT)
+    assert_false(Bool(added.family))
+    assert_equal(len(added.names()), 1)
+    assert_equal(added.names()[0], "apt")
     var without = announced(base.copy(), Optional[Installer](Installer.APT), List[Installer]())
     assert_true(without == base)
     assert_equal(len(without.installers), 0)

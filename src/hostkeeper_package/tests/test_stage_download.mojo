@@ -45,7 +45,7 @@ from hostkeeper_package.stage import (
     download,
     is_full,
 )
-from hostkeeper_steps._sys import IoError, join, list_names, read_text
+from hostkeeper_package._sys import IoError, join, list_names, read_text
 from hostkeeper_steps.fakes import FakeClock, scratch
 
 comptime URL = "https://releases.example/svc/svc-1.tar.zst"
@@ -125,6 +125,7 @@ def test_a_transfer_of_exactly_the_cap_is_accepted_and_hashed_whole() raises:
     assert_equal(got.size, UInt64(10))
     assert_equal(got.sha256, sha256_hex(body))
     assert_equal(read_text(got.file.path()), "0123456789")
+    _ = got^
 
     var unannounced = _fetcher(clock, Serve.bytes(body.copy(), False, 10))
     var again = download(_plain_job(unannounced, clock, dir), PlainWriter())

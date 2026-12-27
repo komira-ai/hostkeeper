@@ -26,7 +26,7 @@ from hostkeeper_package.stores import (
     credential_line,
     load,
 )
-from hostkeeper_steps._sys import chmod, join, lstat, mkdir, symlink, write_atomic
+from hostkeeper_package._sys import chmod, join, lstat, mkdir, symlink, write_atomic
 from hostkeeper_steps.fakes import scratch
 
 
@@ -48,8 +48,10 @@ def _load_text(dir: String, text: String) raises -> Stores:
 
 def _refusal(dir: String, text: String) raises -> StoresError:
     """What loading `text` is refused with; raises when it loads."""
+    var path = _put(dir, "stores.toml", bytes_of(text), 0o644)
+    var owner = _me(dir)
     try:
-        _ = _load_text(dir, text)
+        _ = load(path, owner)
     except e:
         return e.copy()
     raise Error("taken: the stores file was loaded: " + text)
@@ -73,11 +75,11 @@ def _store(name: String, kind: String, base: String) -> String:
     return '[[store]]\nname = "' + name + '"\nkind = "' + kind + '"\nbase = "' + base + '"\n'
 
 
-def _expect(index: Int, case: String, text: String, expected: StoresError) raises:
+def _expect(index: Int, label: String, text: String, expected: StoresError) raises:
     """Loading `text`, in a directory of its own, is refused as `expected`."""
     var dir = scratch(test_tmpdir(), "stores_rule_" + String(index))
     var refusal = _refusal(dir, text)
-    assert_true(refusal == expected, case + ": " + String(refusal))
+    assert_true(refusal == expected, label + ": " + String(refusal))
 
 
 # Proves a store that breaks one rule is refused naming the store and the rule it breaks. Catches a store that breaks a
@@ -192,7 +194,7 @@ def test_a_store_at_the_edge_of_a_rule_is_accepted() raises:
     assert_equal(none.get("a").value().redirects(), UInt32(0))
     assert_false(none.get("a").value().is_mirror())
 
-    var kept = _load_text(dir, _oci('repository = "releases"')).get("a").value()
+    var kept = _load_text(dir, _oci('repository = "releases"')).get("a").value().copy()
     assert_equal(kept.repository().value(), "releases")
     assert_false(kept.is_mirror())
     assert_false(Bool(kept.mirror_url(String("0") * 64)))
@@ -309,8 +311,9 @@ def test_a_credential_of_exactly_the_cap_is_read() raises:
     assert_equal(credential_line(path, _me(dir)), line)
     var over = _put(dir, "over", bytes_of(String("x") * 4097), 0o600)
     var refused: Optional[FileFault] = None
+    var owner = _me(dir)
     try:
-        _ = credential_line(over, _me(dir))
+        _ = credential_line(over, owner)
     except e:
         refused = e.copy()
     assert_true(refused.value() == FileFault.too_large(MAX_CREDENTIAL_BYTES))

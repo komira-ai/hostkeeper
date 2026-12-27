@@ -22,7 +22,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from hostkeeper_steps._sys import join, mkdir_p, symlink
 from hostkeeper_steps.fakes import Notes, scratch
 
-from hostkeeper_install.fakes import Answer, Deb, FakeHost, out
+from hostkeeper_install.fakes_apt import Answer, Deb, FakeHost, out
 from hostkeeper_install.fakes_env import write
 from hostkeeper_install.repository_loaded import SHOW_PROPERTIES, UnitLoad, check_units, parse_show
 from hostkeeper_install.repository_outcome import Class, Failure, Outcome, Reason

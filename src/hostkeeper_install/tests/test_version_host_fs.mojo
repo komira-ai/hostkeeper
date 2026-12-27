@@ -234,7 +234,7 @@ def test_create_stage_makes_a_private_directory_with_a_new_name() raises:
     assert_true(one != two)
     for stage in [one, two]:
         assert_true(stage.startswith("svc/.stage-"), stage)
-        assert_equal(stage.byte_length(), len("svc/.stage-") + 16, stage)
+        assert_equal(stage.byte_length(), "svc/.stage-".byte_length() + 16, stage)
         var real = host.real_path(stage)
         assert_equal(mode_of(real), 0o700)
         assert_equal(len(list_names(real)), 0)

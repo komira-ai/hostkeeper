@@ -12,7 +12,7 @@
 # `<redacted>`. A trait object (`&mut dyn Sink`) is a type parameter (`get[S: Sink]`), and the default method of the
 # `Fetcher` trait (`get_request`) is the trait's own default.
 #
-# New in the Mojo port: `origin_of` (which Rust tests only through the stores), the default `get_request`, `after`, the
+# New in the Mojo port: `url_origin` (which Rust tests only through the stores), the default `get_request`, `after`, the
 # sink's contract (`begin` once, then `chunk`, each ending the transfer by raising `Stop`), and a verifier through its port.
 # No fixture file is read.
 # =============================================================================
@@ -37,7 +37,7 @@ from hostkeeper_package.ports import (
     Verifier,
     VerifyError,
     after,
-    origin_of,
+    url_origin,
     remaining_secs,
 )
 from hostkeeper_steps.clock import Stamp
@@ -225,11 +225,11 @@ def test_a_sink_that_stops_ends_the_transfer() raises:
 # URL names none), so two spellings of one origin are equal; any other scheme, a URL with a user name, and text that is not
 # a URL have none. Catches a credential sent to an origin that only looks like the store's.
 def test_the_origin_of_a_url_is_scheme_host_and_port() raises:
-    assert_equal(origin_of("https://Example.COM/x/y?q=1").value(), "https://example.com:443")
-    assert_equal(origin_of("https://example.com").value(), "https://example.com:443")
-    assert_equal(origin_of("https://example.com:443/").value(), "https://example.com:443")
-    assert_equal(origin_of("https://example.com:8443/a").value(), "https://example.com:8443")
-    assert_equal(origin_of("https://[::1]:8443/a").value(), "https://[::1]:8443")
+    assert_equal(url_origin("https://Example.COM/x/y?q=1").value(), "https://example.com:443")
+    assert_equal(url_origin("https://example.com").value(), "https://example.com:443")
+    assert_equal(url_origin("https://example.com:443/").value(), "https://example.com:443")
+    assert_equal(url_origin("https://example.com:8443/a").value(), "https://example.com:8443")
+    assert_equal(url_origin("https://[::1]:8443/a").value(), "https://[::1]:8443")
     var unlike = List[String]()
     unlike.append("http://example.com/")
     unlike.append("ftp://example.com/")
@@ -239,8 +239,8 @@ def test_the_origin_of_a_url_is_scheme_host_and_port() raises:
     unlike.append("")
     unlike.append("/relative/path")
     for i in range(len(unlike)):
-        assert_false(Bool(origin_of(unlike[i])), unlike[i])
-    assert_true(origin_of("https://example.com/") == origin_of("https://EXAMPLE.com:443/other"))
+        assert_false(Bool(url_origin(unlike[i])), unlike[i])
+    assert_true(url_origin("https://example.com/") == url_origin("https://EXAMPLE.com:443/other"))
 
 
 # Proves a verifier is asked what the attestation says and answers what it confirmed, or why not, through its port: the
@@ -248,10 +248,10 @@ def test_the_origin_of_a_url_is_scheme_host_and_port() raises:
 # loses a field on the way to the verifier.
 def test_a_verifier_is_asked_through_its_port() raises:
     var clock = FakeClock()
-    var good = Sha256Hex.parse(String("a") * 64).value()
-    var bad = Sha256Hex.parse(String("b") * 64).value()
-    var commit = CommitId.new(COMMIT).value()
-    var source_ref = SourceRef.new("refs/heads/main").value()
+    var good = Sha256Hex.parse(String("a") * 64).value().copy()
+    var bad = Sha256Hex.parse(String("b") * 64).value().copy()
+    var commit = CommitId.new(COMMIT).value().copy()
+    var source_ref = SourceRef.new("refs/heads/main").value().copy()
     var refs = List[String]()
     refs.append("refs/heads/main")
     var trusted = signers("example-org", ".github/workflows/artifacts.yml", refs)
