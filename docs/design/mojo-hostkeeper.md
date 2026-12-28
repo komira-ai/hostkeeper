@@ -7,9 +7,10 @@ H2 settled"), step H1's package (`src/hostkeeper_proto`, section 4, "What step H
 H3 settled"), step H7's packages (`src/hostkeeper_enrollment`, the CA part, and `src/hostkeeper_oidc`, section 4,
 "What step H7 settled"), step H26's package and program (`src/hostkeeper_coordinator_update`, section 4, "What step H26
 settled"), step H16's package (`src/hostkeeper_steps`, section 4, "What step H16
-settled") and step H28's package and program (`src/hostkeeper_hk` and the test-only `src/hostkeeper_hk_e2e`,
-section 4, "What step H28 settled") and step H6's package (`src/hostkeeper_decide`, section 4, "What step H6
-settled"); nothing else
+settled"), step H17's packages (`src/hostkeeper_placed`, `src/hostkeeper_package` and `src/hostkeeper_install`,
+section 4, "What step H17 settled"), step H28's package and program (`src/hostkeeper_hk` and the test-only
+`src/hostkeeper_hk_e2e`, section 4, "What step H28 settled") and step H6's package (`src/hostkeeper_decide`, section 4,
+"What step H6 settled"); nothing else
 on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
@@ -687,6 +688,27 @@ parameter. `Finished` sits in the record's module, and the self-update's error i
 imports. The dead-man has no `spawn`, since komira has no thread handle at this commit: its caller gives it a thread.
 `at_start` only decides a hand-over; the daemon makes the `execve`. A directory entry whose name is not UTF-8 is refused
 with its directory by komira's `dir_walk`, where Rust's prune skips it; that one Rust case is not ported.
+
+**What step H17 settled.** The komira pin is step H2's, as for step H16. `src/hostkeeper_placed`,
+`src/hostkeeper_package` and `src/hostkeeper_install` port `crates/hostkeeper-placed`, `crates/hostkeeper-package` and
+`crates/hostkeeper-install` as they are on main, but the macOS installer (`macos_pkg/`) and `mac_verify`, which are
+step H29's, with their tests. `placed.json` (schema 1) is read as serde reads it and written as serde_json's pretty
+bytes, its unknown keys kept and sorted as the Rust `BTreeMap` sorts them; the fixture
+`crates/hostkeeper-placed/tests/fixtures/unknown-keys` is saved back byte for byte by both builds
+(`crates/hostkeeper-placed/tests/fixtures.rs` and `test_store_fixtures.mojo`). A record of a wrong shape is refused with
+serde's message without its ` at line L column C`, and text that is not JSON with komira's parse message; a number is
+written back with the text it was read with (`1.50` stays `1.50`, where serde_json writes `1.5`). The fetch streams the body from komira's `http_client` and refuses
+it past the size limit without holding it whole; TLS trusts only the roots it is given; the digests and base64 are
+komira's (Decision D15). `http_client` dials TCP within its own fixed bound, so the connect timeout bounds the TLS
+handshake, as for `hk` (step H28). The scripted `apt-get` of the Rust tests (`crates/hostkeeper-install/tests/apt`)
+is the module `fakes_apt` and its parts. Where Rust hands a closure (the fill of a version tree, the same-check, the
+fake network's answers, the wait of a purge or a hold), the port takes a trait or a value, and every port is a type
+parameter; Rust's `RepositoryInstaller`, whose methods are spread over several modules, is a data struct with free
+functions per module and a thin installer over them, as Mojo has no cyclic imports. `hostkeeper_install` raises step
+H16's `IoError`, the error of the ports it shares with `hostkeeper_steps`; `hostkeeper_placed` and
+`hostkeeper_package` each own their file layer. The staging names and the package models of the scripted `apt-get`
+take a random suffix where Rust counts in a process-wide static, since Mojo has no mutable global. A directory entry
+whose name is not UTF-8 is refused by komira's `list_dir`, where Rust lists it; those Rust cases are not ported.
 
 ## 5. The formats and the switch
 
