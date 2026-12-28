@@ -472,7 +472,8 @@ def wait_for_or_end(path: String, slot: RunSlot):
 
 
 struct ProcStat(Copyable, Movable):
-    """What the tests read of a `/proc/<pid>/stat` line."""
+    """What the tests read of a `/proc/<pid>/stat` line, with a reader of the rig's own, not the launcher's `parse_stat`, so a
+    test of what became of a process does not rest on the code it tests."""
 
     var state: String
     """The state letter."""
