@@ -10,7 +10,8 @@ cargo_package(
     ],
 )
 
-# Read by other members (their extra_srcs); exported by reference, so each stays at its path.
+# Read by other members (their extra_srcs), and the step records, lists and strings written by Rust that the Mojo
+# package src/hostkeeper_steps reads in its tests (its `test_data`); exported by reference, so each stays at its path.
 [
     export_file(
         name = path,
@@ -19,6 +20,12 @@ cargo_package(
         visibility = ["PUBLIC"],
     )
     for path in [
+        "tests/fixtures/aborted",
+        "tests/fixtures/activate-pending",
+        "tests/fixtures/awaiting-restart",
+        "tests/fixtures/before-order-try",
+        "tests/fixtures/force",
+        "tests/fixtures/hand-over",
         "tests/fixtures/kbf-v0.0.64",
     ]
 ]

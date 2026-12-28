@@ -40,10 +40,20 @@ cargo_package(
         visibility = ["PUBLIC"],
     )
     for path in [
+        # The Rust file of the decision's golden tests, whose expected lines the Mojo package src/hostkeeper_decide
+        # reads in its tests (`test_data`).
+        "src/decide_golden_tests.rs",
         # The two goldens of a JSON update answer, which the Mojo package src/hostkeeper_wire reads in its tests
         # (`test_data`): its `Answer` reads each and writes it back byte for byte.
         "tests/fixtures/api",
+        # The rollout file of kbf's entry, which the Mojo package src/hostkeeper_decide holds its builders to and
+        # replays the recorded calls with.
+        "tests/fixtures/recorded/kbf.services.toml",
+        # The calls kbf's coordinator answered, which the Mojo packages src/hostkeeper_wire and src/hostkeeper_decide
+        # read in their tests (`test_data`).
         "tests/fixtures/recorded/sequences",
+        # The rollout file of tierstore's entry, read as kbf's is.
+        "tests/fixtures/recorded/tierstore.services.toml",
     ]
 ]
 
