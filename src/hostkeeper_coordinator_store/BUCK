@@ -1,7 +1,7 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # The coordinator's store (docs/design/mojo-hostkeeper.md, step H8): the port of crates/hostkeeper-coordinator's
-# `store` module (the Backend, the fake and the Postgres store with its 35 migrations, its shared fence lock and the row
+# `store` module (the Backend, the fake and the Postgres store with its migrations, its shared fence lock and the row
 # protocols of docs/design/coordinator-multi-instance.md), and of the records it holds: the desired state, the
 # operations state, the verdicts, the accounts, the layout and the audit lines. The files backend is not ported
 # (Decision D5).
@@ -90,6 +90,10 @@ mojo_library(
         "tests/test_pg_decide.mojo": _POSTGRES,
         "tests/test_pg_edits.mojo": _POSTGRES,
         "tests/test_pg_fleet_rows.mojo": _POSTGRES,
+        "tests/test_pg_golden.mojo": {
+            "postgres": "//src/hostkeeper_testdb:postgres",
+            "rows.sql": "//crates/hostkeeper-coordinator:tests/fixtures/postgres_rows/rows.sql",
+        },
         "tests/test_pg_host_groups.mojo": _POSTGRES,
         "tests/test_pg_instance.mojo": _POSTGRES,
         "tests/test_pg_lost.mojo": _POSTGRES,
@@ -132,6 +136,7 @@ mojo_library(
         "tests/test_pg_edits.mojo",
         "tests/test_pg_error.mojo",
         "tests/test_pg_fleet_rows.mojo",
+        "tests/test_pg_golden.mojo",
         "tests/test_pg_host_groups.mojo",
         "tests/test_pg_instance.mojo",
         "tests/test_pg_lost.mojo",
