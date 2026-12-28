@@ -107,6 +107,58 @@ assert_equal(fake.commits(), 1)
 assert_true(fake.load().ops == after)
 ```
 
+The fake and the Postgres store are one `Backend`, so code written over the trait runs on either. `open_store` opens the
+Postgres store and checks what it is given before it connects, so these refusals need no server:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hostkeeper_oidc.testing import SettableClock
+from hostkeeper_coordinator_store._json import parse_document
+from hostkeeper_coordinator_store.backend import Backend
+from hostkeeper_coordinator_store.commit import Commit, Pair
+from hostkeeper_coordinator_store.database_error import DatabaseError
+from hostkeeper_coordinator_store.dsn import Dsn
+from hostkeeper_coordinator_store.fake import Fake
+from hostkeeper_coordinator_store.fleet_rows import Timing
+from hostkeeper_coordinator_store.migrate import Retry
+from hostkeeper_coordinator_store.ops_state import OpsState
+from hostkeeper_coordinator_store.postgres import open_store
+from hostkeeper_coordinator_store.postgres_open import Options
+
+def hosts_after[B: Backend](store: B, change: Commit) raises -> Int:
+    store.commit(change)
+    return len(store.load().ops.hosts)
+
+var after = OpsState.from_json(
+    parse_document('{"schema":1,"hosts":{"n1":{"labels":{}}},"excluded":[],"services":{},"audit":[]}')
+)
+var change = Commit()
+change.ops = Optional[Pair[OpsState]](Pair[OpsState](OpsState(), after.copy()))
+assert_equal(hosts_after(Fake(), change), 1)
+
+var dsn = Dsn.parse("host=db.example user=hk dbname=hk sslmode=disable")
+var no_pool = Options(0, Retry(defaults=True), 3_600_000, "a-release", "", 30_000, Timing.of(30, 30))
+var refused = False
+try:
+    _ = open_store(dsn, no_pool, "coordinator-1", 1_900_000_000, SettableClock(0))
+except e:
+    refused = e.kind == DatabaseError.REFUSED
+    assert_equal(
+        String(e),
+        "the database refused the coordinator: --database-pool: the pool holds at least one writing session",
+    )
+assert_true(refused)
+
+var pool = Options(4, Retry(defaults=True), 3_600_000, "a-release", "", 30_000, Timing.of(30, 30))
+var socket = Dsn.parse("host=/no-such-socket-dir user=hk dbname=hk sslmode=disable")
+var socket_refused = False
+try:
+    _ = open_store(socket, pool, "coordinator-1", 1_900_000_000, SettableClock(0))
+except e:
+    socket_refused = e.kind == DatabaseError.DSN
+assert_true(socket_refused)
+```
+
 A query keeps the audit lines its filter names:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->

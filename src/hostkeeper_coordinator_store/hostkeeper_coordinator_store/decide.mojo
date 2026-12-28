@@ -548,37 +548,37 @@ struct Joined(Movable):
 struct PgTxn(OpenEdit):
     """The transaction of a store's edit: its own, or the decision's it joined (`Backend.Txn`)."""
 
-    var _open: List[PgOpen]
-    var _joined: List[Joined]
+    var _open: Optional[PgOpen]
+    var _joined: Optional[Joined]
 
     def __init__(out self):
-        self._open = List[PgOpen]()
-        self._joined = List[Joined]()
+        self._open = Optional[PgOpen]()
+        self._joined = Optional[Joined]()
 
     @staticmethod
     def of_open(var open: PgOpen) -> Self:
         var txn = Self()
-        txn._open.append(open^)
+        txn._open = Optional[PgOpen](open^)
         return txn^
 
     @staticmethod
     def of_joined(var joined: Joined) -> Self:
         var txn = Self()
-        txn._joined.append(joined^)
+        txn._joined = Optional[Joined](joined^)
         return txn^
 
     def taken(mut self, part: Part):
         """Records that the caller took `part` into memory (an edit that holds its own transaction)."""
-        if len(self._open) > 0:
-            self._open[0].taken(part)
+        if self._open:
+            self._open.value().taken(part)
 
     def commit(var self, change: Commit) raises BackendError:
         """Commits `change` in the edit's own transaction, or in the decision's."""
-        if len(self._open) > 0:
-            var open = self._open.pop()
+        if self._open:
+            var open = self._open.take()
             open^.commit(change)
         else:
-            var joined = self._joined.pop()
+            var joined = self._joined.take()
             joined^.commit(change)
 
 
@@ -608,7 +608,7 @@ def begin_in(core: ArcPointer[Core], seat: Seat, scope: Scope) raises BackendErr
     if seated:
         return join(core, seated.take(), scope)
     var own = begin(core, scope)
-    return Edit[PgTxn].holding(PgTxn.of_open(own._open.pop()), own._fresh.copy(), own._next_seq)
+    return Edit[PgTxn].holding(PgTxn.of_open(own._open.take()), own._fresh.copy(), own._next_seq)
 
 
 def claim(core: ArcPointer[Core], seat: Seat, claim: StageClaim) raises BackendError -> Bool:

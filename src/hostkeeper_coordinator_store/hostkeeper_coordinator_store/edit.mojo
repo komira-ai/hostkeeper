@@ -343,17 +343,17 @@ struct Edit[O: OpenEdit](Movable):
 
     var _fresh: Fresh
     var _next_seq: Optional[UInt64]
-    var _open: List[Self.O]
-    """Zero or one: the transaction the edit holds."""
-    var _joined: List[Self.O]
-    """Zero or one: the heartbeat's decision this edit is made in, when its thread holds one."""
+    var _open: Optional[Self.O]
+    """The transaction the edit holds, if any."""
+    var _joined: Optional[Self.O]
+    """The heartbeat's decision this edit is made in, when its store holds one open."""
 
     def __init__(out self):
         """`Edit::default()`."""
         self._fresh = Fresh()
         self._next_seq = Optional[UInt64]()
-        self._open = List[Self.O]()
-        self._joined = List[Self.O]()
+        self._open = Optional[Self.O]()
+        self._joined = Optional[Self.O]()
 
     @staticmethod
     def passing() -> Self:
@@ -368,7 +368,7 @@ struct Edit[O: OpenEdit](Movable):
         var edit = Self()
         edit._fresh = fresh^
         edit._next_seq = next_seq
-        edit._open.append(open^)
+        edit._open = Optional[Self.O](open^)
         return edit^
 
     @staticmethod
@@ -377,12 +377,12 @@ struct Edit[O: OpenEdit](Movable):
         decision's locks and reads nothing afresh."""
         var edit = Self()
         edit._next_seq = next_seq
-        edit._joined.append(joined^)
+        edit._joined = Optional[Self.O](joined^)
         return edit^
 
     def holds(self) -> Bool:
         """Whether it holds a transaction: while it does, the store makes no other write."""
-        return len(self._open) > 0 or len(self._joined) > 0
+        return Bool(self._open) or Bool(self._joined)
 
     def next_seq(self) -> Optional[UInt64]:
         """The number its first audit line takes: none over a backend that numbers no lines itself."""
@@ -390,8 +390,8 @@ struct Edit[O: OpenEdit](Movable):
 
     def _taken(mut self, part: Part):
         """Tells the held transaction (not the decision's) that `part` was taken."""
-        if len(self._open) > 0:
-            self._open[0].taken(part)
+        if self._open:
+            self._open.value().taken(part)
 
     def take_desired(mut self) -> Optional[DesiredHeld]:
         """The desired state read afresh, for the caller's memory."""
@@ -436,11 +436,11 @@ struct Edit[O: OpenEdit](Movable):
     def commit_or[P: PassingCommit](var self, change: Commit, mut passing: P) raises BackendError:
         """Commits `change`, whose audit lines are numbered from `next_seq` when it has one: in the edit's transaction when
         it holds one, and otherwise by `passing`, the backend's own commit."""
-        if len(self._open) > 0:
-            var open = self._open.pop()
+        if self._open:
+            var open = self._open.take()
             open^.commit(change)
-        elif len(self._joined) > 0:
-            var joined = self._joined.pop()
+        elif self._joined:
+            var joined = self._joined.take()
             joined^.commit(change)
         else:
             passing.commit(change)

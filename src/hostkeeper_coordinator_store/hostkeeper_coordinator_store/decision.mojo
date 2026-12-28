@@ -282,14 +282,13 @@ struct Decision[O: OpenDecision](Movable):
 
     var _fresh: Fresh
     var _rows: Rows
-    var _open: List[Self.O]
-    """The transaction: a list of one, so that `finish` can move it out."""
+    var _open: Optional[Self.O]
+    """The transaction, held until `finish` moves it out."""
 
     def __init__(out self, var open: Self.O, var fresh: Fresh, var rows: Rows):
         self._fresh = fresh^
         self._rows = rows^
-        self._open = List[Self.O]()
-        self._open.append(open^)
+        self._open = Optional[Self.O](open^)
 
     def rows(self) -> Rows:
         """The fleet's rows it read."""
@@ -300,7 +299,7 @@ struct Decision[O: OpenDecision](Movable):
         if not self._fresh.desired:
             return Optional[DesiredHeld]()
         var taken = self._fresh.desired.take()
-        self._open[0].taken(Part.DESIRED)
+        self._open.value().taken(Part.DESIRED)
         return Optional[DesiredHeld](taken^)
 
     def take_ops(mut self) -> Optional[OpsFresh]:
@@ -308,7 +307,7 @@ struct Decision[O: OpenDecision](Movable):
         if not self._fresh.ops:
             return Optional[OpsFresh]()
         var taken = self._fresh.ops.take()
-        self._open[0].taken(Part.OPS)
+        self._open.value().taken(Part.OPS)
         return Optional[OpsFresh](taken^)
 
     def take_verdicts(mut self) -> Optional[VerdictsHeld]:
@@ -316,14 +315,14 @@ struct Decision[O: OpenDecision](Movable):
         if not self._fresh.verdicts:
             return Optional[VerdictsHeld]()
         var taken = self._fresh.verdicts.take()
-        self._open[0].taken(Part.VERDICTS)
+        self._open.value().taken(Part.VERDICTS)
         return Optional[VerdictsHeld](taken^)
 
     def finish(var self, writes: Writes) raises BackendError:
         """Writes `writes` and commits the decision, with every change the stores made in it. Raises when a change or an
         order was refused (a host that holds an order already, a row no longer as read), or the commit did not land, or its
         outcome is not known: nothing of the decision is to be answered."""
-        var open = self._open.pop()
+        var open = self._open.take()
         open^.finish(writes)
 
 
@@ -338,12 +337,12 @@ struct Opened[O: OpenDecision](Movable):
     """The decision's transaction, holding its locks."""
 
     var kind: UInt8
-    var _decision: List[Decision[Self.O]]
-    """The decision, when `kind` is `DECIDING`: a list of one."""
+    var _decision: Optional[Decision[Self.O]]
+    """The decision, when `kind` is `DECIDING`, until it is taken."""
 
     def __init__(out self, kind: UInt8):
         self.kind = kind
-        self._decision = List[Decision[Self.O]]()
+        self._decision = Optional[Decision[Self.O]]()
 
     @staticmethod
     def alone() -> Self:
@@ -356,11 +355,11 @@ struct Opened[O: OpenDecision](Movable):
     @staticmethod
     def deciding(var decision: Decision[Self.O]) -> Self:
         var opened = Self(Self.DECIDING)
-        opened._decision.append(decision^)
+        opened._decision = Optional[Decision[Self.O]](decision^)
         return opened^
 
     def take_decision(mut self) -> Optional[Decision[Self.O]]:
         """The decision, once, when it opened as `DECIDING`: none otherwise, and after the first call."""
-        if len(self._decision) == 0:
+        if not self._decision:
             return Optional[Decision[Self.O]]()
-        return Optional[Decision[Self.O]](self._decision.pop())
+        return Optional[Decision[Self.O]](self._decision.take())

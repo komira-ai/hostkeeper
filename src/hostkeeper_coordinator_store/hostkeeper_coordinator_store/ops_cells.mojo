@@ -5,9 +5,11 @@
 #
 # The port of the `json` helper of crates/hostkeeper-coordinator/src/store/postgres/state.rs and groups.rs (a value
 # written as the JSON its serde code writes) and of `At::json` of at.rs for the types the operations tables keep in a
-# cell: a force record, a halt, a list of halt acknowledgements, an update report, the trusted publishers. Each reader
-# reads the cell as a `serde_json::Value` (`strict` false) and refuses what it cannot read with the reader's words,
-# naming the row (`At`'s `no`).
+# cell. The writers are those of the cells the operations tables write here (an update report, a force record, the
+# trusted publishers); a group's halt and its acknowledgements are written by `rows_groups_ops.mojo`. The readers read a
+# force record, a halt, a list of halt acknowledgements, an update report and the trusted publishers: each reads the cell
+# as a `serde_json::Value` (`strict` false) and refuses what it cannot read with the reader's words, naming the row
+# (`At`'s `no`).
 # =============================================================================
 
 from json import JsonValue
@@ -17,7 +19,7 @@ from hostkeeper_coordinator_store._json import json_array, read_array
 from hostkeeper_coordinator_store.at import At
 from hostkeeper_coordinator_store.errors import OpsError
 from hostkeeper_coordinator_store.force import ForceRecord
-from hostkeeper_coordinator_store.halts import Halt, HaltAck, acks_to_json
+from hostkeeper_coordinator_store.halts import Halt, HaltAck
 from hostkeeper_coordinator_store.rows import Val
 from hostkeeper_coordinator_store.trusted_publishers import TrustedPublisher
 
@@ -34,20 +36,6 @@ def force_val(force: Optional[ForceRecord]) -> Val:
     if force:
         return Val.json(force.value().to_json())
     return Val.null()
-
-
-def halt_val(halt: Optional[Halt]) -> Val:
-    """A halt as a `jsonb` cell, `NULL` for none."""
-    if halt:
-        return Val.json(halt.value().to_json())
-    return Val.null()
-
-
-def acks_val(acks: List[HaltAck]) -> Val:
-    """A list of halt acknowledgements as a `jsonb` cell, `NULL` for an empty one."""
-    if len(acks) == 0:
-        return Val.null()
-    return Val.json(acks_to_json(acks))
 
 
 def publishers_val(publishers: Optional[List[TrustedPublisher]]) -> Val:
