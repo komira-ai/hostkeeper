@@ -299,7 +299,7 @@ struct CommandOutput(Copyable, Equatable, Movable, Writable):
     var stdout: List[UInt8]
     """Standard output, at most the runner's cap."""
     var truncated: Bool
-    """Whether the command printed more than the cap (the rest was not read)."""
+    """Whether the command printed more than the cap: `stdout` keeps the cap's worth, and the rest was read and dropped."""
 
     def __init__(out self, exit_code: Optional[Int32], stdout: List[UInt8], truncated: Bool):
         self.exit_code = exit_code.copy()

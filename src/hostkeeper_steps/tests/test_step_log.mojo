@@ -6,13 +6,17 @@
 # New in the Mojo port: the Rust crate tests `Captured` and the log only through the launchers (`systemd*.rs`, which are not
 # ported in this step, and the OpenRC launcher's tests, test_launcher.mojo of hostkeeper_openrc, whose rig keeps a log). Held
 # here: the equality of two captures, the text of a capture, a port that logs nothing (`NoLog`, a launcher with no log: Rust's
-# `Option<StepLog>` that is `None`), and a log handle given to a caller that holds it as a launcher does.
+# `Option<StepLog>` that is `None`; this binary runs itself as a child to see that it writes nothing), and a log handle given to a caller that holds it as a launcher does.
 # =============================================================================
 
 from std.memory import ArcPointer
+from std.sys import argv, exit
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from supervisor import ChildSpec, run_with_timeout
 from sync import SpinMutex
+
+from hostkeeper_steps._sys import readlink
 
 from hostkeeper_steps.capture import Ring
 from hostkeeper_steps.step_log import Captured, NoLog, StepLog
@@ -130,14 +134,31 @@ def test_a_capture_keeps_its_rings_as_they_were() raises:
     assert_true(copy.stdout.cut())
 
 
-# Proves a launcher with no log (`NoLog`) takes a capture and does nothing: it holds nothing and raises nothing, and it is
-# a log like any other where one is asked for. Catches a no-log port that fails or keeps what it is given.
-def test_no_log_logs_nothing() raises:
+comptime _NO_LOG_CHILD = "--no-log-child"
+"""The argument that makes this test binary, run as a child, give `NoLog` three captures and end, so that its parent sees
+what the log wrote."""
+
+
+def _no_log_child():
+    """What the child run of this binary does: hands `NoLog` captures through a caller and directly, as a launcher would."""
     var caller = _Caller(NoLog())
     caller.after_run("unit-a", Optional[Int](0), "out", "err")
     caller.after_run("unit-b", Optional[Int](), "", "")
     var shared = NoLog()
     shared.log("unit-c", _captured(Optional[Int](1), "x", "y"))
+
+
+# Proves a launcher with no log (`NoLog`) takes a capture and does nothing with it: this binary, run again as a child that
+# hands `NoLog` three captures through a caller and directly, writes nothing to its standard output or standard error and
+# exits 0. Catches a no-log port that prints, or fails on, what it is given.
+def test_no_log_logs_nothing() raises:
+    var spec = ChildSpec(readlink("/proc/self/exe"))
+    spec.with_arg(_NO_LOG_CHILD)
+    var done = run_with_timeout(spec^, 60_000, 4096)
+    assert_false(done.timed_out)
+    assert_equal(done.exit.exit_code, Int32(0))
+    assert_equal(done.stdout, "")
+    assert_equal(done.stderr, "")
 
 
 # Proves a log handle given to a caller sees every run, in order, with the unit and the capture of each, and that the test's
@@ -158,4 +179,8 @@ def test_a_log_handle_is_called_by_a_caller_that_holds_it_and_the_test_reads_it(
 
 
 def main() raises:
+    var args = argv()
+    if len(args) == 2 and String(args[1]) == _NO_LOG_CHILD:
+        _no_log_child()
+        exit(0)
     TestSuite.discover_tests[__functions_in_module()]().run()
