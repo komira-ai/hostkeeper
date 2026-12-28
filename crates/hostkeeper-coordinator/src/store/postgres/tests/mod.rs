@@ -347,6 +347,7 @@ mod copies;
 mod decide;
 mod deciding;
 mod edits;
+mod enrollment_golden;
 mod enrollment_races;
 mod fleet_rows;
 mod gate;

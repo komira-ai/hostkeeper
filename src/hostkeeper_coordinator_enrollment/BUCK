@@ -1,0 +1,151 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The coordinator's enrollment (docs/design/mojo-hostkeeper.md, step H10): the port of crates/hostkeeper-coordinator's
+# `enrollment` module. `Enrollment` over the enrollment store and the CA of src/hostkeeper_enrollment answers `Enroll`,
+# `Poll` and `Renew` of `hostkeeper.agent.v1.Coordinator` over their messages (`call` takes the body the listener read
+# and the caller's client certificate), maps every refusal of the store or the CA to its `CoordinatorRefusal` and gRPC
+# code in one place, keeps the single-use poll nonces, and answers the heartbeat path's questions (who a certificate
+# names, whether its host is denied, retiring or a duplicate) and its marks. The operator's side is plain functions
+# over the store: `Enrollment.Approve` with its host-group placement, the approval by an inventory record, the list of
+# pending requests, `Enrollment.Reject`, the deny row of a retired host and the expiry of a request no one approved,
+# each audited through the `EnrollmentOps` port, and the decision to make the coordinator's server certificate again.
+# The CA's key file, the server certificate file and the operator service over the coordinator (operator_enrollment.rs)
+# come with later steps (komira's trusted open, K57; steps H9 and H11).
+#
+# `buck2 build //src/hostkeeper_coordinator_enrollment:hostkeeper_coordinator_enrollment` runs every test of
+# `test_srcs` and the examples of README.md, and makes the package only once they all pass. `test_rust_enrolled_host`
+# starts a Postgres server of its own (src/hostkeeper_testdb).
+mojo_library(
+    name = "hostkeeper_coordinator_enrollment",
+    srcs = glob(["hostkeeper_coordinator_enrollment/*.mojo"]),
+    # Nothing publishes this package: it is built into the programs of this repository.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: the coordinator's store and its
+    # closure, which holds the enrollment store, the CA and the messages.
+    deps = [
+        "komira//src/arrow:arrow",
+        "komira//src/arrow_ipc:arrow_ipc",
+        "komira//src/async_api:async_api",
+        "komira//src/async_rt:async_rt",
+        "komira//src/atomic_alias:atomic_alias",
+        "komira//src/awslc:awslc",
+        "komira//src/byte_buffer:byte_buffer",
+        "komira//src/clock:clock",
+        "komira//src/column_kernels:column_kernels",
+        "komira//src/compression:compression",
+        "komira//src/containers:containers",
+        "komira//src/counters:counters",
+        "komira//src/crypto:crypto",
+        "komira//src/db:db",
+        "komira//src/db_postgres:db_postgres",
+        "komira//src/dynamic_filter:dynamic_filter",
+        "komira//src/encoding:encoding",
+        "komira//src/hashing:hashing",
+        "komira//src/host_probe:host_probe",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
+        "komira//src/join_assembly:join_assembly",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/log:log",
+        "komira//src/lz4:lz4",
+        "komira//src/metrics:metrics",
+        "komira//src/name_registry:name_registry",
+        "komira//src/net:net",
+        "komira//src/plan_expr:plan_expr",
+        "komira//src/plan_ir:plan_ir",
+        "komira//src/plan_stats:plan_stats",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/retry:retry",
+        "komira//src/scalar_arithmetic:scalar_arithmetic",
+        "komira//src/scan_source:scan_source",
+        "komira//src/simd_ops:simd_ops",
+        "komira//src/spsc_ring:spsc_ring",
+        "komira//src/sync:sync",
+        "komira//src/toml:toml",
+        "komira//src/trace:trace",
+        "komira//src/uuid:uuid",
+        "komira//src/zlib:zlib",
+        "komira//tools/build/mojo/runtime_paths:runtime_paths",
+        "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_coordinator_store:hostkeeper_coordinator_store",
+        "//src/hostkeeper_enrollment:hostkeeper_enrollment",
+        "//src/hostkeeper_enrollment_store:hostkeeper_enrollment_store",
+        "//src/hostkeeper_oidc:hostkeeper_oidc",
+        "//src/hostkeeper_proto:hostkeeper_proto",
+        "//src/hostkeeper_release:hostkeeper_release",
+        "//src/hostkeeper_wire:hostkeeper_wire",
+    ],
+    test_deps = [
+        "komira//src/fork_join:fork_join",
+        "komira//src/supervisor:supervisor",
+        "//src/hostkeeper_testdb:hostkeeper_testdb",
+    ],
+    # The CA fixture the Rust crate wrote (crates/hostkeeper-enrollment/tests/fixtures/ca), and for the test of a host the
+    # Rust coordinator enrolled, the golden rows with the host's key and request and the pinned PostgreSQL build, at
+    # the same path in each test's directory.
+    test_data = {
+        "tests/test_approve.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_approve_groups.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_audit.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_by_record.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_by_record_waits.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_identity.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_inventory.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_inventory_contested.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_list_reject_expire.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_nonces.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_refusals.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_renew.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_rpc.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_rust_enrolled_host.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+            "fixtures/enrollment_rows": "//crates/hostkeeper-coordinator:tests/fixtures/enrollment_rows",
+            "postgres": "//src/hostkeeper_testdb:postgres",
+        },
+    },
+    test_srcs = [
+        "tests/test_approve.mojo",
+        "tests/test_approve_groups.mojo",
+        "tests/test_audit.mojo",
+        "tests/test_by_record.mojo",
+        "tests/test_by_record_waits.mojo",
+        "tests/test_identity.mojo",
+        "tests/test_inventory.mojo",
+        "tests/test_inventory_contested.mojo",
+        "tests/test_list_reject_expire.mojo",
+        "tests/test_nonces.mojo",
+        "tests/test_refusals.mojo",
+        "tests/test_renew.mojo",
+        "tests/test_rpc.mojo",
+        "tests/test_rust_enrolled_host.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
