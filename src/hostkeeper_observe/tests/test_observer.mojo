@@ -36,7 +36,15 @@ from hostkeeper_observe.observe import (
     VersionView,
 )
 from hostkeeper_observe.observer import Observer
-from hostkeeper_observe.ports import ActiveState, Deadline, ExeStat, HealthReply, ProcessIdentity, UnitState
+from hostkeeper_observe.ports import (
+    ActiveState,
+    Deadline,
+    ExeStat,
+    HealthReply,
+    ProcessIdentity,
+    UnitRestarts,
+    UnitState,
+)
 
 comptime A = "tierstore@9301.service"
 """The first instance of the run set."""
@@ -581,6 +589,34 @@ def test_the_exe_hash_check_can_be_switched_off() raises:
     assert_true(seen.version == _unconfirmed("1.5.0"))
     _token_is(seen, "version_unconfirmed")
     assert_equal(r.process.digest_calls(), 0)
+
+
+# Proves the views of an observation are equal only to a view of their own kind (a recorded version is not an unknown one, a
+# healthy answer is not an unhealthy one), a run unit's restarts differ from another unit's or another count, and every state
+# of a unit prints as the name Rust's `Debug` gives it, `NotFound` among them. Catches two views of different kinds read as
+# equal, and a state that prints under another name.
+def test_views_of_different_kinds_differ_and_states_print_as_rust_prints_them() raises:
+    assert_false(VersionView.recorded("1", True) == VersionView.unknown())
+    assert_false(VersionView.unknown() == VersionView.not_live())
+    assert_false(VersionView.recorded("1", True) == VersionView.recorded("1", False))
+    assert_false(VersionView.mismatch("1", "x") == VersionView.mismatch("1", "y"))
+    assert_true(VersionView.unknown() == VersionView.unknown())
+    assert_false(HealthView.healthy() == HealthView.not_probed())
+    assert_false(HealthView.healthy() == HealthView.unhealthy(UnhealthyReason.UNREACHABLE))
+    assert_false(
+        HealthView.unhealthy(UnhealthyReason.UNREACHABLE) == HealthView.unhealthy(UnhealthyReason.STATUS_NON_2XX)
+    )
+    assert_true(HealthView.not_probed() == HealthView.not_probed())
+    var one = RunUnitRestarts(A, UnitRestarts(UInt32(1), "success", None))
+    assert_true(one != RunUnitRestarts(B, UnitRestarts(UInt32(1), "success", None)))
+    assert_true(one != RunUnitRestarts(A, UnitRestarts(UInt32(2), "success", None)))
+    assert_false(one != RunUnitRestarts(A, UnitRestarts(UInt32(1), "success", None)))
+    assert_equal(String(ActiveState.ACTIVE), "Active")
+    assert_equal(String(ActiveState.INACTIVE), "Inactive")
+    assert_equal(String(ActiveState.FAILED), "Failed")
+    assert_equal(String(ActiveState.ACTIVATING), "Activating")
+    assert_equal(String(ActiveState.DEACTIVATING), "Deactivating")
+    assert_equal(String(ActiveState.NOT_FOUND), "NotFound")
 
 
 def main() raises:

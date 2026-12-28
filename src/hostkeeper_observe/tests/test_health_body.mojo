@@ -366,5 +366,25 @@ def test_an_unmonitored_service_answering_503_carries_its_body() raises:
     _is_some(seen.health_body, "draining")
 
 
+# Proves the delete character (7F) and the controls of the second block of Latin-1 (U+0080 to U+009F, two bytes each) are
+# each one space in a body, as Rust's `char::is_control` has them, and that the characters around that block (U+00A1, and a
+# C2 that begins nothing in it) stay. Catches a control character sent to the coordinator, and a character next to the block
+# taken for one of it.
+def test_the_body_turns_delete_and_the_latin_1_controls_into_spaces() raises:
+    var body = _b("a")
+    body.append(UInt8(0x7F))
+    body.extend(_b("b"))
+    body.append(UInt8(0xC2))
+    body.append(UInt8(0x80))
+    body.extend(_b("c"))
+    body.append(UInt8(0xC2))
+    body.append(UInt8(0x9F))
+    body.extend(_b("d"))
+    body.append(UInt8(0xC2))
+    body.append(UInt8(0xA1))
+    body.extend(_b("e"))
+    _bounded(body, Optional[String]("a b c d¡e"), "delete and the controls of Latin-1")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

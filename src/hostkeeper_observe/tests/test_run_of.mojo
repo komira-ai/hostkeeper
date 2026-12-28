@@ -149,5 +149,26 @@ def test_a_manifest_that_names_units_wins_and_the_last_units_given_stand() raise
     assert_equal(len(rig.health.requests()), 1)
 
 
+# Catches the units of one service given put in place of another's: two services each given their own units are observed
+# each through its own, and the units given again for the first leave the second's alone.
+def test_services_given_units_each_keep_their_own() raises:
+    var rig = _Rig()
+    rig.manager.set(JOB, ActiveState.INACTIVE, None)
+    rig.manager.set(NAMED, ActiveState.INACTIVE, None)
+    var observer = rig.observer().with_run_of("hostkeeper", _one(JOB)).with_run_of("web", _one(NAMED))
+    var first = observer.observe(_input("hostkeeper", List[String](), None), _deadline())
+    assert_true(first.state == ServiceState.stopped())
+    var second = observer.observe(_input("web", List[String](), None), _deadline())
+    assert_true(second.state == ServiceState.stopped())
+    assert_equal(_joined(rig.manager.calls()), _joined(_two(JOB, JOB)) + _joined(_two(NAMED, NAMED)))
+    var again = observer.with_run_of("hostkeeper", _one(NAMED))
+    _ = again.observe(_input("hostkeeper", List[String](), None), _deadline())
+    _ = again.observe(_input("web", List[String](), None), _deadline())
+    assert_equal(
+        _joined(rig.manager.calls()),
+        _joined(_two(JOB, JOB)) + _joined(_two(NAMED, NAMED)) + _joined(_two(NAMED, NAMED)) + _joined(_two(NAMED, NAMED)),
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

@@ -26,13 +26,16 @@ from async_rt.reactor.socket_io import try_io_read, try_io_write
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
 from atomic_alias import AtomicI32
 from fork_join import ForkJoinBody, fork_join
+from libc.owned_fd import OwnedFd
+from runtime_paths import test_tmpdir
 from sync import SpinMutex
 
 from hostkeeper_observe.error import ObserveError
-from hostkeeper_observe.health import HttpHealthClient, TcpConnect
+from hostkeeper_observe.health import HttpHealthClient, TcpConnect, _TcpStream, errno_etimedout
 from hostkeeper_observe.ports import Deadline
-from hostkeeper_observe.url import HealthUrl
-from hostkeeper_steps._sys import yield_now
+from hostkeeper_observe.url import HealthAddr, HealthUrl
+from hostkeeper_steps._sys import IoError, join, open_nofollow, write_private, yield_now
+from hostkeeper_steps.fakes import scratch
 
 
 def _econnrefused() -> Int:
@@ -312,6 +315,90 @@ def test_an_ipv6_url_is_a_probe_that_was_not_made() raises:
         )
         return
     raise Error("taken: an IPv6 URL was dialled")
+
+
+def _quiet_peer_stream(listener: TcpListener, read_ms: UInt64) raises -> _TcpStream:
+    """A connection to the listener, which accepts nothing and sends nothing, whose reads and writes may wait `read_ms`."""
+    var addr = HealthAddr(False, listener.local_port())
+    return TcpConnect().connect(addr, Deadline(UInt64(5000), read_ms))
+
+
+def _enotsock() -> Int:
+    """The number of ENOTSOCK on this platform."""
+    comptime if CompilationTarget.is_macos():
+        return 38
+    else:
+        return 88
+
+
+# Proves a read that is asked for no bytes gives none and appends nothing, without reading the peer. Catches a read of no
+# capacity being taken for the end of the stream or for a read that blocks.
+def test_a_read_of_no_bytes_gives_none() raises:
+    var listener = TcpListener.bind_loopback(UInt16(0), Int32(1))
+    var stream = _quiet_peer_stream(listener, UInt64(5000))
+    var buf = List[UInt8]()
+    assert_equal(stream.read(buf, 0), 0)
+    assert_equal(len(buf), 0)
+
+
+# Proves a read of a peer that sent nothing, given no time to wait, is the error ETIMEDOUT, with the text of the system, and
+# appends nothing. Catches a quiet peer read as the end of the stream (0 bytes) or waited for without end.
+def test_a_read_of_a_quiet_peer_with_no_time_is_a_timeout() raises:
+    var listener = TcpListener.bind_loopback(UInt16(0), Int32(1))
+    var stream = _quiet_peer_stream(listener, UInt64(0))
+    var buf = List[UInt8]()
+    var error = String()
+    try:
+        _ = stream.read(buf, 16)
+    except e:
+        error = String(e)
+    # The listener is held to here: a listener that is closed resets the connection, and a read is then reset, not timed out.
+    _ = listener.local_port()
+    assert_equal(error, String(IoError.os(errno_etimedout())))
+    assert_equal(len(buf), 0)
+
+
+# Proves a write that the peer never takes, past the room of the socket, ends as the error ETIMEDOUT once the time of the
+# stream is spent, never as a write that was made: the peer holds the connection and reads nothing, and 64 MiB is more than
+# the buffers of both ends hold. The outcome is the same however long the buffers take to fill. Catches a write that spins
+# without end on a full socket, or that reports a short write as done.
+def test_a_write_the_peer_never_takes_is_a_timeout() raises:
+    var listener = TcpListener.bind_loopback(UInt16(0), Int32(1))
+    var stream = _quiet_peer_stream(listener, UInt64(250))
+    var data = List[UInt8](length=64 * 1024 * 1024, fill=UInt8(ord("w")))
+    var error = String()
+    try:
+        stream.write_all(data)
+    except e:
+        error = String(e)
+    # The listener is held to here: a listener that is closed resets the connection, and a write is then reset, not timed out.
+    _ = listener.local_port()
+    assert_equal(error, String(IoError.os(errno_etimedout())))
+
+
+# Proves a read or a write on a descriptor that is not a socket is the error the system gives (ENOTSOCK), with its text, for
+# both: the stream does not read it as the end of the stream or as a timeout. Catches an error of the system other than
+# would-block being waited on or dropped.
+def test_a_read_and_a_write_on_a_descriptor_that_is_no_socket_are_the_systems_error() raises:
+    var dir = scratch(test_tmpdir(), "obs_tcp_nosock")
+    var path = join(dir, "file")
+    var bytes = List[UInt8](length=4, fill=UInt8(ord("f")))
+    write_private(path, Span(bytes))
+    var stream = _TcpStream(open_nofollow(path, False), UInt64(1000))
+    var want = String(IoError.os(_enotsock()))
+    var buf = List[UInt8]()
+    var read_error = String()
+    try:
+        _ = stream.read(buf, 16)
+    except e:
+        read_error = String(e)
+    assert_equal(read_error, want)
+    var write_error = String()
+    try:
+        stream.write_all(bytes)
+    except e:
+        write_error = String(e)
+    assert_equal(write_error, want)
 
 
 def main() raises:

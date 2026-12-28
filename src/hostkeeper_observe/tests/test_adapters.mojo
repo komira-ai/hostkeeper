@@ -34,7 +34,7 @@ from runtime_paths import test_tmpdir
 from std.os import getenv, setenv, unsetenv
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from hostkeeper_observe.command import MAX_STDOUT, ProcessRunner, child_env
+from hostkeeper_observe.command import MAX_STDOUT, ProcessRunner, _why, child_env
 from hostkeeper_observe.error import ObserveError, RunError
 from hostkeeper_observe.fake_io import FakeCommandRunner
 from hostkeeper_observe.limits import same_digest
@@ -48,6 +48,7 @@ from hostkeeper_observe.proc import ProcProbe, digest_open_file
 from hostkeeper_observe.socket import REGISTER_SOCKET, unlink_stale_registration_socket
 from hostkeeper_observe.systemd import SHOW_PROPERTIES, SystemdManager
 from hostkeeper_steps._sys import (
+    IoError,
     chmod,
     geteuid,
     join,
@@ -665,6 +666,66 @@ def test_a_permission_error_is_surfaced() raises:
     mkdir_p(join(blocked, REGISTER_SOCKET))
     var found = _refused(blocked)
     assert_equal(found[0], join(blocked, REGISTER_SOCKET))
+
+
+# Proves an entry of the environment with no `=` is a variable named by the whole entry: it is kept when that is not one of
+# the six, and dropped when it is. Catches an entry with no `=` being dropped, or taken for a name it is not.
+def test_child_env_names_an_entry_with_no_equals_sign_by_the_whole_entry() raises:
+    var environ = List[String]()
+    environ.append("LISTEN_PID")
+    environ.append("BARE")
+    environ.append("PATH=/usr/bin")
+    var want = List[String]()
+    want.append("BARE")
+    want.append("PATH=/usr/bin")
+    _same_strings(child_env("systemctl", environ), want)
+
+
+# Proves the error text of komira's runner reads as the operating system's error only when it ends `errno ` and a number: that
+# number is then the system's error, and any other text (none, no digits, a number with a shorter text before it, another word
+# before the number) stands as it is. Catches a program that failed for another reason being reported as a system error, and
+# a failure to start losing its code.
+def test_a_failure_text_reads_as_an_os_error_only_when_it_ends_in_errno_and_a_number() raises:
+    assert_equal(_why("spawn failed: errno 2"), String(IoError.os(2)))
+    assert_equal(_why("spawn failed: errno 13"), String(IoError.os(13)))
+    assert_equal(_why(""), "")
+    assert_equal(_why("no digits at the end"), "no digits at the end")
+    assert_equal(_why("12345"), "12345")
+    assert_equal(_why("error 2"), "error 2")
+    assert_equal(_why("spawn failed: errnp 2"), "spawn failed: errnp 2")
+
+
+def _stat_with_start(field: String) -> String:
+    """A stat line whose field 22 is `field`, with no end of line after it."""
+    return "101 (tierstore) S 1 101 101 0 -1 4194560 100 0 0 0 5 3 0 0 20 0 4 0 " + field
+
+
+# Proves the start time is read as Rust's `u64::from_str` reads a number: a stat line that ends with the field and no end of
+# line is read, a `+` before the digits is allowed, and a sign alone, a character that is not a digit, and a number past `u64`
+# (and the largest number of `u64`, which still is one) are each an error naming the path. Catches a start time read from
+# text that is no number, a number that wrapped, and the last field of a line lost for want of an end of line after it.
+def test_the_proc_probe_reads_the_start_time_as_a_u64() raises:
+    var root = _dir("proc_start")
+    var probe = ProcProbe(root)
+    _ = _proc_entry(root, 201, _stat_with_start("987654"), Optional[String]())
+    assert_equal(Int(probe.identity(UInt32(201)).start_time), 987654)
+    _ = _proc_entry(root, 202, _stat_with_start("+31"), Optional[String]())
+    assert_equal(Int(probe.identity(UInt32(202)).start_time), 31)
+    _ = _proc_entry(root, 203, _stat_with_start("18446744073709551615"), Optional[String]())
+    assert_true(probe.identity(UInt32(203)).start_time == UInt64(18446744073709551615))
+    var bad = List[String]()
+    bad.append("+")
+    bad.append("12x4")
+    bad.append("18446744073709551616")
+    bad.append("99999999999999999999")
+    for i in range(len(bad)):
+        var pid = 210 + i
+        var entry = _proc_entry(root, pid, _stat_with_start(bad[i]), Optional[String]())
+        var e = _identity_error(probe, pid)
+        assert_true(
+            e == ObserveError.process(UInt32(pid), join(entry, "stat") + ": no start time in field 22"),
+            bad[i] + ": " + String(e),
+        )
 
 
 def main() raises:

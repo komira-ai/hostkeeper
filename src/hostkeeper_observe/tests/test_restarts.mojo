@@ -234,6 +234,16 @@ def test_systemd_restart_properties_it_cannot_read_are_errors() raises:
     _unreadable("NRestarts=4294967296\n", 'NRestarts "4294967296" is not a number')
     _unreadable("NRestarts=1\nExecMainCode=1\n", 'ExecMainStatus "" is not a number')
     _unreadable("NRestarts=1\nExecMainCode=1\nExecMainStatus=x\n", 'ExecMainStatus "x" is not a number')
+    # A sign with no digits after it, and a status past the `i32` range on either side of the last digit that overflows while
+    # being read and the one that overflows once the sign is applied.
+    _unreadable("NRestarts=+\n", 'NRestarts "+" is not a number')
+    _unreadable("NRestarts=1\nExecMainCode=1\nExecMainStatus=-\n", 'ExecMainStatus "-" is not a number')
+    _unreadable(
+        "NRestarts=1\nExecMainCode=1\nExecMainStatus=2147483648\n", 'ExecMainStatus "2147483648" is not a number'
+    )
+    _unreadable(
+        "NRestarts=1\nExecMainCode=1\nExecMainStatus=2147483649\n", 'ExecMainStatus "2147483649" is not a number'
+    )
 
 
 struct _Rig(Movable):
@@ -536,6 +546,24 @@ def test_the_window_forgets_what_it_no_longer_sees() raises:
 
     _recent_of(window.record("db", _looping(B, 1), UInt64(1030)), 0, "db other unit")
     _recent_of(window.record("db", _looping(A, 60), UInt64(1040)), 0, "db unit back")
+
+
+# Proves a unit named twice in one observation is one unit of the window: the first mention continues the unit's history,
+# the second starts from nothing and is the one kept, and both count into the service's sums, as the Rust map's insert
+# replaces the first with the second.
+#
+# Catches: both mentions kept in the window and counted against each other on the next round.
+def test_a_unit_named_twice_in_one_observation_keeps_the_last_mention() raises:
+    var window = RestartWindow()
+    _recent_of(window.record("web", _looping(A, 1), UInt64(1000)), 0, "first")
+    var twice = List[RunUnitRestarts]()
+    twice.append(_of(A, _restarts(5, "exit-code", _code(1))))
+    twice.append(_of(A, _restarts(7, "exit-code", _code(1))))
+    var both = window.record("web", twice, UInt64(1010))
+    assert_true(Bool(both), "both")
+    assert_equal(both.value().count, UInt32(12), "both")
+    assert_equal(both.value().recent, UInt32(4), "both")
+    _recent_of(window.record("web", _looping(A, 8), UInt64(1020)), 1, "third")
 
 
 def main() raises:

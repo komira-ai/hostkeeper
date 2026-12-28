@@ -462,5 +462,19 @@ def test_a_name_of_255_bytes_is_looked_up_and_one_of_256_is_refused() raises:
     assert_equal(len(host.runner.calls()), 1)
 
 
+# Proves an init directory that cannot be looked into (one that is a file, so that no name below it can be looked up) holds no
+# init script: the state is not found with the words `no init script`, and no command runs. Catches a lookup that fails with
+# an error where the Rust has no script, or that runs `rc-service` for a script it could not look for.
+def test_an_init_directory_that_cannot_be_looked_into_has_no_init_script() raises:
+    var host = _Host("init-is-a-file")
+    var not_a_directory = join(host.dir, "init-file")
+    _put(not_a_directory, "a file\n")
+    var manager = OpenrcServiceManager[FakeCommandRunner](
+        host.runner.copy(), DEADLINE_MS, not_a_directory, join(host.dir, "run")
+    )
+    _assert_state(manager.unit_state("hostkeeper"), ActiveState.NOT_FOUND, "no init script", _no_pid())
+    assert_equal(len(host.runner.calls()), 0)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

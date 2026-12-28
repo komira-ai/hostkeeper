@@ -38,12 +38,16 @@ from hostkeeper_openrc.testing import (
     exit_of,
     failed,
     lines_of,
+    parent_of,
     parse_stat,
     pid_in,
     run_error,
     run_into,
     secs,
+    start_of,
     step_call,
+    stop_error,
+    stop_into,
     text,
     touch,
     wait_for,
@@ -635,6 +639,113 @@ def test_a_drain_with_a_bound_is_ended_at_the_bound_and_has_no_code() raises:
     var hook = rig.script("hook", "while :; do :; done")
     var got = rig.launcher.run_additive(additive_call(hook, List[String](), params, secs(2), "drain"))
     _assert_exit(got, failed())
+
+
+def _failure_text(rig: Rig, what: String) raises -> String:
+    """The text of the error of the test that a helper of the rig raises for a call that did not fail."""
+    var hook = rig.script("ok-" + what, "exit 0")
+    try:
+        if what == "run":
+            _ = run_error(rig.launcher, step_call(hook, UNIT, secs(100)))
+        else:
+            _ = stop_error(rig.launcher, UNIT)
+    except e:
+        return String(e)
+    return String("(no error)")
+
+
+# Proves the helpers of the rig that expect a failure fail the test when there is none: a run that succeeds, and a stop of a
+# unit that is not running (which is no error), each raise their own text. Catches a helper that gives a success back as an
+# error, which would let a test of a refusal pass on a launcher that refuses nothing.
+def test_the_rigs_failure_helpers_fail_a_call_that_succeeds() raises:
+    var rig = _rig("rig-succeeds", 1)
+    assert_equal(_failure_text(rig, "run"), "the run did not fail")
+    assert_equal(_failure_text(rig, "stop"), "the stop did not fail")
+
+
+# Proves the slot a run on a thread of its own leaves its end in says what happened: a slot nothing was left in has not ended
+# and its exit is an error of the test saying so; a run, an additive run and a stop the launcher refuses leave the launcher's
+# error, which the exit of the slot (or the notes of the stop) gives in words. Catches a run that fails on a thread being read
+# as one that ended with an exit, and a refused stop dropped.
+def test_the_rigs_slot_and_notes_keep_what_a_refused_call_gave() raises:
+    var rig = _rig("rig-slot", 1)
+    var empty = RunSlot()
+    assert_false(empty.is_done())
+    try:
+        _ = empty.exit()
+        raise Error("taken: a slot nothing was left in had an exit")
+    except e:
+        assert_equal(String(e), "the run has not ended")
+
+    var call = step_call("hook", UNIT, secs(5))
+    var refusal = String(run_error(rig.launcher, call))
+    var slot = RunSlot()
+    run_into(rig.launcher, call, slot)
+    assert_true(slot.is_done())
+    try:
+        _ = slot.exit()
+        raise Error("taken: a refused run had an exit")
+    except e:
+        assert_equal(String(e), "the run failed: " + refusal)
+
+    var additive = RunSlot()
+    var extra = additive_call("hook", List[String](), rig.path("params.toml"), secs(5))
+    var additive_refusal = String()
+    try:
+        _ = rig.launcher.run_additive(extra)
+    except e:
+        additive_refusal = String(e)
+    additive_into(rig.launcher, extra, additive)
+    assert_true(additive.is_done())
+    assert_true(additive_refusal.byte_length() > 0)
+    try:
+        _ = additive.exit()
+        raise Error("taken: a refused additive run had an exit")
+    except e:
+        assert_equal(String(e), "the run failed: " + additive_refusal)
+
+    var notes = Notes()
+    stop_into(rig.launcher, "a/b", notes)
+    stop_into(rig.launcher, UNIT, notes)
+    var lines = notes.lines()
+    assert_equal(len(lines), 1)
+    assert_equal(lines[0], String(stop_error(rig.launcher, "a/b")))
+
+
+# Proves the helpers of the rig that read a process table say what is wrong with what they read: a stat line with no closing
+# parenthesis, one with too few fields and one whose start time is no number, a file that holds no pid, and a process that is
+# not there; and the directory of a path directly below the root is the root. Catches a malformed table read as a start time.
+def test_the_rigs_readers_of_the_process_table_refuse_what_they_cannot_read() raises:
+    var cases = List[String]()
+    cases.append("garbage")
+    cases.append("1 (x) S 1 1")
+    cases.append("1 (x) S 1 1 1 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 abc")
+    var wants = List[String]()
+    wants.append("a closing parenthesis")
+    wants.append("a start time")
+    wants.append("a number")
+    for i in range(len(cases)):
+        try:
+            _ = parse_stat(cases[i])
+            raise Error("taken: " + cases[i] + " was read")
+        except e:
+            assert_equal(String(e), wants[i])
+
+    var rig = _rig("rig-reads", 1)
+    var bad = rig.write("pid", "not a pid\n", 0o600)
+    try:
+        _ = pid_in(bad)
+        raise Error("taken: a pid was read from text that holds none")
+    except e:
+        assert_equal(String(e), "a pid in " + bad)
+    try:
+        _ = start_of(2147483646)
+        raise Error("taken: the start of a process that is not there")
+    except e:
+        assert_equal(String(e), "the process 2147483646 is not there")
+    assert_equal(parent_of("/top"), "/")
+    assert_equal(parent_of("/a/b"), "/a")
+    assert_false(exists(join(bad, "below-a-file")))
 
 
 def main() raises:

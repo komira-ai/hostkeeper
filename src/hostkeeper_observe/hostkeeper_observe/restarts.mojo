@@ -166,8 +166,7 @@ def _push(mut samples: List[_Sample], now: UInt64, count: UInt32) -> UInt32:
         _ = samples.pop(0)
     if len(samples) > MAX_SAMPLES:
         _ = samples.pop(0)
-    if len(samples) == 0:
-        return 0
+    # The observation just added is at `now`, which is never past, so one stands at least.
     var first = samples[0].count
     if count > first:
         return count - first
