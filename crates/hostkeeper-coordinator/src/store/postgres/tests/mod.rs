@@ -351,6 +351,7 @@ mod enrollment_races;
 mod fleet_rows;
 mod gate;
 mod generations;
+mod golden_rows;
 mod group_sets;
 mod hardware_rows;
 mod host_groups;
