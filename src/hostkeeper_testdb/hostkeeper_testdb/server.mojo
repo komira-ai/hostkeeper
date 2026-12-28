@@ -127,9 +127,9 @@ struct TestServer(Movable):
             var child = _spawn_server(bin, data, log_dir, port)
             if _wait_ready(child, data):
                 return TestServer(port, dir^, child)
-            _stop(child)  # cov: unreachable the pinned PostgreSQL is ready on a port the kernel just freed
-            last = Path(log_dir + "/postgres.log").read_text() if Path(log_dir + "/postgres.log").exists() else String("(no log written)")  # cov: unreachable the pinned PostgreSQL is ready on a port the kernel just freed
-        raise Error("the test server was not ready on " + String(_PORT_TRIES) + " ports; its last log:\n" + last)  # cov: unreachable the pinned PostgreSQL is ready on a port the kernel just freed
+            _stop(child)  # cov: unreachable another process binding the freed port before the server does is a race no test can force
+            last = Path(log_dir + "/postgres.log").read_text() if Path(log_dir + "/postgres.log").exists() else String("(no log written)")  # cov: unreachable another process binding the freed port before the server does is a race no test can force
+        raise Error("the test server was not ready on " + String(_PORT_TRIES) + " ports; its last log:\n" + last)  # cov: unreachable another process binding the freed port before the server does is a race no test can force
 
     def config_url(self, database: String) -> String:
         """The `postgres://` URL of `database` on this server, as `USER` with
