@@ -20,7 +20,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use hostkeeper_enrollment::ca::{Ca, CaFiles, P256Key};
+use hostkeeper_enrollment::ca::{Ca, CaFiles, P256Key, Signer};
 use hostkeeper_enrollment::enroll::EnrollmentStore;
 use hostkeeper_enrollment::fs::RealFs;
 use hostkeeper_enrollment::names::HostId;
@@ -205,9 +205,11 @@ impl Rig {
             &[],
         )
         .expect("a server file");
+        let held = open();
+        let ca = open();
         let enrollment = Enrollment::new(
             EnrollmentStore::new(records),
-            open(),
+            held,
             server,
             NOW,
             Arc::<FixedClock>::clone(&clock),
@@ -216,7 +218,7 @@ impl Rig {
         Rig {
             enrollment,
             clock,
-            ca: open(),
+            ca,
             store,
             _dir: dir,
         }
@@ -290,11 +292,11 @@ fn counter(db: &TestDatabase) -> u64 {
 /// The serial of the certificate `der`.
 fn serial_of(der: &[u8]) -> u64 {
     let (_, certificate) = X509Certificate::from_der(der).expect("a certificate");
-    certificate
-        .tbs_certificate
-        .serial
-        .to_u64()
-        .expect("a small serial")
+    let bytes = certificate.tbs_certificate.raw_serial();
+    assert!(bytes.len() <= 9, "a small serial");
+    bytes
+        .iter()
+        .fold(0_u64, |serial, byte| (serial << 8) | u64::from(*byte))
 }
 
 // Proves: the fixed sequence (Enroll, Approve as web-1, a signed Poll) on a fresh database through the
