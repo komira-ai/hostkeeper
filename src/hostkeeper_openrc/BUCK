@@ -1,11 +1,11 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # The OpenRC side of the daemon in Mojo (docs/design/mojo-hostkeeper.md, step H19): the port of
-# crates/hostkeeper-openrc. It holds the observer's service manager over `rc-service` (`manager`), the check of a
-# service name (`rc_service`), the step launcher that runs each step as a process group of its own and kills the group
-# at its bound (`launcher`, `launcher_parts`), and the rig its tests stand on (`testing`). `RcService`, the unit
-# control over `rc-service`, comes with the daemon's adapters: its port is hostkeeper_placed's. The README lists where
-# the port differs from the Rust.
+# crates/hostkeeper-openrc. It holds the observer's service manager over `rc-service` (`manager`), the unit control over
+# `rc-service` and the check of a service name (`rc_service`), the step launcher that runs each step as a process group of
+# its own and kills the group at its bound (`launcher`, `launcher_parts`), and the rig its tests stand on (`testing`). `RcService`, the unit
+# control over `rc-service`, is in `rc_service` too, on hostkeeper_placed's `UnitControl` and `CommandLauncher`. The README
+# lists where the port differs from the Rust.
 #
 # `buck2 build //src/hostkeeper_openrc:hostkeeper_openrc` runs every test of `test_srcs` and the examples of
 # README.md, and makes the package only once they all pass.
@@ -14,8 +14,8 @@ mojo_library(
     srcs = glob(["hostkeeper_openrc/*.mojo"]),
     # Nothing publishes this package: it is built into the programs of this repository.
     conda = False,
-    # The full transitive closure of the Mojo libraries this package builds on: hostkeeper_steps with its own closure
-    # (komira's `async_rt`, `clock`, `crypto`, `fork_join`, `fs`, `hostkeeper_hook`, `json`, `libc`, `supervisor`, `sync`
+    # The full transitive closure of the Mojo libraries this package builds on: hostkeeper_steps and hostkeeper_placed with their
+    # own closures (komira's `async_rt`, `clock`, `crypto`, `fork_join`, `fs`, `hostkeeper_hook`, `json`, `libc`, `supervisor`, `sync`
     # and theirs, hostkeeper_config), hostkeeper_proto, and komira's `runtime_paths`, whose scratch directory the
     # README's examples run in (README examples see `deps` only). One line per library, sorted.
     deps = [
@@ -64,6 +64,7 @@ mojo_library(
         "komira//src/zlib:zlib",
         "//src/hostkeeper_config:hostkeeper_config",
         "//src/hostkeeper_observe:hostkeeper_observe",
+        "//src/hostkeeper_placed:hostkeeper_placed",
         "//src/hostkeeper_proto:hostkeeper_proto",
         "//src/hostkeeper_steps:hostkeeper_steps",
     ],

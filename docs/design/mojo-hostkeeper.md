@@ -710,13 +710,11 @@ H16's `IoError`, the error of the ports it shares with `hostkeeper_steps`; `host
 take a random suffix where Rust counts in a process-wide static, since Mojo has no mutable global. A directory entry
 whose name is not UTF-8 is refused by komira's `list_dir`, where Rust lists it; those Rust cases are not ported.
 
-**What step H19 settled.** The pin is H2's. `src/hostkeeper_observe` ports `crates/hostkeeper-observe`; `Ports` is
-four type parameters. The runner is komira's `run_with_timeout`: input closed at once, all output read (Rust stops at
-the cap), the process group killed at the deadline, and an environment left empty after the service manager's
-variables are dropped refused (komira reads it as the parent's). The health transport dials IPv4 alone (`[::1]` waits
-for K55) and tells errors apart by errno. `src/hostkeeper_openrc`'s launcher reads both streams in the loop that
-watches the step, with `SIGTERM` and `SIGKILL` on the injected clock. `Captured` and `StepLog` are `hostkeeper_steps`'
-`step_log`; `RcService`, whose ports are `hostkeeper_placed`'s (H17), comes with the daemon's adapters (H20).
+**What step H19 settled.** `src/hostkeeper_observe` and `src/hostkeeper_openrc` port their crates; the deviations
+are in each module's header: the observer's ports are type parameters, the runner is komira's `run_with_timeout` (it
+kills the process group at the deadline and refuses an emptied environment), the health dial is IPv4 alone until K55,
+and the launcher reads both streams in the loop that watches the step. `Captured` and `StepLog` are `hostkeeper_steps`'
+module `step_log`.
 
 ## 5. The formats and the switch
 

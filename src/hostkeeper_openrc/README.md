@@ -5,9 +5,10 @@ of [the design page](../../docs/design/mojo-hostkeeper.md). The Rust crate stays
 built and tested beside it, and the switch is a later step. Every module is imported by its path
 (`from hostkeeper_openrc.manager import state_of`).
 
-- `rc_service`: `service_name`, the check that a unit is the name of an OpenRC service (1 to 255 bytes of ASCII letters,
-  digits, dot, underscore and hyphen, the first a letter or a digit), so that `rc-service` never reads it as an option or a
-  path.
+- `rc_service`: `RcService`, the unit control of an OpenRC host (`UnitControl` of hostkeeper_placed): `rc-service <service>
+  stop`, `start` or `status` through a `CommandLauncher`, nothing for `daemon_reload`; and `service_name`, the check that a unit is the name of an OpenRC
+  service (1 to 255 bytes of ASCII letters, digits, dot, underscore and hyphen, the first a letter or a digit), so that
+  `rc-service` never reads it as an option or a path.
 - `manager`: `OpenrcServiceManager`, the observer's service manager. A service with no init script is not found and nothing
   runs; otherwise the exit of `rc-service <service> status` is the state (`state_of`), and the pid of a started service is
   the one in its `child_pid` file (`parse_child_pid`).
@@ -18,9 +19,6 @@ built and tested beside it, and the switch is a later step. Every module is impo
   watch, the checks of a call, the text of a process's stat and of a step's file) and the capture of the output.
 - `testing`: what the tests stand on: a clock that moves when it is read, a log that keeps what it is given, a rig (a scratch
   directory and a launcher over it), shell scripts as steps, and reads of the process table.
-
-Not ported in this step: `RcService`, the unit control over `rc-service`. It is built on `UnitControl` and `CommandLauncher`,
-which are the placement port's; it comes, with its tests, with the daemon's adapters (step H20).
 
 Where the port differs from the Rust, a module's header says so. The decisions that recur:
 

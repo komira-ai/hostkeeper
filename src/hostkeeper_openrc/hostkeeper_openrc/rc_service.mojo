@@ -1,16 +1,26 @@
 # =============================================================================
-# rc_service.mojo -- the name of an OpenRC service, as `rc-service` takes it.
+# rc_service.mojo -- `RcService`, the unit control of an OpenRC host, and the name of an OpenRC service, as `rc-service` takes it.
 # =============================================================================
 #
-# The port of `RC_SERVICE`, `MAX_SERVICE_NAME`, `NotAServiceName` and `service_name` of
-# crates/hostkeeper-openrc/src/rc_service.rs. The service is the init script's name, which `rc-service` takes as a word of its
-# command line with no `--` to end its options: a name that is not one `service_name` accepts is refused before anything runs.
+# The port of crates/hostkeeper-openrc/src/rc_service.rs: `RC_SERVICE`, `MAX_SERVICE_NAME`, `NotAServiceName`, `service_name` and
+# `RcService[L]`, the `UnitControl` of an OpenRC host: one `rc-service` command per call, run through a `CommandLauncher` the
+# daemon gives it, as hostkeeper_placed's `Systemctl` runs `systemctl`.
 #
-# Not ported in this step: `RcService`, the unit control over `rc-service`. It is built on `UnitControl` and `CommandLauncher`,
-# which are the placement port's (step H17) and come with the daemon's adapters (step H20).
+# - `daemon_reload` runs nothing: OpenRC reads an init script each time it runs it.
+# - `stop_unit` is `rc-service <service> stop`; a service that is stopped already exits 0.
+# - `start_unit` is `rc-service <service> start`; a service that is started already exits 0.
+# - `is_active` is `rc-service <service> status`: exit 0 is started. Any other end, a command that could not run included, reads
+#   as not active, as for `Systemctl`.
+#
+# The service is the init script's name, which `rc-service` takes as a word of its command line with no `--` to end its options:
+# a name that is not one `service_name` accepts is refused before anything runs.
+#
+# Deviations from the Rust: a launcher is a handle (`Copyable`; its copies share what it holds), so `launcher()` gives a copy
+# of it, not a reference.
 # =============================================================================
 
 from hostkeeper_config import debug_str
+from hostkeeper_placed.unit_control import CommandLauncher, UnitControl, UnitControlError
 
 
 comptime RC_SERVICE = "/sbin/rc-service"
@@ -58,3 +68,51 @@ def service_name(unit: String) raises NotAServiceName -> String:
     if not good:
         raise NotAServiceName(unit)
     return unit.copy()
+
+
+struct RcService[L: CommandLauncher](UnitControl, Copyable, Movable):
+    """`UnitControl` by `rc-service`, each call one command through the launcher."""
+
+    var _launcher: Self.L
+
+    def __init__(out self, launcher: Self.L):
+        self._launcher = launcher.copy()
+
+    def launcher(self) -> Self.L:
+        """The launcher the commands run through (a handle: it shares what the one inside holds)."""
+        return self._launcher.copy()
+
+    def _run(self, unit: String, verb: String) raises UnitControlError:
+        """Runs `rc-service <unit> <verb>`, refusing a unit that is no service name."""
+        var argv = List[String]()
+        argv.append(RC_SERVICE)
+        argv.append(unit)
+        argv.append(verb)
+        try:
+            _ = service_name(unit)
+        except e:
+            raise UnitControlError(" ".join(argv), String(e))
+        try:
+            self._launcher.run(argv)
+        except e:
+            raise UnitControlError(" ".join(argv), String(e))
+
+    def daemon_reload(self) raises UnitControlError:
+        """Nothing to run: OpenRC has no unit cache to reload."""
+        pass
+
+    def stop_unit(self, unit: String) raises UnitControlError:
+        """`rc-service <unit> stop`."""
+        self._run(unit, "stop")
+
+    def start_unit(self, unit: String) raises UnitControlError:
+        """`rc-service <unit> start`."""
+        self._run(unit, "start")
+
+    def is_active(self, unit: String) raises UnitControlError -> Bool:
+        """`rc-service <unit> status`: exit 0 is started; anything else is not active."""
+        try:
+            self._run(unit, "status")
+        except:
+            return False
+        return True
