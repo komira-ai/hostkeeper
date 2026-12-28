@@ -1,0 +1,125 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The pinned fetch of a package in Mojo (docs/design/mojo-hostkeeper.md, step H17): the port of crates/hostkeeper-package.
+# It holds the network and the pinned fetch's store adapters (`net`: the `NetFetcher` over komira's `http_client` with its redirects,
+# store credential, OCI token challenge, deadlines and streamed body; `gh`: the `gh attestation verify` child run through komira's
+# `supervisor`, and the trust judgement of the files it reads), the ports and their records (`ports`), the stores' rules
+# (`stores`), the staging of a download (`stage`), the entry point (`entry`), the bundle and its DER reader (`bundle`, `der`), the
+# failure kinds (`failure`) and what the tests stand on (`fakes`). `_sys` is the package's file layer (the one owner of its
+# external calls) and `_text` is Rust's `str` helpers that Mojo's `String` does not have.
+#
+# `buck2 build //src/hostkeeper_package:hostkeeper_package` runs every test of `test_srcs` and the examples of README.md, and
+# makes the package only once they all pass.
+mojo_library(
+    name = "hostkeeper_package",
+    srcs = glob(["hostkeeper_package/*.mojo"]),
+    # Nothing publishes this package: it is built into the programs of this repository.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: komira's `crypto`, `http_client`, `json`,
+    # `libc`, `supervisor` and `toml` with their closures, hostkeeper_steps, hostkeeper_release and hostkeeper_proto with
+    # their own, and komira's `runtime_paths`, whose scratch directory the README's examples run in. One line per
+    # library, sorted.
+    deps = [
+        "komira//src/arrow:arrow",
+        "komira//src/arrow_ipc:arrow_ipc",
+        "komira//src/async_api:async_api",
+        "komira//src/async_rt:async_rt",
+        "komira//src/atomic_alias:atomic_alias",
+        "komira//src/awslc:awslc",
+        "komira//src/byte_buffer:byte_buffer",
+        "komira//src/clock:clock",
+        "komira//src/column_kernels:column_kernels",
+        "komira//src/compression:compression",
+        "komira//src/containers:containers",
+        "komira//src/counters:counters",
+        "komira//src/crypto:crypto",
+        "komira//src/dynamic_filter:dynamic_filter",
+        "komira//src/encoding:encoding",
+        "komira//src/fork_join:fork_join",
+        "komira//src/fs:fs",
+        "komira//src/hashing:hashing",
+        "komira//src/host_probe:host_probe",
+        "komira//src/hostkeeper_hook:hostkeeper_hook",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
+        "komira//src/join_assembly:join_assembly",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/log:log",
+        "komira//src/lz4:lz4",
+        "komira//src/metrics:metrics",
+        "komira//src/name_registry:name_registry",
+        "komira//src/net:net",
+        "komira//src/plan_expr:plan_expr",
+        "komira//src/plan_ir:plan_ir",
+        "komira//src/plan_stats:plan_stats",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/retry:retry",
+        "komira//src/runtime_paths:runtime_paths",
+        "komira//src/scalar_arithmetic:scalar_arithmetic",
+        "komira//src/scan_source:scan_source",
+        "komira//src/simd_ops:simd_ops",
+        "komira//src/spsc_ring:spsc_ring",
+        "komira//src/supervisor:supervisor",
+        "komira//src/sync:sync",
+        "komira//src/toml:toml",
+        "komira//src/trace:trace",
+        "komira//src/zlib:zlib",
+        "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_proto:hostkeeper_proto",
+        "//src/hostkeeper_release:hostkeeper_release",
+        "//src/hostkeeper_steps:hostkeeper_steps",
+    ],
+    test_srcs = [
+        "tests/test_bundle.mojo",
+        "tests/test_bundle_fixtures.mojo",
+        "tests/test_der.mojo",
+        "tests/test_entry.mojo",
+        "tests/test_failure.mojo",
+        "tests/test_fakes.mojo",
+        "tests/test_fetch.mojo",
+        "tests/test_fetch_limit.mojo",
+        "tests/test_gh_runner.mojo",
+        "tests/test_gh_trust.mojo",
+        "tests/test_gh_verify.mojo",
+        "tests/test_net_fetch.mojo",
+        "tests/test_net_fetcher.mojo",
+        "tests/test_net_parse.mojo",
+        "tests/test_net_request.mojo",
+        "tests/test_net_tls.mojo",
+        "tests/test_net_transport.mojo",
+        "tests/test_package_sources.mojo",
+        "tests/test_ports.mojo",
+        "tests/test_stage_download.mojo",
+        "tests/test_stage_files.mojo",
+        "tests/test_stores_load.mojo",
+        "tests/test_stores_rules.mojo",
+    ],
+    test_data = {
+        "tests/test_bundle.mojo": {
+            "fixtures": "//crates/hostkeeper-package:tests/fixtures",
+        },
+        "tests/test_bundle_fixtures.mojo": {
+            "fixtures": "//crates/hostkeeper-package:tests/fixtures",
+        },
+        "tests/test_failure.mojo": {
+            "docs/README.md": "//crates/hostkeeper-package:README.md",
+        },
+        "tests/test_net_tls.mojo": {
+            "fixtures": "//crates/hostkeeper-package:tests/fixtures",
+        },
+        "tests/test_package_sources.mojo": {
+            "sources/bundle.mojo": "hostkeeper_package/bundle.mojo",
+            "sources/der.mojo": "hostkeeper_package/der.mojo",
+            "sources/entry.mojo": "hostkeeper_package/entry.mojo",
+            "sources/failure.mojo": "hostkeeper_package/failure.mojo",
+            "sources/gh.mojo": "hostkeeper_package/gh.mojo",
+            "sources/net.mojo": "hostkeeper_package/net.mojo",
+            "sources/ports.mojo": "hostkeeper_package/ports.mojo",
+            "sources/stage.mojo": "hostkeeper_package/stage.mojo",
+            "sources/stores.mojo": "hostkeeper_package/stores.mojo",
+        },
+    },
+    visibility = ["PUBLIC"],
+)
