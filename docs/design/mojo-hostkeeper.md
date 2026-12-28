@@ -9,8 +9,9 @@ H3 settled"), step H7's packages (`src/hostkeeper_enrollment`, the CA part, and 
 settled"), step H16's package (`src/hostkeeper_steps`, section 4, "What step H16
 settled"), step H17's packages (`src/hostkeeper_placed`, `src/hostkeeper_package` and `src/hostkeeper_install`,
 section 4, "What step H17 settled"), step H28's package and program (`src/hostkeeper_hk` and the test-only
-`src/hostkeeper_hk_e2e`, section 4, "What step H28 settled") and step H6's package (`src/hostkeeper_decide`, section 4,
-"What step H6 settled"); nothing else
+`src/hostkeeper_hk_e2e`, section 4, "What step H28 settled"), step H6's package (`src/hostkeeper_decide`, section 4,
+"What step H6 settled") and step H8's packages (`src/hostkeeper_coordinator_store` and the test-only
+`src/hostkeeper_testdb`, section 4, "What step H8 settled"); nothing else
 on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
@@ -709,6 +710,21 @@ H16's `IoError`, the error of the ports it shares with `hostkeeper_steps`; `host
 `hostkeeper_package` each own their file layer. The staging names and the package models of the scripted `apt-get`
 take a random suffix where Rust counts in a process-wide static, since Mojo has no mutable global. A directory entry
 whose name is not UTF-8 is refused by komira's `list_dir`, where Rust lists it; those Rust cases are not ported.
+
+**What step H8 settled.** `src/hostkeeper_coordinator_store` ports the `store` module of `crates/hostkeeper-coordinator` as
+it is on main: the Backend, the fake with the store's conformance suite, the Postgres store with its migrations, the row
+protocols, the heartbeat's deciding transaction, and the records the store holds. The files backend is not ported (Decision
+D5). The migrations are the Rust crate's files embedded byte for byte, and a test reads those files and holds both to
+their pinned SHA-256. komira has no long-lived thread with a mailbox, so the store has no thread of its own: a write runs
+on its caller's thread under the lease of one of the pool's writing sessions. A heartbeat's open decision is held by the
+store, not by a thread, so an edit begun on the store while a decision is open joins it, where the Rust matches the
+deciding thread. komira's Postgres client takes one host and no URL, so a `postgres://` connection string is refused and
+only the key=value form is read. The connect, TCP and keepalive bounds are read and not applied. The client's errors
+carry no table, constraint or `where`, so the texts that the Rust builds from them lack those parts, and the tests pin
+the Mojo text. A release is kept as its JSON text and compared by its canonical form and index digest, because there is
+no proto3 JSON codec in Mojo. The test-only package `src/hostkeeper_testdb` starts a pinned PostgreSQL build for a test
+program. A golden file of rows (`crates/hostkeeper-coordinator/tests/fixtures/postgres_rows/rows.sql`) holds the two
+stores to the same rows: each store's tests write it and read it back.
 
 ## 5. The formats and the switch
 
