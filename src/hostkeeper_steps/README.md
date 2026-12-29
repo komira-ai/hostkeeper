@@ -119,6 +119,22 @@ assert_equal(len(tail), 3)
 assert_equal(tail[1], "second")
 ```
 
+What a launcher hands its log after a run is a `Captured`: the exit code (none when a signal ended the step) and the two
+rings. Its text gives the sizes, not the bytes; `NoLog`, the log of a launcher that keeps none, takes it and does nothing:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hostkeeper_steps.capture import Ring
+from hostkeeper_steps.step_log import Captured, NoLog
+
+var stdout = Ring()
+stdout.push(String("ok\n").as_bytes())
+var captured = Captured(Optional[Int](0), stdout^, Ring())
+assert_equal(String(captured), "Captured { code: Some(0), stdout: 3 bytes, stderr: 0 bytes }")
+assert_true(captured == captured.copy())
+NoLog().log("hostkeeper-update.service", captured)
+```
+
 A launcher that runs no tool says so in the Rust words:
 
 <!-- mojo-hidden from std.testing import assert_equal -->
