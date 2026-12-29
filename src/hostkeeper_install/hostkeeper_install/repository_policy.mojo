@@ -8,7 +8,7 @@
 # through them (as debhelper's do) does nothing; hostkeeper does that itself, in the order of the update. A script that calls
 # `systemctl` itself is not held back.
 #
-# A `Guard` writes the file before a run and takes it away when it is destroyed (`_ = guard^` ends it, as `drop(guard)` does).
+# A `Guard` writes the file before a run and takes it away when it is destroyed (`_ = hold^` ends it, as `drop(guard)` does in Rust).
 # A file already there that is not byte-equal to `TEXT` is an operator's own: it is left as it is, the host's own policy
 # applies, and nothing is removed afterwards. A file byte-equal to `TEXT` is one an earlier run left (it was killed): it is
 # reused and removed at the end. `clear_stale` takes such a file away.
