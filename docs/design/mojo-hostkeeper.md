@@ -9,8 +9,9 @@ H3 settled"), step H7's packages (`src/hostkeeper_enrollment`, the CA part, and 
 settled"), step H16's package (`src/hostkeeper_steps`, section 4, "What step H16
 settled"), step H17's packages (`src/hostkeeper_placed`, `src/hostkeeper_package` and `src/hostkeeper_install`,
 section 4, "What step H17 settled"), step H28's package and program (`src/hostkeeper_hk` and the test-only
-`src/hostkeeper_hk_e2e`, section 4, "What step H28 settled") and step H6's package (`src/hostkeeper_decide`, section 4,
-"What step H6 settled"); nothing else
+`src/hostkeeper_hk_e2e`, section 4, "What step H28 settled"), step H6's package (`src/hostkeeper_decide`, section 4,
+"What step H6 settled") and step H27's packages and program (`src/hostkeeper_pxe`, `src/hostkeeper_pxe_packets`
+and `src/hostkeeper_pxe_seed`, section 4, "What step H27 settled"); nothing else
 on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
@@ -477,8 +478,11 @@ from the table; the unit's `MemoryMin=640M` stays).
 | Console | 2 per console session, up to the console's session cap | the pipes of each `ipmitool` child | |
 | File | 4 | the Xcode store's reads and writes, the UI's files, the reloads of the TLS files, tokens and operator keys | |
 
-**`pxe`.** Workers 2 (HTTP, and the DHCP and TFTP sockets as tasks), File 2 (the boot sets, read for serving and
-checked against their seal).
+**`pxe`.** Since step H27: one listener thread for each socket (DHCP, proxyDHCP, TFTP and HTTP), each waiting on its
+socket and the run's stop, and a fixed lane of 16 worker threads made at start (`serve_pool.mojo`): a datagram, a TFTP
+transfer or an HTTP connection is one job, and a job that finds no idle worker is dropped, as a full socket queue drops
+a datagram. A transfer holds its worker to its end, so the lane is sized for the transfers in flight, not for the CPUs.
+The boot sets are read on the job's own worker, from the descriptors checked against their seal at start.
 
 ### 3.3 Memory
 
@@ -709,6 +713,27 @@ H16's `IoError`, the error of the ports it shares with `hostkeeper_steps`; `host
 `hostkeeper_package` each own their file layer. The staging names and the package models of the scripted `apt-get`
 take a random suffix where Rust counts in a process-wide static, since Mojo has no mutable global. A directory entry
 whose name is not UTF-8 is refused by komira's `list_dir`, where Rust lists it; those Rust cases are not ported.
+
+**What step H27 settled.** The komira pin moves to the first commit whose `libc` and `async_rt` hold UDP sockets with
+broadcast and a bound interface (K56); its `mojo_pins.bzl` and `mopm_pins.bzl` are the old pin's, and K36's `tar` and
+K60's static programs were already in it. `src/hostkeeper_pxe_packets`, `src/hostkeeper_pxe_seed` and
+`src/hostkeeper_pxe` port `crates/hostkeeper-pxe-packets`, `crates/hostkeeper-pxe-seed` and `crates/hostkeeper-pxe`
+as they are on main, every Rust test under its own name (`ttyS1` is spelled `tty_s1`). The packets are pure functions over bytes with an `Ipv4` of
+their own. The seeds are compared with `crates/hostkeeper-pxe-seed/tests/golden/` byte for byte, by both builds; the
+Mojo tests read the YAML and the GRUB menus they check with small readers of the subsets the seeds write, in place of
+`saphyr-parser` and the Rust test's GRUB reader. A boot set is served only from the descriptors whose bytes matched its
+seal at start (`serve_sealed.mojo`), and a set whose seal does not match refuses the start, so nothing is served. `serve`
+has no async runtime: its threads are section 3.2's. Its HTTP server is written by hand over the sockets, because
+komira's `http_server` writes header names in lower case and GRUB's HTTP client reads `Content-Length` only in title
+case (the Rust comment in `serve/http.rs`); it answers `GET` and `HEAD` only. komira's gRPC handlers see no request
+headers, so the fake coordinator counts calls and the bearer is checked on the client's side. The command line is
+komira's `cli_flags`: its usage line reads `Usage: pxe [OPTIONS] <COMMAND>`, `update-hook` is read by hand before the
+parse because `cli_flags` keeps no raw trailing arguments, and a repeated flag is refused, as clap does. `seed-image`
+makes `--output` with `O_EXCL` and renames its staging file over it, since komira's `libc` has no
+`renameat2(RENAME_NOREPLACE)`. The tests of `tests/binary.rs` call `main_with`, the function the program's `main`
+forwards to, not a child process. `pxe` is a dynamic `mojo_binary`: K60 refuses a static program whose closure holds C
+libraries (aws-lc, s2n, zstd, liblzma), so the release keeps shipping the static Rust `pxe`. The update hook's cleanup
+does not handle a directory entry whose name is not UTF-8.
 
 ## 5. The formats and the switch
 
