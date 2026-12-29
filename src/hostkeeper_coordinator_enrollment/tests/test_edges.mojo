@@ -401,6 +401,7 @@ def test_an_unreadable_retiring_mark_admits_a_host_not_denied_and_refuses_a_deni
     assert_equal(kept.identity.value().host_id.as_str(), "s1")
 
     assert_true(deny(rig.enrollment.store, host_id("s1")))
+    assert_true(rig.enrollment.store.is_denied(host_id("s1")))
     rig.enrollment.store.records.reset_count()
     rig.enrollment.store.records.fail_at(3)
     var refused = identity_of(rig.enrollment, Span(certificate))

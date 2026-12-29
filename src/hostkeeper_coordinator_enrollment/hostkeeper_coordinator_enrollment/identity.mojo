@@ -67,26 +67,32 @@ def admission_of[
 ](mut enrollment: Enrollment[R, C, O, G], host: HostId) -> Admission:
     """Whether the heartbeat of `host` is answered (`ADMITTED`), read for its final report then refused (`DENIED`,
     `retiring`), or refused (`DENIED`): a denied host is refused at once, and a deny row that cannot be read refuses
-    (logged). The identity is not set."""
-    var denied: Bool
-    var retiring: Bool
+    (logged), except for a host read as not denied, which is admitted whatever its retiring mark reads (the Rust's first
+    arm `(Ok(false), _)`). The identity is not set."""
+    # Both reads are made, then judged in the Rust's arm order: a host that is not denied is admitted whatever its retiring
+    # mark reads; otherwise a read that failed refuses.
+    var denied = False
+    var denied_read = True
+    var retiring = False
+    var retiring_read = True
+    var why = String()
     try:
         denied = enrollment.store.is_denied(host)
     except e:
-        error["cannot read a deny row: refused", _MODULE](
-            Field("why", ArgStr(String(e))), Field("host_id", ArgStr(host.as_str()))
-        )
-        return Admission(Admission.DENIED, Optional[Identity](), False)
+        denied_read = False
+        why = String(e)
     try:
         retiring = enrollment.store.is_retiring(host)
     except e:
-        error["cannot read a deny row: refused", _MODULE](
-            Field("why", ArgStr(String(e))), Field("host_id", ArgStr(host.as_str()))
-        )
-        return Admission(Admission.DENIED, Optional[Identity](), False)
-    if not denied:
+        retiring_read = False
+        if denied_read:
+            why = String(e)
+    if denied_read and not denied:
         return Admission(Admission.ADMITTED, Optional[Identity](), False)
-    return Admission(Admission.DENIED, Optional[Identity](), retiring)
+    if denied_read and retiring_read:
+        return Admission(Admission.DENIED, Optional[Identity](), retiring)
+    error["cannot read a deny row: refused", _MODULE](Field("why", ArgStr(why)), Field("host_id", ArgStr(host.as_str())))
+    return Admission(Admission.DENIED, Optional[Identity](), False)
 
 
 def admission[
