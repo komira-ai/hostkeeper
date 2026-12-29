@@ -72,6 +72,7 @@ mojo_library(
         "tests/test_fakes.mojo",
         "tests/test_installed.mojo",
         "tests/test_realfs.mojo",
+        "tests/test_remove_tombstone.mojo",
         "tests/test_shapes.mojo",
         "tests/test_store_fixtures.mojo",
         "tests/test_store_load.mojo",
