@@ -266,7 +266,7 @@ def _crashed_after_started(label: String) raises -> StdHost:
 
 def _force_is_open(host: StdHost) raises -> Bool:
     """Whether the record of `web` is of a force that has no verdict."""
-    var force = host.record(WEB).force
+    var force = host.record(WEB).force.copy()
     return Bool(force) and not Bool(force.value().verdict)
 
 

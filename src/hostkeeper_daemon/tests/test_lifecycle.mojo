@@ -186,6 +186,8 @@ def test_force_is_refused_while_a_service_is_tombstoned() raises:
     _assert_strings(snapshot(farm.rig.dir.path), before, "the host's files")
     gate.release()
     assert_true(installing.result().kind == Reply.FINISHED, "the install ends")
+    # The host's scratch directory is used to the end, so that it is not removed while the install still runs.
+    assert_true(_exists(farm.rig.dir.path), "the host's files stay")
 
 
 # Proves a service whose uninstall failed is `removing`, with the uninstall's verdict, its step and its try as `last`, in the
@@ -322,6 +324,7 @@ def test_a_tombstone_whose_release_cannot_run_the_hook_is_interrupted() raises:
     for service in services:
         assert_true(report.services.of(service).outcome.kind == Outcome.INTERRUPTED, service)
     assert_true(daemon.ctx.lifecycle(name("web")) == Lifecycle.REMOVING, "web is still removing")
+    assert_true(_exists(farm.rig.dir.path), "the host's files stay")
 
 
 def main() raises:

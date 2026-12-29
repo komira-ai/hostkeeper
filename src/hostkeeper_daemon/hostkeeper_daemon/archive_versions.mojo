@@ -25,7 +25,7 @@
 #   * `sweep` takes the narrow pieces the Rust reads from `Ctx` (the placer, the store seam, the locks, the directories and the
 #     alert sink) and not the `Ctx`, which this module is below (API_core D2); `Ctx.archive_sweep()` builds them.
 #   * The step record is read through a `RecordStore` of the service's state directory with the store seam applied, as
-#     `Ctx.store` makes it, but without the shared `RecordLock` of the context: the sweep runs at start, before any order, and
+#     `Ctx.store()` makes it, but without the shared `RecordLock` of the context: the sweep runs at start, before any order, and
 #     only reads.
 #   * `deleted` is `Optional[String]` (none = the Rust `Ok(())`, `Some(why)` = `Err(why)`).
 #   * The Rust `&` and `|` of the quiet and archive tests evaluate every operand; here `and` short-circuits, which changes

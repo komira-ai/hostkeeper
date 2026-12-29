@@ -17,9 +17,11 @@
 #   * `Ports` (a struct of `Arc<dyn Trait>`) is `TestPorts[H]`, generic over the launcher's hook alone: the filesystem is always a
 #     `FaultFs` (a never-failing one when the test does not fail it) and the prune always a `TestPrune`, so every daemon of a test
 #     is one type, `Daemon[TestPorts[H]]`.
-#   * `repository_ports` gives the owner of `root` to what is staged (the test's own user), as the Rust function does; a root
-#     that cannot be read leaves root as the owner.
+#   * `repository_ports` gives the running user and group to what is staged (the test's own user), where the Rust function reads
+#     the owner of `root`: a sandboxed worker may not give a file to the group `root` has.
 # =============================================================================
+
+from libc.process_calls import getegid, geteuid
 
 from hostkeeper_install.announce import Announcement
 from hostkeeper_install.repository_config import Repositories
@@ -29,7 +31,6 @@ from hostkeeper_observe.observer import Observer
 from hostkeeper_placed.fakes import FakeUnitControl, FaultFs
 from hostkeeper_placed.roots import Roots
 
-from hostkeeper_daemon._sys import stat_follow
 from hostkeeper_daemon.ports import DaemonPorts, Placement
 from hostkeeper_daemon.repository_ports import RepositoryPorts
 from hostkeeper_daemon.testing_clock import TestClock
@@ -40,14 +41,9 @@ from hostkeeper_daemon.testing_prune import TestLockPoint, TestPrune
 
 def repository_ports(packages_dir: String, root: String, var repositories: Repositories) -> RepositoryPorts:
     """The repository installer's ports of a test host whose root is `root` and whose packages directory is `packages_dir`, with
-    the repository entries `repositories`: what is staged is given to the owner of `root`, the test's own user."""
-    var owner = Owner.root()
-    try:
-        var found = stat_follow(root)
-        if found:
-            owner = Owner(found.value().uid, found.value().gid)
-    except:
-        pass
+    the repository entries `repositories`: what is staged is given to the running user and
+    group, the test's own (a test cannot give a file to another user)."""
+    var owner = Owner(geteuid(), getegid())
     return RepositoryPorts(packages_dir, root, repositories^, owner)
 
 

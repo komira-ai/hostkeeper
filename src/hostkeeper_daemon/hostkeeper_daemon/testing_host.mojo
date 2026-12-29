@@ -139,7 +139,7 @@ struct NativeHost[H: LauncherHook](Copyable, Movable):
     """The ports of the host's daemon."""
 
     var apt: AptRig[Self.H]
-    """The apt rig the host is built on: its fake of apt (`apt.host`), its hook (`apt.hook`) and its rig."""
+    """The apt rig the host is built on: its fake of apt (the `host` of `apt`), its hook (the `hook` of `apt`) and its rig."""
     var rig: Rig[Self.H]
     """The rig under the host (the Rust `Deref` target)."""
     var launcher: ScriptedLauncher[Self.H]

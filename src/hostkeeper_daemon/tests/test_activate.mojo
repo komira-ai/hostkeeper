@@ -136,6 +136,7 @@ def _append(path: String, text: String) raises:
     """`text` appended to the file `path`, in place."""
     var fd = openat(at_cwd(), path, OpenFlags.WRITE_ONLY | OpenFlags.APPEND, 0o600)
     _ = write_all_fd(fd.raw(), text.as_bytes(), "write " + path)
+    _ = fd^  # the descriptor stays open until the write is done
 
 
 def _is_link(rig: StdHost, link: String, version: String) -> Bool:
@@ -298,24 +299,29 @@ def test_a_crash_at_every_kill_point_of_activate_resumes_to_the_target_or_the_pr
     assert_true(base.previous.current == Optional[String]("2.0.0"))
     assert_true(base.target.current == Optional[String]("1.0.0"))
     for n in range(1, base.writes + 1):
-        var points = List[CrashPoint]()
-        points.append(CrashPoint.before_write(UInt64(n)))
-        points.append(CrashPoint.after_write(UInt64(n)))
-        for k in range(len(points)):
-            var point = points[k]
-            var rig = _two_kept("activate-crash-" + String(n) + "-" + String(k))
-            var daemon = _local(rig).with_stores(StoreSeam.crashing(CrashGate.across(point)))
-            var said = run_activate_on(daemon, _args(rig, WEB, "1.0.0", True))
-            assert_equal(said.code, UInt8(1), msg=String(point))
-            assert_equal(said.out, "", msg=String(point))
-            assert_true(said.err.startswith("hostkeeper activate: refused: store_failed: "), msg=String(point) + ": " + said.err)
-            _ = daemon^
-            _ = rig.booted()
-            if point == CrashPoint.before_write(1):
-                assert_equal(host_state(rig), base.previous, msg=String(point))
-            else:
-                assert_equal(host_state(rig), base.target, msg=String(point))
-            assert_equal(read_text(_pin_of(rig)), "1.0.0\n", msg=String(point))
+        for k in range(2):
+            var point = CrashPoint.before_write(UInt64(n)) if k == 0 else CrashPoint.after_write(UInt64(n))
+            try:
+                _crash_case(base, n, k, point)
+            except e:
+                raise Error(String(point) + ": " + String(e))
+
+
+def _crash_case(base: _Baselines, n: Int, k: Int, point: CrashPoint) raises:
+    """One crash of `activate --pin` at `point`, then the daemon's start, and what the host and the pin are after."""
+    var rig = _two_kept("activate-crash-" + String(n) + "-" + String(k))
+    var daemon = _local(rig).with_stores(StoreSeam.crashing(CrashGate.across(point)))
+    var said = run_activate_on(daemon, _args(rig, WEB, "1.0.0", True))
+    assert_equal(said.code, UInt8(1), msg=String(point))
+    assert_equal(said.out, "", msg=String(point))
+    assert_true(said.err.startswith("hostkeeper activate: refused: store_failed: "), msg=String(point) + ": " + said.err)
+    _ = daemon^
+    _ = rig.booted()
+    if point == CrashPoint.before_write(1):
+        assert_equal(host_state(rig), base.previous, msg=String(point))
+    else:
+        assert_equal(host_state(rig), base.target, msg=String(point))
+    assert_equal(read_text(_pin_of(rig)), "1.0.0\n", msg=String(point))
 
 
 # Proves an activate that puts the release it left back, or says it succeeded, when the target's units do not start: it fails

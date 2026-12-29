@@ -34,7 +34,7 @@ comptime WATCHDOG = "WATCHDOG=1"
 """The message of the watchdog notice."""
 
 
-trait ReadyNotifier(Copyable, Movable):
+trait ReadyNotifier(Copyable, Movable, Deinitable):
     """Tells whoever started the daemon that it is ready. The daemon calls it exactly once, after the start pass and the boot steps, whatever they ended as."""
 
     def ready(self) raises IoError:
@@ -92,7 +92,7 @@ struct NoNotifier(ReadyNotifier, Copyable, Movable):
         pass
 
 
-trait Watchdog(Copyable, Movable):
+trait Watchdog(Copyable, Movable, Deinitable):
     """Tells the service manager the daemon's heartbeat loop is alive. The loop calls it after each heartbeat and nowhere else, so a loop that hangs stops the notices and the service manager restarts the daemon."""
 
     def alive(self) raises IoError:

@@ -42,7 +42,7 @@ from hostkeeper_daemon.start_error import StartError
 from hostkeeper_daemon.state_lock import StateLock, lock_state_dir
 
 
-trait Exec(Movable):
+trait Exec(Movable, Deinitable):
     """Replaces this process by another binary, as `execve` does: the process id stays."""
 
     def exec(self, binary: String) -> IoError:

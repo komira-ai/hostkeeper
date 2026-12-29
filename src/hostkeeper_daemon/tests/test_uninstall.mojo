@@ -448,6 +448,8 @@ def test_an_uninstall_holds_its_service_and_a_lost_step_is_interrupted() raises:
     )
     gate.release()
     assert_equal(running.result(), succeeded())
+    # The host's scratch directory goes with it: it must outlive the daemon's order.
+    _ = farm^
 
     var lost_farm = StdHost.new("uninstall-lost")
     var lost_daemon = lost_farm.daemon()
@@ -463,6 +465,7 @@ def test_an_uninstall_holds_its_service_and_a_lost_step_is_interrupted() raises:
     var again = lost_daemon.order(uninstall_order("stuck", 2))
     assert_true(again.refusal() == Optional(Refusal.BUSY), String(again))
     assert_equal(lost_daemon.order(uninstall_order("lost", 2)), succeeded())
+    _ = lost_farm^
 
 
 # Proves an uninstall of a service with no release installed neither fails nor runs a hook, and leaves nothing a failed install
@@ -519,7 +522,9 @@ def test_an_uninstall_of_a_service_of_an_installer_without_steps_removes_nothing
     assert_true(after.tombstone("web").value().hook_done)
     assert_true(farm.rig.there(_wants_link("web")))
     assert_true(Bool(farm.apt_installed("web")))
-    assert_true(there(join(join(farm.packages_dir, "web"), "1.0.0")))
+    var kept = join(join(farm.packages_dir, "web"), "1.0.0")
+    assert_true(there(kept))
+    _ = farm^
 
 
 def main() raises:

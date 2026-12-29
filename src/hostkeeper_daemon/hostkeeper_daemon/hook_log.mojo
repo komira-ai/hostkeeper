@@ -44,7 +44,7 @@ def hook_log_lines(unit: String, captured: Captured) -> List[String]:
     return lines^
 
 
-trait LogOut(Movable):
+trait LogOut(Movable, Deinitable):
     """Where the hook's log is written: the Rust `&mut dyn Write`."""
 
     def write_all(mut self, text: String) raises IoError:

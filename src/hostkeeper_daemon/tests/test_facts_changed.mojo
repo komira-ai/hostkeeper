@@ -21,7 +21,7 @@
 from runtime_paths import test_tmpdir
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from hostkeeper_daemon.alerts import AlertSink
+from hostkeeper_daemon.alerts import AlertSink, Log
 from hostkeeper_daemon.facts_file import FactsFile, render
 from hostkeeper_daemon.link_seam import Label, LinkPlatform, PushedFacts
 
@@ -44,6 +44,15 @@ def _facts(generation: UInt64, rack: String) -> PushedFacts:
     return PushedFacts(generation, "web-04", "web", labels^)
 
 
+def _applied[L: Log](mut sink: FactsFile[L], log: Notes, facts: PushedFacts) raises:
+    """Asserts the sink holds `facts` after `apply`; a failure carries what the sink logged, so the cause is seen."""
+    if not sink.apply(facts):
+        var said = String()
+        for line in log.lines():
+            said += line + "; "
+        raise Error("apply failed: " + said)
+
+
 def _inode(path: String) raises -> UInt64:
     """The inode of the file at `path`: a new one after each write."""
     return UInt64(lstat(path).value().inode)
@@ -60,8 +69,9 @@ def test_the_shared_facts_fixture_is_what_this_writer_renders() raises:
 
     var dir = scratch(test_tmpdir(), "facts_shared")
     var path = join(dir, "facts.json")
-    var sink = FactsFile(path, _platform(), AlertSink.into(Notes()))
-    assert_true(sink.apply(_facts(3, "r12")))
+    var said = Notes()
+    var sink = FactsFile(path, _platform(), AlertSink.into(said))
+    _applied(sink, said, _facts(3, "r12"))
     assert_true(read_file(path) == fixture)
 
 
@@ -74,18 +84,18 @@ def test_facts_are_written_only_when_their_bytes_change() raises:
     var log = Notes()
     var sink = FactsFile(path, _platform(), AlertSink.into(log))
     assert_false(Bool(sink.generation()))
-    assert_true(sink.apply(_facts(1, "r12")))
+    _applied(sink, log, _facts(1, "r12"))
     var first = _inode(path)
     assert_equal(len(log.lines()), 1)
     assert_equal(log.lines()[0], "facts generation 1: written to " + path)
 
-    assert_true(sink.apply(_facts(2, "r12")))
+    _applied(sink, log, _facts(2, "r12"))
     assert_equal(_inode(path), first)
     assert_equal(sink.generation().value(), UInt64(2))
     assert_equal(len(log.lines()), 1)
     assert_true(read_file(path) == render(_facts(1, "r12"), _platform()))
 
-    assert_true(sink.apply(_facts(3, "r13")))
+    _applied(sink, log, _facts(3, "r13"))
     assert_true(_inode(path) != first)
     assert_true(read_file(path) == render(_facts(3, "r13"), _platform()))
     assert_equal(sink.generation().value(), UInt64(3))
@@ -109,13 +119,13 @@ def test_a_file_the_rust_writer_left_is_not_written_again() raises:
     var log = Notes()
     var sink = FactsFile(path, _platform(), AlertSink.into(log))
     assert_false(Bool(sink.generation()))
-    assert_true(sink.apply(_facts(9, "r12")))
+    _applied(sink, log, _facts(9, "r12"))
     assert_equal(sink.generation().value(), UInt64(9))
     assert_equal(_inode(path), found)
     assert_true(read_file(path) == fixture)
     assert_equal(len(log.lines()), 0)
 
-    assert_true(sink.apply(_facts(10, "r99")))
+    _applied(sink, log, _facts(10, "r99"))
     assert_true(_inode(path) != found)
     assert_equal(len(log.lines()), 1)
 

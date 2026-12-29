@@ -380,7 +380,11 @@ def test_pin_and_unpin_refuse_what_they_cannot_do_and_say_why() raises:
     assert_equal(Int(stuck.code), 1)
     assert_equal(stuck.out, "")
     assert_true(stuck.err.startswith("hostkeeper unpin: refused: store_failed: the pin: "), stuck.err)
-    assert_true(lstat(path).value().kind == FileKind.DIRECTORY)
+    var left = lstat(path)
+    assert_true(Bool(left), path)
+    assert_true(left.value().kind == FileKind.DIRECTORY)
+    # The host owns the scratch directory the pin sits in: keep it alive until the directory has been looked at.
+    assert_true(host.state.byte_length() > 0)
 
 
 def main() raises:

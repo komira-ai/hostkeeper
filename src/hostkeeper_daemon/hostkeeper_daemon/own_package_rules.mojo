@@ -79,7 +79,7 @@ def has_version(dir: String) raises IoError -> Bool:
     return False
 
 
-trait Accept(Copyable, Movable):
+trait Accept(Copyable, Movable, Deinitable):
     """Says whether a package version found on the host is the release hostkeeper runs (`adopt`'s `accept` closure)."""
 
     def accepts(self, found: String) -> Bool:

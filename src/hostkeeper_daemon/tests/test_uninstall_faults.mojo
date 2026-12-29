@@ -45,6 +45,7 @@ def test_an_uninstall_whose_launcher_cannot_clear_the_unit_is_interrupted() rais
     assert_true(reply.refusal() == Optional(Refusal.LAUNCHER_FAILED), String(reply))
     assert_equal(len(farm.launcher.additive_runs()), 0)
     assert_true(there(join(farm.packages_dir, "web")))
+    _ = farm.state  # the host's directory goes with its last use: keep it until here
 
 
 # Proves a params file that cannot be written (a directory is in its place) stops the uninstall before the hook runs:
@@ -59,6 +60,7 @@ def test_an_uninstall_whose_params_file_cannot_be_written_is_interrupted() raise
     assert_true(reply.refusal() == Optional(Refusal.STORE_FAILED), String(reply))
     assert_equal(len(farm.launcher.additive_runs()), 0)
     assert_true(there(join(farm.packages_dir, "web")))
+    _ = farm.state  # the host's directory goes with its last use: keep it until here
 
 
 # Proves a params file that cannot be removed after the hook ran (the hook left a directory in its place) ends the uninstall
@@ -73,6 +75,7 @@ def test_an_uninstall_whose_params_file_cannot_be_removed_is_interrupted() raise
     assert_true(reply.refusal() == Optional(Refusal.STORE_FAILED), String(reply))
     assert_equal(len(farm.launcher.additive_runs()), 1)
     assert_true(there(join(farm.packages_dir, "web")))
+    _ = farm.state  # the host's directory goes with its last use: keep it until here
 
 
 # Proves a service whose uninstall failed keeps its tombstone: an `update` of it is refused `uninstalling`, and the refusal says
@@ -93,6 +96,7 @@ def test_an_update_of_a_service_being_uninstalled_is_refused_uninstalling() rais
             "update of web: its installed release is 1.0.0, and it is being uninstalled",
         ),
     )
+    _ = farm.state  # the host's directory goes with its last use: keep it until here
 
 
 def main() raises:

@@ -178,7 +178,7 @@ def set_package_dirs[P: DaemonPorts](ctx: Ctx[P]) -> PackageDirs:
             String(ALERT_START),
             "a package directory was not given the mode of the store's layout: " + failed,
         )
-    return PackageDirs(done.set^, done.opened^)
+    return PackageDirs(done.set.copy(), done.opened.copy())
 
 
 def set_dirs(packages: String, beside: List[String]) -> DirSet:

@@ -14,7 +14,7 @@
 #   * `StoreSeam` is a test's way to change every step record store the daemon makes, as it is made: to stop the daemon at a
 #     write, to fail one, to count the writes of one service, or to change a file when a service's store is made.
 #   * `HostParts` is what both Linux platforms get from the host's files: the announcement and the repository installer's
-#     ports. `cli.host_parts` makes it; `SystemdPorts.host` and `OpenrcPorts.host` take it.
+#     ports. `cli.host_parts` makes it; `SystemdPorts.host()` and `OpenrcPorts.host()` take it.
 #
 # Deviations from the Rust:
 #   * `Ports` (a struct of `Arc<dyn Trait>`) is the trait `DaemonPorts` with associated types (API_core decision D1), and the
@@ -350,8 +350,8 @@ trait DaemonPorts(Copyable, Deinitable, Movable):
 
 
 struct HostParts(Copyable, Movable):
-    """What both platforms get from the host's files: built by `cli.host_parts`, taken by `SystemdPorts.host` and
-    `OpenrcPorts.host`."""
+    """What both platforms get from the host's files: built by `cli.host_parts`, taken by `SystemdPorts.host()` and
+    `OpenrcPorts.host()`."""
 
     var announcement: Announcement
     """The installers the daemon announces."""

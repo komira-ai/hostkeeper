@@ -18,6 +18,7 @@ from hostkeeper_placed.rig import put, scratch
 from std.testing import TestSuite, assert_equal, assert_true
 
 from hostkeeper_daemon.place import hooked_switch
+from hostkeeper_daemon.target import to_json
 from hostkeeper_daemon.testing_host import StdHost, placed_manifest
 from hostkeeper_daemon.testing_orders import d
 from hostkeeper_steps.artifact import Staged
@@ -70,8 +71,10 @@ def _failed[S: SwitchPort](switch: S, toward: Toward, order: UpdateOrder) raises
 def _rollback(host: StdHost, var previous: Staged, previous_version: Optional[String]) raises -> UpdateOrder:
     """The order to switch back from the staged `web` 2.0.0, whose previous release is the sealed tree in `previous` (version
     `previous_version`)."""
-    _ = host.stage_native("web", "2.0.0", placed_manifest("web", "2.0.0", None))
-    var staged = Staged.seal(host.version_dir("web", "2.0.0"))
+    var entry = host.stage_native("web", "2.0.0", placed_manifest("web", "2.0.0", None))
+    # The staged tree is sealed from a copy of the version directory's entry, written as its own `target.json`: what the switch
+    # reads of the target is the entry it was staged for.
+    var staged = _sealed(host.rig.dir.path, "staged-web", Optional[String](to_json(entry)))[1].copy()
     var order = _order("web", staged^)
     order.previous = Optional[Staged](previous^)
     order.previous_version = previous_version.copy()

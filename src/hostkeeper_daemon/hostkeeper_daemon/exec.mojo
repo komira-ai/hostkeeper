@@ -33,7 +33,7 @@ def exec_program(path: String, args: List[String]) -> IoError:
     return IoError.other("execv returned")
 
 
-trait PackagedExec(Movable):
+trait PackagedExec(Movable, Deinitable):
     """What the packaged start execs through: `exec` runs `path` with `args`, and returns only when it failed."""
 
     def exec(self, path: String, args: List[String]) -> IoError:

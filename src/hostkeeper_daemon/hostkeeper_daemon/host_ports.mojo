@@ -4,7 +4,7 @@
 #
 # The port of `host_ports`, `announced` and `say_announced` of crates/hostkeeper-daemon/src/cli.rs (lines 830 to 965). The
 # Rust builds one `Ports` over the platform's `Adapters`; here the part that comes from the host's files is `host_parts`, and the
-# platform's bundle is `SystemdPorts.host` or `OpenrcPorts.host` over it (`host_ports_systemd`, `host_ports_openrc`).
+# platform's bundle is `SystemdPorts.host()` or `OpenrcPorts.host()` over it (`host_ports_systemd`, `host_ports_openrc`).
 #
 # What `host_parts` does, in the Rust order:
 #   * decides the installers every host announces and its family from the host's `os-release` under the `os_root` of the files

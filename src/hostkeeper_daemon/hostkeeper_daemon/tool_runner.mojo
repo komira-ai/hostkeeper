@@ -8,7 +8,7 @@
 # (`groupadd`, `dseditgroup`, `dscl`) through `ToolRunner`; the program is an argument here where the Rust trait is made for one.
 #
 # Deviations from the Rust:
-#   * `ToolRunner.run` takes the program and the deadline (seconds) with the arguments; the Rust `Launchctl` holds the program and
+#   * `ToolRunner.run()` takes the program and the deadline (seconds) with the arguments; the Rust `Launchctl` holds the program and
 #     the deadline in the runner. `run_ok` and `run_ok_named` take the deadline last, `RUN_DEADLINE_SECS` by default.
 #   * `ProcessToolRunner` runs the child through komira's `supervisor.run_with_timeout`, with the environment of `child_env`
 #     (the daemon's less the variables the service manager sets for the daemon alone), not an empty one: komira reads an empty

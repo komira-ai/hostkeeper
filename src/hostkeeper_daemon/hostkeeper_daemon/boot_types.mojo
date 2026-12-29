@@ -11,7 +11,7 @@
 #   * Each enum is a struct with a `kind` and `comptime` constants, one constructor per variant, `write_to` printing Rust's
 #     `Debug` text byte for byte (`Corrupt("why")`, `Interrupted { refusal: Busy, detail: "x" }`, ...) and `__eq__`.
 #   * `BTreeMap<String, ServiceBoot>` is `ServiceBoots`: names kept sorted in byte order beside their entries, with `set`, `get`,
-#     `of` (the tests' `report.services["web"]`, which raises where Rust panics), `entry_or_idle` (the `entry().or_insert_with`
+#     `of` (the tests' `services["web"]` of a report, which raises where Rust panics), `entry_or_idle` (the `entry().or_insert_with`
 #     of the boot pass, by index) and `at` / `put_at` for the walk.
 #   * `Option<Result<(), String>>`, `Option<Result<Settled, String>>` and `Option<Result<Option<String>, String>>` are
 #     `Optional[ReadyResult]`, `Optional[SelfUpdateResult]` and `Optional[AdoptedResult]`: a struct holding the `Ok` value and the
@@ -415,7 +415,7 @@ struct ServiceBoots(Copyable, Movable):
         return Optional[ServiceBoot](self._entries[at].copy())
 
     def of(self, service: String) raises -> ServiceBoot:
-        """The entry of `service`: the tests' `report.services["web"]`. Raises when the report has none."""
+        """The entry of `service`: the tests' `services["web"]` of a report. Raises when the report has none."""
         var at = self._find(service)
         if at < 0:
             raise Error("no service " + service + " in the report")

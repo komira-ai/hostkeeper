@@ -8,7 +8,7 @@
 # staged by a repository installer: its version directory holds `target.json` (`target`), and the switch is the installer's
 # (`repository_switch`).
 #
-#   * `Toward.TARGET`, before `cutover`: the `activate` of the target (`Repository.activate`): the package installed, its `run`
+#   * `Toward`'s `TARGET`, before `cutover`: the `activate` of the target (`Repository.activate`): the package installed, its `run`
 #     units enabled and `current` switched to the target (`previous` becomes the release it replaces).
 #   * `Toward.BACK`, before the `rollback` of an update: the release it replaced is activated again from its sealed directory
 #     (`Repository.back`); for a first install, after the hook's `rollback` has succeeded or declined (or could not start), the

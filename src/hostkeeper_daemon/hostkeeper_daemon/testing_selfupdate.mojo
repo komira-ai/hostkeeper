@@ -25,7 +25,7 @@
 #     test ports, not `SealedExe`): the unit it runs is named by `with_run_of`, and `runs` seals the binary's digest for the
 #     version in the rig's `expected`, which is what `SealedExe` reads from the binary directory in the Rust.
 #   * `Rig` fields and methods this module reads that API_core does not list are named in the report of this layer
-#     (`rig.store`, `rig.manager`, `rig.process`, `rig.expected`, `rig.health`, `rig.host_path`, `rig.placed_record`).
+#     (the `store`, `manager`, `process`, `expected`, `health`, `host_path` and `placed_record` of `rig`).
 # =============================================================================
 
 from std.memory import ArcPointer

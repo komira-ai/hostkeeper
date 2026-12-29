@@ -27,7 +27,7 @@
 
 from hostkeeper_install.announce import Announcement, Family
 from hostkeeper_observe.fake_io import FakeCommandRunner
-from hostkeeper_placed.rig import put, scratch, there
+from hostkeeper_placed.rig import there
 from hostkeeper_proto.agent import Order
 from hostkeeper_proto.release import (
     Blob,
@@ -40,6 +40,7 @@ from hostkeeper_proto.release import (
 )
 from hostkeeper_release.grammar import check_locator
 from hostkeeper_release.installer import Installer
+from hostkeeper_steps._sys import join, mkdir_p, write_atomic
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_daemon.entry import MACOS_PKG_ATTESTED
@@ -286,7 +287,7 @@ def _four_orders(entry: Target, n: UInt64) -> List[Order]:
 # entry's checks.
 def test_every_verb_that_names_a_package_judges_its_entry_before_it_stages() raises:
     var world = _World("entries-verbs")
-    world.apt.rig.add("web", "2.0.0")
+    _ = world.apt.rig.add("web", "2.0.0")
     var calls = len(world.apt.host.calls())
     var daemon = world.daemon()
     var wrong_digest = world.entry.copy()
@@ -295,9 +296,9 @@ def test_every_verb_that_names_a_package_judges_its_entry_before_it_stages() rai
     tarball.installer = "tarball"
     for order in _four_orders(wrong_digest, 1):
         var reply = daemon.order(order)
-        assert_true(_is_order_invalid(reply), String(order) + ": " + String(reply))
+        assert_true(_is_order_invalid(reply), order.order_id + ": " + String(reply))
     for order in _four_orders(tarball, 1):
-        assert_equal(daemon.order(order), _not_listed(), String(order))
+        assert_equal(daemon.order(order), _not_listed(), order.order_id)
     assert_equal(len(world.apt.host.calls()), calls, "no tool ran")
 
 
@@ -306,8 +307,8 @@ def test_every_verb_that_names_a_package_judges_its_entry_before_it_stages() rai
 # order with no entry reaching a port.
 def test_an_order_without_an_entry_is_refused_before_any_port() raises:
     var world = _World("entries-none")
-    world.apt.rig.add("web", "2.0.0")
-    world.apt.rig.add("hostkeeper", "0.2.0")
+    _ = world.apt.rig.add("web", "2.0.0")
+    _ = world.apt.rig.add("hostkeeper", "0.2.0")
     var calls = len(world.apt.host.calls())
     var before = snapshot(world.apt.rig.packages_dir)
     var daemon = world.daemon()
@@ -319,7 +320,7 @@ def test_an_order_without_an_entry_is_refused_before_any_port() raises:
     orders.append(update_order("hostkeeper", "0.2.0", d(), 5))
     for order in orders:
         var reply = daemon.order(order)
-        assert_true(_is_order_invalid(reply), String(order) + ": " + String(reply))
+        assert_true(_is_order_invalid(reply), order.order_id + ": " + String(reply))
     assert_equal(len(world.apt.host.calls()), calls, "no tool ran")
     assert_equal(snapshot(world.apt.rig.packages_dir), before)
     assert_true(_no_record(world.apt, "web"))
@@ -370,14 +371,16 @@ def test_the_installers_announced_are_the_ones_the_receipt_check_lists() raises:
         world.apt.rig.daemon_config(), world.apt.rig.settings(), files, own_version(), FakeCommandRunner()
     ).announcement.copy()
     assert_equal(len(none.names()), 0)
-    assert_true(none.family == Optional[Family]())
-    var etc = scratch(files.os_root, "etc")
-    put(etc + "/os-release", "ID=debian\n")
+    assert_false(Bool(none.family))
+    var etc = join(files.os_root, "etc")
+    mkdir_p(etc)
+    var text = String("ID=debian\n")
+    write_atomic(etc, "os-release", text.as_bytes())
     var debian = host_ports_systemd(
         world.apt.rig.daemon_config(), world.apt.rig.settings(), files, own_version(), FakeCommandRunner()
     ).announcement.copy()
     assert_equal(len(debian.names()), 0)
-    assert_true(debian.family == Optional[Family](Family.DEB))
+    assert_true(Bool(debian.family) and debian.family.value() == Family.DEB)
 
     var other = _World("entries-announce-daemon")
     var daemon = other.daemon()

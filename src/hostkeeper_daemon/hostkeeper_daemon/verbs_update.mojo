@@ -11,7 +11,7 @@
 # must carry (`order_invalid` otherwise), judged by `entry.check` (nothing is fetched for an entry that fails); the version
 # staged by the entry's installer (`Repository.stage`), outside the step lock; its manifest, read from its `target.json` for the
 # order's service and version and this daemon's version; the release it replaces, none for an `install`; then the step lock and
-# `StepRunner.run`, whose verdict is the reply (`verbs_prepare` makes the checks from the entry on). Every refusal before the
+# `StepRunner.run()`, whose verdict is the reply (`verbs_prepare` makes the checks from the entry on). Every refusal before the
 # runner writes nothing. An order that ends `Succeeded`, `promotion_pending` or not, confirms its switch: under its locks, before
 # a pending promotion is watched, the service's package directory is pruned to what the host keeps (`prune_confirm`): `current`,
 # `previous`, the pin and the newest `--keep-versions` others, keeping the order's target. A resend answered from the record

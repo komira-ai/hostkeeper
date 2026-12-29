@@ -12,7 +12,7 @@
 # Deviations from the Rust:
 #   * `AptRig` is a handle (every field is one, so its copies share the rig, the fake and the events); its `hook` is the `AptHook`
 #     the rig's launcher holds, which `bridge` was called on, so a test can arm it (`refuse_reloads`) after the rig is made.
-#   * `AptRig.new` makes the `AptRig[AptHook]` (`StdApt`): a test never names `AptRig[...]`; `with_hook` is the one that takes a
+#   * `AptRig.new()` makes the `AptRig[AptHook]` (`StdApt`): a test never names `AptRig[...]`; `with_hook` is the one that takes a
 #     test's own hook (`testing_host.NativeHost.with_hook`). `daemon` and `ports` raise what the Rust `expect`s (the keys directory
 #     that cannot be made). `daemon_waiting` is ported though no Mojo test uses it yet.
 #   * `SERVICE` of the Rust is `APT_SERVICE` (the tests import it beside their own `SERVICE`), and `entry` is `apt_entry` (the

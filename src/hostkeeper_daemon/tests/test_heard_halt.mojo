@@ -103,7 +103,7 @@ def _file_is(farm: StdHost, service: String, text: String) -> Bool:
 
 def _record_state(farm: StdHost) raises -> State:
     """The state of `web`'s step record."""
-    return farm.record("web").state
+    return farm.record("web").state.copy()
 
 
 def _refusal_of(
@@ -179,7 +179,7 @@ def test_a_halt_is_held_under_the_generation_before_it_and_its_lift_removes_the_
 
     assert_equal(daemon.heard_halt(name("web"), _before(4), 5), Heard.LIFTED)
     var cleared = State.finished(Verdict.deferred(None), Optional[String](String(REASON_HALT_CLEARED)))
-    assert_equal(_record_state(farm), cleared)
+    assert_true(_record_state(farm) == cleared)
     assert_true(_no_file(farm, "web"))
     assert_equal(daemon.order(farm.update("web", "2.1.0", 4)), succeeded())
     assert_equal(daemon.heard_halt(name("web"), _before(5), 6), Heard.UNCHANGED)

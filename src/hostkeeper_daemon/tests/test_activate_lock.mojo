@@ -174,6 +174,8 @@ def test_a_dead_holders_lock_is_taken_with_no_flag() raises:
     assert_equal(said.out, "")
     assert_equal(said.err, NOT_KEPT)
     assert_equal(read_text(lock), _padded(_own_pid()))
+    # The rig is used again here: the scratch directory goes with the rig, which Mojo drops after its last use.
+    assert_true(_exists(rig.state), msg="the state directory is still there")
 
 
 # Proves a daemon config that `activate` does not read as the daemon does: a config that is not there exits with the config

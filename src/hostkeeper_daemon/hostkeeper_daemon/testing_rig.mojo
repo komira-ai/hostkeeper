@@ -19,7 +19,7 @@
 #     does, where the Rust `Scratch` goes with the one rig. A `Scratch` is `Movable` alone and could not be a field of a handle.
 #   * `Rig` is generic over the launcher's hook (`H`): `PlainRig` is the one with `NoHook`, `ports()` gives `TestPorts[H]`.
 #     The rig's `Observer` and the four fakes it reads (`manager`, `process`, `health`, `expected`) are fields, as in the Rust.
-#   * `Rig.new` makes the scratch directory (mode 0755), the config (mode 0600, as `write_private` leaves it: the loader asks
+#   * `Rig.new()` makes the scratch directory (mode 0755), the config (mode 0600, as `write_private` leaves it: the loader asks
 #     only that nobody else may write it) and `placed/`; not the state directory, which a start or `booted` makes.
 #   * `settings` is the Rust `Rig::settings` (a `Settings`); the Rust free `config()` is `Rig.daemon_config`. `my_uid` and `roots`
 #     are free functions, `TARGET` is `target_unit()` (it is spelt in two pieces so that this file names no host).

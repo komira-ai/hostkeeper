@@ -264,7 +264,7 @@ def _waiting_for(awaiting: AwaitingRestart, version: String) raises Reply -> Rep
     raise Reply.refused(Refusal.BUSY, String(SELF_SERVICE) + " waits for its restart into " + awaiting.version)
 
 
-trait StepRecordLoader(Copyable, Movable):
+trait StepRecordLoader(Copyable, Movable, Deinitable):
     """How a service's step record is read (the `load` closure of `unfinished_other`)."""
 
     def load_record(self, service: ServiceName) raises RecordError -> Loaded:

@@ -59,6 +59,12 @@ def _exists(path: String) raises -> Bool:
     return Bool(lstat(path))
 
 
+def _keep(host: StdHost) raises:
+    """Uses the host's scratch directory last: Mojo drops a value after its last use, and the directory goes with it, so a test
+    that runs an order on the host (or a thread of one) ends with this call, as the Rust `TempDir` lives to the end of the test."""
+    assert_true(_exists(host.rig.dir.path), msg="the host's scratch directory is still there")
+
+
 def _is_halt(reply: Reply) -> Bool:
     """Whether `reply` is a finished order whose verdict is `Halt`."""
     return reply.kind == Reply.FINISHED and reply.verdict.kind == VerdictKind.HALT
@@ -152,6 +158,7 @@ def test_force_is_refused_for_hostkeeper_and_without_a_registered_digest() raise
     assert_false(Bool(daemon.ctx.locks.holder(name(WEB))))
     assert_false(Bool(daemon.ctx.locks.holder(name("api"))))
     assert_false(Bool(daemon.ctx.locks.holder(name("db"))))
+    _keep(host)
 
 
 # Proves a force makes the checks it must and skips the two it must: the list skips exactly `busy` and the halt; each other
@@ -210,6 +217,9 @@ def test_force_skips_only_busy_and_the_standing_halt() raises:
     var refused = halted_daemon.order(halted_host.update(WEB, "3.0.0", 2))
     assert_true(_refused_with(refused, Refusal.HALTED), String(refused))
     assert_equal(halted_daemon.order(halted_host.force(WEB, "3.0.0", 3, 0)), succeeded())
+    _keep(host)
+    _keep(busy_host)
+    _keep(halted_host)
 
 
 # Proves a floor of the host's own is not there: with 3.0.0 running, a force to 2.0.0 runs to `Succeeded`, `previous` names 3.0.0,
@@ -230,6 +240,7 @@ def test_force_to_an_older_version_is_accepted_with_no_local_floor() raises:
     var after = snapshot_paths(host.state)
     after.extend(snapshot_paths(host.rig.dir.join("placed")))
     assert_equal(after, before)
+    _keep(host)
 
 
 # Proves a version is had and checked before anything is changed on the host (design section 8.10, "Force of a version not on the
@@ -266,6 +277,7 @@ def test_force_fetches_and_verifies_before_it_stops_anything() raises:
     assert_true(Bool(current) and current.value() == "1.0.0")
     assert_equal(host.units.active(), _set(UNIT))
     assert_equal(read_file(record_path), record)
+    _keep(host)
 
 
 # Proves a standing halt is lifted by a force at the right moment (design section 5.4): with `web` and `api` halted and held at
@@ -298,6 +310,7 @@ def test_force_over_a_standing_halt_lifts_the_halt() raises:
     assert_false(Bool(halts.read(name(WEB))))
     assert_equal(daemon.order(host.force("api", "3.0.0", 2, 2)), succeeded())
     assert_equal(halts.get(name("api")), 2)
+    _keep(host)
 
 
 # Proves a lift whose write fails stops the force: with `web` halted and its record store failing every write, a force whose
@@ -315,6 +328,7 @@ def test_a_halt_lift_that_cannot_be_written_stops_the_force() raises:
     assert_true(_refused_with(reply, Refusal.STORE_FAILED), String(reply))
     assert_equal(placed_count(host), placed_before)
     assert_true(_is_halt_of(host, WEB))
+    _keep(host)
 
 
 # Proves a force stops the right unit, does not wait for the step to end by itself and closes the update the right way (design
@@ -345,6 +359,7 @@ def test_force_stops_a_running_step_and_closes_its_record_forced_over() raises:
     assert_false(_exists(join(join(host.state, WEB), PARAMS_FILE)))
     var current = link_of(host, WEB, "current")
     assert_true(Bool(current) and current.value() == "2.0.0")
+    _keep(host)
 
 
 # Proves the runner launches no `rollback` or `cleanup` for an update a force closed: a `prepare` held in the launcher, with no
@@ -371,6 +386,7 @@ def test_force_interrupts_a_running_prepare_and_the_runner_launches_no_rollback(
     waiting.release()
     assert_equal(forcing.join(), succeeded())
     assert_equal(lines(log), _list("run updater-web-prepare-1", "stop updater-web-prepare-1"))
+    _keep(host)
 
 
 # Proves a force touches no other service's step and does not wait on the step lock: with `api`'s `prepare` holding the step lock,
@@ -392,6 +408,7 @@ def test_force_does_not_wait_for_another_services_step() raises:
     assert_equal(len(host.launcher.stops()), 0)
     gate.release()
     assert_equal(updating.join(), succeeded())
+    _keep(host)
 
 
 # Proves a force keeps its service's lock to its verdict and queues nothing: while the force waits for its unit (step 15), an
@@ -415,6 +432,7 @@ def test_force_takes_the_service_lock_only_and_a_second_order_for_the_service_is
     assert_equal(daemon.order(host.update("api", "1.0.0", 1)), succeeded())
     parked.release()
     assert_equal(forcing.join(), succeeded())
+    _keep(host)
 
 
 # Proves the parts of a force run in the documented order: for a target that drops a `run` unit and adds one, the calls are the
@@ -433,6 +451,7 @@ def test_force_runs_the_steps_in_the_documented_order() raises:
         calls(host),
         _list("stop " + gone, "stop " + UNIT, "switch", "reload", "start " + UNIT, "start " + new),
     )
+    _keep(host)
 
 
 # Proves only the target's `run` units are started: the unit the old manifest lists is not, and neither is the other unit the
@@ -453,6 +472,7 @@ def test_force_starts_exactly_the_units_the_target_lists() raises:
     var found = lstat(shipped)
     assert_true(Bool(found), msg="the package ships the unit it does not run")
     assert_equal(asked_active(host, extra), 0)
+    _keep(host)
 
 
 def main() raises:

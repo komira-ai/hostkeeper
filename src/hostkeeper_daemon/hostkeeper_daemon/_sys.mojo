@@ -187,10 +187,13 @@ def stat_follow(path: String) raises IoError -> Optional[FileStat]:
         if e.errno == Errno.ENOENT:
             return None
         raise _from_sys(e)
+    var facts: FileStat
     try:
-        return Optional[FileStat](fstat(fd.raw()))
+        facts = fstat(fd.raw())
     except e:
         raise _from_sys(e)
+    _ = fd^  # held to here: the descriptor is closed only after the fstat has run on it
+    return Optional[FileStat](facts^)
 
 
 def open_read_check(path: String) raises IoError:

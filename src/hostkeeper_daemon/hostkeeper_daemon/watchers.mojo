@@ -4,7 +4,7 @@
 #
 # The port of crates/hostkeeper-daemon/src/watchers.rs: `verify` again every `retry_after_secs` (30 seconds when the hook
 # gives none, at most 3600) until it succeeds without `promotion_pending`, the promotion ceiling passes, or `verify` fails. The
-# watcher is the step runner's (`StepRunner.run` of an update whose record is in it): it never runs `rollback`, and its
+# watcher is the step runner's (`StepRunner.run()` of an update whose record is in it): it never runs `rollback`, and its
 # ceiling is measured from the record's `watching` stamp.
 #
 # Each watcher runs on a thread the daemon owns, one per service at most. It holds no lock between its runs of `verify`. A new

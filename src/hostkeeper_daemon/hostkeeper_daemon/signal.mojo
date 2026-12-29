@@ -34,7 +34,7 @@ from hostkeeper_config.debug_text import debug_str
 from hostkeeper_daemon._sys import sleep_ms
 
 
-trait Party(Copyable, Movable):
+trait Party(Copyable, Movable, Deinitable):
     """What sends a signal a test waits for, and can be over without having sent it."""
 
     def is_over(self) -> Optional[String]:

@@ -50,7 +50,7 @@ def warn_line(alert: String, detail: String) -> String:
     return "hostkeeper daemon: level=warn alert=" + alert + " " + detail
 
 
-trait Log(Copyable, Movable):
+trait Log(Copyable, Movable, Deinitable):
     """Where the lines of the code that is not a verb go: one line at a time."""
 
     def line(self, text: String):

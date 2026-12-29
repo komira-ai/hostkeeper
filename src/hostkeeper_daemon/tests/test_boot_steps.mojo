@@ -300,6 +300,8 @@ def test_ready_is_sent_exactly_once() raises:
     assert_false(report.ready.value().ok)
     assert_equal(report.ready.value().error, "the service manager is gone")
     again^.end()
+    # The rig owns the scratch directory the second start read its config from: it must outlive that start.
+    assert_true(_there(rig.state))
 
 
 def _daemon_args(rig: StdHost, missing: String, notify: Bool) -> List[String]:

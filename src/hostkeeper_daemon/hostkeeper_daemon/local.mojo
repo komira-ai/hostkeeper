@@ -71,7 +71,7 @@ comptime NOT_ENROLLED = "not_enrolled"
 """The token `renew` refuses a host that holds no certificate with."""
 
 
-trait PortsMaker(Copyable, Movable):
+trait PortsMaker(Copyable, Movable, Deinitable):
     """The host's ports, made once the config is loaded and the state directory's lock is held (Rust's `AdaptersOf`)."""
 
     comptime Ports: DaemonPorts
@@ -141,7 +141,7 @@ struct Local[P: DaemonPorts](Movable):
         self._lock^.release()
 
 
-def main(verb: LocalVerb, streams: Streams) -> UInt8:
+def run_local(verb: LocalVerb, streams: Streams) -> UInt8:
     """Runs `verb` on this host to its exit status, writing to standard output and error (or the streams given)."""
     if verb.kind == LocalVerb.ACTIVATE:
         ref args = verb.activate.value()

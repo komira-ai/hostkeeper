@@ -36,7 +36,7 @@ from hostkeeper_daemon.testing_force import WEB
 from hostkeeper_daemon.testing_host import StdHost
 from hostkeeper_daemon.testing_launcher import NoHook
 from hostkeeper_daemon.testing_manifest import manifest_text
-from hostkeeper_daemon.testing_orders import OWN, d
+from hostkeeper_daemon.testing_orders import d, own_version
 from hostkeeper_daemon.testing_prune import RecordingPrune
 from hostkeeper_daemon.testing_rig import PlainRig, layout_daemon
 from hostkeeper_hook import Verdict
@@ -295,6 +295,7 @@ def test_a_pin_that_cannot_be_read_prunes_nothing() raises:
     var report = _confirm(daemon, "4.0.0").value().copy()
     _same_set(report.deleted, _set("1.0.0", "2.0.0"), "deleted with no pin")
     _same(lines(alerts), expected, "no alert more")
+    _ = rig^
 
 
 # Proves a confirmed switch prunes nothing while an update is on trial: with `web`'s step record holding an update that is not over
@@ -343,6 +344,7 @@ def test_nothing_is_pruned_while_an_update_is_on_trial() raises:
     assert_equal(daemon.order(farm.update(WEB, "4.0.0", 4)), succeeded())
     _same(pruner.calls(), _set(WEB, WEB), "prune calls after the update")
     _same(_versions(farm.rig.packages_dir), _numbered(3, 4), "kept after the update")
+    _ = farm^
 
 
 # Proves the keep holds for the orders, not for a direct call only: eight orders of `web` through a daemon on the default leave
@@ -366,6 +368,7 @@ def test_updates_keep_current_previous_and_the_newest_four_and_a_pin_holds_the_n
         var order = farm.update(WEB, String(n) + ".0.0", UInt64(n))
         assert_equal(daemon.order(order), _pinned(), String(n) + ".0.0")
     _same(_versions(farm.rig.packages_dir), _numbered(3, 4, 5, 6, 7, 8), "kept with the pin holding")
+    _ = farm^
 
 
 # Proves a flag reaches the daemon and takes a count within its range only: with no flag the settings keep 4, `--keep-versions` takes
@@ -395,9 +398,10 @@ def test_the_keep_versions_flag_reaches_the_daemon_within_its_range() raises:
     var rig = PlainRig.new("keep-flag", NoHook())
     var settings = rig.settings()
     settings.keep_versions = 2
-    var started = startup(settings, rig.ports(), OWN)
+    var started = startup(settings, rig.ports(), own_version())
     assert_equal(Int(started.daemon.ctx.keep_versions()), 2)
     started^.end()
+    _ = rig^
 
 
 def main() raises:

@@ -313,7 +313,7 @@ def test_prune_adds_no_persisted_field() raises:
     files.append(join(join(farm.rig.state, WEB), RECORD_FILE))
     files.append(join(_web_dir(farm), "1.0.0.seal"))
     files.append(join(_web_dir(farm), "2.0.0.seal"))
-    files.append(farm.rig.dir.join("placed/placed.json"))
+    files.append(farm.placed_record_path())
     var before = _bytes_of(files)
     var report = _confirm_as(daemon, WEB, HookedVerb.FORCE, "2.0.0", "2.0.0")
     assert_true(Bool(report), "a report")

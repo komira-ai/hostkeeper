@@ -59,7 +59,7 @@ struct PruneError(Copyable, Equatable, Movable, Writable):
         writer.write("the old versions of ", self.service, " could not be pruned: ", self.why)
 
 
-trait Prune(Copyable, Movable):
+trait Prune(Copyable, Movable, Deinitable):
     """Deletes the version directories a confirmed switch leaves behind."""
 
     def prune(self, layout: Layout, protect: Protected, held: ServiceGuard) raises IoError -> PruneReport:
@@ -91,7 +91,7 @@ struct LayoutPrune(Prune, Copyable, Movable):
         return prune_layout(layout, protect)
 
 
-trait ForceLockPoint(Copyable, Movable):
+trait ForceLockPoint(Copyable, Movable, Deinitable):
     """The point of a force between its switch of `current` and its prune, with the service's lock held: a test interleaves
     another order there."""
 

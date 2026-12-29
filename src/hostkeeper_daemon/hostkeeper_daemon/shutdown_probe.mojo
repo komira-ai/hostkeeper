@@ -136,7 +136,7 @@ struct GoingDown(Copyable, Equatable, Movable, Writable):
             writer.write("Unknown(", debug_str(self.why), ")")
 
 
-trait ShutdownProbe(Copyable, Movable):
+trait ShutdownProbe(Copyable, Movable, Deinitable):
     """Asks whether the system is going down."""
 
     def going_down(self) -> GoingDown:

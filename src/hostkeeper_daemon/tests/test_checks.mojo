@@ -81,11 +81,12 @@ def _refusal_of(verb: HookedVerb, target: String, running: Optional[String]) rai
     var held = Optional[Version]()
     if running:
         held = Optional[Version](Version.parse(running.value()))
+    var parsed = Version.parse(target)
     var got = Optional[Refusal]()
     try:
-        not_below_running(verb, Version.parse(target), held)
+        not_below_running(verb, parsed, held)
     except refusal:
-        got = Optional[Refusal](refusal)
+        got = Optional[Refusal](refusal.copy())
     return got^
 
 

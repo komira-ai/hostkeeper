@@ -93,6 +93,7 @@ def test_a_resend_of_the_halted_install_is_answered_from_the_record() raises:
     # An update of an absent service is not an install: it stays refused by the halt.
     var update = daemon.order(farm.update("web", "2.1", 2))
     assert_true(_refused_as(update, Refusal.HALTED), String(update))
+    _ = farm^  # the host's scratch directory is removed with it: keep it past the last order
 
 
 # Proves a halt of a service that is installed stays: an update and an install of another version are both refused `halted`,
@@ -110,6 +111,7 @@ def test_a_halt_of_an_installed_service_stays_for_every_order() raises:
     assert_true(_refused_as(installed, Refusal.HALTED), String(installed))
     var updated = daemon.order(farm.update("web", "2.1.0", 3))
     assert_true(_refused_as(updated, Refusal.HALTED), String(updated))
+    _ = farm^  # the host's scratch directory is removed with it: keep it past the last order
 
 
 # Proves that when the host's record of placed services cannot be read, so that it is not known whether the service is being
@@ -126,12 +128,13 @@ def test_a_halt_that_cannot_be_judged_or_cleared_stands() raises:
     var refused = blind.order(farm.install("web", "2.0", 2))
     var cause = refused.refusal()
     assert_true(Bool(cause) and cause.value() != Refusal.HALTED, String(refused))
-    var state = farm.record("web").state
+    var state = farm.record("web").state.copy()
     assert_true(state.is_finished() and state.verdict.kind == VerdictKind.HALT)
 
     var dies = farm.daemon().with_stores(StoreSeam.crashing(CrashGate.across(CrashPoint.after_write(1))))
     var failed = dies.order(farm.install("web", "2.0", 2))
     assert_true(_refused_as(failed, Refusal.STORE_FAILED), String(failed))
+    _ = farm^  # the host's scratch directory is removed with it: keep it past the last order
 
 
 # Proves the order's own package and try decide a resend, nothing else: the same package at another try runs, and another package
@@ -146,6 +149,7 @@ def test_only_an_install_that_is_not_a_resend_runs_over_the_halt() raises:
     var other = daemon.order(farm.install("web", "2.1", 1))
     assert_true(_refused_as(other, Refusal.TRY_CONFLICT), String(other))
     assert_equal(daemon.order(farm.install("web", "2.0", 2)), succeeded())
+    _ = farm^  # the host's scratch directory is removed with it: keep it past the last order
 
 
 # Proves a halted install of a service with an uninstall under way (a tombstone in `placed.json`) is not an absent service: the
@@ -162,7 +166,7 @@ def test_a_halt_of_a_tombstoned_service_stays() raises:
     _ = lock^
     var held = daemon.order(farm.install("web", "2.0", 2))
     assert_true(_refused_as(held, Refusal.HALTED), String(held))
-    var state = farm.record("web").state
+    var state = farm.record("web").state.copy()
     assert_true(state.is_finished() and state.verdict.kind == VerdictKind.HALT)
 
 

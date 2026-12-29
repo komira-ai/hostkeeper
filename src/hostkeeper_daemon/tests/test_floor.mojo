@@ -148,6 +148,8 @@ def test_a_floor_above_the_daemon_is_deferred_before_any_step() raises:
     assert_true(reply.refusal() == Optional[Refusal](Refusal.DAEMON_TOO_OLD), String(reply))
     assert_equal(len(host.hk_steps()), 0)
     assert_equal(snapshot(bin), before)
+    # The host owns the scratch directory `bin` is in: it must live until the snapshot is taken.
+    _ = host.rig.state
 
 
 # Proves a release whose floor is the legacy floor (the releases before stage 2 declare it; R2 and later ones declare a higher
@@ -207,6 +209,8 @@ def test_a_release_older_than_the_oldest_reader_is_refused_before_anything_is_st
         assert_equal(len(host.hk_steps()), 0)
         assert_false(Bool(_record_of(host)))
         assert_equal(snapshot(bin), before)
+        # The host owns the scratch directory `bin` is in: it must live until the snapshot is taken.
+        _ = host.rig.state
 
 
 # Proves the version that runs is not judged: an update of hostkeeper to the daemon's own version, its floor above the legacy one,
@@ -222,6 +226,8 @@ def test_the_running_version_is_installed_without_either_check() raises:
     assert_false(reply.resent, String(reply))
     assert_equal(len(host.hk_steps()), 0)
     assert_false(daemon.ctx.restart.requested())
+    # The daemon works in the host's scratch directory: the host lives to the end.
+    _ = host.rig.state
 
 
 # Proves an update with built-in steps that a crash of the daemon in the middle of them is not turned back into one that launches

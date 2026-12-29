@@ -221,7 +221,7 @@ def fresh[
             lift_halt(ctx, service)
         var held = locked(ctx, service, package, guard^)
         var journaled = begin(ctx, Journal.of(order), target)
-        return run_switch(ctx, held^, journaled.rec^, journaled.force^, target)
+        return run_switch(ctx, held^, journaled.rec.copy(), journaled.force.copy(), target)
     except reply:
         return reply^
 
@@ -282,4 +282,4 @@ def obtain[
         dir = found.value().dir.copy()
         tree_digest = found.value().tree_digest.copy()
     var both = read_manifest(ctx, service, version, dir)
-    return ForceTarget(both.manifest^, both.entry^, tree_digest^)
+    return ForceTarget(both.manifest.copy(), both.entry.copy(), tree_digest^)

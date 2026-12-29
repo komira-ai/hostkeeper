@@ -183,7 +183,7 @@ def no_backend(installer: String) -> String:
     return "the installer " + debug_str(installer) + " has no backend here"
 
 
-trait FetchFailed(Copyable, Movable):
+trait FetchFailed(Copyable, Movable, Deinitable):
     """The reply to a refusal of the package store (the fetch of a `.pkg`): the one method of `stage_with`'s
     `fetch_failed`."""
 

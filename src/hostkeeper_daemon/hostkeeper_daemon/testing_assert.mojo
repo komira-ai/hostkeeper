@@ -88,6 +88,9 @@ def _walk(root: String, dir: String, contents: Bool, mut out: List[String]):
     below it."""
     var names: List[String]
     try:
+        var here = lstat(dir)
+        if not here:
+            return
         names = list_names(dir)
     except e:
         abort("list " + dir + ": " + String(e))

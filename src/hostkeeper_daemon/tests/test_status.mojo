@@ -28,7 +28,7 @@ from hostkeeper_daemon.testing_apt import StdApt
 from hostkeeper_daemon.testing_apt_services import installed, manifest_text, publish, update_of
 from hostkeeper_daemon.testing_assert import name
 from hostkeeper_daemon.testing_host import StdHost
-from hostkeeper_daemon.testing_orders import OWN, update_order, with_entry
+from hostkeeper_daemon.testing_orders import BASE, OWN, update_order, with_entry
 from hostkeeper_daemon.testing_threads import spawn_order
 
 
@@ -54,6 +54,9 @@ def test_status_reports_running_version_last_result_and_held_halt() raises:
     apt.rig.link("idle", "current", ".hidden")
     apt.rig.launcher.exits("halted", Step.PREPARE, 76)
     var gate = apt.rig.launcher.hold("busy", Step.CUTOVER)
+    # `halted` and `busy` run `BASE` before the daemon starts, as a host that was installed before the daemon under test started.
+    installed(apt, "halted", String(BASE))
+    installed(apt, "busy", String(BASE))
     var daemon = apt.daemon()
     var done_entry = publish(apt, "done", "2.1.0")
     var done_order = with_entry(update_order("done", "2.1.0", done_entry.digest, 3), done_entry)

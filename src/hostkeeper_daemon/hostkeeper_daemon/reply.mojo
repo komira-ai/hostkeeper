@@ -10,7 +10,7 @@
 # - A Rust enum with data is a struct with a `kind` and the fields its kinds use (`Reply`, `RecordState`); the fields a kind does
 #   not use hold their defaults. `Reply` writes Rust's `Debug` text, which the harness's `Missed` texts and the tests compare.
 # - `Refused` is also the error type of `raises Refused`; `Reply.of_refused` is Rust's `From<Refused> for Reply`.
-# - `RecordState.read` is Rust's private `RecordState::of` applied to `store.load()`: the daemon's status and the verbs build it
+# - `RecordState.read()` is Rust's private `RecordState::of` applied to `store.load()`: the daemon's status and the verbs build it
 #   from the store, not from a loaded value, so the one caller does not repeat the three arms.
 # - The boxes of `Unfinished(Box<Record>)` and `Finished(Box<Record>)` are the `Optional[Record]` the kind uses.
 # - The module imports `checks` (for `finished_of`) and `installed` (for `Lifecycle`), which sit above it in the package's order.

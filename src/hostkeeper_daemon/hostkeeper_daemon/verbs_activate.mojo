@@ -144,7 +144,7 @@ def activate[P: DaemonPorts](ctx: Ctx[P], service: ServiceName, version: Version
     try:
         var guard = locked(ctx, service, package, Optional[ServiceGuard]())
         var journaled = begin(ctx, journal^, found.target)
-        return run_switch(ctx, guard^, journaled.rec^, journaled.force^, found.target)
+        return run_switch(ctx, guard^, journaled.rec.copy(), journaled.force.copy(), found.target)
     except reply:
         return reply^
 
@@ -189,7 +189,7 @@ def kept_target[
     if not digest:
         raise _unreadable(service, version, String("its seal names no package digest"))
     var both = read_manifest(ctx, service, version, layout.version_path(version.as_str()))
-    var target = ForceTarget(both.manifest^, both.entry^, seal.tree_digest())
+    var target = ForceTarget(both.manifest.copy(), both.entry.copy(), seal.tree_digest())
     return KeptTarget(target^, digest.take())
 
 

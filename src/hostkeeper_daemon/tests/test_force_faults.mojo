@@ -242,7 +242,7 @@ def test_a_force_whose_boot_step_fails_starts_nothing_and_fails_boot_step_failed
     assert_equal(link_of(host, WEB, "current"), Optional[String]("2.0.0"))
     assert_equal(len(started(host)), 0, String(len(started(host))))
     assert_equal(len(host.units.active()), 0)
-    var verdict = host.record(WEB).force.value().verdict
+    var verdict = host.record(WEB).force.value().verdict.copy()
     assert_true(
         Bool(verdict) and verdict.value() == ForceVerdict.failed(ForceFailure.START_FAILED),
         "the force record keeps start_failed",

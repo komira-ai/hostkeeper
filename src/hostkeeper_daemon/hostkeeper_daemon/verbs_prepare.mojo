@@ -366,7 +366,8 @@ def build_update_order(
         var replaced = previous.take()
         previous_hook = read_previous_hook(replaced.staged.dir(), order.service, replaced.version, own)
         previous_version = Optional[String](replaced.version.as_str())
-        previous_staged = Optional[Staged](replaced.staged^)
+        var kept = replaced.staged.copy()
+        previous_staged = Optional[Staged](kept^)
     var binary = String()
     var args = List[String]()
     for i in range(len(hook.command)):

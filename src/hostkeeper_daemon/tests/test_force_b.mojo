@@ -42,7 +42,7 @@ from hostkeeper_daemon.testing_force import (
 )
 from hostkeeper_daemon.testing_host import NativeHost, StdHost, runs, unit
 from hostkeeper_daemon.testing_launcher import AptHook, LauncherHook, StepReply, ToolAnswer
-from hostkeeper_daemon.testing_orders import BASE, OWN, d
+from hostkeeper_daemon.testing_orders import BASE, d, own_version
 from hostkeeper_daemon.testing_threads import spawn_order
 from hostkeeper_hook import Class, Phase, Step
 from hostkeeper_placed.fakes import FakeUnitControl, Log as UnitLog
@@ -54,7 +54,7 @@ from hostkeeper_steps.record_store import CrashGate
 from sync import SpinMutex
 
 
-def _web(host: StdHost, version: String) raises:
+def _web[H: LauncherHook](host: NativeHost[H], version: String) raises:
     """`version` of `web`, with the manifest every rule accepts, published in the host's repository."""
     _ = host.pin(WEB, version)
 
@@ -93,7 +93,7 @@ def _set(*items: String) -> List[String]:
     return out^
 
 
-def _link_is(host: StdHost, service: String, link: String, version: String) -> Bool:
+def _link_is[H: LauncherHook](host: NativeHost[H], service: String, link: String, version: String) -> Bool:
     """Whether the link `link` of `service` names `version`."""
     var got = link_of(host, service, link)
     return Bool(got) and got.value() == version
@@ -261,7 +261,7 @@ def test_a_force_whose_units_cannot_be_stopped_fails_before_the_switch() raises:
     host.forced(host.daemon(), "1.0.0", 1)
     var ports = host.ports()
     ports.units = FakeUnitControl.failing(UnitLog())
-    var daemon = Daemon(host.daemon_config(), host.dirs(), ports^, OWN)
+    var daemon = Daemon(host.daemon_config(), host.dirs(), ports^, own_version())
     assert_equal(
         daemon.order(host.force(WEB, "2.0.0", 2, 0)),
         failed(Phase.BEFORE_COMMIT, Class.ENVIRONMENT, "link_failed"),
@@ -316,7 +316,7 @@ def test_a_force_takes_over_the_lock_of_a_step_that_could_not_be_stopped() raise
         var guard = daemon.ctx.locks.take(name(WEB), held^)
         guard^.keep()
     except taken:
-        raise Error("the lock of web is held by " + String(taken.holder))
+        raise Error("the lock of web is held by " + String(taken))
     assert_equal(daemon.order(host.force(WEB, "2.0.0", 2, 0)), succeeded())
     assert_equal(host.launcher.stops(), _list("updater-web-prepare-1"))
     assert_false(Bool(daemon.ctx.locks.holder(name(WEB))))

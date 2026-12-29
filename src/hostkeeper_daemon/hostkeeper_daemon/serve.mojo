@@ -26,7 +26,7 @@ comptime SERVE_POLL_MS: Int = 25
 """How long `serve_until` sleeps between two looks at the flags it waits for."""
 
 
-trait ServeLoops(Copyable, Movable):
+trait ServeLoops(Copyable, Movable, Deinitable):
     """What serving runs beside the daemon: its enrollment and heartbeat loops and its health keeper (step H18's `Links`)."""
 
     def start[P: DaemonPorts](self, daemon: Daemon[P]):

@@ -14,7 +14,7 @@
 from clock import now_unix_ms
 
 
-trait UnixClock(Copyable, Movable):
+trait UnixClock(Copyable, Movable, Deinitable):
     """The host's wall clock in unix seconds."""
 
     def unix_secs(self) -> UInt64:

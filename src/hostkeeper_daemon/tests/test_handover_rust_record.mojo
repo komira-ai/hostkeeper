@@ -138,19 +138,58 @@ def _same_file(text: String, wanted: String) -> Bool:
 # and `previous`. Catches a Mojo daemon that reads the Rust record's `next` or `starts` wrongly, execs without the lock or before the
 # count is durable, or writes a list or a record the Rust reader would not read.
 def test_the_old_mojo_daemon_hands_over_a_record_the_rust_daemon_wrote() raises:
-    var s = _host("ho_rust_old", "hand-over")
-    var committed = read_text("golden/hand-over/record.json")
-    assert_true(_same_file(_record_text(s), committed))
-    assert_equal(_links(s.layout()), "1.4.0,0.1.0,1.5.0")
+    var s: SelfRig
+    try:
+        s = _host("ho_rust_old", "hand-over")
+    except e:
+        raise Error("the host of the old binary was not made: " + String(e))
+    var committed: String
+    try:
+        committed = read_text("golden/hand-over/record.json")
+    except e:
+        raise Error("the committed record was not read: " + String(e))
+    var before_text = String()
+    var before_links = String()
+    try:
+        before_text = _record_text(s)
+        before_links = _links(s.layout())
+    except e:
+        raise Error("the host before the hand-over was not read: " + String(e))
+    assert_true(_same_file(before_text, committed))
+    assert_equal(before_links, "1.4.0,0.1.0,1.5.0")
 
     var exec = _FakeExec(s.rig.state)
-    var handed = hand_over(s.rig.state, OLD, exec.copy())
+    var handed: Handed
+    try:
+        handed = hand_over(s.rig.state, OLD, exec.copy())
+    except e:
+        # Names the call that raised: an error of the hand-over carries no location of its own.
+        raise Error("hand_over of the old binary raised: " + String(e))
     assert_true(handed == Handed.exec_failed(s.layout().version_path(NEW), "the fake exec runs nothing"), String(handed))
     var calls = exec.calls.lines()
     assert_equal(len(calls), 1)
     assert_equal(calls[0], s.layout().version_path(NEW) + "|1|True")
 
-    var rec = _record(s)
+    var rec: Record
+    var after_links = String()
+    var bad: List[String]
+    var bad_text = String()
+    try:
+        rec = _record(s)
+    except e:
+        raise Error("the record after the hand-over was not read: " + String(e))
+    try:
+        after_links = _links(s.layout())
+    except e:
+        raise Error("the links after the hand-over were not read: " + String(e))
+    try:
+        bad = BadVersions.load(s.hk_state()).versions()
+    except e:
+        raise Error("the list of bad versions after the hand-over was not loaded: " + String(e))
+    try:
+        bad_text = read_text(join(s.hk_state(), String(BAD_VERSIONS_FILE)))
+    except e:
+        raise Error("the file of bad versions after the hand-over was not read: " + String(e))
     assert_true(
         rec.state
         == State.finished(
@@ -160,11 +199,10 @@ def test_the_old_mojo_daemon_hands_over_a_record_the_rust_daemon_wrote() raises:
     assert_false(Bool(rec.progress.awaiting_restart))
     assert_equal(rec.progress.report_order_id.value(), "order-hostkeeper-1.5.0")
     assert_equal(rec.target_version, NEW)
-    assert_equal(_links(s.layout()), "1.4.0,0.1.0,-")
-    var bad = BadVersions.load(s.hk_state()).versions()
+    assert_equal(after_links, "1.4.0,0.1.0,-")
     assert_equal(len(bad), 1)
     assert_equal(bad[0], NEW)
-    assert_equal(read_text(join(s.hk_state(), String(BAD_VERSIONS_FILE))), '{"schema":1,"versions":["1.5.0"]}')
+    assert_equal(bad_text, '{"schema":1,"versions":["1.5.0"]}')
 
 
 # Proves the new binary on the Rust record execs nothing and writes nothing at start (the state directory is as it was, no lock

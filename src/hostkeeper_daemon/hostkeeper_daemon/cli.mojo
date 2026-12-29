@@ -29,7 +29,7 @@ from hostkeeper_daemon.cli_notify import SystemdVars, notifier, watchdog
 from hostkeeper_daemon.cli_parse import Cli, Command, parse, usage_exit
 from hostkeeper_daemon.cli_start import run_daemon
 from hostkeeper_daemon.exec import PackagedExec
-from hostkeeper_daemon.local import main as local_main
+from hostkeeper_daemon.local import run_local as local_main
 from hostkeeper_daemon.local_args import HookArgs
 from hostkeeper_daemon.packaged import start as packaged_start
 from hostkeeper_daemon.settings import EXIT_FAILED
