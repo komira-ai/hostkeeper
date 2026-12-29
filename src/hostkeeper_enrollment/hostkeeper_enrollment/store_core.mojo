@@ -34,6 +34,7 @@
 # - `is_duplicate` takes `now` and does not read it (the Mojo callers have it at hand; Rust does not take it).
 # =============================================================================
 
+from hostkeeper_config.ip import IpAddr
 from hostkeeper_enrollment.issue import HOST_VALIDITY_SECS
 from hostkeeper_enrollment.names import HostId, KeyHash, MacAddress, Role
 from hostkeeper_enrollment.record_key import Record, RecordKey, Seen
@@ -65,7 +66,6 @@ from hostkeeper_enrollment.store_errors import (
     REASON_KEY_NOT_ID,
     StoreError,
 )
-from hostkeeper_enrollment.store_ip import canonical_ip
 from hostkeeper_enrollment_store.store import (
     Claims,
     Deny,
@@ -100,10 +100,10 @@ def mac_less(a: MacAddress, b: MacAddress) -> Bool:
     """Whether the octets of `a` sort before those of `b`."""
     var left = a.octets()
     var right = b.octets()
-    for i in range(6):
+    for i in range(5):
         if left[i] != right[i]:
             return left[i] < right[i]
-    return False
+    return left[5] < right[5]
 
 
 def sorted_unique_macs(var macs: List[MacAddress]) -> List[MacAddress]:
@@ -123,6 +123,15 @@ def sorted_unique_macs(var macs: List[MacAddress]) -> List[MacAddress]:
             continue
         out.insert(at, macs[i].copy())
     return out^
+
+
+def canonical_ip(text: String) -> Optional[String]:
+    """The text Rust's `Display` writes for the IPv4 or IPv6 address `text` names (hostkeeper_config's `IpAddr`), or
+    nothing when `text` names none."""
+    var ip = IpAddr.parse(text)
+    if not ip:
+        return Optional[String]()
+    return Optional[String](String(ip.value()))
 
 
 def kept_bmc(record: RunningBmc) -> Optional[RunningBmc]:
@@ -583,19 +592,18 @@ def decided[R: Records, B: Decide](mut store: EnrollmentStore[R], mut body: B) -
     """Runs `body` under the records' lock, and again when its write was refused because another writer changed a record
     it read (`StoreError.RACED`), up to `DECISION_RUNS` runs: each run reads what the writers before it left, so the caller
     is answered as the decision stands after them. The last run's failure, if any, is returned."""
+    var failure = Optional[StoreError]()
     for attempt in range(DECISION_RUNS):
-        var failure = Optional[StoreError]()
+        failure = Optional[StoreError]()
         try:
             _ = store.records.lock()
             body.run(store)
         except e:
             failure = Optional[StoreError](e^)
-        if not failure:
-            return Optional[StoreError]()
-        if not failure.value().raced() or attempt == DECISION_RUNS - 1:
-            return failure^
+        if not failure or not failure.value().raced() or attempt == DECISION_RUNS - 1:
+            break
         debug[
             "another writer changed a record this decision read: again",
             "hostkeeper_enrollment.store_core",
         ](Field("run", ArgStr(String(attempt + 1))))
-    return Optional[StoreError]()
+    return failure^

@@ -322,10 +322,7 @@ def contests(pending: List[RequestView], records: List[InventoryRecord]) -> List
     var ids_of = List[String]()
     var others_of = Dict[String, List[String]]()
     for t in range(len(touched)):
-        var held = by_record.get(touched[t])
-        if not held:
-            continue
-        var ids = held.take()
+        var ids = by_record.get(touched[t]).or_else(List[String]())
         if len(ids) <= 1:
             continue
         for i in range(len(ids)):

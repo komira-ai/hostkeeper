@@ -32,7 +32,14 @@ from hostkeeper_enrollment.store_core import EnrollmentStore
 from hostkeeper_enrollment.store_issue import issue
 from hostkeeper_enrollment.store_post import post
 from hostkeeper_enrollment.store_reject import deny
-from hostkeeper_enrollment.store_running import RunningReport, ServiceReport, note_bmc, note_heartbeat, note_running
+from hostkeeper_enrollment.store_running import (
+    RunningReport,
+    ServiceReport,
+    note_bmc,
+    note_heartbeat,
+    note_running,
+    note_serving,
+)
 from hostkeeper_enrollment.testing import (
     NOW,
     HostKey,
@@ -690,6 +697,54 @@ def test_a_bmc_another_writer_dropped_is_written_again_once_the_memory_of_it_lap
     before = records.count()
     note_bmc(store, web, _bmc(12, 1), NOW + 5)
     assert_true(records.count() != before, "a time before the memory's is not answered from it")
+
+
+# Proves: a report of no BMC, one whose address is no IP address and one whose MAC is no MAC address are each accepted and
+# record nothing: no operation of the records is made for them and the host still has no BMC.
+# Catches: a BMC report that is no BMC written into the host's record, or refused and so failing a heartbeat.
+def test_a_bmc_report_that_names_no_bmc_no_address_or_no_mac_records_nothing() raises:
+    var records = MemoryRecords()
+    var store = _store(records)
+    _enroll(store, HostKey.new(), "m-1", "web-1", False)
+    var web = host_id("web-1")
+    note_running(store, web, _runs("1.0", "deb"), NOW + 10)
+    var before = records.count()
+    note_bmc(store, web, Optional[RunningBmc](), NOW + 20)
+    note_bmc(store, web, Optional[RunningBmc](RunningBmc(String("not an address"), String("0c:c4:7a:00:00:01"), UInt64(0))), NOW + 20)
+    note_bmc(store, web, Optional[RunningBmc](RunningBmc(String("192.0.2.1"), String("not a mac"), UInt64(0))), NOW + 20)
+    assert_equal(records.count(), before)
+    _assert_no_bmc(store, "web-1", "none of the three reports was recorded")
+
+
+# Proves: what the store remembers of each host is its own: an approval of a host id forgets what was noted of that host id
+# (its first heartbeat, first serving heartbeat, what it runs and its BMC) and not of another, so the other host's later notes
+# are answered from memory with no operation of the records, and the forgotten host's are written.
+# Catches: an approval of one host id that makes the store forget every host, or that leaves what it noted of that host.
+def test_forgetting_a_host_keeps_what_the_store_noted_of_the_others() raises:
+    var records = MemoryRecords()
+    var store = _store(records)
+    _enroll(store, HostKey.new(), "m-1", "web-1", False)
+    _enroll(store, HostKey.new(), "m-2", "web-2", False)
+    var one = host_id("web-1")
+    var two = host_id("web-2")
+    note_heartbeat(store, one, NOW + 1)
+    note_heartbeat(store, two, NOW + 1)
+    note_serving(store, one, NOW + 2)
+    note_serving(store, two, NOW + 2)
+    note_running(store, one, _runs("1.0", "deb"), NOW + 3)
+    note_running(store, two, _runs("1.0", "deb"), NOW + 3)
+    note_bmc(store, one, _bmc(12, 1), NOW + 4)
+    note_bmc(store, two, _bmc(13, 2), NOW + 4)
+
+    store.forget(one)
+    var before = records.count()
+    note_heartbeat(store, two, NOW + 10)
+    note_serving(store, two, NOW + 10)
+    note_running(store, two, _runs("1.0", "deb"), NOW + 10)
+    note_bmc(store, two, _bmc(13, 2), NOW + 10)
+    assert_equal(records.count(), before, "the other host's notes are answered from memory")
+    note_heartbeat(store, one, NOW + 10)
+    assert_true(records.count() != before, "the forgotten host's note is written")
 
 
 def main() raises:

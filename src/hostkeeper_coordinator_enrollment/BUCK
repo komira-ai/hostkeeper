@@ -101,6 +101,9 @@ mojo_library(
         "tests/test_by_record_waits.mojo": {
             "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
         },
+        "tests/test_edges.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
         "tests/test_identity.mojo": {
             "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
         },
@@ -137,6 +140,7 @@ mojo_library(
         "tests/test_audit.mojo",
         "tests/test_by_record.mojo",
         "tests/test_by_record_waits.mojo",
+        "tests/test_edges.mojo",
         "tests/test_identity.mojo",
         "tests/test_inventory.mojo",
         "tests/test_inventory_contested.mojo",

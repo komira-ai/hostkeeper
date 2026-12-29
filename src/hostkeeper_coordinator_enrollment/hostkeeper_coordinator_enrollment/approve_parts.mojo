@@ -74,14 +74,15 @@ def token_of(refusal: Refused) -> String:
     return token_of(refusal.refusal)
 
 
+def _role_both(role: String) raises -> Role:
+    _ = RoleName.parse(role)
+    return Role.parse(role)
+
+
 def role_of(role: String) -> Optional[Role]:
     """`role` if it is one both by the operator API's rule (a letter first) and the store's."""
     try:
-        _ = RoleName.parse(role)
-    except:
-        return Optional[Role]()
-    try:
-        return Optional[Role](Role.parse(role))
+        return Optional[Role](_role_both(role))
     except:
         return Optional[Role]()
 

@@ -12,7 +12,8 @@
 # - `host_id`, `claims`, `new_request`, `renewal_request`, `mac_request` and `decision`: values of the store's types.
 # - `approve_with`: a recorded approval with the approver, the reason and the time given one by one.
 # - `forget_request`, `forget_issued` and `forget_host`: a record removed from the fake, as no writer of the store does.
-# - `MemoryFactory` and `FlawedFactory[D]`: what `run_all` is given to hold the fake, and the fake with a defect, to the suite.
+# - `MemoryFactory`, `FlawedFactory[D]` and `FailingFactory`: what `run_all` is given to hold the fake, the fake with a defect, and
+#   the fake whose one numbered operation fails, to the suite.
 #
 # Differences from the Rust support module:
 # - rcgen and ring are komira's `crypto`: a key is held as its PKCS#8 DER (so a `HostKey` is copyable), a request is `csr_build`, a
@@ -30,7 +31,7 @@ from crypto.cert import P256PrivateKey, csr_build
 from crypto.ecdsa_p256 import ecdsa_p256_sign_deterministic
 
 from hostkeeper_enrollment.conformance import Subject, SubjectFactory
-from hostkeeper_enrollment.conformance_flawed import Defect, FlawedSubject
+from hostkeeper_enrollment.conformance_flawed import Defect, FlawedSubject, Nth
 from hostkeeper_enrollment.issue import Ca
 from hostkeeper_enrollment.key import CaFiles
 from hostkeeper_enrollment.memory_records import MemoryRecords
@@ -352,3 +353,22 @@ struct FlawedFactory[D: Defect](SubjectFactory, Copyable, Movable):
 
     def fresh(self) raises StoreError -> FlawedSubject[Self.D]:
         return FlawedSubject[Self.D]()
+
+
+struct FailingFactory(SubjectFactory, Copyable, Movable):
+    """Makes a fake of its own for each clause, whose operation numbered `fail_at` (counted from 1: the records' own, the
+    subject's `open` and its `fail_next_commit`) fails; 0 makes no subject at all."""
+
+    comptime Made = FlawedSubject[Nth]
+
+    var fail_at: Int
+
+    def __init__(out self, fail_at: Int):
+        self.fail_at = fail_at
+
+    def fresh(self) raises StoreError -> FlawedSubject[Nth]:
+        if self.fail_at == 0:
+            raise StoreError.io(String("memory"), String("no subject"))
+        var subject = FlawedSubject[Nth]()
+        subject.cell[].shared[].fail_at = self.fail_at
+        return subject^

@@ -37,11 +37,11 @@ from hostkeeper_enrollment.store_core import (
     EnrollmentStore,
     LiveMark,
     RunningNote,
+    canonical_ip,
     decided,
     kept_bmc,
 )
 from hostkeeper_enrollment.store_errors import StoreError
-from hostkeeper_enrollment.store_ip import canonical_ip
 from hostkeeper_enrollment_store.store import Running, RunningBmc
 from log import ArgStr, ArgU64, Field, warn
 

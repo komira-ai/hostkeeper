@@ -210,38 +210,19 @@ struct ServerFile(Copyable, Movable):
     def _made[
         C: UnixClock, R: Records
     ](names: List[String], ca: Ca[C], mut store: EnrollmentStore[R]) raises RpcError -> Self:
-        var key: P256PrivateKey
-        var spki: List[UInt8]
-        var pkcs8: List[UInt8]
-        try:
-            key = P256PrivateKey.generate()
-            spki = key.public_key_der()
-            pkcs8 = key.pkcs8_der()
-        except e:
-            raise _failed(String(e))
-        var serial: UInt64
-        try:
-            serial = allocate_serial(store)
-        except e:
-            raise _failed(String(e))
-        var checked: P256Key
-        try:
-            checked = P256Key.from_spki(Span(spki))
-        except e:
-            raise _failed(String(e))
-        var certificate_der: List[UInt8]
+        var text: String
         var not_after: UInt64
         try:
+            var key = P256PrivateKey.generate()
+            var spki = key.public_key_der()
+            var pkcs8 = key.pkcs8_der()
+            var serial = allocate_serial(store)
+            var checked = P256Key.from_spki(Span(spki))
             var certificate = ca.issue_server(checked, names, SERVER_VALIDITY_CAP_SECS, serial)
-            certificate_der = certificate.der.copy()
             not_after = certificate.not_after
-        except e:
-            raise _failed(String(e))
-        var text: String
-        try:
             var ca_der = ca.bundle().certificate_der()
             text = (
-                pem_encode("CERTIFICATE", Span(certificate_der))
+                pem_encode("CERTIFICATE", Span(certificate.der))
                 + pem_encode("CERTIFICATE", Span(ca_der))
                 + pem_encode("PRIVATE KEY", Span(pkcs8))
             )

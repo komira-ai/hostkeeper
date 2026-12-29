@@ -6,7 +6,7 @@
 # every store signature takes and a certificate's subject names, and `hostkeeper_wire.names.HostId` ("wire"), what the
 # heartbeat route knows and what `Identity` carries. The two grammars are one (a DNS label), so every id the wire reads is
 # one the store reads and the other way round (`store_host` in crates/hostkeeper-coordinator/src/enrollment/mod.rs).
-# Both conversions go through the text. They live below `enrollment` and are re-exported by `identity`.
+# Both conversions go through the text. They live below `enrollment`: `identity` and `enrollment` import them.
 # =============================================================================
 
 from hostkeeper_coordinator_enrollment.errors import RpcError
@@ -21,14 +21,6 @@ def store_host(host: WireHostId) -> Optional[HostId]:
         return Optional[HostId](HostId.parse(host.as_str()))
     except:
         return Optional[HostId]()
-
-
-def to_store_host(host: WireHostId) raises RpcError -> HostId:
-    """The store's spelling of the wire's `host`. `RpcError.internal()` on the impossible: the grammars are one."""
-    var found = store_host(host)
-    if not found:
-        raise RpcError.internal()
-    return found.take()
 
 
 def to_wire_host(host: HostId) raises RpcError -> WireHostId:

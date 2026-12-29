@@ -15,14 +15,14 @@
 #   * `UNKNOWN` is also the answer for a host the store cannot read (logged), as the Rust's `None`: a certificate that cannot
 #     be judged names nobody and is never admitted. `identity` is set for `ADMITTED` and for `DENIED` when the certificate
 #     names a known host, which the final report of a retiring host needs.
-#   * The host id conversions live in host_names.mojo and are re-exported here.
+#   * The host id conversions live in host_names.mojo.
 # =============================================================================
 
 from log import ArgStr, Field, error
 
 from hostkeeper_coordinator_enrollment.enrollment import Enrollment
 from hostkeeper_coordinator_enrollment.errors import RpcError
-from hostkeeper_coordinator_enrollment.host_names import store_host, to_store_host, to_wire_host
+from hostkeeper_coordinator_enrollment.host_names import store_host, to_wire_host
 from hostkeeper_coordinator_enrollment.ops import EnrollmentOps
 from hostkeeper_coordinator_enrollment.random import RandomSource
 from hostkeeper_enrollment.names import HostId, Role
@@ -121,11 +121,7 @@ def identity_of[
         return Admission.unknown()
     if not role:
         return Admission.unknown()
-    var wire_host: WireHostId
-    try:
-        wire_host = WireHostId.parse(host.as_str())
-    except:
-        return Admission.unknown()
+    var wire_host = to_wire_host(host)
     var wire_role: RoleName
     try:
         wire_role = RoleName.parse(role.value().as_str())

@@ -12,7 +12,7 @@
 
 from crypto import hex_lower, sha256
 
-from hostkeeper_enrollment._debug import debug_str
+from hostkeeper_config.debug_text import debug_str
 
 
 struct BadName(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
@@ -135,8 +135,7 @@ struct Role(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
 
 struct ServiceName(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
     """A service name: `^[A-Za-z0-9_][A-Za-z0-9._-]{0,254}$`, the POSIX portable filename characters, 1 to 255 bytes,
-    not beginning with `-` or `.`. The same rule as `hostkeeper_config`'s; this package depends on no other of the
-    repository, so it holds its own copy.
+    not beginning with `-` or `.`. The same rule as `hostkeeper_config`'s, refused with this package's `BadName`.
     """
 
     comptime GRAMMAR = "1 to 255 of A-Z, a-z, 0-9, ., _ and -, not beginning with - or ."

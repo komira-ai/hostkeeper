@@ -29,6 +29,8 @@ from hostkeeper_enrollment.conformance_flawed import (
     Defect,
     DropsUnknown,
     FirstWins,
+    Flawed,
+    FlawedSubject,
     ForgetsReservation,
     Forgetful,
     Ghost,
@@ -36,6 +38,7 @@ from hostkeeper_enrollment.conformance_flawed import (
     KeepsBeforeUnkeyed,
     LockOnce,
     SameSerial,
+    ShortId,
     Unchecked,
     Unsorted,
     WideMark,
@@ -55,6 +58,7 @@ from hostkeeper_enrollment.store_post import post
 from hostkeeper_enrollment.store_reject import deny, retire
 from hostkeeper_enrollment.testing import (
     NOW,
+    FailingFactory,
     FlawedFactory,
     HostKey,
     MemoryFactory,
@@ -278,6 +282,68 @@ def _orphaned(call: String, held: UInt8) raises:
 def test_a_deny_whose_request_cannot_be_read_still_denies_the_host() raises:
     _orphaned("deny", HostHeld.DENIED)
     _orphaned("retire", HostHeld.RETIRED)
+
+
+# The most operations any clause makes on the fake, with room to spare: a run that fails the operation of this number passes.
+comptime OPERATIONS = 500
+
+
+# Proves: whichever operation of the records (or of the subject) fails, the clause that made it fails and no other, naming the
+# failure in its reason; every clause fails at its first operation and passes when the failing operation is past its last.
+# Catches: a clause that passes records whose operation fails, that reports a failure under another clause's name, or that
+# answers a failure of the records with a panic.
+def test_a_failing_operation_fails_the_clause_that_makes_it() raises:
+    for name in clause_names():
+        var failures = 0
+        for n in range(1, OPERATIONS):
+            var found = run_clause(name, FailingFactory(n))
+            if found:
+                failures += 1
+                assert_equal(found.value().clause, name, name)
+                assert_true(found.value().why.byte_length() > 0, name)
+        assert_true(failures > 0, name)
+        assert_false(Bool(run_clause(name, FailingFactory(OPERATIONS))), name)
+
+
+# Proves: a clause asked for by a name the suite does not have fails with "there is no clause of this name", and a clause whose
+# subject cannot be made fails with the reason the subject gave.
+# Catches: a clause named wrongly that passes, or a subject that fails to be made taken for a pass.
+def test_a_clause_with_no_name_or_no_subject_fails() raises:
+    var missing = run_clause(String("Nope"), MemoryFactory())
+    assert_true(Bool(missing))
+    assert_equal(String(missing.value()), "Nope: there is no clause of this name")
+    var unmade = run_clause(String("Empty"), FailingFactory(0))
+    assert_true(Bool(unmade))
+    assert_equal(String(unmade.value()), "Empty: a subject could not be made: cannot use memory: no subject")
+
+
+# Proves: records that take a serial for a request whose id is no key hash, instead of refusing it, fail the `Unkeyed` clause
+# with "a serial reserved in an unkeyed request answered Ok".
+# Catches: a reservation in a request that cannot be kept that is taken for a serial.
+def test_records_that_reserve_a_serial_in_an_unkeyed_request_fail_the_unkeyed_clause() raises:
+    var found = run_clause(String("Unkeyed"), FlawedFactory[ForgetsReservation]())
+    assert_true(Bool(found))
+    assert_equal(String(found.value()), "Unkeyed: a serial reserved in an unkeyed request answered Ok")
+
+
+# Proves: the store refuses the list of requests as corrupt, at "the requests", when the records list one whose id is not a key
+# hash.
+# Catches: a request with no key read as one that has a key.
+def test_a_list_holding_a_request_with_no_key_hash_is_refused_as_corrupt() raises:
+    var subject = FlawedSubject[ShortId]()
+    var plain = Store(subject.cell[].inner.copy())
+    _ = post(plain, new_request(HostKey.new(), "m-1"), NOW)
+    var flawed = EnrollmentStore[Flawed[MemoryRecords, ShortId]](subject.open())
+    var refused = Optional[EnrollStoreError]()
+    try:
+        _ = flawed.all_requests()
+    except e:
+        refused = Optional[EnrollStoreError](e.copy())
+    assert_true(Bool(refused))
+    assert_equal(
+        String(refused.value()),
+        "the requests is not a store file this release reads: the request's key is not the one its id names",
+    )
 
 
 def main() raises:

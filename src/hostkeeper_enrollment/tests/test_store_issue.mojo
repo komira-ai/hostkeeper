@@ -40,13 +40,15 @@ from hostkeeper_enrollment.records import (
     MAX_NONCE_BYTES,
     MIN_NONCE_BYTES,
 )
-from hostkeeper_enrollment.rows import RequestView
+from hostkeeper_enrollment.record_key import Record, Seen
+from hostkeeper_enrollment.rows import RequestView, STATE_APPROVED
 from hostkeeper_enrollment.store_approve import approve
 from hostkeeper_enrollment.store_core import EnrollmentStore
 from hostkeeper_enrollment.store_errors import (
     IssueError,
     PollError,
     REASON_ISSUED_FILE_GONE,
+    StoreError,
 )
 from hostkeeper_enrollment.store_issue import (
     IssuedCertificate,
@@ -56,6 +58,7 @@ from hostkeeper_enrollment.store_issue import (
     verify_poll,
 )
 from hostkeeper_enrollment.store_post import allocate_serial, post
+from hostkeeper_enrollment.store_reject import deny
 from hostkeeper_enrollment.testing import (
     HostKey,
     NOW,
@@ -67,6 +70,7 @@ from hostkeeper_enrollment.testing import (
     new_request,
     renewal_request,
 )
+from hostkeeper_enrollment_store.store import RequestState
 
 comptime Store = EnrollmentStore[MemoryRecords]
 
@@ -427,6 +431,85 @@ def test_a_host_certificate_is_read_back_only_when_this_ca_signed_it() raises:
 
     var not_a_ca = CaBundle.of(_text("not a certificate"))
     assert_false(Bool(not_a_ca.host_certificate(Span(host.der))))
+
+
+def _unsettle(records: MemoryRecords, id: KeyHash) raises:
+    """Writes the request `id` back as approved, as a writer that did not see its certificate would leave it."""
+    var held = records.request(id)
+    var pb = held.take()
+    pb.state = RequestState(STATE_APPROVED)
+    var writes = List[Record]()
+    writes.append(Record.of_request(pb))
+    records.commit(List[Seen](), writes)
+
+
+# Proves: a request left approved for a host that is denied is refused `denied` and no certificate is signed or kept; a request
+# left approved with its certificate already kept answers that certificate (not signed again, the first answer of the request
+# since it was left) and marks the request issued again.
+# Catches: a host denied after its request was approved that is still issued a certificate, and a certificate signed twice for
+# a request whose state was written back.
+def test_a_request_left_approved_is_refused_for_a_denied_host_and_answered_from_its_certificate() raises:
+    var ca = fixture_ca(SettableClock(NOW))
+    var records = MemoryRecords()
+    var store = _store(records)
+    var denied_id = _approved(store, "web-1")
+    assert_true(deny(store, host_id("web-1")))
+    _unsettle(records, denied_id)
+    var refused = _issue_refusal(store, ca, denied_id)
+    assert_equal(refused.kind, IssueError.DENIED)
+    assert_false(Bool(records.issued(denied_id)))
+
+    var id = _approved(store, "web-2")
+    var first = issue(store, ca, id)
+    assert_true(first.first)
+    _unsettle(records, id)
+    var again = issue(store, ca, id)
+    assert_true(again.first)
+    assert_true(_same_issue(first, again))
+    assert_equal(_view(store, id, NOW).state, "issued")
+    assert_false(issue(store, ca, id).first)
+
+
+# Proves: an issue and a poll over records whose first operation fails are refused as store failures (`store_failed`), the
+# failure naming the operation, and a poll of a request whose renewal names a host id that is not one is refused as a store
+# failure naming the request's record, though its signature is good.
+# Catches: a failure of the records answered as a certificate or as a poll of a request that does not exist, and a request that
+# names no host to renew read as a request of no renewal.
+def test_an_issue_and_a_poll_over_failing_or_corrupt_records_are_store_failures() raises:
+    var ca = fixture_ca(SettableClock(NOW))
+    var records = MemoryRecords()
+    var store = _store(records)
+    var key = HostKey.new()
+    var id = _post(store, key, "m-1")
+    _ = approve(store, id, id, decision("web-1", False), NOW)
+
+    records.reset_count()
+    records.fail_at(records.count() + 1)
+    var issue_refused = _issue_refusal(store, ca, id)
+    records.fail_at(0)
+    assert_equal(issue_refused.kind, IssueError.STORE)
+    assert_equal(issue_refused.token(), "store_failed")
+    assert_equal(String(issue_refused.store.value()), "cannot use memory/lock: injected failure at operation 1")
+
+    var nonce = _filled(7, 16)
+    var signature = key.sign_poll(id, Span(nonce))
+    records.reset_count()
+    records.fail_at(records.count() + 1)
+    var poll_refused = _poll_refusal(store, id, nonce, signature)
+    records.fail_at(0)
+    assert_equal(poll_refused.kind, PollError.STORE)
+    assert_equal(String(poll_refused.store.value()), "cannot use memory/request: injected failure at operation 1")
+
+    var held = records.request(id)
+    var pb = held.take()
+    pb.renewal_of = String("NOT A HOST ID!")
+    var writes = List[Record]()
+    writes.append(Record.of_request(pb))
+    records.commit(List[Seen](), writes)
+    var corrupt = _poll_refusal(store, id, nonce, signature)
+    assert_equal(corrupt.kind, PollError.STORE)
+    assert_equal(corrupt.store.value().kind, StoreError.CORRUPT)
+    assert_equal(corrupt.store.value().path, "memory/requests/" + id.to_hex())
 
 
 def main() raises:

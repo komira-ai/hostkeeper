@@ -18,7 +18,8 @@
 # - The port's `audit` takes the time the entry is written at (`at`), which the audit file stamps in the Rust; the entries
 #   the port returns are numbered (`seq`), as the ops store numbers them.
 # - `MemoryOps.fail_at(n)` makes the n-th call of `audit` (counted from the ops' creation, from 1) fail once, in place of
-#   the Rust tests' failing file system.
+#   the Rust tests' failing file system; `fail_records(True)` and `fail_mark_used(True)` make the reads of the inventory and the
+#   marks of a record used fail until turned off.
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -107,6 +108,8 @@ struct _Cell(Movable):
     var records: List[InventoryRecord]
     var calls: Int
     var failing: Int
+    var records_fail: Bool
+    var mark_fail: Bool
 
     def __init__(out self):
         self.entries = List[AuditEntry]()
@@ -114,6 +117,8 @@ struct _Cell(Movable):
         self.records = List[InventoryRecord]()
         self.calls = 0
         self.failing = 0
+        self.records_fail = False
+        self.mark_fail = False
 
 
 struct MemoryOps(EnrollmentOps, Copyable, Movable):
@@ -128,6 +133,14 @@ struct MemoryOps(EnrollmentOps, Copyable, Movable):
         """Makes the `n`-th call of `audit` from now on counting from the ops' creation (1 is the first) fail once; 0 turns
         it off."""
         self._cell[].failing = n
+
+    def fail_records(self, on: Bool):
+        """Makes every read of the inventory (`records`) fail while `on`."""
+        self._cell[].records_fail = on
+
+    def fail_mark_used(self, on: Bool):
+        """Makes every call of `mark_used` fail while `on`."""
+        self._cell[].mark_fail = on
 
     def entries(self) -> List[AuditEntry]:
         """The entries written, in order."""
@@ -155,9 +168,13 @@ struct MemoryOps(EnrollmentOps, Copyable, Movable):
         return self._cell[].entries.copy()
 
     def mark_used(mut self, host: HostId, request_id: KeyHash, at: UInt64) raises OpsError -> Bool:
+        if self._cell[].mark_fail:
+            raise OpsError(String("injected failure of mark_used"))
         return mark_used_in(self._cell[].records, host.as_str(), request_id.to_hex(), at)
 
     def records(self) raises OpsError -> List[InventoryRecord]:
+        if self._cell[].records_fail:
+            raise OpsError(String("injected failure of records"))
         return self._cell[].records.copy()
 
 

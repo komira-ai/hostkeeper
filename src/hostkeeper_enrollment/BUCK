@@ -25,7 +25,7 @@ mojo_library(
     # Nothing publishes this package: it is built into the programs of this repository.
     conda = False,
     # The full transitive closure of the Mojo libraries this package builds on: komira's `crypto` and its closure,
-    # `clock`, `log` and its closure, `sync`, and the store's messages (src/hostkeeper_enrollment_store) with
+    # `clock`, `log` and its closure, `sync`, `toml` (for hostkeeper_config), hostkeeper_config (its `IpAddr`), and the store's messages (src/hostkeeper_enrollment_store) with
     # `proto_codec` and its closure.
     deps = [
         "komira//src/atomic_alias:atomic_alias",
@@ -44,7 +44,9 @@ mojo_library(
         "komira//src/protobuf:protobuf",
         "komira//src/spsc_ring:spsc_ring",
         "komira//src/sync:sync",
+        "komira//src/toml:toml",
         "komira//src/trace:trace",
+        "//src/hostkeeper_config:hostkeeper_config",
         "//src/hostkeeper_enrollment_store:hostkeeper_enrollment_store",
     ],
     # The fixtures the Rust crate wrote and the requests of other keys (crates/hostkeeper-enrollment/BUCK exports them):
@@ -118,6 +120,7 @@ mojo_library(
         "tests/test_store_reject_expire.mojo",
         "tests/test_store_running.mojo",
         "tests/test_store_v1_files.mojo",
+        "tests/test_units.mojo",
         "tests/test_validity.mojo",
     ],
     visibility = ["PUBLIC"],

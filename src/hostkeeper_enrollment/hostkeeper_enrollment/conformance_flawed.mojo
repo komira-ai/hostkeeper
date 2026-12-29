@@ -12,6 +12,10 @@
 #   `MemoryRecords`. The state a defect keeps (the hosts in the order written, the keys committed, how often the lock was
 #   taken, whether the next commit is told to fail) is one cell shared by every handle a subject opens.
 # - `Down` is a defect of its own: every operation fails with `no host down was approved` (Rust `UnknownHost("down")`).
+# - `Nth` and `ShortId` are the Mojo port's own (the Rust has no such defect): `Nth` fails the one operation of the records (or of
+#   the subject: its `open`, its `fail_next_commit`) that is numbered `_FlawShared.fail_at`, counted from 1, with the failure of
+#   `Down`; the suite is run once for each number to show that a failure at any operation fails its clause and no other.
+#   `ShortId` lists a request whose id is not 32 bytes, as a store of another kind could.
 # - The Rust `Down` is the seventeenth variant of `Defect`; the sixteen others each name the clause they break in the comment
 #   of their struct.
 # =============================================================================
@@ -136,6 +140,18 @@ struct Down(Defect):
     comptime CODE = 16
 
 
+struct Nth(Defect):
+    """The operation numbered `fail_at` fails, the others work. Breaks the clause that makes it."""
+
+    comptime CODE = 17
+
+
+struct ShortId(Defect):
+    """Lists the requests with an id that is not 32 bytes long."""
+
+    comptime CODE = 18
+
+
 struct _FlawShared(Movable):
     """What the defects keep, shared by every handle of one subject."""
 
@@ -147,12 +163,24 @@ struct _FlawShared(Movable):
     """How often the lock was taken (`LockOnce`)."""
     var failing: Bool
     """The next commit is told to fail (`Subject.fail_next_commit`)."""
+    var ops: Int
+    """How many operations were made so far (`Nth`)."""
+    var fail_at: Int
+    """The number of the operation that fails (`Nth`); 0 fails none."""
 
     def __init__(out self):
         self.written = List[HostId]()
         self.committed = List[RecordKey]()
         self.locks = 0
         self.failing = False
+        self.ops = 0
+        self.fail_at = 0
+
+    def count(mut self) raises StoreError:
+        """Counts one operation, and fails it when it is the one numbered `fail_at`."""
+        self.ops += 1
+        if self.ops == self.fail_at:
+            raise _down()
 
     def forget(mut self):
         self.written = List[HostId]()
@@ -203,6 +231,8 @@ struct Flawed[R: Records, D: Defect](Records, Copyable, Movable, Writable):
     def _up(self) raises StoreError:
         if Self.D.CODE == Down.CODE:
             raise _down()
+        if Self.D.CODE == Nth.CODE:
+            self.shared[].count()
 
     def lock(self) raises StoreError -> RecordsLock:
         self._up()
@@ -223,6 +253,13 @@ struct Flawed[R: Records, D: Defect](Records, Copyable, Movable, Writable):
     def requests(self) raises StoreError -> List[Request]:
         self._up()
         var listed = self.inner.requests()
+        if Self.D.CODE == ShortId.CODE:
+            var cut = List[Request]()
+            for i in range(len(listed)):
+                var short = listed[i].copy()
+                short.request_id = List[UInt8]()
+                cut.append(short^)
+            return cut^
         if Self.D.CODE == Backwards.CODE:
             var reversed = List[Request]()
             for i in range(len(listed)):
@@ -392,10 +429,14 @@ struct FlawedSubject[D: Defect](Subject):
         self.cell = ArcPointer[_SubjectCell](_SubjectCell())
 
     def open(self) raises StoreError -> Flawed[MemoryRecords, Self.D]:
+        if Self.D.CODE == Nth.CODE:
+            self.cell[].shared[].count()
         if Self.D.CODE == Forgetful.CODE:
             self.cell[].inner = MemoryRecords()
             self.cell[].shared[].forget()
         return Flawed[MemoryRecords, Self.D](self.cell[].inner.copy(), self.cell[].shared.copy())
 
     def fail_next_commit(self) raises StoreError:
+        if Self.D.CODE == Nth.CODE:
+            self.cell[].shared[].count()
         self.cell[].shared[].failing = True

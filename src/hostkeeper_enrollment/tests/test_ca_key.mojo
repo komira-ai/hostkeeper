@@ -305,5 +305,15 @@ def test_a_certificate_that_is_not_der_is_refused() raises:
     assert_equal(empty.kind, CaError.BAD_CERTIFICATE)
 
 
+# Proves a CA the signing library failed to make is written "making the CA failed: " and the reason, and equals only the
+# same refusal with the same reason.
+# Catches a signing failure written as one of the file refusals, or two reasons taken for one.
+def test_a_failed_making_of_the_ca_names_its_reason() raises:
+    var failed = CaError.signing(String("no entropy"))
+    assert_equal(String(failed), "making the CA failed: no entropy")
+    assert_true(failed == CaError.signing(String("no entropy")))
+    assert_true(failed != CaError.signing(String("no key")))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

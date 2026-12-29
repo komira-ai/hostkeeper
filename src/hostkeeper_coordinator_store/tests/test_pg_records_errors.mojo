@@ -26,7 +26,7 @@ from hostkeeper_oidc.testing import SettableClock
 from hostkeeper_testdb import PASSWORD, TestServer, USER
 
 from hostkeeper_enrollment.names import HostId, KeyHash
-from hostkeeper_enrollment.record_key import MacNonceHash, Record, Seen
+from hostkeeper_enrollment.record_key import MacNonceHash, Record, RecordKey, Seen
 from hostkeeper_enrollment.store_errors import StoreError as EnrollStoreError
 from hostkeeper_enrollment_store.store import (
     Approval,
@@ -41,6 +41,7 @@ from hostkeeper_enrollment_store.store import (
 from hostkeeper_coordinator_store.dsn import Dsn, TIMEOUTS
 from hostkeeper_coordinator_store.fleet_rows import Timing
 from hostkeeper_coordinator_store.migrate import Retry, apply, checked, shipped
+from hostkeeper_coordinator_store.on_writer import STOPPED_TEXT
 from hostkeeper_coordinator_store.pg_records import PgRecords
 from hostkeeper_coordinator_store.pool import WriterJob
 from hostkeeper_coordinator_store.postgres import Postgres, open_store_with
@@ -361,10 +362,143 @@ def test_records_that_cannot_read_the_database_say_so_and_read_what_a_lost_commi
     store.stop()
 
 
+def _commit_refused_seeing(records: Pg, key: RecordKey) raises -> String:
+    """The text of the refusal of a commit that writes nothing and saw the record of `key` absent."""
+    var seen = List[Seen]()
+    seen.append(Seen.absent(key))
+    try:
+        records.commit(seen, List[Record]())
+    except e:
+        return String(e)
+    raise Error("the commit was not refused")
+
+
+# Proves: a commit that saw a host or a deny row under an id that is no host id, or a Mac nonce under a key that is not 32
+# bytes, is refused as an unkeyed record of that kind and writes nothing; and marking a host whose own text is no host id is
+# refused the same way.
+# Catches: a key that is looked up in the table as it is, or a seen record of an unparsable key read as absent and written over.
+def test_a_record_seen_under_a_key_that_does_not_parse_is_refused_as_unkeyed(server: TestServer) raises:
+    var store = _store(server, "rec_err_unkeyed")
+    var records = Pg.over(store)
+    var host = _commit_refused_seeing(records, RecordKey(RecordKey.HOST, List[UInt8](), "BAD ID"))
+    assert_equal(host, "a host record whose key does not parse is not kept")
+    var deny = _commit_refused_seeing(records, RecordKey(RecordKey.DENY, List[UInt8](), "BAD ID"))
+    assert_equal(deny, "a host record whose key does not parse is not kept")
+    var nonce = _commit_refused_seeing(records, RecordKey(RecordKey.MAC_NONCE, _filled(3, 31), String()))
+    assert_equal(nonce, "a mac nonce record whose key does not parse is not kept")
+
+    var marked = String()
+    try:
+        records.set_first_heartbeat(_host("BAD ID"), 5)
+    except e:
+        marked = String(e)
+    assert_equal(marked, "a host record whose key does not parse is not kept")
+    store.stop()
+
+
+# Proves: a request row whose id is not 32 bytes makes the list of requests refuse as an unkeyed request, and a host row
+# whose id is no host id makes the list of host ids refuse as an unkeyed host.
+# Catches: a list that hands out a request or a host no key can name.
+def test_a_row_whose_key_does_not_parse_is_refused_by_the_lists(server: TestServer) raises:
+    var db = String("rec_err_rows")
+    var store = _store(server, db)
+    var records = Pg.over(store)
+    server.execute(
+        db,
+        "SET search_path TO hostkeeper; "
+        "INSERT INTO enrollment_requests (request_id, state, posted_unix, round, image, csr_der, spki_der, "
+        "mac_nonce_presented, machine_id, dmi_serial, dmi_product_uuid, addresses, mac_serial, mac_platform_uuid, bmc_mac) "
+        "VALUES (decode('01', 'hex'), 1, 0, 0, '', ''::bytea, ''::bytea, false, '', '', '', '{}', '', '', '')",
+    )
+    var requests = String()
+    try:
+        _ = records.requests()
+    except e:
+        requests = String(e)
+    assert_equal(requests, "a request record whose key does not parse is not kept")
+
+    server.execute(
+        db,
+        "SET search_path TO hostkeeper; "
+        "INSERT INTO enrollment_hosts (host_id, key_hash, machine_id, role, services, duplicate) "
+        "VALUES ('BAD ID', ''::bytea, 'm', 'storage', '{}', false)",
+    )
+    var hosts = String()
+    try:
+        _ = records.host_ids()
+    except e:
+        hosts = String(e)
+    assert_equal(hosts, "a host record whose key does not parse is not kept")
+    store.stop()
+
+
+# Proves: an approval whose optional columns are NULL is read with the empty text, the empty services and the counter 0 in
+# their place, and not refused.
+# Catches: a NULL approval column read as a type error, or an approval dropped because one of its columns is NULL.
+def test_an_approval_with_null_columns_is_read_with_their_defaults(server: TestServer) raises:
+    var db = String("rec_err_nulls")
+    var store = _store(server, db)
+    var records = Pg.over(store)
+    server.execute(
+        db,
+        "SET search_path TO hostkeeper; "
+        "INSERT INTO enrollment_requests (request_id, state, posted_unix, round, image, csr_der, spki_der, "
+        "mac_nonce_presented, machine_id, dmi_serial, dmi_product_uuid, addresses, mac_serial, mac_platform_uuid, bmc_mac, "
+        "approved_host_id) "
+        "VALUES (decode(repeat('01', 32), 'hex'), 1, 0, 0, '', ''::bytea, ''::bytea, false, '', '', '', '{}', '', '', '', "
+        "'h1')",
+    )
+    var read = records.request(KeyHash.from_bytes(_filled(1, 32)).value()).value().copy()
+    assert_true(Bool(read.approved))
+    var approval = read.approved.value().copy()
+    assert_equal(approval.host_id, "h1")
+    assert_equal(approval.role, "")
+    assert_equal(len(approval.services), 0)
+    assert_false(approval.replace)
+    assert_equal(approval.approver, "")
+    assert_equal(approval.approved_unix, UInt64(0))
+    assert_equal(approval.reason, "")
+    assert_equal(len(approval.mac_nonce_sha256), 0)
+    store.stop()
+
+
+# Proves: when the database stops accepting sessions and the reading session is ended, a read says the session cannot be
+# made, with the table in the place of the error, and reads again once sessions are accepted; and a commit on a stopped
+# store is refused with the text of the stop at the place of its first record.
+# Catches: a read that answers from a session it no longer has, and a write on a stopped store that waits for a session.
+def test_records_say_when_no_session_can_be_made(server: TestServer) raises:
+    var db = String("rec_err_nosession")
+    var store = _store(server, db, 1)
+    var records = Pg.over(store)
+    var h1 = _host_id("h1")
+    records.commit(List[Seen](), _one_record(Record.of_host(h1, _host("h1"))))
+    _ = records.host(h1)
+    server.execute("postgres", 'ALTER DATABASE "' + db + '" ALLOW_CONNECTIONS false')
+    _end_sessions(server, db)
+    var refused = String()
+    for _ in range(2):
+        refused = String()
+        try:
+            _ = records.host(h1)
+        except e:
+            refused = String(e)
+        assert_true(refused.startswith("cannot use database:enrollment_hosts/h1: "), refused)
+    server.execute("postgres", 'ALTER DATABASE "' + db + '" ALLOW_CONNECTIONS true')
+    assert_equal(records.host(h1).value().host_id, "h1")
+    store.stop()
+
+    var stopped = _refused(records, _one_record(Record.of_host(_host_id("h0"), _host("h0"))))
+    assert_equal(stopped, "cannot use database:enrollment_hosts/h0: " + String(STOPPED_TEXT))
+
+
 def main() raises:
     var server = TestServer.start()
     _template(server)
     test_a_record_the_database_cannot_hold_is_refused_whole(server)
     test_a_request_without_an_approval_is_read_back_without_one(server)
     test_records_that_cannot_read_the_database_say_so_and_read_what_a_lost_commit_wrote(server)
+    test_a_record_seen_under_a_key_that_does_not_parse_is_refused_as_unkeyed(server)
+    test_a_row_whose_key_does_not_parse_is_refused_by_the_lists(server)
+    test_an_approval_with_null_columns_is_read_with_their_defaults(server)
+    test_records_say_when_no_session_can_be_made(server)
     server.stop()

@@ -144,6 +144,14 @@ def _refusal(number: Int) -> EnrollmentRefusal:
     return EnrollmentRefusal(number)
 
 
+def _role_checked(text: String) raises EnrollmentRefusal -> Role:
+    """`text` as a role, or `invalid_role`."""
+    var checked = role_of(text)
+    if not checked:
+        raise _refusal(EnrollmentRefusal.ENROLLMENT_REFUSAL_INVALID_ROLE)
+    return checked.take()
+
+
 def _check(input: ApproveInput, held: Optional[HostGroups]) raises EnrollmentRefusal -> _Asked:
     """`input`'s fields checked, each against its own refusal; an empty host id is none named. With `held`, the host groups
     the coordinator holds, the host is placed by group, as the module says; without, by its role and services."""
@@ -166,10 +174,7 @@ def _check(input: ApproveInput, held: Optional[HostGroups]) raises EnrollmentRef
     var services = List[ServiceName]()
     var host_group = Optional[String]()
     if not held:
-        var checked_role = role_of(input.role)
-        if not checked_role:
-            raise _refusal(EnrollmentRefusal.ENROLLMENT_REFUSAL_INVALID_ROLE)
-        role = checked_role.take()
+        role = _role_checked(input.role)
         var named = services_of(input.services)
         if not named:
             raise _refusal(EnrollmentRefusal.ENROLLMENT_REFUSAL_INVALID_SERVICE)
@@ -181,16 +186,10 @@ def _check(input: ApproveInput, held: Optional[HostGroups]) raises EnrollmentRef
         var named = group_in(input.host_group, input.role, held.value())
         if named:
             # A group's name follows the operator API's rule of a role, which is the stricter.
-            var checked_role = role_of(named.value().as_str())
-            if not checked_role:
-                raise _refusal(EnrollmentRefusal.ENROLLMENT_REFUSAL_INVALID_ROLE)
-            role = checked_role.take()
+            role = _role_checked(named.value().as_str())
             host_group = Optional[String](named.value().as_str())
         else:
-            var checked_role = role_of(String(UNGROUPED_ROLE))
-            if not checked_role:
-                raise _refusal(EnrollmentRefusal.ENROLLMENT_REFUSAL_INVALID_ROLE)
-            role = checked_role.take()
+            role = _role_checked(String(UNGROUPED_ROLE))
     var reason_text = String()
     var reason = optional_reason(input.reason)
     if reason:
