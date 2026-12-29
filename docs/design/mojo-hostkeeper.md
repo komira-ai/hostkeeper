@@ -8,11 +8,11 @@ H3 settled"), step H7's packages (`src/hostkeeper_enrollment`, the CA part, and 
 "What step H7 settled"), step H26's package and program (`src/hostkeeper_coordinator_update`, section 4, "What step H26
 settled"), step H16's package (`src/hostkeeper_steps`, section 4, "What step H16
 settled"), step H17's packages (`src/hostkeeper_placed`, `src/hostkeeper_package` and `src/hostkeeper_install`,
-section 4, "What step H17 settled"), step H28's package and program (`src/hostkeeper_hk` and the test-only
+section 4, "What step H17 settled"), step H19's packages (`src/hostkeeper_observe` and `src/hostkeeper_openrc`, section
+4, "What step H19 settled"), step H28's package and program (`src/hostkeeper_hk` and the test-only
 `src/hostkeeper_hk_e2e`, section 4, "What step H28 settled"), step H6's package (`src/hostkeeper_decide`, section 4,
 "What step H6 settled") and step H8's packages (`src/hostkeeper_coordinator_store` and the test-only
-`src/hostkeeper_testdb`, section 4, "What step H8 settled"); nothing else
-on this page is built.** The owner approved
+`src/hostkeeper_testdb`, section 4, "What step H8 settled"); nothing else on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
 switches. Until then the Rust tree gets its normal work, and the Mojo port follows
@@ -725,6 +725,12 @@ the Mojo text. A release is kept as its JSON text and compared by its canonical 
 no proto3 JSON codec in Mojo. The test-only package `src/hostkeeper_testdb` starts a pinned PostgreSQL build for a test
 program. A golden file of rows (`crates/hostkeeper-coordinator/tests/fixtures/postgres_rows/rows.sql`) holds the two
 stores to the same rows: each store's tests write it and read it back.
+
+**What step H19 settled.** `src/hostkeeper_observe` and `src/hostkeeper_openrc` port their crates; the deviations
+are in each module's header: the observer's ports are type parameters, the runner is komira's `run_with_timeout` (it
+kills the process group at the deadline and refuses an emptied environment), the health dial is IPv4 alone until K55,
+and the launcher reads both streams in the loop that watches the step. `Captured` and `StepLog` are `hostkeeper_steps`'
+module `step_log`.
 
 ## 5. The formats and the switch
 

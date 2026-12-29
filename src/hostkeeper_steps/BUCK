@@ -4,7 +4,7 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # the step runner (`runner`, `runner_after`, `runner_window`, `order`, `switch`), the step record and its store (`record`,
 # `record_json`, `record_store`, `force`), the resume table (`resume`), the dead-man (`deadman`), the verified artifact and the
 # seal (`artifact`, `seal`), the layout of versions and the updater's own update (`layout`, `selfupdate`, `handover`, `bad`),
-# prune (`prune`), the port a step is run through (`launcher`), the clock with its boot id (`clock`), the bounded capture of a
+# prune (`prune`), the port a step is run through (`launcher`) and what a launcher hands its log (`step_log`), the clock with its boot id (`clock`), the bounded capture of a
 # hook's output (`capture`), the prepare ceiling and the oldest reader (`ceiling`, `reader`), and what the tests stand on (`fakes`,
 # the test support clock and launcher, and `rig`, the runner's rig). `_sys` is the package's file layer over komira's `libc` (the
 # one owner of its external calls), `_json` is serde_json's pretty layout and field readers over komira's `json`, and `_text`
@@ -115,6 +115,7 @@ mojo_library(
         "tests/test_selfupdate.mojo",
         "tests/test_selfupdate_activate.mojo",
         "tests/test_selfupdate_settle.mojo",
+        "tests/test_step_log.mojo",
         "tests/test_steps_gaps.mojo",
         "tests/test_switch.mojo",
         "tests/test_sys.mojo",
