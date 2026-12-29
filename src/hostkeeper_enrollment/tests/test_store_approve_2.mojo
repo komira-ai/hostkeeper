@@ -263,8 +263,10 @@ def test_an_approved_host_has_its_role_and_a_broken_role_is_refused() raises:
     broken.role = "Bad_Role"
     _put(records, Record.of_host(web, broken))
     var caught = Optional[EnrollStoreError]()
+    var key_hash = key.key_hash()
+    var reopened = _store(records)
     try:
-        _ = _store(records).host_role_for(web, key.key_hash())
+        _ = reopened.host_role_for(web, key_hash)
     except e:
         caught = Optional[EnrollStoreError](e^)
     assert_true(Bool(caught))
@@ -622,8 +624,9 @@ def test_an_inconsistent_store_record_is_refused() raises:
     no_host.approved = Optional[Approval](approval^)
     _put(records, Record.of_request(no_host))
     var issue_refused = Optional[IssueError]()
+    var issuing = _store(records)
     try:
-        _ = issue(_store(records), ca, id)
+        _ = issue(issuing, ca, id)
     except e:
         issue_refused = Optional[IssueError](e^)
     assert_true(Bool(issue_refused))

@@ -135,9 +135,9 @@ def _filled(byte: UInt8, count: Int) -> List[UInt8]:
 
 def _concat3(a: List[UInt8], b: List[UInt8], c: List[UInt8]) -> List[UInt8]:
     var out = List[UInt8]()
-    out.extend(a)
-    out.extend(b)
-    out.extend(c)
+    out.extend(a.copy())
+    out.extend(b.copy())
+    out.extend(c.copy())
     return out^
 
 
@@ -369,7 +369,8 @@ def test_one_certificate_and_one_serial_per_request_and_round_over_the_fake() ra
     assert_true(first.first)
     assert_equal(first.serial, FIRST_SERIAL)
     var again = issue(store, ca, id)
-    var restarted = issue(_store(records), ca, id)
+    var reopened = _store(records)
+    var restarted = issue(reopened, ca, id)
     assert_false(again.first)
     assert_false(restarted.first)
     assert_true(_same_issue(first, again))

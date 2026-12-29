@@ -31,10 +31,10 @@ from hostkeeper_enrollment.store_approve import ApprovalRecord, Decision, approv
 from hostkeeper_enrollment.store_core import EnrollmentStore
 from hostkeeper_enrollment.store_errors import (
     ApproveError,
-    EnrollStoreError,
     IssueError,
     PostError,
     RejectError,
+    StoreError as EnrollStoreError,
 )
 from hostkeeper_enrollment.store_issue import issue
 from hostkeeper_enrollment.store_post import post
@@ -113,7 +113,7 @@ def _reject_refused[R: Records](mut store: EnrollmentStore[R], id: KeyHash, now:
     try:
         _ = reject(store, id, now)
     except e:
-        return e
+        return e^
     raise Error("rejected, expected a refusal")
 
 
@@ -121,7 +121,7 @@ def _reject_failed[R: Records](mut store: EnrollmentStore[R], id: KeyHash, now: 
     try:
         _ = reject(store, id, now)
     except e:
-        return Optional[RejectError](e)
+        return Optional[RejectError](e^)
     return Optional[RejectError]()
 
 
@@ -131,17 +131,18 @@ def _approve_refused[
     try:
         _ = approve(store, id, id, d, now)
     except e:
-        return e
+        return e^
     raise Error("approved, expected a refusal")
 
 
 def _post_refused[
     R: Records
 ](mut store: EnrollmentStore[R], key: HostKey, machine_id: String, at: UInt64) raises -> PostError:
+    var request = new_request(key, machine_id)
     try:
-        _ = post(store, new_request(key, machine_id), at)
+        _ = post(store, request^, at)
     except e:
-        return e
+        return e^
     raise Error("posted, expected a refusal")
 
 
@@ -151,7 +152,7 @@ def _issue_refused[
     try:
         _ = issue(store, ca, id)
     except e:
-        return e
+        return e^
     raise Error("issued, expected a refusal")
 
 
@@ -161,7 +162,7 @@ def _expire_failed[
     try:
         _ = expire(store, now, ttl)
     except e:
-        return Optional[EnrollStoreError](e)
+        return Optional[EnrollStoreError](e^)
     return Optional[EnrollStoreError]()
 
 
@@ -458,7 +459,7 @@ def test_an_expired_request_is_neither_approved_nor_issued() raises:
         )
         _ = approve_recorded(store, id, id, decision("web-1", True), record^)
     except e:
-        recorded = Optional[ApproveError](e)
+        recorded = Optional[ApproveError](e^)
     assert_true(Bool(recorded), "refused")
     assert_equal(String(recorded.value()), "not_pending: the request is Expired")
     var after = encode_proto(records.request(id).value())

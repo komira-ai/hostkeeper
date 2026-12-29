@@ -289,8 +289,8 @@ def test_a_request_without_an_approval_is_read_back_without_one(server: TestServ
     var approved = _request(2)
     approved.approved = Optional[Approval](_approval("h1", 5))
     records.commit(List[Seen](), _pair(Record.of_request(_request(1)), Record.of_request(approved^)))
-    var first = records.request(KeyHash.from_bytes(_filled(1, 32)).value()).value()
-    var second = records.request(KeyHash.from_bytes(_filled(2, 32)).value()).value()
+    var first = records.request(KeyHash.from_bytes(_filled(1, 32)).value()).value().copy()
+    var second = records.request(KeyHash.from_bytes(_filled(2, 32)).value()).value().copy()
     assert_false(Bool(first.approved))
     assert_true(Bool(second.approved))
     assert_equal(second.approved.value().host_id, "h1")
@@ -329,7 +329,7 @@ def test_records_that_cannot_read_the_database_say_so_and_read_what_a_lost_commi
     var h1 = _host_id("h1")
     records.commit(List[Seen](), _one_record(Record.of_host(h1, _host("h1"))))
 
-    var key = KeyHash.from_bytes(_filled(1, 32)).value()
+    var key = KeyHash.from_bytes(_filled(1, 32)).value().copy()
     # The reading session is made at the first read.
     _ = records.request(key)
     var places = List[String]()

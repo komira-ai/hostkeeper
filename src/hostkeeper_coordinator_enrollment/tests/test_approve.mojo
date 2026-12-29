@@ -457,7 +457,7 @@ def test_the_stores_own_refusals_keep_their_tokens() raises:
     assert_equal(token_of(approve_refusal_of(ApproveError.renewal_of_other_host())), "invalid_host_id")
     assert_equal(token_of(approve_refusal_of(ApproveError.duplicate_claim())), "duplicate_claim")
     assert_equal(token_of(approve_refusal_of(ApproveError.host_group_differs("web", "db"))), "host_group_differs")
-    assert_equal(token_of(approve_refusal_of(ApproveError.of_nonce(MacNonceRefusal.used()))), "store_failed")
+    assert_equal(token_of(approve_refusal_of(ApproveError.of_nonce(MacNonceRefusal(MacNonceRefusal.USED)))), "store_failed")
     assert_equal(token_of(approve_refusal_of(ApproveError.of_store(EnrollStoreError.io("memory/serial", "gone")))), "store_failed")
 
 

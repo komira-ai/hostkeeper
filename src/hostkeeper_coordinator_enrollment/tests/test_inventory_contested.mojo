@@ -27,7 +27,7 @@ from hostkeeper_enrollment.testing import NOW, HostKey
 from hostkeeper_proto.agent import Claims, EnrollState
 from hostkeeper_proto.enrollment import InventoryMatch, ListPendingRequest, ListPendingResponse, PendingEnrollment, RejectRequest
 
-from hostkeeper_coordinator_enrollment.approve import ApproveInput, approve, token_of
+from hostkeeper_coordinator_enrollment.approve import ApproveInput, Refused, approve, token_of
 from hostkeeper_coordinator_enrollment.pending_list import list_pending
 from hostkeeper_coordinator_enrollment.reject import reject
 from hostkeeper_coordinator_enrollment.testing import LONG_BEFORE, Rig, approval, enroll_request, mac_request
@@ -108,6 +108,13 @@ def _reject(mut rig: Rig[MemoryRecords], key: HostKey) raises:
 
 def _page(mut rig: Rig[MemoryRecords], limit: UInt32, page_token: String) raises -> ListPendingResponse:
     return list_pending(rig.enrollment, ListPendingRequest(limit, page_token, False), rig.ops.records(), rig.clock.now_unix())
+
+
+def _page_of(
+    mut rig: Rig[MemoryRecords], limit: UInt32, page_token: String, records: List[InventoryRecord]
+) raises Refused -> ListPendingResponse:
+    """`_page` over `records` already read, so that only a refusal can be raised."""
+    return list_pending(rig.enrollment, ListPendingRequest(limit, page_token, False), records, rig.clock.now_unix())
 
 
 def _shown(mut rig: Rig[MemoryRecords], key: HostKey) raises -> PendingEnrollment:
@@ -381,8 +388,9 @@ def test_a_contest_the_store_cannot_read_is_store_failed() raises:
     for n in range(1, operations + 1):
         records.fail_at(records.count() + n)
         var token = String("listed")
+        var held_records = rig.ops.records()
         try:
-            _ = _page(rig, 0, "")
+            _ = _page_of(rig, 0, "", held_records)
         except refusal:
             token = token_of(refusal)
         assert_equal(token, "store_failed", String("operation ") + String(n))

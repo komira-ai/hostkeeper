@@ -300,7 +300,7 @@ def test_one_request_is_approved_once(server: TestServer) raises:
     assert_equal(refused, "not_pending: the request is Approved")
     assert_equal(rig.answer[].ran, 1)
     assert_true(rig.answer[].ok, rig.answer[].text)
-    var view = rig.a.request(id, NOW).value()
+    var view = rig.a.request(id, NOW).value().copy()
     assert_equal(view.state, "approved")
     assert_equal(view.host_id.value().as_str(), "web-2")
     assert_true(Bool(rig.a.enrolled_host(HostId.parse("web-2"))), "the other's host is enrolled")

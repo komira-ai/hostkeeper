@@ -14,7 +14,7 @@
 # Re-expressed: a store "opened again over the same files" is a second store over a copy of the records handle; "touches no
 # file" is `MemoryRecords.count()` (every call to the records is counted) not moving; the failure of the third file-system
 # operation (lock, read, write) is `MemoryRecords.fail_at` at the third operation (lock, host, commit); "no host file is
-# made" is `MemoryRecords.host` answering none.
+# made" is the records' `host` read answering none.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -442,7 +442,7 @@ def test_a_host_never_approved_or_denied_has_no_group_to_read_or_write() raises:
         try:
             _ = set_membership(store, host, "web", _not_moving())
         except e:
-            refused = Optional[EnrollStoreError](e)
+            refused = Optional[EnrollStoreError](e^)
         assert_true(Bool(refused), name)
         assert_equal(refused.value().kind, EnrollStoreError.NO_HOST, name)
         assert_equal(String(refused.value()), "no host " + name + " was approved", name)

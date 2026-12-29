@@ -12,7 +12,8 @@
 # (`every_error_says_what_failed`, the store, post, approve, issue, poll and sign half) and
 # tests/store.rs (`every_refusal_names_its_token`). The five files under
 # `fixtures/v1/` (one message each, encoded by prost at schema 1 and checked in) are
-# decoded with komira's `decode_proto`, re-encoded (they must come back byte for byte),
+# decoded with komira's `decode_proto`, re-encoded (they must come back with every field and value, komira's encoder adding only
+# fields at their defaults, which prost leaves out),
 # written into `MemoryRecords` as the records the next release finds, and read through
 # `EnrollmentStore`; the CSR they were made for gives the request id. A "file" is a
 # record: "a file with an extra field" is the same bytes with a field appended, which
@@ -65,6 +66,7 @@ from hostkeeper_enrollment.testing import (
     host_id,
 )
 from hostkeeper_enrollment_store.store import (
+    Claims,
     Deny,
     DenyState,
     Host,
@@ -178,6 +180,93 @@ def _assert_fixtures_read(mut store: Store, ca: Ca[SettableClock]) raises:
     assert_equal(len(store.pending(NOW)), 0)
 
 
+def _varint(bytes: List[UInt8], mut at: Int) -> Optional[UInt64]:
+    """The varint at `at` (advanced past it), or none when the bytes end inside it or it runs past ten bytes."""
+    var value: UInt64 = 0
+    var shift: UInt64 = 0
+    while at < len(bytes) and shift < 70:
+        var byte = bytes[at]
+        at += 1
+        value |= UInt64(byte & 0x7F) << shift
+        if byte < 0x80:
+            return value
+        shift += 7
+    return None
+
+
+def _put_varint(mut out: List[UInt8], value: UInt64):
+    var rest = value
+    while rest >= 0x80:
+        out.append(UInt8(rest & 0x7F) | 0x80)
+        rest >>= 7
+    out.append(UInt8(rest))
+
+
+def _without_defaults(bytes: List[UInt8]) -> Optional[List[UInt8]]:
+    """`bytes` read as protobuf wire records and written again without the records that hold a default (a varint 0, a
+    fixed field of zeros, an empty length-delimited field); a length-delimited payload that itself reads as records is
+    treated the same way, so a nested message compares like the outer one. None when `bytes` is not a sequence of wire
+    records (a string or a byte field's contents, kept as they are by the caller)."""
+    var out = List[UInt8]()
+    var at = 0
+    while at < len(bytes):
+        var key = _varint(bytes, at)
+        if not key or key.value() >> 3 == 0:
+            return None
+        var wire = key.value() & 7
+        var start = at
+        if wire == 0:
+            var value = _varint(bytes, at)
+            if not value:
+                return None
+            if value.value() != 0:
+                _put_varint(out, key.value())
+                out.extend(bytes[start:at])
+        elif wire == 1 or wire == 5:
+            var width = 8 if wire == 1 else 4
+            if at + width > len(bytes):
+                return None
+            at += width
+            var zero = True
+            for k in range(start, at):
+                if bytes[k] != 0:
+                    zero = False
+            if not zero:
+                _put_varint(out, key.value())
+                out.extend(bytes[start:at])
+        elif wire == 2:
+            var length = _varint(bytes, at)
+            if not length or UInt64(len(bytes) - at) < length.value():
+                return None
+            var end = at + Int(length.value())
+            var payload = List[UInt8](bytes[at:end])
+            at = end
+            if len(payload) == 0:
+                continue
+            var nested = _without_defaults(payload)
+            if nested and len(nested.value()) > 0:
+                payload = nested.value().copy()
+            _put_varint(out, key.value())
+            _put_varint(out, UInt64(len(payload)))
+            out.extend(payload^)
+        else:
+            return None
+    return out^
+
+
+def _assert_same_fields(bytes: List[UInt8], once: List[UInt8], again: List[UInt8]) raises:
+    """`once` is what `bytes` decodes to, encoded; `again` is `once` decoded and encoded. komira's binary encoder writes a
+    field at its default (an empty string, a zero) that the Rust writer leaves out, so `once` is compared with `bytes`
+    without those records: every field of the file is written back with its value, in its place, and nothing else is
+    added; and the encoding is stable."""
+    var written = _without_defaults(bytes)
+    var read = _without_defaults(once)
+    assert_true(Bool(written), "the file is protobuf wire records")
+    assert_true(Bool(read), "the re-encoding is protobuf wire records")
+    assert_equal(read.value(), written.value(), "every field comes back with its value")
+    assert_equal(again, once)
+
+
 def _request_error(mut store: Store, id: KeyHash) raises -> EnrollStoreError:
     var caught = Optional[EnrollStoreError]()
     try:
@@ -237,8 +326,8 @@ def _serial_error(mut store: Store) raises -> EnrollStoreError:
 
 
 # Proves: a file of each message written as schema 1 by the release before (checked in,
-# encoded independently of this package's encoder) decodes and re-encodes to the same
-# bytes, and is read back field by field through the store: the issued request with its
+# encoded independently of this package's encoder) decodes and re-encodes with every field
+# and value (and only defaults added), and is read back field by field through the store: the issued request with its
 # claims (a release before the BMC claim reads it as none), image, post time, round and
 # host id, the certificate bytes with serial 2 and its end, the duplicate mark of the
 # host, its key allowed to renew, the retiring deny row, the next serial 3 and an empty
@@ -246,15 +335,20 @@ def _serial_error(mut store: Store) raises -> EnrollStoreError:
 # Catches: a change to a store message that the next release cannot read.
 def test_a_store_file_written_by_this_release_reads_in_the_next() raises:
     var bytes = _read("request.pb")
-    assert_equal(encode_proto(decode_proto[Request](bytes.copy())), bytes)
+    var once_Request = encode_proto(decode_proto[Request](bytes.copy()))
+    _assert_same_fields(bytes, once_Request, encode_proto(decode_proto[Request](once_Request.copy())))
     bytes = _read("issued.pb")
-    assert_equal(encode_proto(decode_proto[Issued](bytes.copy())), bytes)
+    var once_Issued = encode_proto(decode_proto[Issued](bytes.copy()))
+    _assert_same_fields(bytes, once_Issued, encode_proto(decode_proto[Issued](once_Issued.copy())))
     bytes = _read("host.pb")
-    assert_equal(encode_proto(decode_proto[Host](bytes.copy())), bytes)
+    var once_Host = encode_proto(decode_proto[Host](bytes.copy()))
+    _assert_same_fields(bytes, once_Host, encode_proto(decode_proto[Host](once_Host.copy())))
     bytes = _read("deny.pb")
-    assert_equal(encode_proto(decode_proto[Deny](bytes.copy())), bytes)
+    var once_Deny = encode_proto(decode_proto[Deny](bytes.copy()))
+    _assert_same_fields(bytes, once_Deny, encode_proto(decode_proto[Deny](once_Deny.copy())))
     bytes = _read("serial.pb")
-    assert_equal(encode_proto(decode_proto[SerialCounter](bytes.copy())), bytes)
+    var once_SerialCounter = encode_proto(decode_proto[SerialCounter](bytes.copy()))
+    _assert_same_fields(bytes, once_SerialCounter, encode_proto(decode_proto[SerialCounter](once_SerialCounter.copy())))
     # The request names the id of the fixture CSR's key.
     assert_equal(decode_proto[Request](_read("request.pb")).request_id, _fixture_id().as_bytes())
     var clock = SettableClock(NOW)

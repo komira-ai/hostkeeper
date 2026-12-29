@@ -251,10 +251,17 @@ def test_a_call_decodes_its_message_within_the_limit() raises:
     var enrollment = _built(SettableClock(NOW))
     var none = Optional[List[UInt8]]()
 
+    # The binary encoder writes every singular field, even at its default: an empty Enroll is four empty fields (csr_der,
+    # image, renewal_of, mac_nonce), two bytes each. A body of no bytes at all is the same message.
     var empty = encode_proto(_empty_enroll())
-    assert_equal(len(empty), 0)
+    var base = len(empty)
+    assert_equal(base, 8)
     assert_equal(
         _call_refusal(enrollment, Method.ENROLL, empty, none.copy()),
+        _refusal(CoordinatorRefusal.COORDINATOR_REFUSAL_BAD_CSR),
+    )
+    assert_equal(
+        _call_refusal(enrollment, Method.ENROLL, List[UInt8](), none.copy()),
         _refusal(CoordinatorRefusal.COORDINATOR_REFUSAL_BAD_CSR),
     )
 
@@ -266,9 +273,10 @@ def test_a_call_decodes_its_message_within_the_limit() raises:
         RpcError.malformed(),
     )
 
-    # An image of 8189 bytes is a message of 1 (tag) + 2 (length) + 8189 = MAX_MESSAGE_BYTES bytes.
+    # An image of N bytes replaces the empty image field (2 bytes) by 1 (tag) + 2 (length) + N bytes, so a message of
+    # MAX_MESSAGE_BYTES holds an image of MAX_MESSAGE_BYTES - base - 1 bytes.
     var at_limit_request = _empty_enroll()
-    at_limit_request.image = _repeat("i", MAX_MESSAGE_BYTES - 3)
+    at_limit_request.image = _repeat("i", MAX_MESSAGE_BYTES - base - 1)
     var at_limit = encode_proto(at_limit_request)
     assert_equal(len(at_limit), MAX_MESSAGE_BYTES)
     assert_equal(
@@ -276,7 +284,7 @@ def test_a_call_decodes_its_message_within_the_limit() raises:
         _refusal(CoordinatorRefusal.COORDINATOR_REFUSAL_BAD_CSR),
     )
     var large_request = _empty_enroll()
-    large_request.image = _repeat("i", MAX_MESSAGE_BYTES - 2)
+    large_request.image = _repeat("i", MAX_MESSAGE_BYTES - base)
     var large = encode_proto(large_request)
     assert_equal(len(large), MAX_MESSAGE_BYTES + 1)
     assert_equal(
@@ -546,8 +554,9 @@ def test_a_full_pending_queue_refuses_a_new_request_and_keeps_the_waiting_one() 
     assert_equal(answer.state.number(), EnrollState.ENROLL_STATE_PENDING)
 
     var caught = Optional[RpcError]()
+    var request = enroll_request(second, "machine-2")
     try:
-        _ = enrollment.enroll(enroll_request(second, "machine-2"))
+        _ = enrollment.enroll(request)
     except e:
         caught = Optional[RpcError](e)
     assert_true(Bool(caught))

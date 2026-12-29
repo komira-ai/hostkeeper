@@ -203,7 +203,7 @@ def test_enrollment_lifecycle_is_audited() raises:
     for i in range(before, len(entries)):
         var reason = entries[i].reason.value()
         for s in range(len(secrets)):
-            assert_false(String(secrets[s][:32]) in reason, reason)
+            assert_false(String(secrets[s][byte=:32]) in reason, reason)
 
 
 # Proves: a renewal request of an enrolled host (`renewal_of`) is audited naming the host, in the next round (`round 1`); a request

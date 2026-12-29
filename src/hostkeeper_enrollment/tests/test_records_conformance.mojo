@@ -180,7 +180,7 @@ def _try_approve(mut store: Store, id: KeyHash, host: String, replace: Bool) rai
     try:
         _ = approve(store, id, id, decision(host, replace), NOW)
     except e:
-        return Optional[ApproveError](e)
+        return Optional[ApproveError](e^)
     return Optional[ApproveError]()
 
 
@@ -248,7 +248,7 @@ def _call_fails(mut store: Store, call: String, host: HostId) raises -> Optional
         else:
             _ = retire(store, host)
     except e:
-        return Optional[EnrollStoreError](e)
+        return Optional[EnrollStoreError](e^)
     return Optional[EnrollStoreError]()
 
 

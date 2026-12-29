@@ -143,8 +143,9 @@ def _same(got: List[String], want: List[String], why: String) raises:
 
 def _list_refusal(mut rig: Rig[MemoryRecords], limit: UInt32, token: String) raises -> String:
     """The token the list is refused with, or `listed`."""
+    var records = rig.ops.records()
     try:
-        _ = _page(rig, limit, token, False)
+        _ = list_pending(rig.enrollment, ListPendingRequest(limit, token, False), records, rig.clock.now_unix())
     except refusal:
         return token_of(refusal)
     return String("listed")
@@ -400,8 +401,9 @@ def test_a_rejected_request_leaves_the_queue_its_key_is_refused_and_it_is_audite
     assert_equal(polled.state.value, PollState.POLL_STATE_DENIED)
     assert_equal(len(polled.certificate_der), 0)
     var refused = String("approved")
+    var again_input = approval(key, "s1")
     try:
-        _ = approve(rig.enrollment, approval(key, "s1"), _none(), "operator")
+        _ = approve(rig.enrollment, again_input, _none(), "operator")
     except refusal:
         refused = token_of(refusal)
     assert_equal(refused, "not_pending")
@@ -475,8 +477,9 @@ def test_reject_refuses_what_it_cannot_reject_and_changes_nothing() raises:
 
     records.fail_at(records.count() + 1)
     var failed = String("rejected")
+    var failing = RejectRequest(key.key_hash().to_hex(), "")
     try:
-        _ = reject(rig.enrollment, RejectRequest(key.key_hash().to_hex(), ""), "operator")
+        _ = reject(rig.enrollment, failing, "operator")
     except refusal:
         failed = token_of(refusal)
     assert_equal(failed, "store_failed")
@@ -573,8 +576,9 @@ def test_an_approval_after_expiry_is_refused() raises:
     var before = len(rig.ops.entries())
 
     var refused = String("approved")
+    var again_input = approval(key, "s1")
     try:
-        _ = approve(rig.enrollment, approval(key, "s1"), _none(), "operator")
+        _ = approve(rig.enrollment, again_input, _none(), "operator")
     except refusal:
         refused = token_of(refusal)
 

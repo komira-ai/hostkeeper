@@ -262,7 +262,7 @@ def test_what_a_host_runs_is_a_row_of_its_own_table_written_on_change_and_delete
     assert_equal(second[0].services[0].version, "1.1")
 
     var again = _enrollment(store)
-    var read = again.enrolled_host(id).value()
+    var read = again.enrolled_host(id).value().copy()
     assert_equal(read.running.value().services[0].version, "1.1")
     assert_equal(read.running_unix.value(), NOW + 120)
     var loaded = _commits(server, db)
@@ -342,8 +342,9 @@ def test_the_release_before_starts_on_a_database_with_0006_and_this_one_on_its(s
 
     var runner = MigrateSession(Dial.of(_dsn(server, db), TIMEOUTS).connect(StatementCount(), False))
     var ran = String()
+    var before_set = checked(_prefix(5))
     try:
-        _ = apply(runner, checked(_prefix(5)))
+        _ = apply(runner, before_set)
     except error:
         ran = String(error)
     var closing = runner^.into_session()
@@ -351,7 +352,7 @@ def test_the_release_before_starts_on_a_database_with_0006_and_this_one_on_its(s
     assert_equal(ran, "the database's schema is newer than this coordinator (migration 8, host_groups)")
 
     var again = _start(server, db, "this release again")
-    var reread = _enrollment(again.store).enrolled_host(id).value()
+    var reread = _enrollment(again.store).enrolled_host(id).value().copy()
     assert_equal(reread.running.value().services[0].version, "1.0")
     assert_equal(reread.running_unix.value(), NOW + 60)
     again.store.stop()
@@ -383,12 +384,12 @@ def test_the_release_before_starts_on_a_database_with_0006_and_this_one_on_its(s
     var started = _start(server, "run_older", "this release")
     var older_store = _enrollment(started.store)
     _approve(older_store, "web-1", "m-1", False)
-    var read = older_store.enrolled_host(id).value()
+    var read = older_store.enrolled_host(id).value().copy()
     assert_false(Bool(read.running))
     assert_false(Bool(read.running_unix))
     started.store.stop()
     assert_equal(
-        _joined(server.column("run_older", "SELECT version::text FROM hostkeeper.schema_version ORDER BY version")),
+        _joined(server.column("run_older", "SELECT version::text AS shown FROM hostkeeper.schema_version ORDER BY version")),
         _range(1, NEWEST),
     )
 
@@ -425,7 +426,7 @@ def test_the_first_serving_heartbeat_is_written_once_into_the_hosts_row(server: 
     assert_equal(_one(server, db, row), "web-1|" + String(NOW + 50) + "|" + String(NOW + 60))
 
     var again = _enrollment(store)
-    assert_equal(again.enrolled_host(id).value().first_serving_unix.value(), NOW + 60, "read back from the column")
+    assert_equal(again.enrolled_host(id).value().copy().first_serving_unix.value(), NOW + 60, "read back from the column")
     var loaded = _commits(server, db)
     note_serving(again, id, NOW + 120)
     assert_equal(_commits(server, db), loaded, "a store made again writes nothing")

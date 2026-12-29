@@ -80,7 +80,7 @@ struct ApproveHook(Interleave, Copyable, Movable):
     def run(mut self) raises EnrollStoreError:
         var store = Plain(self.records.copy())
         try:
-            if len(self.approver) == 0:
+            if self.approver.byte_length() == 0:
                 _ = approve(store, self.id, self.id, decision(self.host, False), NOW)
             else:
                 var record = ApprovalRecord(
@@ -246,7 +246,7 @@ def _approve_error[R: Records](mut store: EnrollmentStore[R], id: KeyHash, host:
     try:
         _ = approve(store, id, id, decision(host, False), NOW)
     except e:
-        return e
+        return e^
     raise Error("approved, expected a refusal")
 
 
@@ -257,7 +257,7 @@ def _recorded_error[
     try:
         _ = approve_recorded(store, id, id, decision(host, False), record^)
     except e:
-        return e
+        return e^
     raise Error("approved, expected a refusal")
 
 
@@ -265,7 +265,7 @@ def _reject_error[R: Records](mut store: EnrollmentStore[R], id: KeyHash) raises
     try:
         _ = reject(store, id, NOW)
     except e:
-        return e
+        return e^
     raise Error("rejected, expected a refusal")
 
 
@@ -273,7 +273,7 @@ def _group_error[R: Records](mut store: EnrollmentStore[R], host: String, group:
     try:
         _ = set_membership(store, host_id(host), group, Optional[String]())
     except e:
-        return e
+        return e^
     raise Error("moved, expected a refusal")
 
 

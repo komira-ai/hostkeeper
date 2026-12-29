@@ -106,7 +106,7 @@ def _by_nonce[
         var record = ApprovalRecord(String(BY), at, String(WHY), nonce.copy(), since.copy())
         _ = approve_recorded(store, id, id, decision(host, False), record^)
     except e:
-        return Optional[ApproveError](e)
+        return Optional[ApproveError](e^)
     return Optional[ApproveError]()
 
 
@@ -264,6 +264,11 @@ def test_a_nonce_without_a_request_id_is_judged_as_before() raises:
     var written = encode_proto(store.records.mac_nonce(new).value())
     var before = MacNonce(UInt32(1), new.as_bytes(), String(SERIAL), NOW, List[UInt8](), List[UInt8]())
     var expected = encode_proto(before)
+    # komira's binary encoder writes the empty field 6 (tag 0x32, length 0) that the release before did not know; take it off.
+    assert_equal(expected[len(expected) - 2], UInt8(0x32))
+    assert_equal(expected[len(expected) - 1], UInt8(0))
+    _ = expected.pop()
+    _ = expected.pop()
     # The added field, field 6, holds the request id and nothing else was added.
     expected.append(0x32)
     expected.append(0x20)

@@ -413,9 +413,13 @@ def test_the_host_record_is_compatible_with_the_release_before_in_both_direction
     for _ in range(32):
         seven.append(7)
     _field_bytes(before, 3, seven)
+    # The binary encoder writes the fields that hold their default (machine id, duplicate, host group) too.
+    _field_bytes(before, 4, List[UInt8]())
     _field_bytes(before, 5, _bytes("web"))
+    _field_varint(before, 7, 0)
     _field_varint(before, 9, NOW)
-    var read = decode_proto[Host](before)
+    _field_bytes(before, 11, List[UInt8]())
+    var read = decode_proto[Host](before.copy())
     assert_false(Bool(read.running))
     assert_true(Bool(read.first_serving_unix))
     assert_equal(read.first_serving_unix.value(), NOW)
@@ -483,7 +487,7 @@ def test_the_running_service_record_is_compatible_with_the_release_before_in_bot
     _field_bytes(before, 1, _bytes("web"))
     _field_bytes(before, 2, _bytes("1.0"))
     _field_bytes(before, 3, _bytes("deb"))
-    var read = decode_proto[RunningService](before)
+    var read = decode_proto[RunningService](before.copy())
     assert_false(Bool(read.updating))
     assert_equal(read.version, "1.0")
 
@@ -620,7 +624,7 @@ def test_the_running_record_is_compatible_with_the_release_before_in_both_direct
     _field_bytes(before, 1, _bytes("hostkeeper"))
     _field_bytes(before, 2, _bytes("0.2.0"))
     _field_varint(before, 4, NOW)
-    var read = decode_proto[Running](before)
+    var read = decode_proto[Running](before.copy())
     assert_false(Bool(read.bmc))
     assert_equal(read.at_unix, NOW)
 
