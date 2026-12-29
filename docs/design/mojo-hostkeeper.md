@@ -11,8 +11,11 @@ settled"), step H17's packages (`src/hostkeeper_placed`, `src/hostkeeper_package
 section 4, "What step H17 settled"), step H19's packages (`src/hostkeeper_observe` and `src/hostkeeper_openrc`, section
 4, "What step H19 settled"), step H28's package and program (`src/hostkeeper_hk` and the test-only
 `src/hostkeeper_hk_e2e`, section 4, "What step H28 settled"), step H6's package (`src/hostkeeper_decide`, section 4,
-"What step H6 settled") and step H8's packages (`src/hostkeeper_coordinator_store` and the test-only
-`src/hostkeeper_testdb`, section 4, "What step H8 settled"); nothing else on this page is built.** The owner approved
+"What step H6 settled"), step H8's packages (`src/hostkeeper_coordinator_store` and the test-only
+`src/hostkeeper_testdb`, section 4, "What step H8 settled") and step H10's (`src/hostkeeper_coordinator_enrollment`,
+the enrollment store in `src/hostkeeper_enrollment` with its generated records `src/hostkeeper_enrollment_store`, and
+`PgRecords` in `src/hostkeeper_coordinator_store`, section 4, "What step H10 settled"); nothing else
+on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
 switches. Until then the Rust tree gets its normal work, and the Mojo port follows
@@ -731,6 +734,26 @@ are in each module's header: the observer's ports are type parameters, the runne
 kills the process group at the deadline and refuses an emptied environment), the health dial is IPv4 alone until K55,
 and the launcher reads both streams in the loop that watches the step. `Captured` and `StepLog` are `hostkeeper_steps`'
 module `step_log`.
+
+**What step H10 settled.** `src/hostkeeper_enrollment` gains the `enroll` module of `crates/hostkeeper-enrollment` as it
+is on main: the enrollment store over its records (the `Records` port, the in-memory records with injected failures and
+interleaved writers, the records' conformance suite, and the store's operations: post, approve, issue, poll, reject,
+expire, deny, the MAC nonces and what a host runs). The store's records are the messages of the crate's `store.proto`,
+generated into `src/hostkeeper_enrollment_store`. The file records are not ported (Decision D5): the in-memory records
+take the failures the Rust tests inject through a file system. `src/hostkeeper_coordinator_store` gains `PgRecords`, the
+records on the coordinator's Postgres tables, with the same locks, re-reads and race answer as the Rust. The new package
+`src/hostkeeper_coordinator_enrollment` ports the `enrollment` module of `crates/hostkeeper-coordinator`: the agent's
+`Enroll`, `Poll` and `Renew` (a call takes the message bytes and the peer's certificate, if any), the operator's approve,
+approve by inventory record, pending list, reject and expiry, the nonces and the server certificate's renewal decision
+(bytes in, bytes out). The ops store and the host groups come with later steps, so the package takes the ops it needs
+through a port with an in-memory implementation, and an approval takes the held groups as an argument. The operator
+service that wires enrollment into the coordinator (`operator_enrollment.rs`) is not ported: it needs the coordinator.
+komira's certificate template has no IP address name, so the server certificate names DNS names only. komira's binary
+protobuf encoder writes a field at its default where prost leaves it out; the two read each other's bytes, and the tests
+compare records without those fields. A golden file of rows
+(`crates/hostkeeper-coordinator/tests/fixtures/enrollment_rows/rows.sql`), written by the Rust coordinator for a host it
+enrolled, approved and certified, is loaded into a test database, and the host renews against the Mojo coordinator; the Rust test holds the same rows and renews
+against the Rust one.
 
 ## 5. The formats and the switch
 

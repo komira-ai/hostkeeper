@@ -14,6 +14,7 @@ cargo_package(
     stamp_rustc_env = {"HOSTKEEPER_BUILD_COMMIT": ":build_commit"},
     extra_srcs = [
         "tests/fixtures/audit",
+        "tests/fixtures/enrollment_rows",
         "tests/fixtures/postgres_rows",
         "tests/fixtures/recorded",
         "tests/fixtures/xcode",
@@ -24,6 +25,7 @@ cargo_package(
         "//:docs/gateway.md",
         "//:packaging/container/Dockerfile",
         "//:packaging/coordinator/serve.toml.template",
+        "//crates/hostkeeper-enrollment:tests/fixtures/ca",
         "//crates/hostkeeper-ui-tests:tests/fixtures/alerts_list.json",
         "//crates/hostkeeper-ui-tests:tests/fixtures/hosts_list.json",
         "//crates/xtask:tests/workflows/yaml.rs",
@@ -78,4 +80,14 @@ export_file(
     src = "tests/fixtures/postgres_rows/rows.sql",
     mode = "reference",
     visibility = ["//src/hostkeeper_coordinator_store:"],
+)
+
+# The golden rows of the enrollment tables, with the host key and CSR they were made from, which the Mojo package
+# src/hostkeeper_coordinator_enrollment reads in a test (`test_data`): the rows the Rust coordinator writes when it enrolls
+# one host, so that a host it enrolled renews against the Mojo one and the Mojo one writes the same rows.
+export_file(
+    name = "tests/fixtures/enrollment_rows",
+    src = "tests/fixtures/enrollment_rows",
+    mode = "reference",
+    visibility = ["//src/hostkeeper_coordinator_enrollment:"],
 )

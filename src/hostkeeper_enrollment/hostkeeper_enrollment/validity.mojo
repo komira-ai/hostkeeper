@@ -31,10 +31,7 @@ struct SystemClock(Copyable, Movable, UnixClock):
         pass
 
     def now_unix(self) -> UInt64:
-        var ms = now_unix_ms()
-        if ms < 0:
-            return 0
-        return UInt64(ms) // 1000
+        return UInt64(max(now_unix_ms(), 0)) // 1000
 
 
 @fieldwise_init

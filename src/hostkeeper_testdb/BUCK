@@ -28,7 +28,10 @@ unpacked_postgres(
     archive = ":postgres.tar.gz",
     sha256 = _SHA256,
     size_bytes = _SIZE,
-    visibility = ["//src/hostkeeper_coordinator_store:"],
+    visibility = [
+        "//src/hostkeeper_coordinator_enrollment:",
+        "//src/hostkeeper_coordinator_store:",
+    ],
 )
 
 mojo_library(
@@ -92,6 +95,7 @@ mojo_library(
     ],
     visibility = [
         "//:mojo",
+        "//src/hostkeeper_coordinator_enrollment:",
         "//src/hostkeeper_coordinator_store:",
     ],
 )
