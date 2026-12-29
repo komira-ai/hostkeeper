@@ -1,0 +1,338 @@
+# =============================================================================
+# fake.mojo -- the in-memory Backend: a durable copy of what was committed, kept in memory.
+# =============================================================================
+#
+# The port of crates/hostkeeper-coordinator/src/store/fake.rs. It is what a coordinator built without files keeps its
+# state in, and the backend of the in-process tests, which tell it which commits to refuse (`Fake.refuse`) in place of a
+# file system that fails. Copies of a `Fake` share the copy it keeps: a store opened again over a copy is a coordinator
+# started again on what the first one committed (the Rust `Clone` of an `Arc<Mutex<Durable>>`).
+#
+# Differences from the Rust. (1) The Rust `refuse` takes a closure that is asked of every commit (`FnMut(&Commit) ->
+# Option<BackendError>`); Mojo has no closure that a struct can keep, so `refuse` takes the error every commit is
+# refused with (`fail` is `refuse(store_failure())`), which is every use the conformance suite and the store tests make
+# of it but one: a test that has to observe each refused commit (the pending-marker test of the operations store)
+# is that store's, and is ported with it. (2) `seed_komira` (a registry entry for the tests of the repositories' sets)
+# is not ported: nothing but those sets' tests calls it. (3) The Rust `Mutex` is komira's `SpinMutex` behind an
+# `ArcPointer`, unlocked on every path. (4) The `cfg(test)` switches (`refuse`, `health`) are always compiled, as Mojo
+# has no such configuration.
+# =============================================================================
+
+from std.memory import ArcPointer
+
+from sync import SpinMutex
+
+from hostkeeper_coordinator_store.accounts import Accounts
+from hostkeeper_coordinator_store.audit import AuditLine, Logged, Query
+from hostkeeper_coordinator_store.backend import (
+    Backend,
+    Health,
+    Loaded,
+    LoggedVisitor,
+    SpentId,
+    default_begin,
+    default_claim_stage,
+    default_decide,
+    default_epoch,
+    default_keep_beat,
+    default_reload,
+    default_revive,
+    default_stale,
+    default_take_landings,
+)
+from hostkeeper_coordinator_store.beat import HostBeat
+from hostkeeper_coordinator_store.commit import Commit, Landing
+from hostkeeper_coordinator_store.decision import NoDecision, Opened, StageClaim
+from hostkeeper_coordinator_store.desired import Held as DesiredHeld
+from hostkeeper_coordinator_store.edit import Edit, Fresh, NoTxn, Part, Scope
+from hostkeeper_coordinator_store.errors import IoError, OpsError, StoreError
+from hostkeeper_coordinator_store.errors_backend import BackendError
+from hostkeeper_coordinator_store.layout import Layout
+from hostkeeper_coordinator_store.ops_state import OpsState
+from hostkeeper_coordinator_store.ordered import OrderedMap
+from hostkeeper_coordinator_store.verdicts import Held as VerdictsHeld
+
+
+def store_failure() -> BackendError:
+    """The error of a store that cannot write: what a full disk or a lost database answers, refused `store_failed`."""
+    return BackendError.of_ops(
+        OpsError.io(StoreError.io(String("fake"), IoError.other(String("the fake refuses this commit"))))
+    )
+
+
+def audit_failure() -> BackendError:
+    """The error of a commit whose audit line cannot be kept, refused `audit_unavailable`."""
+    return BackendError.of_ops(
+        OpsError.audit_unavailable(IoError.other(String("the fake refuses this commit's audit")))
+    )
+
+
+struct _Durable(Movable):
+    """What was committed, and what a test switched."""
+
+    var mutex: SpinMutex
+    var desired: DesiredHeld
+    var ops: OpsState
+    var verdicts: VerdictsHeld
+    var accounts: Accounts
+    var layout: Layout
+    var audit: List[AuditLine]
+    var spent: OrderedMap[UInt64]
+    var commits: UInt64
+    var keeps_records: Bool
+    """Whether it keeps write records, as the Postgres store does: never outside the tests."""
+    var refusal: Optional[BackendError]
+    """The error every commit is refused with, once a test set one."""
+    var health: Optional[Health]
+    """The health a test set (`Fake.set_health`); up otherwise."""
+
+    def __init__(out self):
+        self.mutex = SpinMutex()
+        self.desired = DesiredHeld()
+        self.ops = OpsState()
+        self.verdicts = VerdictsHeld()
+        self.accounts = Accounts()
+        self.layout = Layout()
+        self.audit = List[AuditLine]()
+        self.spent = OrderedMap[UInt64]()
+        self.commits = 0
+        self.keeps_records = False
+        self.refusal = Optional[BackendError]()
+        self.health = Optional[Health]()
+
+
+struct Fake(Backend, Copyable):
+    """The in-memory backend. A copy shares what the original holds, so a copy is the fake started again."""
+
+    comptime Txn = NoTxn
+    comptime Deciding = NoDecision
+
+    var _durable: ArcPointer[_Durable]
+
+    def __init__(out self):
+        """A fake that holds nothing."""
+        self._durable = ArcPointer[_Durable](_Durable())
+
+    @staticmethod
+    def holding(var ops: OpsState) -> Self:
+        """A fake that holds `ops` as committed."""
+        var fake = Self()
+        fake._durable[].ops = ops^
+        return fake^
+
+    @staticmethod
+    def holding_desired(var held: DesiredHeld) -> Self:
+        """A fake that holds `held` as the committed desired state."""
+        var fake = Self()
+        fake._durable[].desired = held^
+        return fake^
+
+    @staticmethod
+    def keeping_records() -> Self:
+        """A fake that holds nothing and keeps write records (`Backend.keeps_write_records`), as the Postgres store does."""
+        var fake = Self()
+        fake._durable[].keeps_records = True
+        return fake^
+
+    # ---- what a test switches and reads ----------------------------------------------------------
+
+    def refuse(self, var why: BackendError):
+        """From now on, every commit is refused with `why`, and nothing of it is kept."""
+        self._durable[].mutex.lock()
+        self._durable[].refusal = Optional[BackendError](why^)
+        self._durable[].mutex.unlock()
+
+    def fail(self):
+        """From now on, every commit is refused as a store that cannot write (`store_failure`)."""
+        self.refuse(store_failure())
+
+    def heal(self):
+        """From now on, every commit is taken again."""
+        self._durable[].mutex.lock()
+        self._durable[].refusal = Optional[BackendError]()
+        self._durable[].mutex.unlock()
+
+    def set_health(self, health: Health):
+        """From now on, the fake answers `health` as its health, as a store whose link is lost does; it still takes commits."""
+        self._durable[].mutex.lock()
+        self._durable[].health = Optional[Health](health)
+        self._durable[].mutex.unlock()
+
+    def commits(self) -> UInt64:
+        """How many commits were taken (a spend counts as one)."""
+        self._durable[].mutex.lock()
+        var n = self._durable[].commits
+        self._durable[].mutex.unlock()
+        return n
+
+    def ops(self) -> OpsState:
+        """The operations state committed."""
+        self._durable[].mutex.lock()
+        var out = self._durable[].ops.copy()
+        self._durable[].mutex.unlock()
+        return out^
+
+    def desired(self) -> DesiredHeld:
+        """The desired state committed."""
+        self._durable[].mutex.lock()
+        var out = self._durable[].desired.copy()
+        self._durable[].mutex.unlock()
+        return out^
+
+    def verdicts(self) -> VerdictsHeld:
+        """The verdicts committed."""
+        self._durable[].mutex.lock()
+        var out = self._durable[].verdicts.copy()
+        self._durable[].mutex.unlock()
+        return out^
+
+    def accounts(self) -> Accounts:
+        """The accounts committed."""
+        self._durable[].mutex.lock()
+        var out = self._durable[].accounts.copy()
+        self._durable[].mutex.unlock()
+        return out^
+
+    def layout(self) -> Layout:
+        """The layout committed."""
+        self._durable[].mutex.lock()
+        var out = self._durable[].layout.copy()
+        self._durable[].mutex.unlock()
+        return out^
+
+    def audit(self) -> List[AuditLine]:
+        """Every audit line committed, in order."""
+        self._durable[].mutex.lock()
+        var out = self._durable[].audit.copy()
+        self._durable[].mutex.unlock()
+        return out^
+
+    # ---- the Backend -----------------------------------------------------------------------------
+
+    def load(self) raises BackendError -> Loaded:
+        self._durable[].mutex.lock()
+        var loaded = Loaded()
+        loaded.desired = self._durable[].desired.copy()
+        loaded.ops = self._durable[].ops.copy()
+        loaded.verdicts = self._durable[].verdicts.copy()
+        loaded.accounts = self._durable[].accounts.copy()
+        loaded.layout = self._durable[].layout.copy()
+        for i in range(len(self._durable[].spent)):
+            loaded.spent.append(SpentId(self._durable[].spent.key_at(i), self._durable[].spent.value_at(i)))
+        self._durable[].mutex.unlock()
+        return loaded^
+
+    def commit(self, change: Commit) raises BackendError:
+        self._durable[].mutex.lock()
+        if self._durable[].refusal:
+            var why = self._durable[].refusal.value().copy()
+            self._durable[].mutex.unlock()
+            raise why^
+        if change.desired:
+            self._durable[].desired = change.desired.value().after.copy()
+        if change.ops:
+            self._durable[].ops = change.ops.value().after.copy()
+        if change.verdicts:
+            self._durable[].verdicts = change.verdicts.value().after.copy()
+        if change.accounts:
+            self._durable[].accounts = change.accounts.value().after.copy()
+        if change.layout:
+            self._durable[].layout = change.layout.value().after.copy()
+        for line in change.audit:
+            self._durable[].audit.append(line.copy())
+        self._durable[].commits += 1
+        self._durable[].mutex.unlock()
+
+    def audit_page(self, query: Query) raises BackendError -> List[Logged]:
+        self._durable[].mutex.lock()
+        var page = List[Logged]()
+        for line in self._durable[].audit:
+            var logged = line.copy().into_logged()
+            if logged.entry.seq > query.since_seq and query.filter.keeps(logged.entry):
+                page.append(logged^)
+        self._durable[].mutex.unlock()
+        var limit = query.limit
+        if limit < 1:
+            limit = 1
+        var out = List[Logged]()
+        if query.newest:
+            var skip = len(page) - limit
+            if skip < 0:
+                skip = 0
+            for i in range(skip, len(page)):
+                out.append(page[i].copy())
+        else:
+            for i in range(min(limit, len(page))):
+                out.append(page[i].copy())
+        return out^
+
+    def audit_each[V: LoggedVisitor](self, mut visit: V) raises BackendError:
+        var lines = self.audit()
+        for line in lines:
+            visit.visit(line.copy().into_logged())
+
+    def last_seq(self) -> UInt64:
+        self._durable[].mutex.lock()
+        var n = len(self._durable[].audit)
+        var seq = UInt64(0)
+        if n > 0:
+            seq = self._durable[].audit[n - 1].seq
+        self._durable[].mutex.unlock()
+        return seq
+
+    def audit_pruned_before(self) raises BackendError -> Optional[UInt64]:
+        return Optional[UInt64]()
+
+    def spend(self, jti: String, until_unix: UInt64, now_unix: UInt64) raises BackendError:
+        self._durable[].mutex.lock()
+        var kept = OrderedMap[UInt64]()
+        for i in range(len(self._durable[].spent)):
+            if self._durable[].spent.value_at(i) > now_unix:
+                _ = kept.insert(self._durable[].spent.key_at(i), self._durable[].spent.value_at(i))
+        self._durable[].spent = kept^
+        if self._durable[].spent.contains(jti):
+            self._durable[].mutex.unlock()
+            raise BackendError.spent()
+        _ = self._durable[].spent.insert(jti, until_unix)
+        self._durable[].commits += 1
+        self._durable[].mutex.unlock()
+
+    def keeps_write_records(self) -> Bool:
+        self._durable[].mutex.lock()
+        var keeps = self._durable[].keeps_records
+        self._durable[].mutex.unlock()
+        return keeps
+
+    def health(self) -> Health:
+        self._durable[].mutex.lock()
+        var set = self._durable[].health.copy()
+        self._durable[].mutex.unlock()
+        if set:
+            return set.value()
+        return Health.UP
+
+    def revive(self):
+        default_revive()
+
+    def take_landings(self) -> List[Landing]:
+        return default_take_landings()
+
+    def epoch(self) -> Optional[UInt64]:
+        return default_epoch()
+
+    def begin(self, scope: Scope) raises BackendError -> Edit[Self.Txn]:
+        return default_begin[Self.Txn](scope)
+
+    def stale(self) -> List[Part]:
+        return default_stale()
+
+    def reload(self, part: Part) raises BackendError -> Fresh:
+        return default_reload(part)
+
+    def keep_beat(self, beat: HostBeat):
+        default_keep_beat(beat)
+
+    def decide(self) raises BackendError -> Opened[Self.Deciding]:
+        return default_decide[Self.Deciding]()
+
+    def claim_stage(self, claim: StageClaim) raises BackendError -> Bool:
+        return default_claim_stage(claim)

@@ -14,6 +14,7 @@ cargo_package(
     stamp_rustc_env = {"HOSTKEEPER_BUILD_COMMIT": ":build_commit"},
     extra_srcs = [
         "tests/fixtures/audit",
+        "tests/fixtures/postgres_rows",
         "tests/fixtures/recorded",
         "tests/fixtures/xcode",
         "tests/support/readers.rs",
@@ -55,3 +56,26 @@ cargo_package(
         "tests/fixtures/recorded/tierstore.services.toml",
     ]
 ]
+
+# The migration files of the Postgres store, which the Mojo package src/hostkeeper_coordinator_store reads in its tests
+# (`test_data`): its embedded copy of each is held to the file byte for byte.
+[
+    export_file(
+        name = path,
+        src = path,
+        mode = "reference",
+        visibility = ["//src/hostkeeper_coordinator_store:"],
+    )
+    for path in [
+        "src/store/postgres/migrations",
+    ]
+]
+
+# The golden rows of the Postgres store, which its Mojo port reads in a test (`test_data`): the rows the Rust store writes
+# after a fixed commit sequence, so that each store reads what the other wrote.
+export_file(
+    name = "tests/fixtures/postgres_rows/rows.sql",
+    src = "tests/fixtures/postgres_rows/rows.sql",
+    mode = "reference",
+    visibility = ["//src/hostkeeper_coordinator_store:"],
+)
