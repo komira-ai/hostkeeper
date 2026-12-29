@@ -11,8 +11,9 @@
 # The root is `/proc` in the daemon; the tests give a directory of their own.
 #
 # Deviations from the Rust:
-# - The stat of the executable is of the descriptor opened through the link (`fstat`), as komira's `libc` has no stat that
-#   follows a link; the facts are those of the file behind the link, as the Rust `fs::metadata` gives.
+# - The stat of the executable is of a descriptor opened through the link with `O_PATH` (`fstat`), as komira's `libc` has no
+#   stat that follows a link. `O_PATH` asks for no right to read the file, so the facts, and the files that can be described
+#   (an executable the caller may run but not read), are those the Rust `fs::metadata` gives.
 # - `digest_open_file` reads the descriptor from where its offset is (a descriptor just opened is at its start), where the
 #   Rust reads by offset from 0: komira's `libc` has no positioned read.
 # - The SHA-256 is komira's `crypto.Sha256` (an audited library; no digest is computed in Mojo).
@@ -61,7 +62,7 @@ struct ProcProbe(Copyable, Movable, ProcessProbe):
     def exe_stat(self, pid: UInt32) raises ObserveError -> ExeStat:
         var path = self._entry(pid, "exe")
         try:
-            var fd = _open_following(path)
+            var fd = _open_path(path)
             var meta = fstat_fd(fd)
             return ExeStat(UInt64(meta.size), Int64(meta.mtime_ns // 1_000_000_000), Int64(meta.mtime_ns % 1_000_000_000))
         except e:
@@ -79,6 +80,15 @@ struct ProcProbe(Copyable, Movable, ProcessProbe):
 def _because(pid: UInt32, path: String, why: String) -> ObserveError:
     """The error of `pid` for a failure on `path`."""
     return ObserveError.process(pid, path + ": " + why)
+
+
+def _open_path(path: String) raises IoError -> OwnedFd:
+    """Opens `path` with `O_PATH`, following a link at its end: a descriptor that only names the file, so that it can be
+    described with no right to read it, as a stat of the path can."""
+    try:
+        return openat(at_cwd(), path, OpenFlags.PATH)
+    except e:
+        raise IoError.os(Int(e.code))
 
 
 def _open_following(path: String) raises IoError -> OwnedFd:

@@ -16,6 +16,10 @@
 #   own process, runs the script through the real runner, and takes them away again; the pure rule it stands on, `child_env`,
 #   has tests of its own, added to those of the Rust file (`test_child_env_drops_exactly_the_six_of_the_service_manager`,
 #   `test_child_env_with_nothing_left_is_refused`).
+# - New in the Mojo port, for paths of the port the Rust tests do not reach:
+#   `test_child_env_names_an_entry_with_no_equals_sign_by_the_whole_entry`,
+#   `test_a_failure_text_reads_as_an_os_error_only_when_it_ends_in_errno_and_a_number`,
+#   `test_the_proc_probe_reads_the_start_time_as_a_u64` and `test_the_proc_probe_stats_an_executable_it_cannot_read`.
 # - The runner reads the child's whole output and counts it, so a child that prints without end runs to its deadline where
 #   the Rust one is stopped at the cap; the test of the cap runs a child that prints and ends.
 # - An operating-system error reads as the text of the system followed by `(os error N)`, the text `IoError` writes.
@@ -558,6 +562,27 @@ def test_the_proc_probe_hashes_and_stats_the_file_behind_exe() raises:
     assert_true(by_stat == missing, String(by_stat))
     var by_digest = _digest_error(probe, 105)
     assert_true(by_digest == missing, String(by_digest))
+
+
+# Proves the stat of the executable is taken as a stat of the path takes it, with no right to read the file: `exe` links to a
+# socket, which no one, root included, can open for reading, and its stat is read all the same (size 0, the socket's time),
+# while its digest, which reads the file, is the error naming the path. Catches a stat that opens the executable for reading,
+# which fails where the Rust `fs::metadata` does not (an executable the daemon's user may run but not read).
+def test_the_proc_probe_stats_an_executable_it_cannot_read() raises:
+    var root = _dir("proc_noread")
+    var sock = join(root, "s")
+    _make_stale_socket(sock)
+    var entry = _proc_entry(root, 107, "x", Optional[String](sock))
+    var probe = ProcProbe(root)
+    var meta = lstat(sock).value()
+    var stat = probe.exe_stat(UInt32(107))
+    assert_equal(Int(stat.size), 0)
+    assert_equal(Int(stat.mtime_secs), meta.mtime_ns // 1_000_000_000)
+    assert_equal(Int(stat.mtime_nanos), meta.mtime_ns % 1_000_000_000)
+    var e = _digest_error(probe, 107)
+    assert_true(
+        e == ObserveError.process(UInt32(107), join(entry, "exe") + ": No such device or address (os error 6)"), String(e)
+    )
 
 
 # Proves the hash does not re-open the path: the file is replaced on disk after it was opened, as a release switch replaces a

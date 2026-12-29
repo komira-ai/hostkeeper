@@ -5,8 +5,9 @@
 # =============================================================================
 #
 # The port of crates/hostkeeper-observe/tests/health_body.rs. Every test of the Rust file is ported under the same name with
-# `test_` before it, with the same values and texts. Where the Mojo API differs: a failure of the transport is an
-# operating-system error number (`ErrorKind::TimedOut` is ETIMEDOUT, `ConnectionReset` is ECONNRESET, `Interrupted` is
+# `test_` before it, with the same values and texts; one test is new in the Mojo port,
+# test_the_body_turns_delete_and_the_latin_1_controls_into_spaces. Where the Mojo API differs: a failure of the transport is
+# an operating-system error number (`ErrorKind::TimedOut` is ETIMEDOUT, `ConnectionReset` is ECONNRESET, `Interrupted` is
 # EINTR); a deadline is in milliseconds; the observer is the one of four type parameters (the Rust `Ports` of boxes), over
 # the fakes of `hostkeeper_observe.fake`; the `Option<&str>` of the body is an `Optional[String]`.
 #

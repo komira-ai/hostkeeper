@@ -301,7 +301,8 @@ struct VersionView(Copyable, Equatable, Movable, Writable):
         return not (self == other)
 
     def write_to(self, mut writer: Some[Writer]):
-        """As Rust's `Debug` writes it."""
+        """As Rust's `Debug` writes it, but `confirmed`, a `Bool`, which Mojo writes `True` or `False` where Rust writes `true` or
+        `false`."""
         if self.kind == Self.RECORDED:
             writer.write("Recorded { version: ", _quoted(self.version), ", confirmed: ", self.confirmed, " }")
         elif self.kind == Self.MISMATCH:

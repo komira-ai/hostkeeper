@@ -120,8 +120,9 @@ struct _Runs(Movable):
     var groups: List[Int32]
     """The process group of each of `units`."""
     var stopped: List[String]
-    """The units of `units` that `stop` was asked to stop: the run that is under way reports no exit code. A run takes its unit
-    out of both lists when it ends, so a stop of one run says nothing of a later run under the same name."""
+    """The units of `units` that `stop` was asked to stop, each at most once (the Rust's set): the run that is under way reports
+    no exit code. A run takes its unit out of both lists when it ends, so a stop of one run says nothing of a later run under
+    the same name."""
 
     def __init__(out self):
         self.lock = SpinMutex()
@@ -129,6 +130,13 @@ struct _Runs(Movable):
         self.units = List[String]()
         self.groups = List[Int32]()
         self.stopped = List[String]()
+
+    def is_stopped(self, unit: String) -> Bool:
+        """Whether `unit` is marked as stopped. The lock is held."""
+        for i in range(len(self.stopped)):
+            if self.stopped[i] == unit:
+                return True
+        return False
 
     def find(self, unit: String) -> Int:
         """The place of `unit` among the running units, -1 when it is not run. The lock is held."""
@@ -436,8 +444,10 @@ struct OpenrcLauncher[C: StepClock, L: StepLog](StepLauncher, Copyable, Movable)
         if at >= 0:
             pgid = self._runs.cell[].groups[at]
             # Marked in the same hold of the lock that found the run, before the signal is sent, so that the run finds the mark
-            # when it ends.
-            self._runs.cell[].stopped.append(unit.copy())
+            # when it ends. Once per unit, as the Rust's set inserts: the end of the run takes the one mark away, and a second
+            # stop of the same run leaves none for the next run of the unit.
+            if not self._runs.cell[].is_stopped(unit):
+                self._runs.cell[].stopped.append(unit.copy())
         self._runs.cell[].lock.unlock()
         if pgid > Int32(0):
             self._stop_running(unit, pgid)

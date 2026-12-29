@@ -11,6 +11,11 @@
 # Rust the test binary is re-run as the helper, with an ignored test; in Mojo the test binary is its own helper through its own
 # `main`, so the two are in test_launcher_escapee.mojo, which holds that test.
 #
+# New in the Mojo port: test_the_rigs_failure_helpers_fail_a_call_that_succeeds,
+# test_the_rigs_slot_and_notes_keep_what_a_refused_call_gave and
+# test_the_rigs_readers_of_the_process_table_refuse_what_they_cannot_read, tests of the rig (`hostkeeper_openrc.testing`),
+# which sits in the package and is measured with it.
+#
 # Deviations from the Rust: a bound, the reader grace and the poll are milliseconds or seconds as the launcher's constants
 # are (`READER_GRACE_MS`, `POLL_MS`); `run_then_release` of Rust, which runs on a scoped thread, is a body of komira's `fork_join`
 # (tid 0 runs the step, tid 1 waits for the number of looks of the clock and creates the file the step waits for); a launcher

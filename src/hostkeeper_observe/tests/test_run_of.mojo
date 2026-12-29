@@ -4,7 +4,8 @@
 # =============================================================================
 #
 # Ported: a_service_given_units_is_observed_through_them_and_no_other_is,
-# a_manifest_that_names_units_wins_and_the_last_units_given_stand. Not ported: none.
+# a_manifest_that_names_units_wins_and_the_last_units_given_stand. Not ported: none. New in the Mojo port:
+# services_given_units_each_keep_their_own.
 #
 # Changes from the Rust: `with_run_of` returns a copy of the observer that holds the entry (the original is not changed, as
 # the Rust consumes it); the observer is built from the rig's fakes by `_observer`, once per use.

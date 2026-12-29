@@ -3,7 +3,8 @@
 # supervise-daemon keeps, and every way a state cannot be read.
 # =============================================================================
 #
-# The port of crates/hostkeeper-openrc/tests/manager.rs; all of its tests are ported. The command runner is the fake of
+# The port of crates/hostkeeper-openrc/tests/manager.rs; all of its tests are ported, and one is new in the Mojo port,
+# test_an_init_directory_that_cannot_be_looked_into_has_no_init_script. The command runner is the fake of
 # `hostkeeper_observe.fake_io`; the init directory and the run directory are scratch directories, so no OpenRC and no host
 # path is touched. Deviations from the Rust: the deadline is in milliseconds; the unit state is compared field by field (the
 # state it reads, its words, its main pid, and that it has no restarts), which is the equality of Rust's `UnitState`; the

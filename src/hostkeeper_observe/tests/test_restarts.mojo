@@ -11,7 +11,8 @@
 # a_discarded_round_keeps_the_restarts_of_its_last_read, a_service_with_no_unit_read_has_no_restarts,
 # recent_counts_the_rise_within_ten_minutes, a_fallen_count_or_an_earlier_time_starts_the_window_again,
 # the_window_keeps_at_most_256_observations_of_a_unit, a_services_restarts_sum_its_units,
-# the_window_forgets_what_it_no_longer_sees. Not ported: none.
+# the_window_forgets_what_it_no_longer_sees. Not ported: none. New in the Mojo port:
+# a_unit_named_twice_in_one_observation_keeps_the_last_mention.
 #
 # Changes from the Rust: the Rust Result-scripting of the fakes is split in two (`then` and `then_error`); the generated
 # `ServiceRestarts` has no equality, so a result is compared field by field (`_expect`); a recorded `systemctl show` answer

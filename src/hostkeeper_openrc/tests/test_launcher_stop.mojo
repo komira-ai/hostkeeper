@@ -186,6 +186,7 @@ def test_two_stops_of_one_run_say_nothing_of_the_next_run() raises:
     assert_false(exists(join(rig.steps_dir(), UNIT)))
 
     var later = rig.launcher.run(step_call(quick, UNIT, Bound.unbounded()))
+    assert_true(Bool(later.code), "the run after two stops reports no code: " + String(later))
     assert_equal(later.code.value(), 0)
 
 

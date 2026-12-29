@@ -11,7 +11,7 @@
 # version_comes_from_the_record_and_the_hash_only_confirms_it, a_wrapper_process_reads_as_version_mismatch,
 # pid_reuse_or_restart_between_the_two_reads_discards_the_round, a_unit_set_that_changes_between_reads_is_unobserved,
 # an_unchanged_process_is_not_rehashed, the_exe_hash_check_can_be_switched_off.
-# Not ported: none.
+# Not ported: none. New in the Mojo port: views_of_different_kinds_differ_and_states_print_as_rust_prints_them.
 #
 # Changes from the Rust: the Rust Result-scripting of the fakes is split in two (`then` and `then_error`, `then_identity`
 # and `then_identity_error`, `set_stat_error`, `set_digest_error`); durations are milliseconds; the table of broken ports is
