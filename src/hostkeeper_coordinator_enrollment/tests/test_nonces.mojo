@@ -26,6 +26,7 @@ from hostkeeper_coordinator_enrollment.errors import RpcError
 from hostkeeper_coordinator_enrollment.random import (
     FixedRandom,
     NONCES_PER_REQUEST,
+    OsRandom,
     NONCE_BYTES,
     Nonces,
 )
@@ -203,6 +204,40 @@ def test_a_nonce_is_spent_by_a_poll_that_is_refused() raises:
     var fresh = rig.enrollment.poll(_unsigned(key)).nonce.copy()
     var answered = rig.enrollment.poll(_signed_by(key, key, fresh))
     assert_equal(len(answered.nonce), NONCE_BYTES)
+
+
+# Proves: the production source `OsRandom` fills a whole buffer and answers True, leaves its length as it was, answers True for an
+# empty buffer and writes nothing, gives a new buffer at each call, and gives `Nonces.take` a nonce of NONCE_BYTES that is accepted
+# once. The bytes are the operating system's, so the test asserts only what holds for any random source: two 32-byte draws, and a
+# draw and the zeroes it overwrote, are equal with probability 2^-256.
+# Catches: a fill that answers True without writing (the zeroes stay), one that writes part of the buffer or changes its length, a
+# source that repeats itself, an empty buffer refused, and a production source the nonces cannot use.
+def test_the_operating_systems_source_fills_the_whole_buffer() raises:
+    var random = OsRandom()
+    var zeroes = List[UInt8](length=NONCE_BYTES, fill=0)
+    var first = zeroes.copy()
+    assert_true(random.fill(first))
+    assert_equal(len(first), NONCE_BYTES)
+    assert_true(first != zeroes)
+    var tail = List[UInt8]()
+    for i in range(NONCE_BYTES // 2, NONCE_BYTES):
+        tail.append(first[i])
+    assert_true(tail != List[UInt8](length=NONCE_BYTES // 2, fill=0))
+    var second = zeroes.copy()
+    assert_true(random.fill(second))
+    assert_true(first != second)
+
+    var empty = List[UInt8]()
+    assert_true(random.fill(empty))
+    assert_equal(len(empty), 0)
+
+    var nonces = Nonces()
+    var id = KeyHash.from_hex(String("cd") * 32).value().copy()
+    var nonce = nonces.take(random, id)
+    assert_true(Bool(nonce))
+    assert_equal(len(nonce.value()), NONCE_BYTES)
+    assert_true(nonces.accept(id, Span(nonce.value())))
+    assert_false(nonces.accept(id, Span(nonce.value())))
 
 
 def main() raises:

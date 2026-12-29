@@ -27,8 +27,11 @@ Examples run as tests, over the fakes.
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo
 from hostkeeper_coordinator_enrollment.errors import RpcError
-from hostkeeper_coordinator_enrollment.rpc import MAX_MESSAGE_BYTES, Method
+from hostkeeper_coordinator_enrollment.rpc import MAX_MESSAGE_BYTES, Method, all_methods
 from hostkeeper_proto.agent import CoordinatorRefusal
+
+assert_equal(len(all_methods()), 3)
+assert_true(all_methods()[0] == Method(Method.ENROLL) and all_methods()[2] == Method(Method.RENEW))
 
 assert_equal(Method(Method.POLL).path(), "/hostkeeper.agent.v1.Coordinator/Poll")
 assert_true(Method(Method.RENEW).needs_certificate())
@@ -64,4 +67,42 @@ var nonce = nonces.take(random, id).value().copy()
 assert_equal(len(nonce), 32)
 assert_true(nonces.accept(id, Span(nonce)))
 assert_true(not nonces.accept(id, Span(nonce)))
+```
+
+An `Enrollment` over the store, a CA, a clock, the ops port and a random source answers a host's `Enroll` and `Poll`; once an
+operator approves the request, a signed poll takes the certificate, and the certificate names the host:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hostkeeper_coordinator_enrollment.enrollment import Enrollment
+from hostkeeper_coordinator_enrollment.identity import Admission, identity_of
+from hostkeeper_coordinator_enrollment.ops import MemoryOps
+from hostkeeper_coordinator_enrollment.random import FixedRandom
+from hostkeeper_coordinator_enrollment.testing import enroll_request
+from hostkeeper_enrollment.issue import Ca
+from hostkeeper_enrollment.memory_records import MemoryRecords
+from hostkeeper_enrollment.store_approve import approve
+from hostkeeper_enrollment.store_core import EnrollmentStore
+from hostkeeper_enrollment.testing import NOW, HostKey, SettableClock, decision
+from hostkeeper_proto.agent import EnrollState, PollRequest
+
+var clock = SettableClock(NOW)
+var enrollment = Enrollment[MemoryRecords, SettableClock, MemoryOps, FixedRandom](
+    EnrollmentStore[MemoryRecords](MemoryRecords()),
+    Ca[SettableClock].make(clock.copy()),
+    clock.copy(),
+    MemoryOps(),
+    FixedRandom(),
+)
+var key = HostKey.new()
+var answer = enrollment.enroll(enroll_request(key, "machine-1"))
+assert_equal(answer.state.number(), EnrollState.ENROLL_STATE_PENDING)
+
+var id = key.key_hash()
+_ = approve(enrollment.store, id, id, decision("web-1", False), NOW)
+var challenge = enrollment.poll(PollRequest(id.to_hex(), List[UInt8](), List[UInt8]()))
+var issued = enrollment.poll(PollRequest(id.to_hex(), challenge.nonce.copy(), key.sign_poll(id, Span(challenge.nonce))))
+var admitted = identity_of(enrollment, Span(issued.certificate_der))
+assert_true(admitted.kind == Admission.ADMITTED)
+assert_equal(admitted.identity.value().host_id.as_str(), "web-1")
 ```

@@ -40,6 +40,7 @@ from hostkeeper_coordinator_enrollment.enrollment import (
     MAX_MESSAGE_BYTES,
     Method,
 )
+from hostkeeper_coordinator_enrollment.rpc import all_methods
 from hostkeeper_coordinator_enrollment.errors import RpcError
 from hostkeeper_coordinator_enrollment.ops import MemoryOps
 from hostkeeper_coordinator_enrollment.random import FixedRandom, NONCE_BYTES
@@ -566,6 +567,23 @@ def test_a_full_pending_queue_refuses_a_new_request_and_keeps_the_waiting_one() 
     var reposted = enrollment.enroll(enroll_request(first, "machine-1"))
     assert_equal(reposted.state.number(), EnrollState.ENROLL_STATE_PENDING)
     assert_equal(len(enrollment.store.pending(NOW)), 1)
+
+
+# Proves: `all_methods` (the Rust `Method::ALL`) is exactly Enroll, Poll and Renew, in the proto's order, each on its own path, and
+# only Renew needs a client certificate.
+# Catches: a method left out of the list or listed twice, the list out of the proto's order, and a listed method on another's path.
+def test_every_method_is_listed_once_in_the_protos_order() raises:
+    var methods = all_methods()
+    assert_equal(len(methods), 3)
+    assert_equal(methods[0].kind, Method.ENROLL)
+    assert_equal(methods[1].kind, Method.POLL)
+    assert_equal(methods[2].kind, Method.RENEW)
+    assert_equal(methods[0].path(), "/hostkeeper.agent.v1.Coordinator/Enroll")
+    assert_equal(methods[1].path(), "/hostkeeper.agent.v1.Coordinator/Poll")
+    assert_equal(methods[2].path(), "/hostkeeper.agent.v1.Coordinator/Renew")
+    assert_true(not methods[0].needs_certificate())
+    assert_true(not methods[1].needs_certificate())
+    assert_true(methods[2].needs_certificate())
 
 
 def main() raises:

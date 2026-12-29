@@ -342,6 +342,34 @@ def main() raises:
     assert_true(poll.ca.host_certificate(Span(poll.certificate_der)).value().host_id == host_id)
 ```
 
+The store keeps its state through a `Records` port; over `MemoryRecords` it needs no database. A request is posted, waits for an
+operator, is approved as a host, and a denied host reads as denied:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hostkeeper_enrollment.memory_records import MemoryRecords
+from hostkeeper_enrollment.store_approve import approve
+from hostkeeper_enrollment.store_core import EnrollmentStore
+from hostkeeper_enrollment.store_post import post
+from hostkeeper_enrollment.store_reject import deny
+from hostkeeper_enrollment.testing import NOW, HostKey, decision, host_id, new_request
+
+var store = EnrollmentStore[MemoryRecords](MemoryRecords())
+var key = HostKey.new()
+var posted = post(store, new_request(key, "machine-1"), NOW)
+assert_equal(posted.view.state, "pending")
+assert_equal(len(store.pending(NOW)), 1)
+
+var id = key.key_hash()
+_ = approve(store, id, id, decision("web-1", False), NOW)
+assert_equal(store.request(id, NOW).value().state, "approved")
+assert_equal(len(store.pending(NOW)), 0)
+
+assert_true(not store.is_denied(host_id("web-1")))
+assert_true(deny(store, host_id("web-1")))
+assert_true(store.is_denied(host_id("web-1")))
+```
+
 ## Build files
 
 `BUCK` builds the package with komira's `mojo_library`. `buck2 build //src/hostkeeper_enrollment:hostkeeper_enrollment`

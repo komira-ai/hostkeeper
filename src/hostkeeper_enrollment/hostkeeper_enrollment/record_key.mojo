@@ -8,8 +8,11 @@
 # Differences from the Rust:
 # - The Rust enums `Record`, `RecordKey` and `Seen` are structs with a `kind` (the `comptime` constants of the variant) and
 #   the message of that kind in an `Optional` field. The generated messages (`hostkeeper_enrollment_store`) are not
-#   `Equatable`, so two records are the same when their encodings are (`Record.same_as`: proto3's deterministic encoding, field
-#   order, defaults omitted, `optional` presence kept), which is what the Rust derive compared field by field.
+#   `Equatable`, so two records are the same when their encodings by komira's `encode_proto` are (`Record.same_as`). That
+#   encoder writes the fields in field order, one at its default value included (an unset `optional` is left out), so two
+#   messages encode alike when their fields are equal: the Rust derive's field-by-field comparison. Its bytes are not prost's
+#   (prost leaves a default-valued field out); records are compared Mojo encoding to Mojo encoding only, never to bytes the
+#   Rust wrote.
 # - A host and a deny record hold their key as text (`host_id`): `Record.of_host(host_id, message)` carries the parsed id.
 #   `Record.of_host_message(message)` parses the message's own text, and leaves the id out when it does not parse, so that
 #   `key()` refuses the record as unkeyed (`Record::key` of Rust, which parses the text); likewise `of_deny_message`.
