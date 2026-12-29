@@ -24,6 +24,7 @@ from hostkeeper_enrollment.memory_records import MemoryRecords
 from hostkeeper_enrollment.names import Role, ServiceName
 from hostkeeper_enrollment.rows import RequestView
 from hostkeeper_enrollment.store_approve import Decision, approve as store_approve
+from hostkeeper_enrollment.store_reject import deny
 from hostkeeper_enrollment.testing import NOW, HostKey, host_id
 from hostkeeper_enrollment_store.store import Claims as StoreClaims
 from hostkeeper_proto.agent import Claims, CoordinatorRefusal, EnrollRequest, EnrollState, PollRequest, RenewRequest
@@ -381,20 +382,33 @@ def test_contested_requests_are_answered_in_the_order_of_their_ids() raises:
     assert_equal(answered[1].others[0], answered[0].request_id)
 
 
-# Proves: when the store cannot read the host's retiring mark (the third read of the look, after its row and its deny row) the host
-# is refused `denied` and not admitted (the identity still names the host); a certificate of a host whose role the heartbeat's grammar does not read (a
-# role that starts with a digit) names nobody.
-# Catches: a host whose retiring mark cannot be read admitted, and a host with a role the heartbeat cannot name identified.
-def test_an_unreadable_retiring_mark_refuses_and_a_role_the_heartbeat_cannot_read_names_nobody() raises:
+# Proves: when the store cannot read the host's retiring mark (the third read of the look, after its row and its deny row) a host
+# read as not denied is admitted with its identity, as the Rust `admission_of` judges `(Ok(false), _)` first
+# (crates/hostkeeper-coordinator/src/enrollment/mod.rs); a denied host whose retiring mark cannot be read is refused `denied`,
+# not read for a final report, and still named (the Rust `identity_of` reads only the host's approval); a certificate of a host
+# whose role the heartbeat's grammar does not read (a role that starts with a digit) names nobody.
+# Catches: an unreadable retiring mark refusing a host that is not denied, a denied host admitted or taken as retiring when its
+# mark cannot be read, and a host with a role the heartbeat cannot name identified.
+def test_an_unreadable_retiring_mark_admits_a_host_not_denied_and_refuses_a_denied_one() raises:
     var rig = Rig[MemoryRecords].memory()
     var key = HostKey.new()
     var certificate = enrolled(rig, key, "machine-1", "s1")
     rig.enrollment.store.records.reset_count()
     rig.enrollment.store.records.fail_at(3)
+    var kept = identity_of(rig.enrollment, Span(certificate))
+    assert_equal(kept.kind, Admission.ADMITTED)
+    assert_true(Bool(kept.identity))
+    assert_equal(kept.identity.value().host_id.as_str(), "s1")
+
+    assert_true(deny(rig.enrollment.store, host_id("s1")))
+    rig.enrollment.store.records.reset_count()
+    rig.enrollment.store.records.fail_at(3)
     var refused = identity_of(rig.enrollment, Span(certificate))
     assert_equal(refused.kind, Admission.DENIED)
+    assert_false(refused.retiring)
     assert_true(Bool(refused.identity))
-    assert_equal(_kind(rig, certificate), Int(Admission.ADMITTED))
+    assert_equal(refused.identity.value().host_id.as_str(), "s1")
+    assert_equal(_kind(rig, certificate), Int(Admission.DENIED))
 
     var digit = HostKey.new()
     _ = rig.enrollment.enroll(enroll_request(digit, "machine-2"))
