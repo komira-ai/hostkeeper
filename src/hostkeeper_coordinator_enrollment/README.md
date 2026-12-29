@@ -70,20 +70,21 @@ assert_true(not nonces.accept(id, Span(nonce)))
 ```
 
 An `Enrollment` over the store, a CA, a clock, the ops port and a random source answers a host's `Enroll` and `Poll`; once an
-operator approves the request, a signed poll takes the certificate, and the certificate names the host:
+operator approves the request (`approve`, audited through the ops port), a signed poll takes the certificate, and the certificate names the host:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo
+from hostkeeper_coordinator_enrollment.approve import approve
 from hostkeeper_coordinator_enrollment.enrollment import Enrollment
 from hostkeeper_coordinator_enrollment.identity import Admission, identity_of
 from hostkeeper_coordinator_enrollment.ops import MemoryOps
 from hostkeeper_coordinator_enrollment.random import FixedRandom
-from hostkeeper_coordinator_enrollment.testing import enroll_request
+from hostkeeper_coordinator_enrollment.testing import approval, enroll_request
+from hostkeeper_coordinator_store.host_groups import HostGroups
 from hostkeeper_enrollment.issue import Ca
 from hostkeeper_enrollment.memory_records import MemoryRecords
-from hostkeeper_enrollment.store_approve import approve
 from hostkeeper_enrollment.store_core import EnrollmentStore
-from hostkeeper_enrollment.testing import NOW, HostKey, SettableClock, decision
+from hostkeeper_enrollment.testing import NOW, HostKey, SettableClock
 from hostkeeper_proto.agent import EnrollState, PollRequest
 
 var clock = SettableClock(NOW)
@@ -99,7 +100,7 @@ var answer = enrollment.enroll(enroll_request(key, "machine-1"))
 assert_equal(answer.state.number(), EnrollState.ENROLL_STATE_PENDING)
 
 var id = key.key_hash()
-_ = approve(enrollment.store, id, id, decision("web-1", False), NOW)
+_ = approve(enrollment, approval(key, "web-1"), Optional[HostGroups](), "operator")
 var challenge = enrollment.poll(PollRequest(id.to_hex(), List[UInt8](), List[UInt8]()))
 var issued = enrollment.poll(PollRequest(id.to_hex(), challenge.nonce.copy(), key.sign_poll(id, Span(challenge.nonce))))
 var admitted = identity_of(enrollment, Span(issued.certificate_der))
