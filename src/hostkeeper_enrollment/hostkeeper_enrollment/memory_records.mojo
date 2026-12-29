@@ -16,7 +16,7 @@
 #   database. There is no mutex: no thread runs two calls at once in this step.
 # - The records are two lists in the order of their keys (the Rust `BTreeMap<RecordKey, Record>`), searched by halving.
 # - `interleave(closure)` is the wrapper `Interleaving[H, R]` and the trait `Interleave`: Mojo has no closure a struct can keep
-#   and copy, so another writer's write is a small struct (`H`) that holds what it needs and runs in `Interleave.run`. `push`
+#   and copy, so another writer's write is a small struct (`H`) that holds what it needs and runs in `run` of `Interleave`. `push`
 #   queues one; each queued hook runs once, in the order pushed, just before the next write of the wrapper checks what its
 #   decision saw: a commit, a serial taken or a host mark; a read is not a write. The hook's own writes go through its own store
 #   over the plain records, not through the wrapper, so they run no hook (Rust's "none before a write `write` itself makes");

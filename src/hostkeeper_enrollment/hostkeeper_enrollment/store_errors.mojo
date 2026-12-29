@@ -13,7 +13,7 @@
 # StoreError)` is `PostError.of_store(e)`); its text is the held error's (`#[error(transparent)]`).
 #
 # Differences from the Rust:
-# - A `PathBuf` is a `String`: the place of a record (`Records.place`).
+# - A `PathBuf` is a `String`: the place of a record (`place` of `Records`).
 # - `token()` answers a `String` where Rust answers an `Option<&str>`: a failure of the store, or of the CA's signing, is
 #   `store_failed` (the one `Option::None` of Rust that a caller of Mojo needs a word for) and `sign_failed`; `NotApproved`,
 #   which Rust answers `None` for, is `not_approved`.
@@ -50,7 +50,7 @@ comptime REASON_NO_SCHEMA = "the file has no schema"
 
 
 struct StoreError(Copyable, Equatable, Movable, Writable):
-    """The store could not read or write its records. `path` is where the record is kept (`Records.place`): a place text."""
+    """The store could not read or write its records. `path` is where the record is kept (`place` of `Records`): a place text."""
 
     comptime IO: UInt8 = 0
     """`cannot use {path}: {source}`."""

@@ -98,7 +98,7 @@ struct MacNonceHash(Copyable, Equatable, Movable, Writable):
 
 
 struct RecordKey(Copyable, Equatable, Movable, Writable):
-    """Which record: what a record is kept under, and what `Records.place` names. Keys order by kind (request, issued,
+    """Which record: what a record is kept under, and what `place` of `Records` names. Keys order by kind (request, issued,
     host, deny, Mac nonce, serial), then by hash bytes, then by host id: the order of the Rust `derive(Ord)`."""
 
     comptime REQUEST: UInt8 = 0

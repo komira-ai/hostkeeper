@@ -31,7 +31,7 @@ image, a host id) fits in as many again."""
 
 
 struct Method(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
-    """A method of `hostkeeper.agent.v1.Coordinator` that `Enrollment.call` answers."""
+    """A method of `hostkeeper.agent.v1.Coordinator` that `call` of `Enrollment` answers."""
 
     comptime ENROLL: UInt8 = 0
     """Ask for a certificate."""
