@@ -13,7 +13,7 @@
 #
 # Every decision that writes runs in `decided`: it reads the records it decides by, noting each as it was read (`Seen`), and
 # its write lands only when they still are so. When another writer changed one in between, the write is refused with
-# nothing written and the decision runs once more on what that writer left, up to `DECISION_RUNS` runs (S8).
+# nothing written and the decision runs once more on what that writer left, up to `DECISION_RUNS` runs.
 #
 # Differences from the Rust code:
 # - No thread and no mutex: `RecordsLock.exclusive` is not read. Each run of a decision takes `records.lock()` (a counted

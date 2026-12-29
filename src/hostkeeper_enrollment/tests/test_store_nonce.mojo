@@ -379,7 +379,7 @@ def _takeover_row(n: Int, row: Int, refusal: String) raises:
 
 # Proves: a Mac's new key takes its host id over from the key it held before a new MDM enrollment only when every condition
 # holds (a nonce, the enrollment time after the old approval, the old request found with the same non-empty serial, a timed
-# approval); each of the other nine rows changes one condition and is refused as an approval of a taken (`host_id_taken`),
+# approval); each of the other rows changes one condition and is refused as an approval of a taken (`host_id_taken`),
 # denied (`denied`) or duplicate (`duplicate_claim`) host id is, and the takeover that does happen is recorded as replacing,
 # consuming the nonce, leaving the old key without the host id.
 # Catches: a host id taken over from a key that is not the same Mac's earlier one, before the new enrollment, from a denied

@@ -8,7 +8,7 @@
 # call it without a cycle of imports). This module re-exports `Waits`, `ByRecord`, the constants `INVENTORY_APPROVER` and
 # `ACTION_AUTO_APPROVED` (from ops.mojo) and `record_auto_approval`.
 #
-# Differences from the Rust: the inventory (`records`), the groups held (`held`, PLAN S5) and the time (`now`) are
+# Differences from the Rust: the inventory (`records`), the groups held (`held`) and the time (`now`) are
 # arguments, where the Rust reads them from the ops store, the desired store and the clock; `approve_matching` takes the
 # record whose host id it tries, where the Rust takes the host id; the Rust returns the request ids with their outcomes, and
 # the answers here are in the order of the requests, the id being `approved.request.request_id` of an approved one.

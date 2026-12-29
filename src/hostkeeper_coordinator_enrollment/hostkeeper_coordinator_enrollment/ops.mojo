@@ -4,7 +4,7 @@
 #
 # The port of the audit side of crates/hostkeeper-coordinator/src/enrollment (`Enrollment::audit`, `write_entry`,
 # `audit_entry`, the `ACTION_*` constants of approve.rs, by_record.rs, reject.rs, expiry.rs and rpc.rs, `UNGROUPED_ROLE`,
-# `INVENTORY_APPROVER`) over the one part of crate::ops::OpsStore enrollment uses (PLAN S4: the ops store is not in Mojo
+# `INVENTORY_APPROVER`) over the one part of crate::ops::OpsStore enrollment uses (the ops store is not in Mojo
 # yet): `EnrollmentOps` is the port, `MemoryOps` its in-memory implementation, which the tests use; the coordinator's ops
 # store implements the trait when it is ported (step H9).
 #

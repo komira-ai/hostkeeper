@@ -11,8 +11,8 @@
 # and certificate bytes the caller writes (0600 and 0644), and `Ca.load` takes
 # the bytes the caller read and the two paths, which only the refusal texts
 # name. So the tests of the mode, the symbolic link, the missing files, the file
-# that exists and the path with no file name are not ported; they come with the
-# trusted open (step K57) and the store's file port (step H10).
+# that exists and the path with no file name are not ported; the store's file port is not
+# ported (Decision D5), and the trusted open (step K57) is pending.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

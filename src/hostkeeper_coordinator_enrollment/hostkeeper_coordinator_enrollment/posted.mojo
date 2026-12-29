@@ -8,7 +8,7 @@
 # for an operator. The algorithm is `approve_by_record_in` of by_record_parts.mojo, which names neither `Enrollment` nor
 # this module: `Enrollment.enroll` cannot import by_record.mojo (it imports `Enrollment`; Mojo has no cyclic imports).
 #
-# Differences from the Rust: no host groups are held here (PLAN S5), so the approval is made with `held` None, as by a
+# Differences from the Rust: no host groups are held here (the groups come with a later step), so the approval is made with `held` None, as by a
 # coordinator that holds none; a coordinator that holds groups calls `approve_by_record` itself after `Enrollment.enrolled`.
 # =============================================================================
 

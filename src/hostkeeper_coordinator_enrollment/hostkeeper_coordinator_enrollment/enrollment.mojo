@@ -25,10 +25,10 @@
 # Differences from the Rust:
 #   * Generic over the store's records `R`, the clock `C`, the ops port `O` and the random source `G`: Mojo has no trait
 #     object. A call that changes something takes `mut self` (the Rust takes `&self` and locks); there are no threads in
-#     this step (PLAN S8).
+#     this step.
 #   * No server certificate file, no `renew_server`, no `server_certificate` status: the file is the listener's and the
-#     decision is `ServerFile.keep` over its bytes (server_file.mojo, PLAN S6). No `desired` store: the host groups an
-#     approval places by are given to each call that approves (PLAN S5), so `held_groups` is not a method; the approval
+#     decision is `ServerFile.keep` over its bytes (server_file.mojo). No `desired` store: the host groups an
+#     approval places by are given to each call that approves, so `held_groups` is not a method; the approval
 #     `enroll` tries (below) is made by a coordinator that holds no group.
 #   * Rust `Coordinator::enroll` tries a request that stays pending against the host inventory
 #     (`Enrollment::approve_by_record`), under the fleet's lock; here `Enrollment.enroll` does it, over the ops port's records
@@ -509,10 +509,11 @@ struct Enrollment[R: Records, C: UnixClock, O: EnrollmentOps, G: RandomSource](M
             raise RpcError.internal()
         return nonce.take()
 
-    def _ca_pem(self) -> String:
-        """The CA certificate as PEM: the bundle `Poll` and `Renew` return."""
+    def _ca_pem(self) raises RpcError -> String:
+        """The CA certificate as PEM: the bundle `Poll` and `Renew` return. Its encoding cannot fail for a certificate the CA
+        made; if it did, the call is `internal` and never answers an empty bundle."""
         try:
             var der = self.ca.bundle().certificate_der()
             return pem("CERTIFICATE", Span(der))
         except:
-            return String()
+            raise RpcError.internal()

@@ -28,7 +28,7 @@
 #
 # Differences from the Rust:
 # - The function takes the fields of the operator's `ApproveRequest` it needs as an `ApproveInput`, the groups the
-#   coordinator holds as `held` (PLAN S5: none for a coordinator that holds none) and the operator's name as `by`; it reads
+#   coordinator holds as `held` (none for a coordinator that holds none) and the operator's name as `by`; it reads
 #   the inventory from the ops port. There is no `known` filter on services: which services the coordinator manages is the
 #   operator service's (step H11).
 # - Not ported: `Enrollment::audit_to` (the start-up repair of the audit of approvals and expiries made before a stop, and

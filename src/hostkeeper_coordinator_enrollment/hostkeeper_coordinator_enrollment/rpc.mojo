@@ -13,7 +13,7 @@
 #   certificate is for the key it certifies.
 #
 # Differences from the Rust:
-#   * `call` takes the body already read and the peer's client certificate as an optional DER (PLAN S7): reading the body
+#   * `call` takes the body already read and the peer's client certificate as an optional DER: reading the body
 #     with its byte limit and its patience is the listener's (step H11). Its limit is the same `MAX_MESSAGE_BYTES`, and a
 #     body over it is `malformed`.
 #   * `Method` is a struct over a `kind` constant (Mojo has no enum with a `Copy` and `Eq` derive); `ALL` is `all_methods`.

@@ -27,7 +27,7 @@
 # - The functions take the store and the ops port, not the `Enrollment` (by_record.mojo has the functions of that name over
 #   the `Enrollment`): the core of the enrollment approves by record when a request is posted, and this module does not name
 #   `Enrollment`, so there is no cycle of imports between modules.
-# - The inventory (`records`), the groups held (`held`, PLAN S5) and the time (`now`) are arguments: the Rust reads them
+# - The inventory (`records`), the groups held (`held`, given by the caller) and the time (`now`) are arguments: the Rust reads them
 #   from the ops store, the desired store and the clock.
 # - `Waits` is a struct of a kind and, for `REFUSED`, the refusal; it is also what `_chosen` raises, in place of the Rust
 #   `Result<_, Waits>`. `ByRecord` is a struct of a kind (`APPROVED`, `WAITS`), the `Waits` (the default `NOT_PENDING` when

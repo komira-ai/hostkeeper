@@ -13,7 +13,7 @@
 # Differences from the Rust:
 # - `MemoryRecords` is a handle: its copies share one set of records through an `ArcPointer` cell (the Rust `Arc<MemoryRecords>`),
 #   so a store made again over a copy is the store after a restart, and two stores over copies are two coordinators over one
-#   database. There is no mutex: no thread runs two calls at once (Decision S8).
+#   database. There is no mutex: no thread runs two calls at once in this step.
 # - The records are two lists in the order of their keys (the Rust `BTreeMap<RecordKey, Record>`), searched by halving.
 # - `interleave(closure)` is the wrapper `Interleaving[H, R]` and the trait `Interleave`: Mojo has no closure a struct can keep
 #   and copy, so another writer's write is a small struct (`H`) that holds what it needs and runs in `Interleave.run`. `push`

@@ -12,7 +12,7 @@
 # K57 and the atomic write are the listener's, steps H9 and H11): the caller reads the bytes and writes `pem`.
 #
 # Differences from the Rust:
-#   * Bytes in, bytes out: no `Fs` port, no temporary file, no mode (PLAN S6). The Rust `Kept.renewed` is `renewed`.
+#   * Bytes in, bytes out: no `Fs` port, no temporary file, no mode (the file is the listener's). The Rust `Kept.renewed` is `renewed`.
 #   * DNS names only: komira's `CertificateTemplate` has no IP subjectAltName (as H7's `Ca.issue_server`), so there are no
 #     `ips`; a held certificate that names an IP address, a URI or any other name differs from the names asked for.
 #   * `due` is `now >= not_after - (not_after - not_before) / 3`, as the Rust (integer division of the life). The key of

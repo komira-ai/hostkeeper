@@ -13,13 +13,13 @@
 #
 # - The Rust lifecycle test reads the entries back through the coordinator's `Audit.List` (the ops store, step H9) and the approval
 #   goes through the coordinator's operator service, which also writes the `assign` entry of the host's placement. Here the audit
-#   goes to the `EnrollmentOps` port (PLAN S4), whose in-memory `MemoryOps` keeps the entries and the time each was written at, and
+#   goes to the `EnrollmentOps` port (the ops store is not in Mojo yet), whose in-memory `MemoryOps` keeps the entries and the time each was written at, and
 #   the approval is the plain `approve` function; so the entries are the same minus `assign` (the operator service's, H11) and the
 #   actors are the entries' `by` names (`coordinator`, and the operator's name for the approval) instead of the numbered Actor.
 # - The serial numbers are read from the certificates (the audit must say the serial the certificate has) rather than written as
 #   3 and 4: the Rust coordinator took serial 2 for its server certificate at its start, and which serial an enrollment starts at is
 #   not this test's subject.
-# - Beyond the Rust file: an audit that cannot be written (the ops port fails) never fails the call it records (PLAN S4: failures
+# - Beyond the Rust file: an audit that cannot be written (the ops port fails) never fails the call it records (failures
 #   are logged, never raised), and the next entry is written.
 # =============================================================================
 

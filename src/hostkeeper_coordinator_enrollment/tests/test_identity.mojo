@@ -19,7 +19,7 @@
 # - The 403 answers of the heartbeat route, its unread body and the heartbeat's reply `nothing` for a duplicate: the HTTP surface and
 #   the heartbeat answer (H11, H9). What the enrollment decides is tested instead: the admission, the identity and the renewal.
 # - The Rust file corrupts a host file and a deny file on disk (a newer schema); the Mojo records are Postgres rows or the in-memory
-#   fake (PLAN S1), so the unreadable record is an injected failure of the store's read (`fail_at`), which fails the Nth counted
+#   fake, so the unreadable record is an injected failure of the store's read (`fail_at`), which fails the Nth counted
 #   operation of the look.
 # - The Rust `Coordinator::identify` of a store-less coordinator (a plain coordinator holds no enrollment) is the Coordinator's.
 # - The restart half of the duplicate test (the mark survives a reopened store) is a file-store case; the Postgres rows' persistence

@@ -7,12 +7,12 @@ defines it (`from hostkeeper_coordinator_enrollment.rpc import Method`).
 
 - The core: `enrollment` (`Enrollment`: the store, the CA, the clock, the ops port, the random source and the poll nonces; the
   calls `enroll`, `poll`, `renew` and `call`; the heartbeat path's marks), `rpc` (`Method`, `MAX_MESSAGE_BYTES`, the decoding),
-  `identity` (who a client certificate names and whether the host is admitted), `host_names` (a host id as the store and as the
+  `groups` (the host group an approval or an inventory record names), `identity` (who a client certificate names and whether the host is admitted), `host_names` (a host id as the store and as the
   wire spell it), `posted` (a pending request tried against the host inventory), `errors` (`RpcError`, its gRPC code and the
   refusal each store error is told as), `random` (the source of the poll nonces and the nonces given), `server_file` (the
   decision on the server certificate file and its PEM).
 - The operator's side: `ops` (the port the audit and the inventory go through, and its fake), `inventory_match`, `approve`,
-  `by_record`, `pending_list`, `reject`, `expiry`.
+  `approve_parts` (what an approval and an approval by record share), `by_record`, `by_record_parts` (approval by the inventory, over the store and the ops port), `pending_list`, `reject`, `expiry`.
 - For tests: `testing` (a `Rig` over the fakes, the requests of a host, a host enrolled in one call).
 
 The differences from the Rust a user of the package meets:

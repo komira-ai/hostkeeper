@@ -2,7 +2,7 @@
 # test_records_raced.mojo -- decisions of the store raced by another writer of the same records.
 # =============================================================================
 #
-# Ports the fifteen tests of crates/hostkeeper-enrollment/tests/raced.rs. Two stores over one fake stand for two
+# Ports the tests of crates/hostkeeper-enrollment/tests/raced.rs. Two stores over one fake stand for two
 # coordinators over one database, and the fake runs the other one's decision between this one's reads and its write: a store
 # over `Interleaving[H, MemoryRecords]` is the one raced ("mine"), a store over the plain `MemoryRecords` the other ("theirs"),
 # and a hook `H` queued with `Two.between` is the other coordinator's write, run once before the write of the next call that

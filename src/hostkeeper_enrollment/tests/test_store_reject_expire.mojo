@@ -3,7 +3,7 @@
 # a request no operator approved in time.
 # =============================================================================
 #
-# Ports, over `MemoryRecords`, crates/hostkeeper-enrollment/tests/reject.rs (all six tests) and tests/expiry.rs
+# Ports, over `MemoryRecords`, crates/hostkeeper-enrollment/tests/reject.rs (every test) and tests/expiry.rs
 # (`a_request_expires_once_when_it_has_waited_longer_than_the_ttl`, `a_request_posted_after_the_sweeps_clock_still_waits`,
 # `only_waiting_requests_older_than_the_ttl_expire`, `an_expired_request_is_neither_approved_nor_issued`,
 # `a_key_posted_again_after_expiry_waits_again_from_that_post`, `an_expired_renewal_keeps_its_host_and_round`,

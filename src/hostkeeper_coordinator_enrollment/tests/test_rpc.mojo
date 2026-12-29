@@ -18,11 +18,11 @@
 #
 # - The heartbeat half of the first Rust test (the heartbeat route answers 403 `forbidden` to a caller with no certificate and
 #   never reads the body) is the HTTP surface, the listener's, step H11: not ported. The Renew half is ported, and the Mojo `call`
-#   takes the body already read (PLAN S7), so "the body was not read" becomes "an undecodable body is still answered `forbidden`,
+#   takes the body already read (the listener reads it, step H11), so "the body was not read" becomes "an undecodable body is still answered `forbidden`,
 #   not `malformed`": the certificate is checked before the body is decoded.
 # - The Rust `call` reads a body with a byte limit and a patience (hyper); here the body is given. The limit is the same
 #   MAX_MESSAGE_BYTES and is tested at its edge (the largest body that decodes, and one byte more).
-# - The Rust unreadable-request-file case (a request file of a newer schema) and the FaultFs case are file mechanics (PLAN S1);
+# - The Rust unreadable-request-file case (a request file of a newer schema) and the FaultFs case are file mechanics (the file records are not ported);
 #   they are re-expressed with MemoryRecords' injected failure (`fail_at`): a store that cannot read, or cannot take its lock,
 #   answers `internal`.
 # - Beyond the Rust file: the pending cap (`with_max_pending`) refuses a new request `pending_full`, an Ed25519 request is

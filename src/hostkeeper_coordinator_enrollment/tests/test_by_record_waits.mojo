@@ -10,7 +10,7 @@
 # in-memory records with `fail_at`; the operation numbers are those the records count, which differ from the Rust file
 # system's, so the test counts them itself.
 #
-# Not ported: none (the Rust file has these six tests).
+# Not ported: none (the Rust file's tests are all ported).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

@@ -9,7 +9,7 @@
 # be a group the coordinator holds (`unknown_host_group`); one that breaks the grammar of a group's name names none.
 #
 # Differences from the Rust: `held_in` (the groups of the desired store, `None` when the coordinator places by role) is not
-# ported: the callers take the groups they hold as an `Optional[HostGroups]` (PLAN S5), none for a coordinator that holds
+# ported: the callers take the groups they hold as an `Optional[HostGroups]`, none for a coordinator that holds
 # none.
 # =============================================================================
 

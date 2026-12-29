@@ -94,7 +94,7 @@ def _expected_clauses() -> List[String]:
     return out^
 
 
-# Proves: the suite names its eleven clauses in order, passes every one of them, alone and all together, on the in-memory
+# Proves: the suite names its clauses in order, passes every one of them, alone and all together, on the in-memory
 # fake: a record loads back field for field, lists are in order and keep an unknown state, a serial is taken once, a mark
 # changes no other field, a failed or refused commit writes nothing, a lock can be taken again.
 # Catches: the fake breaking a clause of the contract; a suite that skips a clause or reports a clause under another name.
@@ -117,8 +117,8 @@ def _trips[D: Defect](clause: String, label: String) raises:
     assert_true(Bool(run_all(FlawedFactory[D]())), label)
 
 
-# Proves: against the fake wrong in one way each, the clause that names the fault fails (sixteen defects, each named beside
-# its clause), the failure naming the clause and carrying a reason; and against records that are down every one of the eleven
+# Proves: against the fake wrong in one way each, the clause that names the fault fails (each defect named beside
+# its clause), the failure naming the clause and carrying a reason; and against records that are down every one of the
 # clauses fails, the first reporting `Empty: a load: no host down was approved`.
 # Catches: a suite that passes records wrong in a way it claims to catch, or one that reports the wrong clause, or one that
 # turns a store error into a pass.

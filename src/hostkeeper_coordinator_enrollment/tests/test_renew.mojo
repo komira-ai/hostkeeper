@@ -9,7 +9,7 @@
 #   a_replaced_key_and_a_duplicate_host_cannot_renew                        -> test_a_replaced_key_and_a_duplicate_host_cannot_renew
 #   a_short_validity_reaches_the_issued_and_the_renewed_certificate         -> test_a_short_validity_reaches_the_issued_and_the_renewed_certificate
 #
-# and of the server certificate's tests, through `ServerFile.keep` (bytes in, bytes out: PLAN S6):
+# and of the server certificate's tests, through `ServerFile.keep` (bytes in, bytes out: the file is the listener's):
 #
 #   server_renewal.rs the_tick_renews_the_server_certificate_at_two_thirds_of_its_life
 #                                                                           -> test_the_server_certificate_is_renewed_at_two_thirds_of_its_life
@@ -22,11 +22,11 @@
 #
 # - server_renewal.rs a_renewal_that_cannot_be_written_keeps_the_certificate_in_use_and_says_why and one_look_of_the_tick_renews_a_due_
 #   certificate_and_the_listener_serves_it: the file write, its mode, its temporary file, the status and the TLS listener's reload are
-#   the file system's and the listener's (PLAN S6, step H11); `keep` writes nothing. The failure a `keep` can have is its serial: it is
+#   the file system's and the listener's (step H11); `keep` writes nothing. The failure a `keep` can have is its serial: it is
 #   tested (a serial that cannot be taken is an error and changes nothing).
 # - server_names.rs the_tick_makes_again_a_file_whose_names_differ_from_the_flags and a_server_file_shows_its_path_and_its_names: the
 #   tick's log and status, the file's path and Debug text; and every address row of server_names.rs (IP subjectAltNames, which
-#   komira's certificate template lacks: PLAN S2/E7).
+#   komira's certificate template lacks).
 # - The Rust "a path that is a directory" case (an unreadable file) is a file-system error; the Mojo `keep` is given the bytes, so
 #   what is left to test of "a file the tick cannot make sense of" is a file with no certificate in it.
 #

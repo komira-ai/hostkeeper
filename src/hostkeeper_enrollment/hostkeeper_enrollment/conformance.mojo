@@ -127,7 +127,7 @@ struct _Why(Copyable, Movable, Writable):
 
 
 def clause_names() -> List[String]:
-    """The names of the eleven clauses, in the order they are run."""
+    """The names of the clauses, in the order they are run."""
     var out = List[String]()
     out.append("Empty")
     out.append("RoundTrip")
