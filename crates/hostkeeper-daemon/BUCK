@@ -3,7 +3,7 @@ load("//:buildrules.bzl", "cargo_package")
 # The Linux farm compiles out this member's code and tests under cfg(target_os = "macos"); release.yml's job macos-test runs them on a Mac (docs/farm.md).
 
 # What this package reads beyond src/, tests/ and build.rs, which a Buck2 action sees only when
-# declared (a unit sees its own src/, tests/ or build.rs alone). Tests share the installer's fakes (`#[path]`) and read the kernel, maintenance, rasdaemon, SEL and SDR fixtures, the shared fixtures that the Mojo daemon's tests read too, the packaging, hello's package, the README they are held to, the Mac's boot id fixture of hostkeeper-launchd and the console's fixture of the incident's alerts (hostkeeper-ui-tests), which the incident replay compares with the gateway's answer.
+# declared (a unit sees its own src/, tests/ or build.rs alone). Tests share the installer's fakes (`#[path]`) and read the kernel, maintenance, rasdaemon, SEL and SDR fixtures, the packaging, hello's package, the README they are held to, the Mac's boot id fixture of hostkeeper-launchd and the console's fixture of the incident's alerts (hostkeeper-ui-tests), which the incident replay compares with the gateway's answer.
 cargo_package(
     path = ".",
     extra_srcs = [
@@ -14,7 +14,6 @@ cargo_package(
         "tests/fixtures/rasdaemon",
         "tests/fixtures/sdr",
         "tests/fixtures/sel",
-        "tests/fixtures/shared",
         "//:README.md",
         "//:packaging/linux",
         "//crates/hostkeeper-install:tests/macos_pkg/support",
@@ -24,4 +23,13 @@ cargo_package(
         "//crates/hostkeeper-ui-tests:tests/fixtures/incident_alerts.json",
         "//examples/hello:package",
     ],
+)
+
+# The files both builds of the daemon are held to (docs/design/mojo-hostkeeper.md, section 5.1), which the Mojo package
+# src/hostkeeper_daemon reads in its tests (its `test_data`); exported by reference, so each stays at its path.
+export_file(
+    name = "tests/fixtures/shared",
+    src = "tests/fixtures/shared",
+    mode = "reference",
+    visibility = ["PUBLIC"],
 )

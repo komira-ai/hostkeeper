@@ -15,7 +15,7 @@
 # facts_are_written_only_when_their_bytes_change, a_file_the_rust_writer_left_is_not_written_again. Not ported: nothing.
 #
 # Files read, staged by the BUCK `test_data` of this file: `fixtures/shared/facts.json` from
-# //crates/hostkeeper-daemon:tests/fixtures/shared/facts.json.
+# //crates/hostkeeper-daemon:tests/fixtures/shared.
 # =============================================================================
 
 from runtime_paths import test_tmpdir
