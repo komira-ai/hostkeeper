@@ -8,6 +8,8 @@
 # 1 waits until the step says it has started (or the run has ended, which a step that failed to start does) and stops the unit.
 # A step an earlier daemon left is an `Orphan`: a script started as the leader of a process group of its own with no input or
 # output, whose end the test reaps.
+# New in the Mojo port: test_two_stops_of_one_run_say_nothing_of_the_next_run, two stops of the one run from two threads,
+# for the set of stopped units the Rust keeps (a `BTreeSet`, where a second mark of a unit is no second entry).
 # =============================================================================
 
 from runtime_paths import test_tmpdir
@@ -125,6 +127,64 @@ def test_stop_ends_the_step_it_runs_and_the_step_reports_no_code_even_if_it_exit
     assert_false(exists(join(rig.steps_dir(), UNIT)))
 
     # The stop said nothing of a later run under the same name.
+    var later = rig.launcher.run(step_call(quick, UNIT, Bound.unbounded()))
+    assert_equal(later.code.value(), 0)
+
+
+struct _TwoStopsBody(ForkJoinBody):
+    """Three threads: 0 runs the step, which makes `started` once it is ready to be stopped; 1 and 2 each wait for the file (or
+    for the run to end) and stop the unit, noting the error of the stop if it has one."""
+
+    var launcher: OpenrcLauncher[ReadClock, Logged]
+    var call: StepCall
+    var slot: RunSlot
+    var notes: Notes
+    var started: String
+
+    def __init__(
+        out self,
+        launcher: OpenrcLauncher[ReadClock, Logged],
+        call: StepCall,
+        slot: RunSlot,
+        notes: Notes,
+        started: String,
+    ):
+        self.launcher = launcher.copy()
+        self.call = call.copy()
+        self.slot = slot.copy()
+        self.notes = notes.copy()
+        self.started = started.copy()
+
+    def run(self, tid: Int) raises:
+        if tid == 0:
+            run_into(self.launcher, self.call, self.slot)
+        else:
+            wait_for_or_end(self.started, self.slot)
+            stop_into(self.launcher, UNIT, self.notes)
+
+
+# Proves two stops of the one run, from two threads while it runs, say nothing of the next run under the same name: the hook
+# counts the SIGTERMs it is sent and ends with 0 at the second (or is killed at the stop timeout, if two came as one), so each
+# stop has found the run and marked its unit before it signalled; the run has no code, and a later run of the unit that exits 0
+# reports 0. Catches stops kept as a list of marks, of which the end of the run takes one, so that the next clean run of the
+# unit reads as stopped and reports no code.
+def test_two_stops_of_one_run_say_nothing_of_the_next_run() raises:
+    var rig = _rig("stop-twice", 1)
+    var started = rig.path("started")
+    var hook = rig.script(
+        "hook",
+        "n=0\ntrap 'n=$((n + 1))' TERM\n: > " + _quote(started) + '\nwhile [ "$n" -lt 2 ]; do :; done\nexit 0',
+    )
+    var quick = rig.script("quick", "exit 0")
+    var slot = RunSlot()
+    var notes = Notes()
+    var body = _TwoStopsBody(rig.launcher, step_call(hook, UNIT, Bound.unbounded()), slot, notes, started)
+    fork_join(body, 3)
+    assert_equal(len(notes.lines()), 0)
+    var got = slot.exit()
+    assert_false(Bool(got.code), String(got))
+    assert_false(exists(join(rig.steps_dir(), UNIT)))
+
     var later = rig.launcher.run(step_call(quick, UNIT, Bound.unbounded()))
     assert_equal(later.code.value(), 0)
 
