@@ -35,8 +35,8 @@ comptime HOOK = "the hook executable"
 
 def _saturating_add(a: UInt64, b: UInt64) -> UInt64:
     """`a` and `b` added; the largest number when the sum does not fit."""
-    if a > UInt64.MAX - b:
-        return UInt64.MAX
+    if a > UInt64.max - b:
+        return UInt64.max
     return a + b
 
 
@@ -254,7 +254,7 @@ def parse_record(text: String) -> Optional[Record]:
         return Optional[Record]()
     var pid = parse_u64(words[0])
     var start = parse_u64(words[1])
-    if not pid or not start or pid.value() == 0 or pid.value() > UInt64(Int32.MAX):
+    if not pid or not start or pid.value() == 0 or pid.value() > UInt64(Int32.max):
         return Optional[Record]()
     return Optional[Record](Record(Int32(Int(pid.value())), start.value()))
 
