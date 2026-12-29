@@ -154,6 +154,24 @@ struct RoleLimits(Copyable, Equatable, Movable, Sized, Writable):
                 _ = written._map.insert(roles[i], 0)
         return written^
 
+    def retain(mut self, legacy: List[String], roles: List[String]) -> List[String]:
+        """Drops the limits for roles that are neither in `legacy` nor in `roles` (the roles the service has), and returns
+        their names, in key order (`RoleLimits::retain`)."""
+        var dropped = List[String]()
+        var keys = self._map.keys()
+        for i in range(len(keys)):
+            var kept = False
+            for j in range(len(legacy)):
+                if legacy[j] == keys[i]:
+                    kept = True
+            for j in range(len(roles)):
+                if roles[j] == keys[i]:
+                    kept = True
+            if not kept:
+                _ = self._map.remove(keys[i])
+                dropped.append(keys[i].copy())
+        return dropped^
+
     def unnamed_role(self) -> Optional[String]:
         """The first key, in key order, that is no role name."""
         for i in range(len(self._map)):

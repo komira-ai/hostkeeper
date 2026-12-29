@@ -364,7 +364,7 @@ def test_the_audit_log_lists_every_line_the_backend_holds() raises:
     assert_equal(len(store.state().audit), AUDIT_RING)
     assert_equal(len(store.audit_log()), AUDIT_RING + 6)
     assert_equal(store.audit_log()[0].seq, 1)
-    assert_equal(_seqs(store.audit_after(AUDIT_RING + 3)), _range(AUDIT_RING + 4, AUDIT_RING + 6))
+    assert_equal(_seqs(store.audit_after(UInt64(AUDIT_RING + 3))), _range(AUDIT_RING + 4, AUDIT_RING + 6))
     assert_false(store.audit_pruned_before())
 
 

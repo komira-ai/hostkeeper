@@ -162,7 +162,8 @@ def test_a_line_with_subject_and_source_reads_back_and_the_release_before_reads_
     var text = write_text(line.to_json())
 
     var back = AuditLine.from_json(parse_document(text), True)
-    assert_true(back.into_logged().entry == entry)
+    var logged = back^.into_logged()
+    assert_true(logged.entry == entry)
 
     # The release before reads leniently and knows none of `subject` and `source`: it keeps its own keys.
     var document = parse_document(text)
@@ -173,7 +174,7 @@ def test_a_line_with_subject_and_source_reads_back_and_the_release_before_reads_
     assert_equal(old.by, "alice")
     assert_equal(old.action, "user_create")
     assert_equal(old.detail.reason.value(), "new hire")
-    var detail = member(document, "detail", True).value()
+    var detail = member(document, "detail", True).value().copy()
     assert_equal(String(",").join(object_keys(detail)), "reason,subject,source")
 
 
@@ -182,7 +183,8 @@ def test_a_line_with_subject_and_source_reads_back_and_the_release_before_reads_
 # Catches: a new key that is required of an old file.
 def test_a_line_without_subject_or_source_reads_with_neither() raises:
     var text = '{"seq":1,"at_unix":1,"by":"a","action":"exclude","detail":{"service":"kbf"}}'
-    var entry = AuditLine.from_json(parse_document(text), True).into_logged().entry
+    var logged = AuditLine.from_json(parse_document(text), True).into_logged()
+    var entry = logged.entry.copy()
     assert_false(entry.subject)
     assert_false(entry.source)
     assert_false(entry.api_token)
@@ -207,7 +209,8 @@ def test_a_line_made_with_an_api_token_is_by_the_owner_and_names_the_token_last(
         '{"seq":1,"at_unix":1800000000,"by":"alice","action":"exclude","detail":'
         '{"node_id":"s1","reason":"disk","api_token":"alice-bot"}}',
     )
-    var back = AuditLine.from_json(parse_document(text), True).into_logged().entry
+    var logged = AuditLine.from_json(parse_document(text), True).into_logged()
+    var back = logged.entry.copy()
     assert_equal(back.api_token.value(), "alice-bot")
     var old = AuditLine.from_json(parse_document(text), False)
     assert_equal(old.seq, 1)

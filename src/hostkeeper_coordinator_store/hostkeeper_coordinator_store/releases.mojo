@@ -16,16 +16,18 @@
 # targets are the same text and they name the same index digest (Rust compares the protobuf encoding of the decoded
 # lists, so a field a build does not know is ignored there and compared here).
 #
-# Not ported (service logic the store does not call, or the files backend, which is not ported): `checked`, `record`,
+# `record` is `record_release` (the cap `MAX_REGISTRY` and the eviction past it, as the registry's, with a `Keep`).
+# Not ported (service logic the store does not call, or the files backend, which is not ported): `checked`,
 # `audit_reason`, `releases_path`, `encode_file`, `parse_file`, `parse_file_by`, `target_list`, and the typed
 # `Targets` map with `Release::targets()`.
 # =============================================================================
 
 from json import JsonValue, parse_int64_text, parse_uint64_text
+from hostkeeper_wire.version import Version
 
 from hostkeeper_coordinator_store._json import JsonError, ObjectWriter, member, write_text
 from hostkeeper_coordinator_store.ordered import OrderedMap
-from hostkeeper_coordinator_store.registry import Digest
+from hostkeeper_coordinator_store.registry import Digest, Keep, MAX_REGISTRY, oldest_droppable
 
 
 # =============================================================================
@@ -383,3 +385,15 @@ comptime Book = OrderedMap[Release]
 
 comptime Books = OrderedMap[OrderedMap[Release]]
 """The releases of every service that has one, by service (`releases::Books`)."""
+
+
+def record_release[K: Keep](mut book: Book, version: Version, var release: Release, keep: K):
+    """Keeps `release` as the release of `version` in `book`. Past `MAX_REGISTRY` releases, the oldest that is not
+    `version` and that `keep` does not keep is dropped, as the registry drops a version; when `keep` keeps them all, none
+    is."""
+    _ = book.insert(version.as_str(), release^)
+    while len(book) > MAX_REGISTRY:
+        var oldest = oldest_droppable(book.keys(), version, keep)
+        if not oldest:
+            return
+        _ = book.remove(oldest.value().as_str())

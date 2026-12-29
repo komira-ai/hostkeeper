@@ -12,7 +12,7 @@
 # the audit file and make the audit path unwritable with a directory; the files backend is not ported (Decision D5), so they run
 # against the fake backend: "the ops file is not rewritten" is "the committed operations state and the number of commits are
 # those of the change before", "the audit file cannot take the line" is `Fake.refuse(audit_failure())`, a store "opened again on
-# the files" is `OpsStore.open` on a copy of the fake, and the audit file's lines are the fake's (`Fake.audit`, written with
+# the files" is the `open` of `OpsStore` on a copy of the fake, and the audit file's lines are the fake's (`Fake.audit`, written with
 # `AuditLine.to_json`, which is the text of a file's line). The last test keeps what has a meaning without a file: the shape of each line
 # (its keys, in order, and what the release before's reader takes from it) and that the state is left as it was; the start of the release
 # before on the ops file (`ops_downgrade_tests::previous::reads`) and the console's own files are the files backend's and the console's.
@@ -265,7 +265,7 @@ def test_the_previous_release_still_reads_every_file_this_release_writes() raise
         var text = write_text(lines[i].to_json())
         var document = parse_document(text)
         assert_equal(String(",").join(object_keys(document)), "seq,at_unix,by,action,detail")
-        var detail = member(document, "detail", True).value()
+        var detail = member(document, "detail", True).value().copy()
         assert_equal(String(",").join(object_keys(detail)), "node_id,reason")
         var old = AuditLine.from_json(document, False)
         assert_equal(old.by, "alice")

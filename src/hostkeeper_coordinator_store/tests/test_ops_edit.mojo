@@ -34,6 +34,13 @@ def _exclude(mut state: OpsState, node: String):
     state.excluded.append(Exclusion(String("kbf"), node, String("disk replaced")))
 
 
+def _one(var entry: AuditEntry) -> List[AuditEntry]:
+    """The entries of a change that makes one."""
+    var entries = List[AuditEntry]()
+    entries.append(entry^)
+    return entries^
+
+
 def _make(store: OpsStore[Fake], write: Write, node: String) raises OpsError -> AuditEntry:
     """A change that excludes `node`, in the order `write` says."""
     var open = store.open_change(write)
@@ -236,7 +243,7 @@ def test_a_staged_change_that_is_not_committed_changes_neither_state() raises:
     fake.fail()
     var kind = UInt8(255)
     try:
-        _ = ops.land_staged(open^, List[AuditEntry](AuditEntry.new("operator", "force")))
+        _ = ops.land_staged(open^, _one(AuditEntry.new("operator", "force")))
     except why:
         kind = why.kind
     assert_equal(kind, OpsError.IO)
@@ -283,7 +290,7 @@ def test_a_change_staged_on_a_desired_state_older_than_the_rows_is_refused_and_m
     fake.release_edits()
     staged = desired.stage(String("kbf"), _desired("6.0"), KeepAll())
     var open = ops.open_change_staged(staged^)
-    var done = ops.land_staged(open^, List[AuditEntry](AuditEntry.new("operator", "force")))
+    var done = ops.land_staged(open^, _one(AuditEntry.new("operator", "force")))
     assert_equal(len(done), 1)
     assert_equal(desired.get("kbf").value().version.as_str(), "6.0")
     assert_equal(fake.desired().desired.get("kbf").value().version.as_str(), "6.0")

@@ -9,7 +9,7 @@
 #
 # Differences from the Rust tests. (1) The marker is a file also over the fake (as over the Postgres store: `--halt-marker-file`),
 # in the directory the test runner gives (`test_tmpdir`), a name of its own for each test; the start-up check the Rust test ends with
-# (`config::settle_unfinished`, `refuse_unfinished_halt`) is the start's, a later step's, and is reduced to its two inputs: `Marker.read`
+# (`config::settle_unfinished`, `refuse_unfinished_halt`) is the start's, a later step's, and is reduced to its two inputs: the `read` of `Marker`
 # and `unlanded`. (2) The Rust test refuses commits with a closure; the fake refuses with an error (`refuse`) or, for the one case that
 # needs a commit that carries lines refused and one that carries none taken, `Fake.refuse_lines`.
 # Added, because ops_pending.rs has no Rust unit test of its own beyond the three above: `a_raise_whose_audit_line_alone_fails_has_its_state_committed_without_it`,
@@ -186,7 +186,7 @@ def test_the_marker_lists_every_pending_change_before_each_commit() raises:
     assert_equal(seen[0], '{"unwritten":[1]}\n')
     assert_equal(seen[1], '{"unwritten":[1,2]}\n')
 
-    var listed = Marker.read(path).value()
+    var listed = Marker.read(path).value().copy()
     assert_true(listed.kind == Marker.LISTED)
     assert_equal(_numbers(listed.numbers), "1,2")
     assert_equal(_numbers(unlanded(listed.numbers, fake.ops())), "1,2")
@@ -243,25 +243,26 @@ def test_a_marker_is_read_as_what_it_lists_and_an_unreadable_one_lists_nothing()
     assert_false(Marker.epoch_at(path))
 
     _put(path, '{"unwritten":[41,42]}\n')
-    var listed = Marker.read(path).value()
+    var listed = Marker.read(path).value().copy()
     assert_true(listed.kind == Marker.LISTED)
     assert_equal(_numbers(listed.numbers), "41,42")
     assert_false(Marker.epoch_at(path))
 
     _put(path, '{"unwritten":[7],"epoch":9}\n')
-    listed = Marker.read(path).value()
+    listed = Marker.read(path).value().copy()
     assert_equal(_numbers(listed.numbers), "7")
     assert_equal(Marker.epoch_at(path).value(), 9)
 
-    for text in List[String]("{}", '{"unwritten":"x"}', "{", "", '{"unwritten":[1],"later":true}'):
+    var texts: List[String] = ["{}", '{"unwritten":"x"}', "{", "", '{"unwritten":[1],"later":true}']
+    for text in texts:
         _put(path, text)
-        var read = Marker.read(path).value()
+        var read = Marker.read(path).value().copy()
         assert_true(read.kind == Marker.UNLISTED, text)
         assert_equal(len(read.numbers), 0)
 
     remove(path)
     makedirs(path, exist_ok=True)
-    assert_true(Marker.read(path).value().kind == Marker.UNLISTED)
+    assert_true(Marker.read(path).value().copy().kind == Marker.UNLISTED)
     assert_false(Marker.epoch_at(path))
 
 
@@ -274,9 +275,10 @@ def test_unlanded_names_the_numbers_the_committed_state_does_not_hold() raises:
         var entry = AuditEntry.new("operator", "include")
         entry.seq = UInt64(n)
         committed.audit.append(entry^)
-    var numbers = List[UInt64](3, 5, 6, 9)
+    var numbers: List[UInt64] = [3, 5, 6, 9]
+    var few: List[UInt64] = [1, 5]
     assert_equal(_numbers(unlanded(numbers, committed)), "6,9")
-    assert_equal(_numbers(unlanded(List[UInt64](1, 5), committed)), "")
+    assert_equal(_numbers(unlanded(few, committed)), "")
     assert_equal(_numbers(unlanded(numbers, OpsState())), "3,5,6,9")
     assert_equal(_numbers(unlanded(List[UInt64](), committed)), "")
 

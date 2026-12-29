@@ -12,10 +12,14 @@
 # `rollouts` is `#[serde(skip)]` in Rust (the halts file beside the ops file keeps it): it is held, compared and
 # defaulted here, never read from nor written to the ops state's JSON.
 #
-# Not ported, because the store does not call them: `OpsStore` and everything under it (the file, the halts file, the
-# pending marker, the write orders), `parse` (the reader of the ops file, which only the files backend calls), the audit
-# trait `AuditBy` (`AuditEntry.by_operator` of audit.mojo takes its place), `announce`,
-# and the `OpsError` enum (errors.mojo). The caps `MAX_HOSTS`, `MAX_EXCLUDED`, `MAX_LABELS`, `MAX_LABEL_BYTES` and
+# Also here: the per-group accessors of `OpsState` (host_groups.rs, lines 633-810: `group_marks`, `drop_group_packages`,
+# `drop_group`, `marks_in`, `halt_in`, `halt_acked_in`, `halt_seen_in`, `halt_generation_in`, `edit_marks_in`, `put_marks_in`,
+# `rollout_in`, `set_rollout_in`). They answer copies where the Rust answers references; `edit_marks_in` takes a `MarksEdit`
+# in place of the closure; `put_marks_in` is public.
+#
+# Not ported: `OpsStore` is ops_store.mojo's, the audit trait `AuditBy` and `announce` are audit.mojo's, the `OpsError` enum is
+# errors.mojo's; `parse` (the reader of the ops file, which only the files backend calls), the file, the halts file and the
+# marker's ... are the files backend's. The caps `MAX_HOSTS`, `MAX_EXCLUDED`, `MAX_LABELS`, `MAX_LABEL_BYTES` and
 # `MAX_REASON_BYTES` are kept as constants; the service layer's changes check them.
 # =============================================================================
 
@@ -43,9 +47,10 @@ from hostkeeper_coordinator_store._json import (
 from hostkeeper_coordinator_store.assignment import ServiceAssignments, read_version
 from hostkeeper_coordinator_store.audit import AuditEntry
 from hostkeeper_coordinator_store.force import ForceRecord
-from hostkeeper_coordinator_store.groups_marks import GroupsMarks, distinct_keys
+from hostkeeper_coordinator_store.groups_marks import GroupMarks, GroupsMarks, distinct_keys
 from hostkeeper_coordinator_store.halts import FailureAck, Halt, HaltAck, acks_to_json, read_acks
 from hostkeeper_coordinator_store.holds import HoldMark
+from hostkeeper_coordinator_store.host_groups import GroupName
 from hostkeeper_coordinator_store.inventory import InventoryRecord
 from hostkeeper_coordinator_store.maintenance_runs import Run
 from hostkeeper_coordinator_store.ordered import OrderedMap
@@ -329,6 +334,13 @@ struct ServiceOps(Copyable, Equatable, Movable, Writable):
         )
 
 
+trait MarksEdit:
+    """An edit of the marks `OpsState.edit_marks_in` hands out (the Rust closure)."""
+
+    def edit(mut self, mut marks: ServiceOps):
+        ...
+
+
 struct OpsState(Copyable, Equatable, Movable, Writable):
     """Everything the ops state holds. `deny_unknown_fields`; `schema` is required, the others have defaults, and each key a
     build added is left out of the JSON while it holds nothing. The fields are the Rust struct's, in its order."""
@@ -509,6 +521,184 @@ struct OpsState(Copyable, Equatable, Movable, Writable):
             runs.append(self.maintenance_runs[i].to_json())
         w.put_unless_empty("maintenance_runs", json_array(runs^))
         return w^.build()
+
+    # ---- the marks of a package in a group, as a decision in the group reads them -----------------
+
+    def group_marks(self, group: GroupName, package: String) -> GroupMarks:
+        """The marks of `package` in `group`: the default ones for a pair that has none."""
+        var packages = self.host_groups.groups.get(group.as_str())
+        if packages:
+            var found = packages.value().get(package)
+            if found:
+                return found.take()
+        return GroupMarks()
+
+    def drop_group_packages(mut self, group: GroupName, kept: List[String]):
+        """Takes the marks of every package of `group` that `kept` does not list out of the state, but each one's minimum
+        version, which only `Services.SetMinVersion` changes."""
+        var packages = self.host_groups.groups.get(group.as_str())
+        if not packages:
+            return
+        var table = packages.take()
+        for i in range(len(table)):
+            var package = table.key_at(i)
+            var listed = False
+            for j in range(len(kept)):
+                if kept[j] == package:
+                    listed = True
+                    break
+            if not listed:
+                var marks = GroupMarks()
+                marks.min_version = table.value_at(i).min_version.copy()
+                _ = table.insert(package, marks^)
+        _ = self.host_groups.groups.insert(group.as_str(), table^)
+        self.host_groups = self.host_groups.without_defaults()
+
+    def drop_group(mut self, group: GroupName):
+        """Takes every mark of `group` out of the state."""
+        _ = self.host_groups.groups.remove(group.as_str())
+
+    def marks_in(self, group: Optional[GroupName], service: String) -> ServiceOps:
+        """The marks of `service` as a decision in `group` reads them: with no group, the service's own; with one, the group's
+        halt, last good version and force beside the package's versions marked bad and failure acknowledgements, which are the
+        package's in every group."""
+        var own = ServiceOps()
+        var found = self.services.get(service)
+        if found:
+            own = found.take()
+        if not group:
+            return own^
+        var marks = self.group_marks(group.value(), service)
+        own.halt = marks.halt.copy()
+        own.halt_acked = marks.halt_acked.copy()
+        own.halt_seen = marks.halt_seen.copy()
+        own.halt_generation = marks.halt_generation
+        own.last_good = marks.last_good.copy()
+        own.force = marks.force.copy()
+        own.force_generation = marks.force_generation
+        return own^
+
+    def _group_package(self, group: Optional[GroupName], service: String) -> Optional[GroupMarks]:
+        var packages = self.host_groups.groups.get(group.value().as_str())
+        if not packages:
+            return Optional[GroupMarks]()
+        return packages.value().get(service)
+
+    def halt_in(self, group: Optional[GroupName], service: String) -> Optional[Halt]:
+        """The standing halt of `service` as a decision in `group` reads it."""
+        if not group:
+            var own = self.services.get(service)
+            if not own:
+                return Optional[Halt]()
+            return own.value().halt.copy()
+        var marks = self._group_package(group, service)
+        if not marks:
+            return Optional[Halt]()
+        return marks.value().halt.copy()
+
+    def halt_acked_in(self, group: Optional[GroupName], service: String) -> List[HaltAck]:
+        """The halt reports an operator acknowledged for `service`, as a decision in `group` reads them."""
+        if not group:
+            var own = self.services.get(service)
+            if not own:
+                return List[HaltAck]()
+            return own.value().halt_acked.copy()
+        var marks = self._group_package(group, service)
+        if not marks:
+            return List[HaltAck]()
+        return marks.value().halt_acked.copy()
+
+    def halt_seen_in(self, group: Optional[GroupName], service: String) -> List[HaltAck]:
+        """The halt reports kept while the halt of `service` stood, as a decision in `group` reads them."""
+        if not group:
+            var own = self.services.get(service)
+            if not own:
+                return List[HaltAck]()
+            return own.value().halt_seen.copy()
+        var marks = self._group_package(group, service)
+        if not marks:
+            return List[HaltAck]()
+        return marks.value().halt_seen.copy()
+
+    def halt_generation_in(self, group: Optional[GroupName], service: String) -> UInt64:
+        """How many halts of `service` an operator has cleared, as a decision in `group` reads it."""
+        if not group:
+            var own = self.services.get(service)
+            if not own:
+                return 0
+            return own.value().halt_generation
+        var marks = self._group_package(group, service)
+        if not marks:
+            return 0
+        return marks.value().halt_generation
+
+    def put_marks_in(mut self, group: Optional[GroupName], service: String, var marks: ServiceOps):
+        """Keeps `marks` as the marks of `service` as a decision in `group` reads them: with no group, the service's own; with
+        one, the group's own to the group's marks (its minimum version and plan position stay) and the package's to the
+        package's."""
+        if not group:
+            _ = self.services.insert(service, marks^)
+            return
+        var name = group.value().as_str()
+        var packages = self.host_groups.groups.get(name)
+        var table = OrderedMap[GroupMarks]()
+        if packages:
+            table = packages.take()
+        var kept = GroupMarks()
+        var existing = table.get(service)
+        if existing:
+            kept = existing.take()
+        kept.halt = marks.halt.copy()
+        kept.halt_acked = marks.halt_acked.copy()
+        kept.halt_seen = marks.halt_seen.copy()
+        kept.halt_generation = marks.halt_generation
+        kept.last_good = marks.last_good.copy()
+        kept.force = marks.force.copy()
+        kept.force_generation = marks.force_generation
+        _ = table.insert(service, kept^)
+        _ = self.host_groups.groups.insert(name, table^)
+        var own = ServiceOps()
+        var found = self.services.get(service)
+        if found:
+            own = found.take()
+        own.bad = marks.bad.copy()
+        own.failure_acked = marks.failure_acked.copy()
+        own.bad_by_force = marks.bad_by_force.copy()
+        _ = self.services.insert(service, own^)
+
+    def edit_marks_in[E: MarksEdit](mut self, group: Optional[GroupName], service: String, mut edit: E):
+        """Edits the marks `marks_in` reads, and writes them back to where each belongs (`put_marks_in`)."""
+        var marks = self.marks_in(group, service)
+        edit.edit(marks)
+        self.put_marks_in(group, service, marks^)
+
+    def rollout_in(self, group: Optional[GroupName], service: String) -> Optional[Rollout]:
+        """Where the update plan of `service` stands in `group`; with no group, as the plans of the services alone are
+        kept."""
+        if not group:
+            return self.rollouts.get(service)
+        var rollout = self.group_marks(group.value(), service).rollout.copy()
+        if rollout.is_empty():
+            return Optional[Rollout]()
+        return Optional[Rollout](rollout^)
+
+    def set_rollout_in(mut self, group: Optional[GroupName], service: String, var rollout: Rollout):
+        """Keeps `rollout` as where the update plan of `service` stands in `group`."""
+        if not group:
+            _ = self.rollouts.insert(service, rollout^)
+            return
+        var name = group.value().as_str()
+        var packages = self.host_groups.groups.get(name)
+        var table = OrderedMap[GroupMarks]()
+        if packages:
+            table = packages.take()
+        var kept = GroupMarks()
+        var existing = table.get(service)
+        if existing:
+            kept = existing.take()
+        kept.rollout = rollout^
+        _ = table.insert(service, kept^)
+        _ = self.host_groups.groups.insert(name, table^)
 
     def __eq__(self, other: Self) -> Bool:
         return (

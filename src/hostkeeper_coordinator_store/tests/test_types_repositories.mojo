@@ -10,10 +10,14 @@
 # a_record_with_a_descriptor_that_does_not_read_is_refused. The keyrings are built by hand as repositories_support.rs
 # builds them, the fingerprint is the one `keyring_keys` reads from the keyring.
 #
-# Skipped, because they test logic that is not ported: a_put_raises_the_generation_and_refuses_a_clash_and_a_seventeenth,
+# Also ported, with the put, remove, entries_of, put_reason, remove_reason and platforms_of the fleet's repository calls
+# need: a_put_raises_the_generation_and_refuses_a_clash_and_a_seventeenth,
 # a_remove_raises_the_generation_and_an_unknown_name_is_none, the_entries_of_a_set_of_names_are_sorted_once_each_and_none_when_one_is_missing,
-# the_repositories_file_is_written_as_this_text_and_read_back, a_repositories_file_that_is_none_is_refused_by_reason (the
-# repositories file), the_audit_reasons_name_the_repository_and_what_it_was_put_as, the_platforms_of_an_entry_are_its_descriptors.
+# the_audit_reasons_name_the_repository_and_what_it_was_put_as, the_platforms_of_an_entry_are_its_descriptors, and two tests
+# written for the port: the_private_channels_are_the_channels_of_the_private_entries and the_put_errors_say_what_refused_the_put.
+#
+# Skipped, because they test logic that is not ported: the_repositories_file_is_written_as_this_text_and_read_back,
+# a_repositories_file_that_is_none_is_refused_by_reason (the repositories file).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -26,7 +30,14 @@ from hostkeeper_release.keyring import keyring_keys
 
 from hostkeeper_coordinator_store._json import JsonError, ObjectWriter, json_string, parse_document, write_text
 from hostkeeper_coordinator_store.ordered import OrderedMap
-from hostkeeper_coordinator_store.repositories import Kept, Registry
+from hostkeeper_coordinator_store.repositories import (
+    Kept,
+    PutError,
+    Registry,
+    platforms_of,
+    put_reason,
+    remove_reason,
+)
 
 
 def _bytes(text: String) -> List[UInt8]:
@@ -388,6 +399,141 @@ def test_a_record_with_a_descriptor_that_does_not_read_is_refused() raises:
         _refused(_in_repository(good, "descriptor", Optional[JsonValue]())),
         "the entry names a base_uri and no descriptor",
     )
+
+
+def _names(entries: List[Repository]) -> String:
+    var out = List[String]()
+    for i in range(len(entries)):
+        out.append(entries[i].name)
+    return String(",").join(out)
+
+
+def _put_failure(registry: Registry, entry: Repository) -> Optional[PutError]:
+    try:
+        _ = registry.put(entry.copy())
+    except why:
+        return Optional[PutError](why^)
+    return Optional[PutError]()
+
+
+# Proves: a put gives a registry at one generation more that holds the entry at that generation and leaves the registry it was
+# made on as it was; a put of a name already held replaces it; a put of an entry whose channel is another entry's is a conflict
+# that names the channel; a full registry takes no new name and takes a replacement of one.
+# Catches: a put that changes the registry it was made on, and a seventeenth repository accepted.
+def test_a_put_raises_the_generation_and_refuses_a_clash_and_a_seventeenth() raises:
+    var empty = Registry()
+    var first = empty.put(_komira(1))
+    assert_equal(first.generation, 1)
+    assert_equal(first.get("komira").value().generation, 1)
+    assert_true(empty == Registry())
+
+    var other = _repository("other", "https://packages.example.com/o", _list("stable"), 2)
+    var two = first.put(other.copy())
+    var replaced = two.put(_komira(3))
+    assert_equal(replaced.generation, 3)
+    assert_true(replaced.get("komira").value() == _kept(_komira(3), 3))
+    assert_true(replaced.get("other").value() == _kept(other, 2))
+    assert_false(Bool(replaced.get("absent")))
+
+    var a = _repository("a", "https://packages.example.com/a", _list("b-c"), 4)
+    var a_b = _repository("a-b", "https://packages.example.com/b", _list("c"), 5)
+    var with_a = replaced.put(a^)
+    var clash = _put_failure(with_a, a_b)
+    assert_true(clash.value() == PutError.conflict("a-b-c"))
+
+    var full = Registry()
+    for n in range(16):
+        var name = String("repo-") + String(n)
+        full = full.put(_repository(name, "https://packages.example.com/a", _list(String("s") + String(n)), 1))
+    var new = _repository("repo-new", "https://packages.example.com/a", _list("new"), 1)
+    assert_true(_put_failure(full, new).value() == PutError.capacity())
+    var again = _repository("repo-3", "https://packages.example.com/b", _list("s3"), 9)
+    assert_false(Bool(_put_failure(full, again)))
+
+
+# Proves: the refusals of a put say, in the Rust words, which channel clashed and that the registry is full.
+# Catches: an error text that tells an operator nothing of what to change.
+def test_the_put_errors_say_what_refused_the_put() raises:
+    assert_equal(String(PutError.conflict("a-b-c")), 'the channel "a-b-c" is a channel of another repository')
+    assert_equal(String(PutError.capacity()), "the registry holds 16 repositories")
+    assert_true(PutError.capacity() != PutError.conflict("x"))
+
+
+# Proves: a remove gives a registry at one generation more without the entry, and a name that is not held is none.
+# Catches: a remove of nothing that still raises the generation.
+def test_a_remove_raises_the_generation_and_an_unknown_name_is_none() raises:
+    var one = Registry().put(_komira(1))
+    assert_false(Bool(one.remove("other")))
+    var none = one.remove("komira").value().copy()
+    assert_equal(none.generation, 2)
+    assert_equal(len(none.entries), 0)
+    assert_equal(one.generation, 1)
+
+
+# Proves: the entries of a set of names come sorted by name, each once, and none when one of the names is not held.
+# Catches: a duplicated name answered twice, and a missing name skipped so a set is applied short.
+def test_the_entries_of_a_set_of_names_are_sorted_once_each_and_none_when_one_is_missing() raises:
+    var two = Registry().put(_komira(1)).put(_repository("other", "https://packages.example.com/o", _list("x"), 2))
+    var got = two.entries_of(_list("other", "komira", "other")).value().copy()
+    assert_equal(_names(got), "komira,other")
+    assert_false(Bool(two.entries_of(_list("komira", "absent"))))
+    assert_equal(len(two.entries_of(List[String]()).value()), 0)
+    assert_equal(len(two.listed()), 2)
+
+
+# Proves: the channels of the private entries are listed sorted, each once, and a public entry's are not.
+# Catches: a public repository's channels shown as private, which would hide them from the hosts that may read them.
+def test_the_private_channels_are_the_channels_of_the_private_entries() raises:
+    var public = _komira(1)
+    var private = _repository("secret", "https://packages.example.com/s", _list("beta", "alpha"), 2)
+    private.access = "hosts"
+    private.credential_file = "/etc/cred"
+    var registry = Registry().put(public^).put(private^)
+    assert_equal(String(",").join(registry.private_channels()), "secret-alpha,secret-beta")
+    assert_equal(len(Registry().private_channels()), 0)
+
+
+# Proves: the audit reasons name the repository and what it was put as, with a private one's access and credential file
+# after them, and a remove's names the repository.
+# Catches: a reason that leaves out which repository, or the credential file a private one reads.
+def test_the_audit_reasons_name_the_repository_and_what_it_was_put_as() raises:
+    var entry = _komira(1)
+    assert_equal(
+        put_reason("new key", entry),
+        "new key: komira https://packages.example.com/apt suites testing,stable fingerprints " + entry.fingerprints[0],
+    )
+    entry.access = "hosts"
+    entry.credential_file = "/etc/cred"
+    assert_equal(
+        put_reason("new key", entry),
+        "new key: komira https://packages.example.com/apt suites testing,stable fingerprints "
+        + entry.fingerprints[0]
+        + " access hosts credential /etc/cred",
+    )
+    assert_equal(remove_reason("retired", "komira"), "retired: komira")
+
+
+# Proves: the platforms of an entry are its descriptor's, both Linux ones when the descriptor does not read, and a private
+# entry's without the macOS ones.
+# Catches: a private repository offered to a Mac, which its credential file cannot reach.
+def test_the_platforms_of_an_entry_are_its_descriptors() raises:
+    var both = "linux-x86_64,linux-arm64"
+    assert_equal(String(",").join(platforms_of(_komira(1))), both)
+    var unreadable = _komira(1)
+    unreadable.descriptor = _bytes("{")
+    assert_equal(String(",").join(platforms_of(unreadable)), both)
+    var public = _described()
+    public.descriptor = _bytes(
+        String('{"version":1,"channels":["testing","stable"],"key":{"keyring":"apt/key.gpg","fingerprints":["')
+        + _fingerprint(_keyring(1))
+        + '"]},"formats":{"apt":{"path":"apt","components":["main"]},'
+        + '"macos-pkg":{"path":"pkg","platforms":["macos-arm64"]}}}'
+    )
+    assert_equal(String(",").join(platforms_of(public)), "linux-x86_64,linux-arm64,macos-arm64")
+    var private = public.copy()
+    private.access = "hosts"
+    private.credential_file = "/etc/cred"
+    assert_equal(String(",").join(platforms_of(private)), both)
 
 
 def main() raises:

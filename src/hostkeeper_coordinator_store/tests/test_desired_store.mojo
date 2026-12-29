@@ -13,7 +13,7 @@
 # `the_dropped_roles_are_named_sorted_and_once` and `a_dropped_limit_is_a_warning_naming_the_roles`.
 #
 # Differences from the Rust tests. (1) Mojo has no byte slice: a body is a `String`. (2) A store is opened on the fake backend,
-# which holds what was committed (a store "opened again" is `DesiredStore.open` on a copy of the fake); the state file's
+# which holds what was committed (a store "opened again" is the `open` of `DesiredStore` on a copy of the fake); the state file's
 # text is `desired_file`'s, tested in test_types_desired_file.mojo. (3) The frozen readers of the build before (`Frozen`,
 # `FrozenMaxUpdating`) are the texts they give for each body, written out below as the old structs print them. (4) `a_dropped_limit_is_a_warning_naming_the_roles`
 # asserts the roles and the service the warning is built from (`Requested.dropped`, `Requested.service`): Mojo has no seam to read
@@ -93,7 +93,7 @@ def _compact(desired: Desired) -> String:
 
 def _limits(desired: Desired, role_names: List[String]) -> String:
     """The `max_updating` of each of `role_names`, joined with a comma."""
-    var out = List[String]()
+    var out: List[String] = []
     for role in role_names:
         out.append(String(desired.max_updating.max_updating_of(role)))
     return String(",").join(out)
@@ -119,7 +119,7 @@ def _request_kind(body: String, services: Services, legacy: Optional[String]) ->
 def _with_pool() raises -> Services:
     """The kbf definition and a `pool` service with the one role `builder`."""
     var services = kbf_services()
-    var roles = List[String]()
+    var roles: List[String] = []
     roles.append(String("builder"))
     services.put(ServiceDef(String("pool"), roles^))
     return services^
@@ -170,7 +170,7 @@ def test_a_desired_state_that_is_not_one_is_refused() raises:
         + '},"min_up":{"storage":1,"frontend":1}}'
     )
     assert_equal(_kind_of(max_over), DesiredError.COUNT)
-    var bad = List[String](
+    var bad: List[String] = [
         '{"version":"-1","min_up":{"storage":1,"frontend":1}}',
         '{"version":"1.0;id","min_up":{"storage":1,"frontend":1}}',
         '{"version":"1.0"}',
@@ -179,7 +179,7 @@ def test_a_desired_state_that_is_not_one_is_refused() raises:
         '{"version":"1.0","min_up":{"storage":-1,"frontend":1}}',
         "not json",
         "",
-    )
+    ]
     for body in bad:
         assert_equal(_kind_of(body), DesiredError.MALFORMED, body)
     assert_true(String(DesiredError.count()).find("10000") >= 0)
@@ -208,8 +208,9 @@ def test_a_state_that_cannot_be_written_is_not_set() raises:
     var store = DesiredStore[Fake].open(fake.copy())
     fake.fail()
     var refused = False
+    var full = _parse(_full())
     try:
-        store.set(String(LEGACY), _parse(_full()))
+        store.set(String(LEGACY), full^)
     except why:
         refused = why.kind == StoreError.IO
     assert_true(refused)
@@ -233,13 +234,13 @@ def test_a_request_names_its_service_and_only_defined_services_are_known() raise
     var other = String('{"service":"other","version":"1.0","min_up":{"storage":1,"frontend":1}}')
     assert_equal(_request_kind(other, kbf_services(), _legacy()), DesiredError.UNKNOWN_SERVICE)
     assert_true(String(DesiredError.unknown_service()).find("service") >= 0)
-    var bad = List[String](
+    var bad: List[String] = [
         '{"service":7,"version":"1.0","min_up":{"storage":1,"frontend":1}}',
         '{"service":"kbf","min_up":{"storage":1,"frontend":1}}',
         '{"service":"kbf","version":"1.0","min_up":{"storage":1,"frontend":1},"x":1}',
         "[]",
         "",
-    )
+    ]
     for body in bad:
         assert_equal(_request_kind(body, kbf_services(), _legacy()), DesiredError.MALFORMED, body)
     assert_equal(_request_kind('{"version":"1.0","min_up":{"storage":1}}', kbf_services(), _legacy()), 255)
@@ -338,9 +339,9 @@ def test_an_unknown_role_key_from_deploy_farm_is_dropped() raises:
 def test_a_limits_key_no_service_names_is_refused_with_the_key_named() raises:
     var in_min = String('{"version":"1.0","min_up":{"storage":1,"frontend":1,"storge":2}}')
     var in_max = String('{"version":"1.0","max_updating":{"frontned":2},"min_up":{"storage":1,"frontend":1}}')
-    var bodies = List[String](in_min, in_max)
-    var keys = List[String]("storge", "frontned")
-    var maps = List[String]("min_up", "max_updating")
+    var bodies: List[String] = [in_min, in_max]
+    var keys: List[String] = ["storge", "frontned"]
+    var maps: List[String] = ["min_up", "max_updating"]
     for i in range(2):
         var why = String()
         try:
@@ -355,15 +356,15 @@ def test_a_limits_key_no_service_names_is_refused_with_the_key_named() raises:
 # Catches: the minimums kbf required of its own body still required: a body without them is accepted, kept as sent and written with
 # both format keys (0 when unset), which the last kbf coordinator needs.
 def test_a_body_with_min_up_missing_or_short_is_accepted_and_written_with_both_keys() raises:
-    var bodies = List[String](
+    var bodies: List[String] = [
         '{"version":"1.0"}',
         '{"version":"1.0","min_up":{}}',
         '{"version":"1.0","min_up":{"storage":1}}',
         '{"version":"1.0","min_up":{"frontend":1}}',
         '{"service":"kbf","version":"1.0","min_up":{"frontend":1}}',
-    )
-    var storage = List[Int](0, 0, 1, 0, 0)
-    var frontend = List[Int](0, 0, 0, 1, 1)
+    ]
+    var storage: List[Int] = [0, 0, 1, 0, 0]
+    var frontend: List[Int] = [0, 0, 0, 1, 1]
     for i in range(len(bodies)):
         var got = Desired.parse_request_for(bodies[i], kbf_services(), _legacy())
         assert_equal(got.service, String(LEGACY))
@@ -383,7 +384,7 @@ def test_a_malformed_role_name_in_a_body_is_refused() raises:
     var long = String()
     for _ in range(33):
         long += "a"
-    var names = List[String]("Cache", "a b", "-x", "", long)
+    var names: List[String] = ["Cache", "a b", "-x", "", long]
     for name in names:
         var in_max = (
             String('{"version":"1.0","max_updating":{"')
@@ -401,7 +402,7 @@ def test_the_dropped_roles_are_named_sorted_and_once() raises:
         '{"version":"1.0","max_updating":{"zed":1,"builder":3},"min_up":{"storage":1,"frontend":1,"builder":2,"zed":1}}'
     )
     var services = _with_pool()
-    var zed = List[String]()
+    var zed: List[String] = []
     zed.append(String("zed"))
     services.put(ServiceDef(String("other"), zed^))
     var got = Desired.parse_request_noting(body, services, _legacy())
@@ -456,11 +457,11 @@ def test_a_store_that_keeps_write_records_raises_the_generation_of_every_set() r
     _ = store.record(String(LEGACY), _parse(_small()), KeepAll())
     _ = store.record(String(LEGACY), _parse(_small()), KeepAll())
     assert_equal(fake.commits(), 2)
-    var record = store.write_record(String(LEGACY)).value()
+    var record = store.write_record(String(LEGACY)).value().copy()
     assert_equal(record.generation, 2)
     assert_false(record.replaced)
     _ = store.record(String(LEGACY), _released("2.0"), KeepAll())
-    record = store.write_record(String(LEGACY)).value()
+    record = store.write_record(String(LEGACY)).value().copy()
     assert_equal(record.generation, 3)
     assert_equal(record.replaced.value().version.as_str(), "1.0")
     assert_equal(store.write_record("other").value().generation, 0)
@@ -491,14 +492,10 @@ def test_a_write_that_asks_for_a_generation_is_refused_when_it_is_not_the_servic
 
     var text = String()
     var kind = UInt8(255)
+    var full = _parse(_full())
+    var ask = _ask(Optional[UInt64](0), Optional[String]())
     try:
-        _ = store.record_as(
-            String(LEGACY),
-            _parse(_full()),
-            KeepAll(),
-            _ask(Optional[UInt64](0), Optional[String]()),
-            Optional[Kept](),
-        )
+        _ = store.record_as(String(LEGACY), full^, KeepAll(), ask, Optional[Kept]())
     except why:
         text = String(why)
         kind = why.kind
@@ -531,8 +528,9 @@ def test_a_write_that_asks_for_a_record_is_refused_by_a_store_that_keeps_none() 
     for ask in asks:
         var text = String()
         var kind = UInt8(255)
+        var small = _parse(_small())
         try:
-            _ = store.record_as(String(LEGACY), _parse(_small()), KeepAll(), ask, Optional[Kept]())
+            _ = store.record_as(String(LEGACY), small^, KeepAll(), ask, Optional[Kept]())
         except why:
             text = String(why)
             kind = why.kind
