@@ -45,7 +45,8 @@ def pad10(n: UInt64) -> String:
     """`n` in decimal, zero-padded to ten digits: texts of equal width compare as the numbers do."""
     var text = String(n)
     while text.byte_length() < 10:
-        text = String("0") + text
+        var prefixed = String("0") + text
+        text = prefixed^
     return text^
 
 
@@ -108,7 +109,7 @@ def _parse_u64(text: String) -> Optional[UInt64]:
         if bytes[i] < 48 or bytes[i] > 57:
             return Optional[UInt64]()
         var digit = UInt64(bytes[i] - 48)
-        if value > (UInt64.MAX - digit) // 10:
+        if value > (UInt64.max - digit) // 10:
             return Optional[UInt64]()
         value = value * 10 + digit
         i += 1
@@ -133,7 +134,7 @@ def next_id(prefix: String, ids: List[String]) -> String:
         if n and n.value() > highest:
             highest = n.value()
     var next = highest
-    if highest != UInt64.MAX:
+    if highest != UInt64.max:
         next = highest + 1
     return prefix + "-" + String(next)
 

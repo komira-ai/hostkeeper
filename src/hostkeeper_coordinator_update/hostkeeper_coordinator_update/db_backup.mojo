@@ -30,7 +30,7 @@
 # Mojo library's.
 # =============================================================================
 
-from std.io.file_descriptor import FileDescriptor
+from std.sys import stderr
 
 from libc.errno_text import errno_text
 from libc.posix_io import RawWriteFd
@@ -192,10 +192,12 @@ def _octal4(mode: Int) -> String:
     var digits = String()
     var rest = mode
     while rest > 0:
-        digits = String(chr(48 + rest % 8)) + digits
+        var prefixed = String(chr(48 + rest % 8)) + digits
+        digits = prefixed^
         rest = rest // 8
     while digits.byte_length() < 4:
-        digits = "0" + digits
+        var prefixed = "0" + digits
+        digits = prefixed^
     return digits^
 
 
@@ -417,7 +419,7 @@ def _pump(mut sup: Supervisor, partial: String) raises:
         if not err_done:
             var chunk = sup.read_available(err_fd)
             if chunk.text.byte_length() > 0:
-                print(chunk.text, end="", file=FileDescriptor(2))
+                print(chunk.text, end="", file=stderr)
                 progressed = True
             elif chunk.eof or chunk.error:
                 err_done = True

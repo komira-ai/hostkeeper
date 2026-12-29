@@ -106,7 +106,7 @@ def _request(captures: Captures, i: Int) -> String:
 
 def _request_line(captures: Captures, i: Int) -> String:
     var text = _text(captures[i][])
-    var end = text.find("\r\n")
+    var end = text.find("\r\n").or_else(-1)
     if end < 0:
         return text^
     return String(text[byte=:end])
@@ -114,10 +114,10 @@ def _request_line(captures: Captures, i: Int) -> String:
 
 def _count(text: String, needle: String) -> Int:
     var n = 0
-    var at = text.find(needle)
+    var at = text.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = text.find(needle, at + needle.byte_length())
+        at = text.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 
@@ -188,18 +188,18 @@ def test_the_https_client_sends_no_credential_reads_the_headers_and_writes_only_
     assert_equal(_text(first.body), "the body")
     var sent = _request(captures, 0)
     assert_equal(_request_line(captures, 0), "GET /list HTTP/1.1")
-    assert_true(sent.find("accept: " + String(API_JSON) + "\r\n") >= 0, sent)
-    assert_true(sent.find('if-none-match: w/"d"\r\n') >= 0, sent)
-    assert_true(sent.find("user-agent: " + String(USER_AGENT) + "\r\n") >= 0, sent)
+    assert_true(sent.find("accept: " + String(API_JSON) + "\r\n").or_else(-1) >= 0, sent)
+    assert_true(sent.find('if-none-match: w/"d"\r\n').or_else(-1) >= 0, sent)
+    assert_true(sent.find("user-agent: " + String(USER_AGENT) + "\r\n").or_else(-1) >= 0, sent)
     assert_equal(_count(sent, "user-agent:"), 1)
-    assert_equal(sent.find("authorization"), -1)
+    assert_equal(sent.find("authorization").or_else(-1), -1)
 
     var limited = _get(web, "https://127.0.0.1/limited", Optional[String](), Optional[UInt64]())
     assert_equal(limited.head.status, 403)
     assert_equal(limited.head.remaining.value(), "0")
     assert_equal(limited.head.retry_after.value(), "60")
     assert_equal(len(limited.body), 0)
-    assert_equal(_request(captures, 1).find("if-none-match"), -1)
+    assert_equal(_request(captures, 1).find("if-none-match").or_else(-1), -1)
 
     var moved = _get(web, "https://127.0.0.1/moved", Optional[String](), Optional[UInt64]())
     assert_equal(moved.head.status, 200)
@@ -207,7 +207,7 @@ def test_the_https_client_sends_no_credential_reads_the_headers_and_writes_only_
     assert_equal(_request_line(captures, 2), "GET /moved HTTP/1.1")
     assert_equal(_request_line(captures, 3), "GET /list HTTP/1.1")
     for i in range(len(captures)):
-        assert_equal(_request(captures, i).find("authorization"), -1)
+        assert_equal(_request(captures, i).find("authorization").or_else(-1), -1)
 
 
 # Proves: a redirect to http://, and a body one byte longer than the request's
@@ -288,10 +288,10 @@ def test_the_public_releases_read_github_over_https_with_no_token() raises:
     assert_equal(_request_line(captures, 1), list_line)
     assert_equal(_request_line(captures, 2), "GET /komira-ai/hostkeeper/releases/download/v0.1.219/SHA256SUMS HTTP/1.1")
     assert_equal(_request_line(captures, 3), "GET /storage/sums HTTP/1.1")
-    assert_equal(_request(captures, 0).find("if-none-match"), -1)
-    assert_true(_request(captures, 1).find('if-none-match: w/"1"\r\n') >= 0)
+    assert_equal(_request(captures, 0).find("if-none-match").or_else(-1), -1)
+    assert_true(_request(captures, 1).find('if-none-match: w/"1"\r\n').or_else(-1) >= 0)
     for i in range(len(captures)):
-        assert_equal(_request(captures, i).find("authorization"), -1)
+        assert_equal(_request(captures, i).find("authorization").or_else(-1), -1)
 
 
 # Proves: the body of a 200 goes into the new file `to_file` and into no

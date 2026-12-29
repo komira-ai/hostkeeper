@@ -148,7 +148,7 @@ def _entries() raises -> List[Entry]:
                 keys = List[String]()
                 values = List[String]()
             continue
-        var at = line.find(": ")
+        var at = line.find(": ").or_else(-1)
         if at < 0:
             raise Error(String("a line of the fixture is no `key: value`: ") + line)
         keys.append(String(line[byte=0:at]))

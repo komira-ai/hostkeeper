@@ -226,7 +226,7 @@ def test_a_made_ca_is_loaded_from_its_key_and_certificate_bytes() raises:
 def test_a_ca_is_not_made_where_the_clock_cannot_hold_its_window() raises:
     var caught = Optional[CaError]()
     try:
-        _ = _make(UInt64.MAX)
+        _ = _make(UInt64.max)
     except e:
         caught = Optional[CaError](e)
     assert_true(Bool(caught))

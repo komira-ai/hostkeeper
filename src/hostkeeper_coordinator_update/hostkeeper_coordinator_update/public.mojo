@@ -162,7 +162,7 @@ def roots(path: String) raises PortError -> String:
         text = read_text(path)
     except e:
         raise PortError(what, e.why)
-    if text.find(BEGIN_CERTIFICATE) < 0:
+    if text.find(BEGIN_CERTIFICATE).or_else(-1) < 0:
         raise PortError(what, NO_CERTIFICATE)
     return text^
 

@@ -191,7 +191,7 @@ def family(text: String) -> Optional[Family]:
         var line = trim(String(raw))
         if line.byte_length() == 0 or line.startswith("#"):
             continue
-        var cut = line.find("=")
+        var cut = line.find("=").or_else(-1)
         if cut < 0:
             return None
         var value = _unquote(String(line[byte = cut + 1 :]))

@@ -78,7 +78,7 @@ var w = world(test_tmpdir(), "readme-update")
 var lines = w.update()
 var replaced = False
 for i in range(len(lines)):
-    if lines[i].find("now runs v0.1.219 (was v0.1.218)") >= 0:
+    if lines[i].find("now runs v0.1.219 (was v0.1.218)").or_else(-1) >= 0:
         replaced = True
 assert_true(replaced)
 ```

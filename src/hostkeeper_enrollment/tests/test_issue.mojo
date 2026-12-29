@@ -360,7 +360,7 @@ def test_a_validity_over_the_cap_is_refused() raises:
         String(own), "serial 1 is not one a certificate of this CA may carry"
     )
 
-    var past_u64 = _refusal_host(_at(ca, UInt64.MAX - 10), 60, 2)
+    var past_u64 = _refusal_host(_at(ca, UInt64.max - 10), 60, 2)
     assert_equal(past_u64.kind, SignError.CLOCK_OUT_OF_RANGE)
     assert_equal(
         String(past_u64),

@@ -77,7 +77,7 @@ def test_a_new_container_that_is_not_ready_is_removed_and_the_old_one_runs_again
         "v0.1.219 did not become ready within 3 checks: the old container runs again\n",
     )
     # The failed version is refused on the next run, and not tried again.
-    assert_true(w.refused().find("remove it to try v0.1.219 again") >= 0)
+    assert_true(w.refused().find("remove it to try v0.1.219 again").or_else(-1) >= 0)
 
 
 def _never_ready(name: String, behaviour: NewBehaviour) raises:
@@ -140,7 +140,7 @@ def test_a_old_container_that_will_not_start_again_is_reported_as_down() raises:
     quiet.engine.stay_down.append(String(OLD_ID))
     var msg = quiet.refused()
     assert_true(
-        msg.find("could not be started again (docker start oldid0000000000: it started and is not running)") >= 0,
+        msg.find("could not be started again (docker start oldid0000000000: it started and is not running)").or_else(-1) >= 0,
         msg,
     )
 

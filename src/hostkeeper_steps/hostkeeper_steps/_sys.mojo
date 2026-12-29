@@ -178,7 +178,7 @@ def join(dir: String, name: String) -> String:
 
 def _split(path: String) -> Tuple[String, String]:
     """The directory of `path` (`.` when it names none) and its last part."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut < 0:
         return (String("."), path)
     if cut == 0:
@@ -471,7 +471,7 @@ def mkfifo(path: String, mode: Int) raises IoError:
     var p = path
     # FFI-BOUNDARY: mkfifo(3) takes the NUL-terminated path and the mode by value.
     # SAFETY: `p` owns the NUL-terminated buffer and outlives the synchronous call, which keeps no pointer.
-    var rc = external_call["mkfifo", Int32](p.as_c_string_slice().unsafe_ptr(), UInt32(mode))
+    var rc = external_call["mkfifo", Int32](p.as_c_string_span().ptr(), UInt32(mode))
     if Int(rc) != 0:
         raise IoError.os(Int(get_errno().value))
 

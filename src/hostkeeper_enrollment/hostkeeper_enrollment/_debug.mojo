@@ -20,7 +20,8 @@ def _hex_lower(value: Int) -> String:
     var rest = value
     while rest > 0:
         var digit = rest % 16
-        out = chr(48 + digit if digit < 10 else 87 + digit) + out
+        var prefixed = chr(48 + digit if digit < 10 else 87 + digit) + out
+        out = prefixed^
         rest = rest // 16
     return out^
 

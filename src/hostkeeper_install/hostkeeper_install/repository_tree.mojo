@@ -77,7 +77,7 @@ def install_links(unit: String, text: String) -> List[String]:
             continue
         if not in_install:
             continue
-        var cut = line.find("=")
+        var cut = line.find("=").or_else(-1)
         if cut < 0:
             continue
         var key = trim(String(line[byte=:cut]))

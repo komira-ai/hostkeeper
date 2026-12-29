@@ -91,7 +91,7 @@ def _is_path(path: String) -> Bool:
 
 def _url_parts(text: String, placeholder: Bool) raises _UrlError -> _Parts:
     """Takes `text` apart as `<scheme>://<host>[:<port>][/<path>]`, or says why it is not one. No user name, query or fragment is accepted. `placeholder` lets the port be `{port}`."""
-    var split = text.find("://")
+    var split = text.find("://").or_else(-1)
     if split < 0:
         raise _UrlError("has no `://`")
     var scheme = slice(text, 0, split)

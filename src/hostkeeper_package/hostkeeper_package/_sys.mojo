@@ -22,7 +22,7 @@
 # This module is the one owner of the `fsync` and `getpid` external calls of this package (one declaration per symbol).
 # Both are fixed-arity libc calls that take integers only: no pointer crosses and nothing is owned or freed. Everything
 # else is komira's `libc` (`openat`, `renameat`, `symlinkat`, `unlinkat`, `mkdirat`, `fchmodat`, `fstatat`, `list_dir`,
-# `fstat`, `fchmod`, `write_all_fd`) and std's `FileDescriptor` for the reads.
+# `fstat`, `fchmod`, `write_all_fd`) and std's `RawFileDescriptor` for the reads.
 # =============================================================================
 
 from libc.at_calls import (
@@ -46,7 +46,7 @@ from libc.process_calls import geteuid as _geteuid
 from hostkeeper_hook.link import real_path as _real_path
 from libc.sys_error import Errno, SysError
 from std.ffi import ErrNo, external_call, get_errno
-from std.io import FileDescriptor
+from std.io import RawFileDescriptor
 
 from hostkeeper_package._text import is_utf8
 
@@ -164,7 +164,7 @@ def join(dir: String, name: String) -> String:
 
 def _split(path: String) -> Tuple[String, String]:
     """The directory of `path` (`.` when it names none) and its last part."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut < 0:
         return (String("."), path)
     if cut == 0:
@@ -239,7 +239,7 @@ def fstat_fd(fd: OwnedFd) raises IoError -> FileStat:
 def read_up_to(fd: OwnedFd, cap: UInt64) raises IoError -> List[UInt8]:
     """At most `cap` bytes of `fd`, read to the end of the file or the cap: `Read::take(cap).read_to_end`."""
     var out = List[UInt8]()
-    var source = FileDescriptor(Int(fd.raw()))
+    var source = RawFileDescriptor(fd.raw())
     while UInt64(len(out)) < cap:
         var room = cap - UInt64(len(out))
         var ask = _CHUNK

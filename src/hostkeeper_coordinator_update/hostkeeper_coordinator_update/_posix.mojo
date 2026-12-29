@@ -44,8 +44,8 @@ def rename_path(src: String, dst: String) raises:
     # FFI-BOUNDARY: rename(2) borrows two NUL-ended paths owned by `s` and
     # `d` for the call only; nothing is allocated, owned or freed across it.
     var rc = external_call["rename", Int32](
-        s.as_c_string_slice().unsafe_ptr(),
-        d.as_c_string_slice().unsafe_ptr(),
+        s.as_c_string_span().ptr(),
+        d.as_c_string_span().ptr(),
     )
     if Int(rc) != 0:
         raise Error("rename " + src + " to " + dst + ": errno " + String(Int(get_errno().value)))
@@ -59,7 +59,7 @@ def chmod_path(path: String, mode: Int) raises:
     # call; the kernel copies the path.
     # FFI-BOUNDARY: chmod(2) borrows the NUL-ended path owned by `p` for the
     # call only, and takes the mode by value; nothing is owned or freed.
-    var rc = external_call["chmod", Int32](p.as_c_string_slice().unsafe_ptr(), UInt32(mode))
+    var rc = external_call["chmod", Int32](p.as_c_string_span().ptr(), UInt32(mode))
     if Int(rc) != 0:
         raise Error("chmod " + path + ": errno " + String(Int(get_errno().value)))
 

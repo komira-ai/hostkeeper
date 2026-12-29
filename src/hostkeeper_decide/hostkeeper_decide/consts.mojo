@@ -12,9 +12,9 @@
 # Every span of time is a whole number of seconds (the Rust code builds each from
 # `Duration::from_secs`), so a time or a span is an `Int` count of seconds, and the
 # saturating subtraction of a `Duration` is `sat_sub`. The saturating sums and products stop at
-# `Int.MAX` (2^63 - 1) where the Rust code stops at `u64::MAX`; the two differ only for a span
+# `Int.max` (2^63 - 1) where the Rust code stops at `u64::MAX`; the two differ only for a span
 # of more than 292 billion years, which a TOML integer cannot name (it is a signed 64-bit number)
-# and a host's `retry_after_secs` can (`defer.mojo` clamps it to `Int.MAX`).
+# and a host's `retry_after_secs` can (`defer.mojo` clamps it to `Int.max`).
 # =============================================================================
 
 comptime DOWN_AFTER: Int = 45
@@ -106,23 +106,23 @@ def sat_sub(a: Int, b: Int) -> Int:
 
 
 def sat_add(a: Int, b: Int) -> Int:
-    """`a + b`, at most `Int.MAX`: `Duration::saturating_add` over whole seconds."""
-    if b > 0 and a > Int.MAX - b:
-        return Int.MAX
+    """`a + b`, at most `Int.max`: `Duration::saturating_add` over whole seconds."""
+    if b > 0 and a > Int.max - b:
+        return Int.max
     return a + b
 
 
 def sat_mul(a: Int, b: Int) -> Int:
-    """`a * b` of two non-negative numbers, at most `Int.MAX`: `u64::saturating_mul`."""
+    """`a * b` of two non-negative numbers, at most `Int.max`: `u64::saturating_mul`."""
     if a == 0 or b == 0:
         return 0
-    if a > Int.MAX // b:
-        return Int.MAX
+    if a > Int.max // b:
+        return Int.max
     return a * b
 
 
 def sat_pow(base: Int, exp: Int) -> Int:
-    """`base ** exp` of a non-negative base, at most `Int.MAX`: `u64::saturating_pow`."""
+    """`base ** exp` of a non-negative base, at most `Int.max`: `u64::saturating_pow`."""
     if exp == 0:
         return 1
     if base <= 1:
@@ -130,6 +130,6 @@ def sat_pow(base: Int, exp: Int) -> Int:
     var out = 1
     for _ in range(exp):
         out = sat_mul(out, base)
-        if out == Int.MAX or out == 0:
+        if out == Int.max or out == 0:
             break
     return out

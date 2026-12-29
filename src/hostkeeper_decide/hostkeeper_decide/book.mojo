@@ -16,8 +16,8 @@ from hostkeeper_decide.ordered import SMap
 
 
 def _next(order_try: UInt64) -> UInt64:
-    """One past `order_try`, at most `UInt64.MAX`: `u64::saturating_add(1)`."""
-    if order_try == UInt64.MAX:
+    """One past `order_try`, at most `UInt64.max`: `u64::saturating_add(1)`."""
+    if order_try == UInt64.max:
         return order_try
     return order_try + 1
 

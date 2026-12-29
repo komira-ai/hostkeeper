@@ -64,7 +64,7 @@ struct Guard(Movable):
         var found = _is_ours(path)
         if found:
             return Guard(path, found.value())
-        var cut = path.rfind("/")
+        var cut = path.rfind("/").or_else(-1)
         if cut > 0:
             mkdir_p(String(path[byte=:cut]))
         var file = open_path(path, OpenFlags.WRITE_ONLY | OpenFlags.CREATE | OpenFlags.EXCLUSIVE, 0o755)

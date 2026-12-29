@@ -90,13 +90,13 @@ def _literals(line: String) -> List[String]:
 
 def _is_golden(literal: String) -> Bool:
     """Whether a literal is an expected line: it ends in `: nothing` or holds `: update `."""
-    return literal.endswith(": nothing") or literal.find(": update ") >= 0
+    return literal.endswith(": nothing") or literal.find(": update ").or_else(-1) >= 0
 
 
 def _fn_name(trimmed: String) -> String:
     """The name of the function a line `fn name(...` declares."""
     var rest = String(trimmed[byte=3 : trimmed.byte_length()])
-    var open = rest.find("(")
+    var open = rest.find("(").or_else(-1)
     return String(rest[byte=0:open])
 
 
