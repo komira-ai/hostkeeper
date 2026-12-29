@@ -203,6 +203,8 @@ def test_the_old_mojo_daemon_hands_over_a_record_the_rust_daemon_wrote() raises:
     assert_equal(len(bad), 1)
     assert_equal(bad[0], NEW)
     assert_equal(bad_text, '{"schema":1,"versions":["1.5.0"]}')
+    # The host's scratch directory is removed when its last handle ends, which Mojo does at the last use: keep it to here.
+    _ = s^
 
 
 # Proves the new binary on the Rust record execs nothing and writes nothing at start (the state directory is as it was, no lock
@@ -227,6 +229,7 @@ def test_the_new_mojo_daemon_settles_the_rust_records_wait() raises:
     assert_equal(_links(s.layout()), "1.5.0,1.4.0,-")
     assert_equal(len(BadVersions.load(s.hk_state()).versions()), 0)
     assert_false(Bool(lstat(join(s.hk_state(), String(BAD_VERSIONS_FILE)))))
+    _ = s^
 
     var old_way = _host("ho_rust_old_way", "awaiting-restart")
     var written = _record_text(old_way)

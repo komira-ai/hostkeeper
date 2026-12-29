@@ -145,6 +145,8 @@ def test_status_reports_running_version_last_result_and_held_halt() raises:
 
     gate.release()
     _ = running.result()
+    # The rig's scratch directory goes with the last use of `apt`, which would be the busy order's argument above.
+    _ = apt^
 
 
 def _assert_listing_error(failed: Bool, text: String, dir: String) raises:
@@ -183,6 +185,8 @@ def test_a_status_that_cannot_list_the_services_is_an_error_naming_the_directory
         failed = True
         text = String(e)
     _assert_listing_error(failed, text, file)
+    # The host's scratch directory goes with the last use of `host`, which would be the second daemon's ports above.
+    _ = host^
 
 
 def main() raises:

@@ -195,6 +195,7 @@ def test_a_forced_order_naming_the_pinned_release_clears_the_pin() raises:
     chmod(pins, 0o700)
     assert_true(Bool(lstat(_pin_of(host))))
     assert_true(_any_contains(lines(log), "alert=pin_not_cleared service=web: "), String(len(lines(log))))
+    assert_true(host.rig.dir.path.byte_length() > 0, "the host outlives the daemon: its scratch directory goes with its last use")
 
 
 # Proves the coordinator's own forces neither remove the pin nor are held by it: with `web` running 2.0.0 pinned at 2.0.0, a `force`
@@ -292,6 +293,7 @@ def test_a_pin_that_is_a_link_or_owned_by_another_account_or_writable_is_not_a_p
         "the file " + path + " is not a pin: it is owned by the account " + String(owner) + ", not root",
     )
     _assert_pinned(look(path), "1.0.0")
+    assert_true(host.rig.dir.path.byte_length() > 0, "the host outlives the daemon: its scratch directory goes with its last use")
 
 
 # Proves a pin that cannot be read lets no order through: root's file that holds no version, an empty one, and one this account may
@@ -322,6 +324,7 @@ def test_an_unreadable_pin_holds_the_service() raises:
     assert_true(denied.text.startswith(prefix), String(denied))
     assert_equal(daemon.order(host.force(WEB, "1.0.0", 7, 0)), _deferred("pin_unreadable"))
     chmod(path, 0o600)
+    assert_true(host.rig.dir.path.byte_length() > 0, "the host outlives the daemon: its scratch directory goes with its last use")
 
 
 # Proves a pin of hostkeeper itself holds nothing: a pin file of the service `hostkeeper` leaves its force to the force's own

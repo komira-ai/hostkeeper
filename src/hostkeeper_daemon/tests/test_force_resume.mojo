@@ -253,6 +253,7 @@ def test_force_prunes_to_current_and_previous_only_when_current_moved() raises:
             "hostkeeper daemon: level=error alert=prune_failed service=web: the old versions of web could not be pruned: the disk refused"
         ),
     )
+    assert_true(host.rig.dir.path.byte_length() > 0, "the host outlives the daemon: its scratch directory goes with its last use")
 
 
 def _crashed_after_started(label: String) raises -> StdHost:

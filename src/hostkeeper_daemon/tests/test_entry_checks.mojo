@@ -381,6 +381,7 @@ def test_the_installers_announced_are_the_ones_the_receipt_check_lists() raises:
     ).announcement.copy()
     assert_equal(len(debian.names()), 0)
     assert_true(Bool(debian.family) and debian.family.value() == Family.DEB)
+    assert_true(root.byte_length() > 0 and world.apt.rig.dir.path.byte_length() > 0, "the world outlives the reads: its scratch directory goes with its last use")
 
     var other = _World("entries-announce-daemon")
     var daemon = other.daemon()

@@ -164,7 +164,7 @@ def test_abort_stops_an_unbounded_prepare_and_halts_the_order() raises:
     var later = daemon.order(rig.update("web", "2.1.0", 2))
     assert_true(later.refusal() == Optional[Refusal](Refusal.HALTED), String(later))
     assert_equal(other.result(), succeeded())
-    assert_true(len(rig.state) > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
+    assert_true(rig.state.byte_length() > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
 
 
 # Proves an abort that comes while `prepare` is running stops its unit, the step then returns, and `cutover` is never launched;
@@ -339,7 +339,7 @@ def test_abort_that_cannot_stop_the_unit_marks_unstoppable() raises:
     assert_false(_exists(join(join(rig.state, "alpha"), PARAMS_FILE)), "the params file is gone")
     var next = daemon.order(rig.update("alpha", "3.0.0", 3))
     assert_true(next.refusal() == Optional[Refusal](Refusal.HALTED), String(next))
-    assert_true(len(rig.state) > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
+    assert_true(rig.state.byte_length() > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
 
 
 # Proves two stops fail and the third works: the record is `aborted_by_operator` after three calls, and nothing is alerted.
@@ -492,7 +492,7 @@ def test_abort_takes_no_step_lock_and_touches_only_its_service() raises:
     _assert_strings(rig.launcher.stops(), units, "the stops after beta runs")
     beta_gate.release()
     assert_equal(beta.result(), succeeded())
-    assert_true(len(rig.state) > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
+    assert_true(rig.state.byte_length() > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
 
 
 # Proves the same try of an abort order sent twice is answered from the first answer (marked resent) and stops nothing more;
@@ -551,7 +551,7 @@ def test_abort_of_a_running_step_that_cannot_be_stopped_closes_it_unstoppable_an
     assert_false(Bool(daemon.ctx.locks.holder(name("web"))), "the lock is let go")
     var next = daemon.order(rig.update("web", "2.1.0", 2))
     assert_true(next.refusal() == Optional[Refusal](Refusal.HALTED), String(next))
-    assert_true(len(rig.state) > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
+    assert_true(rig.state.byte_length() > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
     assert_equal(len(lines(log)), 1, "still one alert")
 
 
@@ -577,8 +577,8 @@ def test_abort_refuses_a_held_lock_its_record_does_not_name() raises:
     var text = "the step record of the aborted update is gone"
     assert_equal(gone, Refused(Refusal.STORE_FAILED, text))
     assert_true(unstopped.ctx.locks.holder(name("alpha")).value().stuck, "alpha's lock stays held")
-    assert_true(len(rig.state) > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
-    assert_true(len(rig_gone.state) > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
+    assert_true(rig.state.byte_length() > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
+    assert_true(rig_gone.state.byte_length() > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
 
 
 # Proves the abort of an unstopped update whose params file cannot be removed closes the record and lets the lock go, then

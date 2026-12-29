@@ -339,6 +339,7 @@ def test_a_halt_record_holds_every_later_order_for_the_service_and_no_other() ra
     var steps: List[Step] = [Step.PREPARE]
     assert_equal(rig.launcher.steps("alpha"), steps)
     assert_equal(daemon.order(rig.update("beta", "2.0.0", 1)), succeeded())
+    assert_true(rig.rig.dir.path.byte_length() > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
 
 
 def main() raises:

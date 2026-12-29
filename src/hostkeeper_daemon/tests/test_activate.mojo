@@ -71,6 +71,12 @@ def _pin_of(rig: StdHost) raises -> String:
     return pin_path(rig.rig.state, name(WEB))
 
 
+def _pin_text(rig: StdHost) raises -> String:
+    """What the pin of `web` holds, read while the rig (and with it its directory) is still borrowed: a path taken from a rig
+    and read after the rig's last use finds the directory already removed."""
+    return read_text(_pin_of(rig))
+
+
 def _deferred(reason: String) -> Reply:
     """The reply of an order the pin holds."""
     return Reply.finished(Verdict.deferred(Optional[UInt64](PINNED_RETRY_SECS)), Optional[String](reason), False)
@@ -321,7 +327,7 @@ def _crash_case(base: _Baselines, n: Int, k: Int, point: CrashPoint) raises:
         assert_equal(host_state(rig), base.previous, msg=String(point))
     else:
         assert_equal(host_state(rig), base.target, msg=String(point))
-    assert_equal(read_text(_pin_of(rig)), "1.0.0\n", msg=String(point))
+    assert_equal(_pin_text(rig), "1.0.0\n", msg=String(point))
 
 
 # Proves an activate that puts the release it left back, or says it succeeded, when the target's units do not start: it fails

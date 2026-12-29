@@ -195,6 +195,8 @@ def test_a_halt_before_any_clear_is_lifted_by_the_first_clear() raises:
     assert_equal(daemon.heard_halt(name("web"), _before(0), 1), Heard.LIFTED)
     assert_true(_no_file(farm, "web"))
     assert_equal(daemon.order(farm.update("web", "2.1.0", 3)), succeeded())
+    # The host's scratch directory goes with the last use of `farm`, which would be the order's argument above.
+    _ = farm^
 
 
 # Proves a halt heard with no reply before it since the daemon started is held under the generation heard (5), not lifted by it;
@@ -271,6 +273,8 @@ def test_a_lift_that_died_before_removing_the_file_is_finished_by_the_next_reply
     assert_equal(daemon.heard_halt(name("web"), _nothing_before(), 4), Heard.REMOVED)
     assert_true(_no_file(farm, "web"))
     assert_equal(daemon.order(farm.update("web", "2.1.0", 3)), succeeded())
+    # The host's scratch directory goes with the last use of `farm`, which would be the order's argument above.
+    _ = farm^
 
 
 def _unreadable_record(kind: String, text: String) raises:

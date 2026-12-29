@@ -519,6 +519,8 @@ def _update_closed_by_a_force() raises:
     var pruned = installed.copy()
     pruned.append(WEB)
     assert_equal(pruner.calls(), pruned)
+    # The host's scratch directory goes with the last use of `farm`, which would be the force order above: keep it to the end.
+    _ = farm^
 
 
 # Proves updates that end `Failed` (a `prepare` that exits 1), `Deferred` (75) and halted (76) prune nothing and leave the package

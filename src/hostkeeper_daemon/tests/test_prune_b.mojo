@@ -267,6 +267,8 @@ def test_prune_does_not_take_the_step_lock() raises:
     assert_equal(pruned_web, 3)
     gate.release()
     assert_equal(updating.join(), succeeded())
+    # The host's scratch directory goes with the last use of `farm`; the update runs on it until it is joined: keep it to the end.
+    _ = farm^
 
 
 # Proves the removals of the trees of 0.9.0 and of 1.0.0 (no longer `previous` once the update switched `current` to 3.0.0) being
@@ -326,6 +328,8 @@ def test_prune_adds_no_persisted_field() raises:
     assert_true(len(protected) > 0, "a call")
     var told = protected[len(protected) - 1].copy()
     assert_true("2.0.0" in told.switch_targets, "the prune was told to keep 2.0.0")
+    # The host's scratch directory goes with the last use of `farm`, which would be the list of files: keep it to the end.
+    _ = farm^
 
 
 # Proves a step record of a newer schema, a step record that does not parse, a `placed.json` that does not parse, and an unfinished

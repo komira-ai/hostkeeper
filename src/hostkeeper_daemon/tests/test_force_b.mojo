@@ -516,6 +516,8 @@ def test_the_update_after_a_force_over_a_pending_rollback_succeeds() raises:
     assert_equal(daemon.order(host.update(WEB, "5.0.0", 5)), succeeded())
     _all_four_steps(hook.runs_of("5.0.0"), False)
     _all_four_steps(hook.runs_of("2.0.0"), False)
+    # The host's scratch directory goes with the last use of `host`, which would be the order's argument above.
+    _ = host^
 
 
 def main() raises:

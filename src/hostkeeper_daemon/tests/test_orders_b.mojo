@@ -99,6 +99,7 @@ def test_an_update_runs_the_five_steps_of_the_new_packages_hook_in_order() raise
     var last = status.services[0].last_result()
     assert_true(Bool(last))
     assert_equal(last.value().verdict, Verdict.succeeded(False))
+    assert_true(rig.rig.dir.path.byte_length() > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
 
 
 # Proves a `prepare` that exits 1 is rolled back (the steps are prepare, rollback) and the order's verdict is failed before the
@@ -180,6 +181,7 @@ def test_an_unstoppable_step_keeps_the_service_lock_and_the_daemon_serving() rai
     assert_equal(names, expected)
     assert_true(status.services[0].locked and status.services[0].step_running())
     assert_false(status.services[1].step_running())
+    assert_true(rig.rig.dir.path.byte_length() > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
 
 
 # Proves that while a step of one service is held (alpha's `verify`) an order of another service gets its package (it asks for it
@@ -331,6 +333,7 @@ def test_a_held_halt_that_cannot_be_read_stops_that_services_orders() raises:
         ),
     )
     assert_equal(daemon.order(rig.update("api", "2.0.0", 1)), succeeded())
+    assert_true(rig.rig.dir.path.byte_length() > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
 
 
 def main() raises:

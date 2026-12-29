@@ -53,11 +53,11 @@ def linked_version(packages_dir: String, service: ServiceName, link: String) -> 
 def service_dirs(dir: String) raises IoError -> List[ServiceName]:
     """The directories under `dir` whose names are service names, by name; nothing when `dir` is missing. Anything else there (the
     lock file, a stray name, a link to a directory) is skipped."""
-    var names: List[String]
+    var names = List[String]()
     try:
         names = list_names(dir)
     except e:
-        if e.kind == IoError.NOT_FOUND:
+        if e.errno == 2:
             return List[ServiceName]()
         raise e.copy()
     var out = List[ServiceName]()

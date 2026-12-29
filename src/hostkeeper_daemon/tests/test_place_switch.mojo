@@ -18,7 +18,6 @@ from hostkeeper_placed.rig import put, scratch
 from std.testing import TestSuite, assert_equal, assert_true
 
 from hostkeeper_daemon.place import hooked_switch
-from hostkeeper_daemon.target import to_json
 from hostkeeper_daemon.testing_host import StdHost, placed_manifest
 from hostkeeper_daemon.testing_orders import d
 from hostkeeper_steps.artifact import Staged
@@ -71,10 +70,8 @@ def _failed[S: SwitchPort](switch: S, toward: Toward, order: UpdateOrder) raises
 def _rollback(host: StdHost, var previous: Staged, previous_version: Optional[String]) raises -> UpdateOrder:
     """The order to switch back from the staged `web` 2.0.0, whose previous release is the sealed tree in `previous` (version
     `previous_version`)."""
-    var entry = host.stage_native("web", "2.0.0", placed_manifest("web", "2.0.0", None))
-    # The staged tree is sealed from a copy of the version directory's entry, written as its own `target.json`: what the switch
-    # reads of the target is the entry it was staged for.
-    var staged = _sealed(host.rig.dir.path, "staged-web", Optional[String](to_json(entry)))[1].copy()
+    _ = host.stage_native("web", "2.0.0", placed_manifest("web", "2.0.0", None))
+    var staged = Staged.seal(host.version_dir("web", "2.0.0"))
     var order = _order("web", staged^)
     order.previous = Optional[Staged](previous^)
     order.previous_version = previous_version.copy()
@@ -124,6 +121,8 @@ def test_a_rollback_to_a_version_with_no_target_json_fails() raises:
         _failed(switch, Toward.BACK, order),
         sealed[0] + " holds no target.json: it cannot be activated again",
     )
+    # The host is used again after the switch: its scratch directory, which holds the staged tree, is removed with its last use.
+    assert_equal(len(host.tools()), 0, "no installer ran")
 
 
 # Proves an order that names the directory of the release it replaces but not its version cannot be switched back. Catches half
@@ -138,6 +137,8 @@ def test_a_rollback_whose_order_names_half_of_the_previous_release_fails() raise
         _failed(switch, Toward.BACK, order),
         "the order for web names only half of the release it replaces",
     )
+    # The host is used again after the switch: its scratch directory, which holds the staged tree, is removed with its last use.
+    assert_equal(len(host.tools()), 0, "no installer ran")
 
 
 # Proves an update of hostkeeper itself, which reads `placed.json` to learn whether its switch is left to the new binary, fails
