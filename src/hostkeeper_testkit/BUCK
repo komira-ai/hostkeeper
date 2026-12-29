@@ -8,30 +8,97 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # (the port of crates/hostkeeper-oidc/src/testkit.rs), signed RS256 with komira's crypto. Test-only: a library names it in `test_deps`, which reaches that library's
 # welded tests and nothing it ships (komira's tools/build/mojo/test_deps.bzl).
 #
+# The stand-in coordinator of the tests of `hostkeeper_link` and `hostkeeper_enroll` (step H18, spec in the PR): the
+# certificates the TLS stand-ins present and the clients present back (`tls_pki`, from `hostkeeper_enrollment`'s CA), a mutual-TLS JSON heartbeat server
+# (`json_stand_in`) and a gRPC server over TLS with h2 (`grpc_stand_in`, komira's `http_server` over a
+# `CoordinatorModel`, the enrollment logic of the Rust test coordinator and its scripted double), on I/O lane threads, with the
+# helpers they share (`loopback`, `shared_clock`, `p256_sign`). Test-only like the rest.
+#
 # `buck2 build //src/hostkeeper_testkit:hostkeeper_testkit` runs the tests of `test_srcs`, which hold the fixtures to
 # their definitions, to the fingerprints gpg printed for the real keyring and to the keys of the Rust crate's testdata.
 mojo_library(
     name = "hostkeeper_testkit",
     srcs = glob(["hostkeeper_testkit/*.mojo"]),
     conda = False,
-    # The full transitive closure of the Mojo libraries this package builds on.
+    # The full transitive closure of the Mojo libraries this package builds on: hostkeeper_oidc's closure (http_client,
+    # http_core, net and what they build on) plus komira's `connect`, `fork_join`, `grpc`, `http_server` and `uuid`:
+    # grpc's own deps (async_rt, atomic_alias, clock, connect, fork_join, http_client, http_core, http_server), connect's
+    # (clock, http_core, http_server) and http_server's (async_rt, clock, containers, http_core, libc, log, uuid,
+    # runtime_paths), with `hostkeeper_enrollment` (the CA of `tls_pki` and the model).
     deps = [
+        "komira//src/arrow:arrow",
+        "komira//src/arrow_ipc:arrow_ipc",
+        "komira//src/async_api:async_api",
+        "komira//src/async_rt:async_rt",
+        "komira//src/atomic_alias:atomic_alias",
         "komira//src/awslc:awslc",
+        "komira//src/byte_buffer:byte_buffer",
+        "komira//src/clock:clock",
+        "komira//src/column_kernels:column_kernels",
+        "komira//src/compression:compression",
+        "komira//src/connect:connect",
+        "komira//src/containers:containers",
+        "komira//src/counters:counters",
         "komira//src/crypto:crypto",
+        "komira//src/dynamic_filter:dynamic_filter",
         "komira//src/encoding:encoding",
+        "komira//src/fork_join:fork_join",
+        "komira//src/grpc:grpc",
+        "komira//src/hashing:hashing",
+        "komira//src/host_probe:host_probe",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
+        "komira//src/http_server:http_server",
+        "komira//src/join_assembly:join_assembly",
         "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/log:log",
+        "komira//src/lz4:lz4",
+        "komira//src/metrics:metrics",
+        "komira//src/name_registry:name_registry",
+        "komira//src/net:net",
+        "komira//src/plan_expr:plan_expr",
+        "komira//src/plan_ir:plan_ir",
+        "komira//src/plan_stats:plan_stats",
         "komira//src/proto_codec:proto_codec",
         "komira//src/protobuf:protobuf",
+        "komira//src/retry:retry",
+        "komira//src/scalar_arithmetic:scalar_arithmetic",
+        "komira//src/scan_source:scan_source",
+        "komira//src/simd_ops:simd_ops",
+        "komira//src/spsc_ring:spsc_ring",
+        "komira//src/sync:sync",
         "komira//src/toml:toml",
+        "komira//src/trace:trace",
+        "komira//src/uuid:uuid",
+        "komira//src/zlib:zlib",
+        "komira//tools/build/mojo/runtime_paths:runtime_paths",
         "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_enrollment:hostkeeper_enrollment",
         "//src/hostkeeper_proto:hostkeeper_proto",
     ],
+    # The one request of a key that is not P-256 the model must refuse `key_not_p256`: the Rust crate's fixture, which
+    # crates/hostkeeper-enrollment/BUCK exports to this package as well as to hostkeeper_enrollment.
+    test_data = {
+        "tests/test_coordinator_model.mojo": {
+            "fixtures/rsa2048-csr.der": "//crates/hostkeeper-enrollment:tests/fixtures/rsa2048-csr.der",
+        },
+    },
     test_srcs = [
+        "tests/test_coordinator_model.mojo",
+        "tests/test_fakes_tls.mojo",
         "tests/test_fixtures.mojo",
+        "tests/test_grpc_stand_in.mojo",
+        "tests/test_json_stand_in.mojo",
+        "tests/test_loopback.mojo",
         "tests/test_oidc_issuer.mojo",
+        "tests/test_p256_sign.mojo",
+        "tests/test_tls_pki.mojo",
     ],
     visibility = [
         "//:mojo",
+        "//src/hostkeeper_enroll:",
+        "//src/hostkeeper_link:",
         "//src/hostkeeper_oidc:",
         "//src/hostkeeper_release:",
     ],

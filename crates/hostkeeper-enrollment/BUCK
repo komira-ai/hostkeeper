@@ -17,7 +17,7 @@ cargo_package(
         name = path,
         src = path,
         mode = "reference",
-        visibility = ["//src/hostkeeper_enrollment:"],
+        visibility = ["//src/hostkeeper_enrollment:", "//src/hostkeeper_testkit:"],
     )
     for path in [
         "tests/fixtures/ca",

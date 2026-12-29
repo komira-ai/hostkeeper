@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 
 use hostkeeper_enroll::{CurrentPaths, Error, KeyFrom, Outcome, PkiDir, Store, StoreError};
 use p256::ecdsa::SigningKey;
-use p256::pkcs8::DecodePrivateKey;
+use p256::pkcs8::{DecodePrivateKey, EncodePublicKey};
+use sha2::{Digest, Sha256};
+use x509_cert::Certificate;
+use x509_cert::der::{DecodePem, Encode};
 
 use crate::support::{Args, HOST, T0, WEEK, World, pkcs8, proper, signing_key, spki_of};
 
@@ -590,4 +593,195 @@ fn recovery_does_not_follow_a_link_out_of_the_tree() {
         "{refused:?}"
     );
     assert_eq!(fs::read(outside.join("cert.pem")).expect("kept"), b"theirs");
+}
+
+/// The files of `tests/fixtures/store/enrolled`, as the Rust enroller writes them (see the README there): the names below
+/// the pki directory and their bytes.
+const ENROLLED: [(&str, &[u8]); 5] = [
+    (
+        "SCHEMA",
+        include_bytes!("../fixtures/store/enrolled/SCHEMA"),
+    ),
+    (
+        "gen-1/cert.pem",
+        include_bytes!("../fixtures/store/enrolled/gen-1/cert.pem"),
+    ),
+    (
+        "gen-1/ca.pem",
+        include_bytes!("../fixtures/store/enrolled/gen-1/ca.pem"),
+    ),
+    (
+        "gen-1/key",
+        include_bytes!("../fixtures/store/enrolled/gen-1/key"),
+    ),
+    (
+        "gen-1/COMPLETE",
+        include_bytes!("../fixtures/store/enrolled/gen-1/COMPLETE"),
+    ),
+];
+
+/// What a crash leaves in `tests/fixtures/store/leftovers`, besides the files of [`ENROLLED`].
+const LEFTOVERS: [(&str, &[u8]); 4] = [
+    (
+        "gen-2/cert.pem",
+        include_bytes!("../fixtures/store/leftovers/gen-2/cert.pem"),
+    ),
+    (
+        "current.tmp",
+        include_bytes!("../fixtures/store/leftovers/current.tmp"),
+    ),
+    (
+        "pending/key.tmp",
+        include_bytes!("../fixtures/store/leftovers/pending/key.tmp"),
+    ),
+    (
+        "pending/key",
+        include_bytes!("../fixtures/store/leftovers/pending/key"),
+    ),
+];
+
+const FACTS: &str = include_str!("../fixtures/store/enrolled/facts.txt");
+const LEFTOVER_FACTS: &str = include_str!("../fixtures/store/leftovers/facts.txt");
+const CURRENT_TARGET: &str = include_str!("../fixtures/store/enrolled/current.txt");
+
+/// The value of `key` in a `facts.txt`.
+fn fact<'a>(facts: &'a str, key: &str) -> &'a str {
+    facts
+        .lines()
+        .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
+        .unwrap_or_else(|| panic!("no {key} in the facts"))
+}
+
+/// Writes `files` below `root` as the store writes them (directories 0700, keys 0600, the rest 0644).
+fn lay_out(root: &Path, files: &[(&str, &[u8])]) {
+    for (name, bytes) in files {
+        let path = root.join(name);
+        let parent = path.parent().expect("a parent");
+        if !parent.exists() {
+            fs::create_dir(parent).expect("directory");
+            fs::set_permissions(parent, fs::Permissions::from_mode(0o700)).expect("chmod");
+        }
+        fs::write(&path, bytes).expect("file");
+        let mode = if name.ends_with("key") { 0o600 } else { 0o644 };
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).expect("chmod file");
+    }
+}
+
+/// Lays `files` out below a new `root` (see [`lay_out`]) and points `current` at the target the fixture names.
+fn install(root: &Path, files: &[(&str, &[u8])]) {
+    fs::create_dir_all(root).expect("root");
+    fs::set_permissions(root, fs::Permissions::from_mode(0o700)).expect("chmod root");
+    lay_out(root, files);
+    symlink(CURRENT_TARGET, root.join("current")).expect("current");
+}
+
+/// The lower-case hex SHA-256 of the SubjectPublicKeyInfo of the PKCS#8 key `der`: the request id of a request for it.
+fn request_id_of(der: &[u8]) -> String {
+    let key = SigningKey::from_pkcs8_der(der).expect("a P-256 PKCS#8 key");
+    let spki = key.verifying_key().to_public_key_der().expect("SPKI");
+    hex::encode(Sha256::digest(spki.as_bytes()))
+}
+
+/// Catches a layout change that the Mojo store, which reads the same committed files (design page, section 5), would not
+/// follow: the Rust store opens a committed store, reads its current generation byte for byte, finds the facts the files
+/// state in their certificates and key, and recovers what a crash left the way the Mojo store does.
+#[test]
+fn a_committed_store_is_read_and_recovered_by_the_rust_store() {
+    let world = World::new("fixture-enrolled");
+    install(&world.pki(), &ENROLLED);
+    let store = PkiDir::new(&world.pki());
+    let lock = store
+        .open()
+        .expect("the Rust store opens the committed store");
+    let stored = store.current().expect("read").expect("a generation");
+    assert_eq!(stored.number, 1);
+    assert_eq!(stored.cert_pem.as_bytes(), ENROLLED[1].1);
+    assert_eq!(stored.ca_pem.as_bytes(), ENROLLED[2].1);
+    assert_eq!(stored.key_der, ENROLLED[3].1);
+    let cert = Certificate::from_pem(&stored.cert_pem).expect("the host certificate");
+    let validity = cert.tbs_certificate().validity();
+    assert_eq!(
+        validity.not_before.to_unix_duration().as_secs().to_string(),
+        fact(FACTS, "not_before")
+    );
+    assert_eq!(
+        validity.not_after.to_unix_duration().as_secs().to_string(),
+        fact(FACTS, "not_after")
+    );
+    let ca = Certificate::from_pem(&stored.ca_pem).expect("the CA certificate");
+    assert_eq!(
+        hex::encode(Sha256::digest(ca.to_der().expect("DER"))),
+        fact(FACTS, "ca_sha256")
+    );
+    assert_eq!(request_id_of(&stored.key_der), fact(FACTS, "request_id"));
+    assert_eq!(store.pending_key().expect("pending"), None);
+    assert!(!store.renewal_asked().expect("ask"));
+    store.prune(1).expect("prune");
+    assert_eq!(store.ask_renewal().expect("ask"), Some(1));
+    assert!(store.renewal_asked().expect("ask"));
+    assert_eq!(mode(&world.pki().join("RENEW")), 0o600);
+    assert_eq!(fs::read(world.pki().join("RENEW")).expect("RENEW"), b"");
+    drop(lock);
+
+    // A crash left a generation without COMPLETE, a half-made link, a half-written key, and the key of an open request.
+    let world = World::new("fixture-leftovers");
+    install(&world.pki(), &ENROLLED);
+    lay_out(&world.pki(), &LEFTOVERS);
+    let store = PkiDir::new(&world.pki());
+    let lock = store
+        .open()
+        .expect("the Rust store recovers the committed leftovers");
+    assert_eq!(
+        world.names(),
+        [".lock", "SCHEMA", "current", "gen-1", "pending"]
+    );
+    assert_eq!(world.current(), Some(PathBuf::from("gen-1")));
+    assert_eq!(crate::support::names(&world.pki().join("pending")), ["key"]);
+    let pending = store.pending_key().expect("pending").expect("kept");
+    assert_eq!(pending, LEFTOVERS[3].1);
+    assert_eq!(
+        request_id_of(&pending),
+        fact(LEFTOVER_FACTS, "pending_request_id")
+    );
+    drop(lock);
+}
+
+/// Catches a change of what the Rust enroller writes that the committed fixture, and so the Mojo store that reads it, does
+/// not show: the names in the pki directory and in a generation, the `SCHEMA` text, the empty `COMPLETE`, the relative
+/// target of `current`, and the modes.
+#[test]
+fn the_committed_store_has_the_layout_the_rust_enroller_writes() {
+    let world = World::new("fixture-layout");
+    drop(world.enrolled());
+    let pki = world.pki();
+    assert_eq!(
+        world.names(),
+        [".lock", "SCHEMA", "current", "gen-1", "pending"]
+    );
+    assert_eq!(
+        crate::support::names(&pki.join("gen-1")),
+        ["COMPLETE", "ca.pem", "cert.pem", "key"]
+    );
+    for (name, bytes) in ENROLLED {
+        if name == "SCHEMA" || name == "gen-1/COMPLETE" {
+            assert_eq!(fs::read(pki.join(name)).expect(name), bytes, "{name}");
+        }
+        assert!(
+            pki.join(name).is_file(),
+            "{name} is a file of the Rust store too"
+        );
+    }
+    assert_eq!(world.current(), Some(PathBuf::from(CURRENT_TARGET)));
+    for (name, wanted) in [
+        ("", 0o700),
+        (".lock", 0o600),
+        ("SCHEMA", 0o644),
+        ("gen-1", 0o700),
+        ("gen-1/cert.pem", 0o644),
+        ("gen-1/ca.pem", 0o644),
+        ("gen-1/COMPLETE", 0o644),
+        ("gen-1/key", 0o600),
+    ] {
+        assert_eq!(mode(&pki.join(name)), wanted, "{name}");
+    }
 }
