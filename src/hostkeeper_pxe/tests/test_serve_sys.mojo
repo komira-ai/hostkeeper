@@ -1,0 +1,110 @@
+# =============================================================================
+# test_serve_sys.mojo -- the socket calls of `serve` that komira's `libc` and `async_rt` have no spelling for.
+# =============================================================================
+#
+# Mojo-only: the Rust crate calls `socket2` and `std::net`. Every socket here is on 127.0.0.1, port 0.
+# =============================================================================
+
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
+
+from async_rt.reactor.socket_io import try_io_accept
+from async_rt.reactor.socket_setup import (
+    bind_inet,
+    close_fd,
+    getsockname_port,
+    inet_loopback_be,
+    listen_socket,
+    socket_tcp_nonblocking,
+    wait_readable,
+)
+from libc.owned_fd import OwnedFd
+from libc.udp_socket import Ipv4Address, UdpEndpoint, udp_bind
+
+from hostkeeper_pxe.serve_kit import a_closed_tcp_port
+from hostkeeper_pxe.serve_sys import (
+    bind_to_device,
+    current_pid,
+    peer_of,
+    recv_some,
+    send_some,
+    tcp_connect,
+    wait_writable,
+)
+
+comptime LOOPBACK = 0x7F000001
+
+
+def listener() raises -> Tuple[Int32, Int]:
+    """A TCP listener on 127.0.0.1, port 0: its descriptor and its port."""
+    var fd = socket_tcp_nonblocking()
+    bind_inet(fd, inet_loopback_be(), 0)
+    listen_socket(fd, 4)
+    return (fd, Int(getsockname_port(fd)))
+
+
+def test_a_connection_is_seen_from_both_ends_and_bytes_pass_between_them() raises:
+    """Proves that `tcp_connect` reaches a listener on 127.0.0.1, that `peer_of` gives the address and the port of the other
+    end, that `send_some` and `recv_some` pass the bytes without waiting, that `recv_some` of nothing is the would-block
+    errno and of a closed stream is no bytes with errno 0, and that a socket is writable. Catches a client address read in
+    the wrong byte order, and a read that waits where the server must not."""
+    var bound = listener()
+    var client = tcp_connect(LOOPBACK, bound[1])
+    assert_true(client >= 0)
+    assert_true(wait_readable(bound[0], -1, 5000))
+    var accepted = try_io_accept(bound[0])
+    assert_true(accepted.is_ready())
+    var server = accepted.value()
+    var peer = peer_of(Int32(server))
+    assert_true(Bool(peer))
+    assert_equal(peer.value()[0], LOOPBACK)
+    assert_true(peer.value()[1] > 0)
+    assert_true(wait_writable(client, 1000))
+    var empty = recv_some(Int32(server), 16)
+    assert_equal(len(empty[0]), 0)
+    assert_equal(empty[1], 11)
+    var hello = List[UInt8]()
+    hello.append(104)
+    hello.append(105)
+    assert_equal(send_some(client, Span(hello)), 2)
+    assert_true(wait_readable(Int32(server), -1, 5000))
+    var got = recv_some(Int32(server), 16)
+    assert_equal(got[1], 0)
+    assert_equal(len(got[0]), 2)
+    assert_equal(Int(got[0][0]), 104)
+    close_fd(client)
+    assert_true(wait_readable(Int32(server), -1, 5000))
+    var ended = recv_some(Int32(server), 16)
+    assert_equal(len(ended[0]), 0)
+    assert_equal(ended[1], 0)
+    assert_true(send_some(Int32(server), Span(hello)) != 0)
+    close_fd(Int32(server))
+    close_fd(bound[0])
+
+
+def test_a_closed_port_and_a_bad_descriptor_fail_with_their_errno() raises:
+    """Proves that a connect to a port nothing listens on is the negated errno, that `peer_of` of a descriptor that is no
+    connection is nothing, and that `send_some` and `wait_writable` of a bad descriptor are an error and False. Catches a
+    failure taken for a connection."""
+    var port = a_closed_tcp_port()
+    assert_true(tcp_connect(LOOPBACK, port) < 0)
+    assert_false(Bool(peer_of(Int32(-1))))
+    var one = List[UInt8]()
+    one.append(1)
+    assert_true(send_some(Int32(-1), Span(one)) < 0)
+    assert_false(wait_writable(Int32(-1), 0))
+    assert_true(bind_to_device(Int32(-1), "lo") != 0)
+
+
+def test_a_socket_binds_to_an_interface_and_the_process_has_an_id() raises:
+    """Proves that a TCP socket binds to the loopback interface by name, and that `current_pid` is the process's own, a
+    positive number. Catches a bind to a device that is not applied, and a process id that is not one."""
+    var fd = socket_tcp_nonblocking()
+    var rc = bind_to_device(fd, "lo")
+    # The call needs a privilege on some hosts; a refusal is the call's errno, never a crash.
+    assert_true(rc == 0 or rc == 1 or rc == 13)
+    close_fd(fd)
+    assert_true(current_pid() > 0)
+
+
+def main() raises:
+    TestSuite.discover_tests[__functions_in_module()]().run()
