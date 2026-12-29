@@ -52,7 +52,7 @@ def _crashed(store: RecordStore, rec: Record) raises -> Bool:
     return False
 
 
-def _there(dir: String) -> Bool:
+def _there(dir: String) raises -> Bool:
     """Whether the record file is in `dir`."""
     return Bool(lstat(join(dir, RECORD_FILE)))
 
