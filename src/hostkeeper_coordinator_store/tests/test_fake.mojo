@@ -13,6 +13,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from hostkeeper_coordinator_store.audit import Filter, Query
 from hostkeeper_coordinator_store.backend import Health
 from hostkeeper_coordinator_store.commit import Commit, Pair
+from hostkeeper_coordinator_store.decision import StageClaim
 from hostkeeper_coordinator_store.conformance_data import (
     Found,
     desired_at,
@@ -247,6 +248,27 @@ def test_the_builders_make_what_the_clauses_count_on() raises:
     assert_equal(String(Found(String("x"))), "x")
     assert_true(Found(String("x")) == Found(String("x")))
     assert_true(Found(String("x")) != Found(String("y")))
+
+
+# Proves: a claim of a plan's stage is won by default, lost once `lose_claims` says another coordinator entered the stage first,
+# refused with the error `refuse_claims` was given, and won again after `heal`.
+# Catches: a fake whose stage claim a test cannot make lose or fail (the plan's lost-claim and failed-claim paths unreachable).
+def test_a_claim_of_a_stage_is_won_lost_or_refused_as_the_test_says() raises:
+    """A claim of a stage is won, lost or refused as the test says."""
+    var fake = Fake()
+    var claim = StageClaim(Optional[String](), String("web"), String("1.0"), Optional[UInt64](), 1)
+    assert_true(fake.claim_stage(claim))
+    fake.lose_claims()
+    assert_false(fake.claim_stage(claim))
+    fake.refuse_claims(store_failure())
+    var refused = False
+    try:
+        _ = fake.claim_stage(claim)
+    except:
+        refused = True
+    assert_true(refused)
+    fake.heal()
+    assert_true(fake.claim_stage(claim))
 
 
 def main() raises:

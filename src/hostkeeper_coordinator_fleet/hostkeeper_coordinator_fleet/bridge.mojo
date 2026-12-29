@@ -12,7 +12,8 @@
 #
 # Differences from the Rust: the conversions (above), and `desired_of`, which the Rust has no use for. `desired_of`
 # carries the version, the two limits, the package digest and the digest of the release index; the index's per-platform
-# package digests are the store's alone, and no decision reads them.
+# package digests are the store's alone, and no decision reads them. `group_of` and `group_of_services` name the host group
+# of a definition and of services as the store's `GroupName` (the decision and the store each have one).
 # =============================================================================
 
 from hostkeeper_wire import HostId, Version
@@ -23,6 +24,7 @@ from hostkeeper_coordinator_store.desired import Desired as StoreDesired
 from hostkeeper_coordinator_store.halts import Halt, HaltAck, HaltOrigin
 from hostkeeper_coordinator_store.holds import HoldMark as StoreHoldMark
 from hostkeeper_coordinator_store.holds import HoldScope as StoreHoldScope
+from hostkeeper_coordinator_store.host_groups import GroupName as StoreGroupName
 from hostkeeper_coordinator_store.maintenance_runs import Kind, Run, Step
 from hostkeeper_coordinator_store.ops_state import OpsState, ServiceOps
 from hostkeeper_coordinator_store.rollouts import Rollout as StoreRollout
@@ -33,6 +35,7 @@ from hostkeeper_decide.fleet import Fleet
 from hostkeeper_decide.marks import HaltReport, HaltScope, HoldMark, HoldScope, Marks, halt_key
 from hostkeeper_decide.ordered import SMap, SSet, pair_key
 from hostkeeper_decide.rollouts import Pause, Rollout
+from hostkeeper_decide.services import ServiceDef, Services
 from hostkeeper_decide.desired import RoleLimits
 from hostkeeper_wire import PackageDigest
 
@@ -278,3 +281,20 @@ def desired_of(held: StoreDesired) -> Desired:
     if held.release_index:
         out.release_index = Optional[String](held.release_index.value().digest.as_str())
     return out^
+
+
+def group_of(def_: ServiceDef) -> Optional[StoreGroupName]:
+    """The host group `def_` was made for, as the store names it; none for a service of a rollout file
+    (`ServiceDef::group`)."""
+    if not def_.scope:
+        return Optional[StoreGroupName]()
+    return Optional[StoreGroupName](StoreGroupName(_checked=def_.scope.value().group.as_str()))
+
+
+def group_of_services(services: Services) -> Optional[StoreGroupName]:
+    """The host group `services` were made for, as the store names it; none for the services of a rollout file
+    (`Services::group`)."""
+    var group = services.group()
+    if not group:
+        return Optional[StoreGroupName]()
+    return Optional[StoreGroupName](StoreGroupName(_checked=group.value().as_str()))

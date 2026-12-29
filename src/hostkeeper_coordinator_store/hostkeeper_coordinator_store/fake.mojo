@@ -104,6 +104,11 @@ struct _Durable(Movable):
     """The error every begin fails with (`Fake.refuse_begin`)."""
     var read_refusal: Optional[BackendError]
     """The error every read fails with (`Fake.refuse_reads`)."""
+    var claims: Int
+    """What a claim of a plan's stage answers: 0 the claim is won, 1 it is lost to another coordinator, 2 it is refused with
+    `claim_refusal` (`Fake.lose_claims`, `Fake.refuse_claims`)."""
+    var claim_refusal: Optional[BackendError]
+    """The error a claim of a stage is refused with."""
     var watching: Optional[String]
     """The file whose text is kept at every commit attempt (`Fake.watch_file`)."""
     var watched: List[String]
@@ -127,6 +132,8 @@ struct _Durable(Movable):
         self.line_refusal = Optional[BackendError]()
         self.begin_refusal = Optional[BackendError]()
         self.read_refusal = Optional[BackendError]()
+        self.claims = 0
+        self.claim_refusal = Optional[BackendError]()
         self.watching = Optional[String]()
         self.watched = List[String]()
         self.held = Optional[_HeldEdits]()
@@ -251,6 +258,19 @@ struct Fake(Backend, Copyable):
         self._durable[].read_refusal = Optional[BackendError](why^)
         self._durable[].mutex.unlock()
 
+    def lose_claims(self):
+        """From now on, a claim of a plan's stage is lost: another coordinator entered the stage first."""
+        self._durable[].mutex.lock()
+        self._durable[].claims = 1
+        self._durable[].mutex.unlock()
+
+    def refuse_claims(self, var why: BackendError):
+        """From now on, a claim of a plan's stage raises `why`."""
+        self._durable[].mutex.lock()
+        self._durable[].claims = 2
+        self._durable[].claim_refusal = Optional[BackendError](why^)
+        self._durable[].mutex.unlock()
+
     def _read_refused(self) raises BackendError:
         self._durable[].mutex.lock()
         if self._durable[].read_refusal:
@@ -266,6 +286,8 @@ struct Fake(Backend, Copyable):
         self._durable[].line_refusal = Optional[BackendError]()
         self._durable[].begin_refusal = Optional[BackendError]()
         self._durable[].read_refusal = Optional[BackendError]()
+        self._durable[].claims = 0
+        self._durable[].claim_refusal = Optional[BackendError]()
         self._durable[].mutex.unlock()
 
     def watch_file(self, path: String):
@@ -482,4 +504,12 @@ struct Fake(Backend, Copyable):
         return default_decide[Self.Deciding]()
 
     def claim_stage(self, claim: StageClaim) raises BackendError -> Bool:
+        self._durable[].mutex.lock()
+        var mode = self._durable[].claims
+        var why = self._durable[].claim_refusal.copy()
+        self._durable[].mutex.unlock()
+        if mode == 2 and why:
+            raise why.take()
+        if mode == 1:
+            return False
         return default_claim_stage(claim)

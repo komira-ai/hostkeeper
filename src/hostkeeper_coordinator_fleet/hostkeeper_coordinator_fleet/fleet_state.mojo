@@ -15,7 +15,7 @@
 # aside is heard, which the next order numbers past. `release_if_final` also forgets what the state keeps of the host, and
 # drops its orders in the rows of a shared store.
 #
-# Not here, each a later step's: the queue of `clear_record` orders, the readiness restarts, the forces the coordinator
+# Not here, each a later step's: the readiness restarts, the forces the coordinator
 # orders by itself, the remote-login-probe and full-disk-access reports (the generations of the facts are `facts`, kept in
 # facts_state.mojo), and the reads of the skew of a node's clock
 # (`note_node` here is the pure fleet's: the decision's `Node` has no `sent_unix`).
@@ -39,6 +39,7 @@ from hostkeeper_decide.host import Node
 from hostkeeper_decide.ordered import SMap, pair_first, pair_key, pair_second
 from hostkeeper_decide.settings import DeferBackoff, clears_by_itself
 
+from hostkeeper_coordinator_fleet.clear_record import ClearQueue
 from hostkeeper_coordinator_fleet.facts_state import Reported
 from hostkeeper_coordinator_fleet.retries import (
     Aside,
@@ -95,6 +96,8 @@ struct FleetState(Copyable, Movable):
     var aborts: SMap[String]
     """The `abort` orders an operator queued, per host and service (`pair_key(host id, service)`), each with its order id:
     sent once, at the host's next heartbeat."""
+    var clear_records: ClearQueue
+    """The `clear_record` orders an operator queued and the verdicts of those sent (clear_record.mojo)."""
     var canaries: SMap[String]
     """The canaries that failed a release, by `pair_key(service, version)`, with the node id: kept in memory only."""
     var facts: Reported
@@ -108,6 +111,7 @@ struct FleetState(Copyable, Movable):
         self.verdicts = Verdicts()
         self.shared = Shared()
         self.aborts = SMap[String]()
+        self.clear_records = ClearQueue()
         self.canaries = SMap[String]()
         self.facts = Reported()
 

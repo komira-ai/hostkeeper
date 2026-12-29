@@ -16,7 +16,9 @@
 # is taken for a `who` that each change makes up (a number that counts up from 2^32), as no thread's id can be read; the
 # decision's seams (`hold_writers`) take the `who` the decision chose. (5) Not ported: `seed_repository`,
 # `forget_repositories` (test helpers of the repositories' sets, the fleet's), `with_repositories` is `repositories()`, and
-# `take_landed` (`Landing::desired_over` is the Postgres store's row converter and is not ported).
+# `take_landed` (`Landing::desired_over` is the Postgres store's row converter and is not ported). (6) `set_group_version`
+# (desired_groups.rs) is here, since only the store can stage in an edit; the reads of a group's desired state
+# (`group_desired`, `of_def`) are the fleet's `desired_groups.mojo`.
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -32,6 +34,7 @@ from hostkeeper_coordinator_store.desired_edit import DesiredCell, Staged
 from hostkeeper_coordinator_store.edit import Edit, Part, Scope
 from hostkeeper_coordinator_store.errors import StoreError
 from hostkeeper_coordinator_store.errors_backend import BackendError
+from hostkeeper_coordinator_store.host_groups import GroupName
 from hostkeeper_coordinator_store.ordered import OrderedMap, key_less
 from hostkeeper_coordinator_store.registry import Digest, Keep, Registry, Release
 from hostkeeper_coordinator_store.releases import Release as Kept, record_release
@@ -302,6 +305,27 @@ struct DesiredStore[B: Backend](Movable):
         no edit is begun, and nothing is committed."""
         var digests = self._digests_of(desired)
         return self._staged(service, desired^, digests^, Optional[Kept](), Optional[WriteId](), keep, True)
+
+    def set_group_version(self, name: GroupName, package: String, version: Version) raises StoreError -> Recorded:
+        """Sets the desired version of `package` in the group `name` to `version`, as a rollback does (`set_group_version`
+        of desired_groups.rs): the group's generation is raised, the version it replaces is kept, and the write names no id.
+        Nothing changes for a package the group has no desired version for. Raises `StoreError`, as `set`: on `IO` nothing
+        changed."""
+        var staged = self._staging()
+        var found = staged.after.host_groups.groups.get(name.as_str())
+        if found:
+            var group = found.take()
+            var wanted = group.desired.get(package)
+            if wanted:
+                var one = wanted.take()
+                one.replaced_version = Optional[Version](one.version.copy())
+                one.version = version.copy()
+                if one.generation != UInt64.MAX:
+                    one.generation += 1
+                one.write_id = Optional[String]()
+                _ = group.desired.insert(package, one^)
+                _ = staged.after.host_groups.groups.insert(name.as_str(), group^)
+        return self.commit_staged(staged^)
 
     def stage_open(self) -> Staged[Self.B]:
         """The desired state staged under the writers' lock with nothing changed: the caller edits `after` (the

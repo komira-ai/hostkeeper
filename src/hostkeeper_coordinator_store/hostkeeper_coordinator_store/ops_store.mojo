@@ -41,6 +41,7 @@ from hostkeeper_coordinator_store.audit import AuditBy, AuditEntry, AuditLine, L
 from hostkeeper_coordinator_store.audit_actions import AuditOnly
 from hostkeeper_coordinator_store.backend import Backend, Health, Loaded, LoggedVisitor
 from hostkeeper_coordinator_store.commit import Commit, Pair
+from hostkeeper_coordinator_store.decision import StageClaim
 from hostkeeper_coordinator_store.desired import Held as DesiredHeld
 from hostkeeper_coordinator_store.desired_edit import Staged
 from hostkeeper_coordinator_store.edit import Edit, Facts, Part, Scope
@@ -286,6 +287,11 @@ struct OpsStore[B: Backend](Movable):
     def health(self) -> Health:
         """Whether the backend takes writes."""
         return self._backend[].health()
+
+    def claim_stage(self, claim: StageClaim) raises BackendError -> Bool:
+        """The compare-and-set of a plan's stage on the backend (`ops.backend().claim_stage(..)`): whether this coordinator
+        is the first to enter the stage. True outside a decision and over a backend one process owns."""
+        return self._backend[].claim_stage(claim)
 
     def audit_page(self, query: Query) raises OpsError -> List[Logged]:
         """The page of the audit log `query` asks for."""

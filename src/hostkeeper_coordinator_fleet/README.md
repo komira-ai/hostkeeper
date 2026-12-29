@@ -23,5 +23,13 @@ defines it (`from hostkeeper_coordinator_fleet.caller import Caller`).
   `group_converge` (`aggregate`, `scope_of`, `pair_convergence`: the convergence by host group), `pick_counts` (`pick_counts`,
   `hear_installers`), `silent` (`silent_updates`, `lost_orders`: the hosts silent mid-update, as data), `facts_state` (`Reported`:
   the facts generations hosts reported), `running` (`said`, `Kept`, `note_running`: what each host runs).
+- Halts and rollbacks: `halt` (`note`, `end_ack`, `clear_if_absent`, `raise_by_operator`, `lift_by_ci`, `stops`, `decide`,
+  `generations`: the raising, the clear, the lift and the scope of a halt), `halt_clear` (`clear_standing`, `past_held`,
+  `lifted_entry`: the lift a `clear_halt` makes), `halt_heal` (`heal_halts`, `mend`, `RepairForce`: the halts that heal
+  themselves), `group_halt` (`halt_in_groups`: a halt of a package in its host groups), `reconcile` (`plan`, `apply`,
+  `reconcile`: the last good version, the bad ones and the automatic rollback), `rollouts_advance` (`advance`: a plan
+  entering the stages it may enter by itself), `desired_groups` (`group_desired`, `of_def`: the desired state of a package in
+  a host group), `clear_record` (the queue of `clear_record` orders and their verdicts) and `clear_record_call`
+  (`Hosts.ClearRecord`).
 - Time and tests: `clock` (the monotonic and wall clocks the coordinator reads, and the manual one a test drives),
-  `testing` (the builders the tests share).
+  `testing` and `testing_halts` (the builders the tests share).
