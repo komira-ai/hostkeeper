@@ -1,8 +1,8 @@
 # hostkeeper_enrollment
 
-The names enrollment deals in and the certificate authority, in Mojo: the port of the `names`, `validity` and `ca`
-modules of the Rust crate `crates/hostkeeper-enrollment`, as step H7 of
-[the design page](../../docs/design/mojo-hostkeeper.md). The store (`enroll`, `fs`) is step H10 and is not here. The
+The names enrollment deals in, the certificate authority and the enrollment store, in Mojo: the port of the `names`,
+`validity`, `ca` and `enroll` modules of the Rust crate `crates/hostkeeper-enrollment`, as steps H7 and H10 of
+[the design page](../../docs/design/mojo-hostkeeper.md). The file records (`fs`) are not ported. The
 package reads no file and opens no socket: the CA's key file is read by the caller (its owner and mode check comes with
 komira's trusted open, step K57), and the only clock is the one the caller gives. Every key, signature and certificate is
 komira's `crypto` over aws-lc; no cryptographic code is written here.
@@ -30,6 +30,20 @@ What it holds, by module:
   reads a certificate back as a host's (`HostCertificate`) only when this CA signed it and its subject is exactly
   `host:<id>`; and `PollBundle`.
 
+- `records`: the `Records` port the store keeps its state through, and the constants the store shares.
+- `record_key`: the keys of the store's records, the records themselves, and what a decision saw of them.
+- `memory_records`: the records in memory, with injected failures and interleaved writers, for tests that need no database.
+- `conformance`: the contract of `Records` as a suite every implementation's tests run; `conformance_flawed`: the fake, wrong
+  in one way each, for the suite's own test.
+- `rows`: the store's checked rows and the views the store answers with; `running_report`: what a host's daemon said it runs,
+  and its comparison.
+- `store_core`: the store itself, the decision that retries over a raced write, the checked loaders and the readers;
+  `store_errors`: its errors, with the Rust text word for word.
+- The operations, each over `store_core`: `store_post` (post a request, hand out serials), `store_approve`, `store_issue`
+  (a certificate and the signed poll nonce), `store_nonce` (Mac nonces), `store_reject` (reject, expire, deny, retire) and
+  `store_running` (what the heartbeat path tells of a host).
+- `testing`: what the tests of the store, and of the packages over it, share.
+
 Every refusal is a struct with a `kind` (a `comptime` constant per Rust variant) and a text word for word the Rust
 `#[error]` text, but where the text carries komira's message (a key or certificate that is not DER: `CaError`'s
 reason); a quoted input is written as Rust's `{:?}` writes it. It is raised with a typed `raises`. The public functions
@@ -41,9 +55,11 @@ field.
 
 ## Not ported, and why
 
-- The store (`enroll`, `fs`) and the CA's file handling (`Ca::init` and `Ca::open` over the `Fs` port, with the key file's
-  owner, mode and symbolic-link check; the `Io`, `KeyNotPrivate`, `Missing`, `Exists` and `BadPath` errors): they come with
-  komira's trusted open (step K57) and the store (step H10), whose tests are their cases.
+- The file records (`fs`, `FileRecords`): the Mojo coordinator serves Postgres only (Decision D5); the in-memory records take
+  the failures the Rust tests inject through a file system.
+- The CA's file handling (`Ca::init` and `Ca::open` over the `Fs` port, with the key file's owner, mode and symbolic-link
+  check; the `Io`, `KeyNotPrivate`, `Missing`, `Exists` and `BadPath` errors): it comes with komira's trusted open
+  (step K57).
 - IP addresses in the server certificate (`ServerNames.ips`): komira's `CertificateTemplate` has no IP subjectAltName
   yet, so `issue_server` takes DNS names alone. The Rust tests of the address half are not ported.
 - The `Signer` trait (one implementation, rule R9), and the `subjectKeyIdentifier` and `authorityKeyIdentifier`
@@ -324,6 +340,34 @@ def main() raises:
     assert_equal(poll.host_id.as_str(), "web-1")
     assert_true(poll.ca.copy() == ca.bundle())
     assert_true(poll.ca.host_certificate(Span(poll.certificate_der)).value().host_id == host_id)
+```
+
+The store keeps its state through a `Records` port; over `MemoryRecords` it needs no database. A request is posted, waits for an
+operator, is approved as a host, and a denied host reads as denied:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hostkeeper_enrollment.memory_records import MemoryRecords
+from hostkeeper_enrollment.store_approve import approve
+from hostkeeper_enrollment.store_core import EnrollmentStore
+from hostkeeper_enrollment.store_post import post
+from hostkeeper_enrollment.store_reject import deny
+from hostkeeper_enrollment.testing import NOW, HostKey, decision, host_id, new_request
+
+var store = EnrollmentStore[MemoryRecords](MemoryRecords())
+var key = HostKey.new()
+var posted = post(store, new_request(key, "machine-1"), NOW)
+assert_equal(posted.view.state, "pending")
+assert_equal(len(store.pending(NOW)), 1)
+
+var id = key.key_hash()
+_ = approve(store, id, id, decision("web-1", False), NOW)
+assert_equal(store.request(id, NOW).value().state, "approved")
+assert_equal(len(store.pending(NOW)), 0)
+
+assert_true(not store.is_denied(host_id("web-1")))
+assert_true(deny(store, host_id("web-1")))
+assert_true(store.is_denied(host_id("web-1")))
 ```
 
 ## Build files

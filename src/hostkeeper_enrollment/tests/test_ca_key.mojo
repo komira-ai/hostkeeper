@@ -11,8 +11,8 @@
 # and certificate bytes the caller writes (0600 and 0644), and `Ca.load` takes
 # the bytes the caller read and the two paths, which only the refusal texts
 # name. So the tests of the mode, the symbolic link, the missing files, the file
-# that exists and the path with no file name are not ported; they come with the
-# trusted open (step K57) and the store's file port (step H10).
+# that exists and the path with no file name are not ported; the store's file port is not
+# ported (Decision D5), and the trusted open (step K57) is pending.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -303,6 +303,16 @@ def test_a_certificate_that_is_not_der_is_refused() raises:
     assert_true(len(garbage.reason.as_bytes()) > 0)
     var empty = _refusal(made.key_pkcs8_der(), List[UInt8]())
     assert_equal(empty.kind, CaError.BAD_CERTIFICATE)
+
+
+# Proves a CA the signing library failed to make is written "making the CA failed: " and the reason, and equals only the
+# same refusal with the same reason.
+# Catches a signing failure written as one of the file refusals, or two reasons taken for one.
+def test_a_failed_making_of_the_ca_names_its_reason() raises:
+    var failed = CaError.signing(String("no entropy"))
+    assert_equal(String(failed), "making the CA failed: no entropy")
+    assert_true(failed == CaError.signing(String("no entropy")))
+    assert_true(failed != CaError.signing(String("no key")))
 
 
 def main() raises:
