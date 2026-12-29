@@ -26,7 +26,9 @@
 # - A deadline is in milliseconds.
 # - `test_a_permission_error_is_surfaced` cannot fail as the user root (root removes a file from a directory closed to
 #   writing): when the process is root (`geteuid() == 0`) it says so on standard output and ends at once, which the Rust test
-#   does not. It runs, and holds, as any other user.
+#   does not. It runs, and holds, as any other user. The second half of the Rust test, a directory in the socket's place,
+#   does not need another user, so it is a test of its own that runs as root too
+#   (`test_a_directory_in_the_sockets_place_is_surfaced`).
 #
 # Every test is deterministic: the scripts end by themselves or are killed by the deadline given (zero), no test waits for
 # a time, and every directory is below the test run's scratch directory.
@@ -661,9 +663,10 @@ def _refused(dir: String) raises -> Tuple[String, String]:
     raise Error("taken: the unlink did not fail in " + dir)
 
 
-# Proves a failure to remove the socket is surfaced, not swallowed (the daemon refuses to start on it). The run directory is
-# closed to writing, so the socket in it cannot be removed; a directory in the socket's place cannot be unlinked either. As
-# the user root the first part cannot fail, so the test says so and ends there (see the header).
+# Proves a failure to remove the socket is surfaced, not swallowed (the daemon refuses to start on it): the run directory is
+# closed to writing, so the socket in it cannot be removed. As the user root this cannot fail, so the test says so and ends
+# there (see the header); its other half, a directory in the socket's place, is
+# test_a_directory_in_the_sockets_place_is_surfaced, which holds as root too.
 # Catches a failure to remove the socket being swallowed.
 def test_a_permission_error_is_surfaced() raises:
     if geteuid() == 0:
@@ -687,10 +690,17 @@ def test_a_permission_error_is_surfaced() raises:
     )
     assert_true(_there(path))
 
+
+# Proves a directory in the socket's place, which no user can unlink, is surfaced as the failure of that path and left as it
+# is: the second half of the Rust a_permission_error_is_surfaced, a test of its own here so that it runs as root too. Catches
+# a directory in the socket's place being skipped, or taken for a socket that was removed.
+def test_a_directory_in_the_sockets_place_is_surfaced() raises:
+    var dir = _dir("sock_dir")
     var blocked = join(dir, "blocked")
     mkdir_p(join(blocked, REGISTER_SOCKET))
     var found = _refused(blocked)
     assert_equal(found[0], join(blocked, REGISTER_SOCKET))
+    assert_true(_there(join(blocked, REGISTER_SOCKET)))
 
 
 # Proves an entry of the environment with no `=` is a variable named by the whole entry: it is kept when that is not one of
