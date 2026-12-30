@@ -659,6 +659,15 @@ impl Exec for StartsNothing {
     }
 }
 
+impl ports::ExecSealed for StartsNothing {
+    fn spawn_sealed(&self, run: &ports::Sealed) -> std::io::Result<ports::Ran> {
+        Err(std::io::Error::other(format!(
+            "{} is not started in a test",
+            run.program.display()
+        )))
+    }
+}
+
 #[test]
 fn the_wired_adapters_route_each_port_to_its_program() {
     // Catches: a port of the real adapters wired to the wrong adapter (the runs, the store or

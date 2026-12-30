@@ -9,7 +9,8 @@ use super::code_signing::{MACHO_PATH, PROGRAMS, UNSIGNED_MACHO};
 use super::expr::{Context, holds};
 use super::lint::lint;
 use super::mac_farm::{
-    CALL, CALL_WITH, CALLER_JOB, FARM_IF, FILE, HOSTED_IF, HOSTED_JOB, JOB, ON_PROBLEM, STEPS,
+    CALL, CALL_WITH, CALLER_JOB, FARM_IF, FILE, HOSTED_IF, HOSTED_JOB, JOB, KOMIRA_COMMIT,
+    MOJO_JOB, MOJO_STEPS, ON_PROBLEM, STEPS,
 };
 use super::{with_in, workflows};
 
@@ -400,4 +401,74 @@ fn a_farm_build_with_a_key_beside_its_jobs_is_refused() {
             &[&format!("{FILE}: has the top-level key {key}")],
         );
     }
+}
+
+/// The head of the `mojo` job, as mac-farm.yml writes it.
+fn mojo_head() -> String {
+    format!(
+        "  {MOJO_JOB}:\n    if: {FARM_IF}\n    runs-on: ubuntu-24.04\n    timeout-minutes: 180\n"
+    )
+}
+
+/// Whether `file` with `from` replaced by `to` is refused with the problem `want` among others.
+fn refused_among(from: &str, to: &str, want: &str) {
+    let found = problems(FILE, from, to);
+    assert!(
+        found.iter().any(|p| p == want || (want.ends_with("...") && p.starts_with(&want[..want.len() - 3]))),
+        "{want:?} is not among {found:?} for {from:?} -> {to:?}"
+    );
+}
+
+#[test]
+fn the_mojo_job_with_another_shape_rights_or_step_is_refused() {
+    // Proves: the job that builds the Mojo programs on the farm is held to its runner, timeout,
+    // condition, steps, and the one komira commit its actions and sources are pinned to.
+    // Catches: a longer timeout, a runner that is not the pinned image, a farm build that no
+    // longer names the darwin platform or the Mac worker set, an added step while the job holds
+    // the token, a changed pin, and the job missing.
+    let who = format!("{FILE}: job {MOJO_JOB}");
+    let head = mojo_head();
+    refused_among(
+        &head,
+        &head.replace("timeout-minutes: 180", "timeout-minutes: 600"),
+        &format!("{who} must have `timeout-minutes: 180`"),
+    );
+    refused_among(
+        &head,
+        &head.replace("ubuntu-24.04", "ubuntu-22.04"),
+        &format!("{who} must run on ubuntu-24.04"),
+    );
+    refused_among(
+        &head,
+        &head.replace(FARM_IF, HOSTED_IF),
+        &format!("{who} needs the exact `if: {FARM_IF}`"),
+    );
+    let sources = format!("ref: {KOMIRA_COMMIT}\n");
+    let other = "0".repeat(40);
+    refused_among(
+        &sources,
+        &format!("ref: {other}\n"),
+        &format!(
+            "{FILE}: job {MOJO_JOB}: komira's actions and the sources of assert_remote must name the one commit {KOMIRA_COMMIT}, not {other}"
+        ),
+    );
+    refused_among(
+        "          darwin-macos-hosts: ",
+        "          darwin-macos-hostz: ",
+        &format!("{who} step 17 is `..."),
+    );
+    refused_among(
+        "args: build --target-platforms //platforms:darwin_arm64 //:mojo_macos",
+        "args: build //:mojo_macos",
+        &format!("{who} step 18 is `..."),
+    );
+    refused_among(
+        "      - name: Stop buck2's daemon\n        if: ${{ always() && steps.buck2-check.outcome == 'success' }}\n        timeout-minutes: 5\n",
+        "      - run: echo more\n        timeout-minutes: 1\n      - name: Stop buck2's daemon\n        if: ${{ always() && steps.buck2-check.outcome == 'success' }}\n        timeout-minutes: 5\n",
+        &format!(
+            "{who} has {} steps, not the {} of mac_farm::MOJO_STEPS",
+            MOJO_STEPS.len() + 1,
+            MOJO_STEPS.len()
+        ),
+    );
 }

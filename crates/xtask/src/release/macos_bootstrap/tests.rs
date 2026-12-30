@@ -43,7 +43,7 @@ fn distribution(version: &str) -> String {
 
 /// The payload of the build, as `pkgbuild` writes it: `.` and `./<path>`, root and wheel.
 fn entries() -> Vec<Vec<u8>> {
-    payload(BINARY.to_vec())
+    payload(BINARY.to_vec(), Vec::new())
         .into_iter()
         .map(|(path, want)| {
             let name = if path.is_empty() {
@@ -100,6 +100,7 @@ fn request(d: &Path) -> Request {
     Request {
         version: version(),
         binary: binary(d),
+        libs: None,
         stage: d.join("stage"),
         out: d.join("out"),
     }
@@ -208,7 +209,7 @@ fn the_committed_plist_and_script_are_what_the_check_demands_of_the_job() {
     // Catches: a plist or script in packaging/ that the check would refuse, so a release could
     // never pass its own check.
     let d = scratch("bootstrap-pkg-good");
-    let lines = check(&good(&d), &version(), &binary(&d)).expect("passes");
+    let lines = check(&good(&d), &version(), &binary(&d), None).expect("passes");
     assert!(
         lines[0].contains(&format!("{IDENTIFIER} 0.1.5")),
         "{lines:?}"
@@ -225,7 +226,7 @@ fn a_missing_part_of_the_product_or_the_component_is_refused() {
     std::fs::write(at.join(COMPONENT).join("Extra"), b"x").expect("write");
     std::fs::remove_file(at.join(COMPONENT).join("Bom")).expect("remove");
     assert_eq!(
-        problems(check(&at, &version(), &binary(&d))),
+        problems(check(&at, &version(), &binary(&d), None)),
         [
             "extra: an expanded product of the bootstrap pkg holds only the file Distribution and the directory hostkeeper-bootstrap.pkg",
             "Extra: an expanded component of the bootstrap pkg holds only the files Bom, PackageInfo and Payload and the directory Scripts",
@@ -236,7 +237,7 @@ fn a_missing_part_of_the_product_or_the_component_is_refused() {
     let empty = d.join("empty");
     std::fs::create_dir(&empty).expect("dir");
     assert_eq!(
-        problems(check(&empty, &version(), &binary(&d))),
+        problems(check(&empty, &version(), &binary(&d), None)),
         ["missing Distribution", "missing hostkeeper-bootstrap.pkg"]
     );
 }
@@ -252,7 +253,7 @@ fn a_component_without_its_package_info_scripts_or_payload_is_refused_naming_eac
     std::fs::remove_file(component.join("Payload")).expect("remove");
     std::fs::remove_dir_all(component.join("Scripts")).expect("remove");
     assert_eq!(
-        problems(check(&at, &version(), &binary(&d))),
+        problems(check(&at, &version(), &binary(&d), None)),
         ["missing PackageInfo", "missing Payload", "missing Scripts"]
     );
 }
@@ -266,7 +267,7 @@ fn another_version_identifier_or_script_in_package_info_is_refused() {
         .replace(IDENTIFIER, "dev.hostkeeper.other");
     let at = expanded(&d, "0.1.5", &entries(), &info);
     assert_eq!(
-        problems(check(&at, &version(), &binary(&d))),
+        problems(check(&at, &version(), &binary(&d), None)),
         [
             "PackageInfo: identifier is \"dev.hostkeeper.other\", not \"dev.hostkeeper.bootstrap\"",
             "PackageInfo: version is \"0.1.4\", not \"0.1.5\"",
@@ -277,14 +278,14 @@ fn another_version_identifier_or_script_in_package_info_is_refused() {
     let bad = scratch("bootstrap-pkg-info-bad");
     let at = expanded(&bad, "0.1.5", &entries(), "no element here");
     assert_eq!(
-        problems(check(&at, &version(), &binary(&d))),
+        problems(check(&at, &version(), &binary(&d), None)),
         ["PackageInfo has no readable <pkg-info> element"]
     );
     let info = package_info("0.1.5", POSTINSTALL_INFO).replace(" install-location=\"/\"", "");
     let bare = scratch("bootstrap-pkg-info-no-location");
     let at = expanded(&bare, "0.1.5", &entries(), &info);
     assert_eq!(
-        problems(check(&at, &version(), &binary(&d))),
+        problems(check(&at, &version(), &binary(&d), None)),
         ["PackageInfo has no install-location"]
     );
 }
@@ -304,7 +305,7 @@ fn a_scripts_directory_with_another_file_mode_or_bytes_is_refused() {
     )
     .expect("mode");
     assert_eq!(
-        problems(check(&at, &version(), &binary(&d))),
+        problems(check(&at, &version(), &binary(&d), None)),
         [
             "Scripts holds \"preinstall\": the pkg's one script is postinstall",
             "Scripts: postinstall has mode 644, not 755",
@@ -315,7 +316,7 @@ fn a_scripts_directory_with_another_file_mode_or_bytes_is_refused() {
     let at = good(&d);
     std::fs::remove_file(at.join(COMPONENT).join("Scripts/postinstall")).expect("remove");
     assert_eq!(
-        problems(check(&at, &version(), &binary(&d))),
+        problems(check(&at, &version(), &binary(&d), None)),
         ["Scripts holds no postinstall"]
     );
 }
@@ -326,7 +327,7 @@ fn a_payload_that_is_not_gzip_or_not_cpio_is_refused() {
     let d = scratch("bootstrap-pkg-payload-bad");
     let at = good(&d);
     std::fs::write(at.join(COMPONENT).join("Payload"), b"plain").expect("write");
-    let found = problems(check(&at, &version(), &binary(&d)));
+    let found = problems(check(&at, &version(), &binary(&d), None));
     assert_eq!(found.len(), 1);
     assert!(found[0].starts_with("Payload"), "{found:?}");
 }
@@ -356,7 +357,7 @@ fn another_owner_type_mode_bytes_entry_or_a_missing_entry_is_refused_naming_each
     list.remove(index_of(&list, "./Library"));
     let at = expanded(&d, "0.1.5", &list, &package_info("0.1.5", POSTINSTALL_INFO));
     assert_eq!(
-        problems(check(&at, &version(), &binary(&d))),
+        problems(check(&at, &version(), &binary(&d), None)),
         [
             "/Library/LaunchDaemons/dev.hostkeeper.bootstrap.plist: mode 755, not 644",
             "/usr/local/lib: of type 100000, not 40000",
@@ -416,7 +417,7 @@ fn a_plist_that_does_not_parse_or_says_another_thing_is_refused() {
         let at = index_of(&list, &plist);
         list[at] = odc_entry(&plist, 0o100_644, 0, 0, text.as_bytes());
         let at = expanded(&d, "0.1.5", &list, &package_info("0.1.5", POSTINSTALL_INFO));
-        let found = problems(check(&at, &version(), &binary(&d)));
+        let found = problems(check(&at, &version(), &binary(&d), None));
         assert_eq!(found.len(), 2, "{found:?}");
         assert!(
             found[0].ends_with("not the bytes release macos-bootstrap-pkg writes"),
@@ -432,7 +433,7 @@ fn an_unreadable_program_or_distribution_is_an_error_not_a_pass() {
     let d = scratch("bootstrap-pkg-unreadable");
     let at = good(&d);
     assert!(matches!(
-        check(&at, &version(), &d.join("absent")),
+        check(&at, &version(), &d.join("absent"), None),
         Err(Error::Io { .. })
     ));
     let d = scratch("bootstrap-pkg-no-distribution");
@@ -440,7 +441,164 @@ fn an_unreadable_program_or_distribution_is_an_error_not_a_pass() {
     std::fs::remove_file(at.join("Distribution")).expect("remove");
     std::fs::create_dir(at.join("Distribution")).expect("dir");
     assert!(
-        check(&at, &version(), &binary(&d)).is_err(),
+        check(&at, &version(), &binary(&d), None).is_err(),
         "a Distribution that is a directory is refused"
+    );
+}
+
+/// A `lib/` of two dylibs in `dir`, which the Mojo program's runnable directory would hold.
+fn lib_dir(dir: &Path) -> PathBuf {
+    let lib = dir.join("lib");
+    std::fs::create_dir(&lib).expect("lib/");
+    std::fs::write(lib.join("libB.dylib"), b"b").expect("a dylib");
+    std::fs::write(lib.join("libA.dylib"), b"a").expect("a dylib");
+    lib
+}
+
+/// The entries of [`entries`] and the two dylibs of [`lib_dir`] beside the program, as `pkgbuild`
+/// writes them (modes of `mode`).
+fn entries_with_libs(mode: u32) -> Vec<Vec<u8>> {
+    let mut list = entries();
+    let dir = "./usr/local/lib/hostkeeper-bootstrap/lib";
+    list.push(odc_entry(dir, 0o040_755, 0, 0, b""));
+    list.push(odc_entry(
+        &format!("{dir}/libA.dylib"),
+        0o100_000 | mode,
+        0,
+        0,
+        b"a",
+    ));
+    list.push(odc_entry(
+        &format!("{dir}/libB.dylib"),
+        0o100_000 | mode,
+        0,
+        0,
+        b"b",
+    ));
+    list
+}
+
+#[test]
+fn the_pkg_installs_the_libs_of_a_runnable_directory_beside_the_program() {
+    // Proves: with `libs` the stage holds each dylib at `<program dir>/lib/<name>` (the run
+    // path @loader_path/lib of a Mojo program), mode 0755 under a 0755 lib directory, and
+    // pkgbuild is handed that tree.
+    // Catches: libraries dropped from the pkg (the program would not start), put anywhere but
+    // beside the program, or left unreadable by the loader.
+    let d = scratch("bootstrap-pkg-libs-build");
+    let mut r = request(&d);
+    r.libs = Some(lib_dir(&d));
+    let fakes = FakePkgbuild::default();
+    build(&fakes, &r).expect("built");
+    let want = "usr/local/lib/hostkeeper-bootstrap/lib";
+    assert_eq!(
+        fakes.trees.borrow()[0],
+        [
+            "Library/",
+            "Library/LaunchDaemons/",
+            "Library/LaunchDaemons/dev.hostkeeper.bootstrap.plist",
+            "usr/",
+            "usr/local/",
+            "usr/local/lib/",
+            "usr/local/lib/hostkeeper-bootstrap/",
+            "usr/local/lib/hostkeeper-bootstrap/hostkeeper-bootstrap",
+            "usr/local/lib/hostkeeper-bootstrap/lib/",
+            "usr/local/lib/hostkeeper-bootstrap/lib/libA.dylib",
+            "usr/local/lib/hostkeeper-bootstrap/lib/libB.dylib",
+        ]
+    );
+    let mode = |p: &str| {
+        std::fs::metadata(d.join("stage/root").join(p))
+            .expect(p)
+            .permissions()
+            .mode()
+            & 0o7777
+    };
+    assert_eq!(
+        [mode(want), mode(&format!("{want}/libA.dylib"))],
+        [0o755, 0o755]
+    );
+    assert_eq!(
+        std::fs::read(d.join("stage/root").join(want).join("libB.dylib")).expect("a dylib"),
+        b"b"
+    );
+}
+
+#[test]
+fn a_lib_directory_that_cannot_be_read_stops_the_build_and_the_check() {
+    // Proves: an empty or missing `lib/` is the verb's error, before pkgbuild runs.
+    // Catches: a pkg built with no libraries because the directory was wrong.
+    let d = scratch("bootstrap-pkg-libs-bad");
+    let mut r = request(&d);
+    r.libs = Some(d.join("absent"));
+    let fakes = FakePkgbuild::default();
+    assert!(matches!(build(&fakes, &r), Err(Error::Io { .. })));
+    assert!(fakes.calls.borrow().is_empty());
+    let empty = d.join("empty");
+    std::fs::create_dir(&empty).expect("dir");
+    assert_eq!(
+        check(&good(&d), &version(), &binary(&d), Some(&empty)),
+        Err(Error::Failed(format!("{}: holds no file", empty.display())))
+    );
+}
+
+#[test]
+fn the_check_reads_the_libs_back_by_path_mode_and_bytes() {
+    // Proves: a payload with each lib beside the program at 0755 passes with `libs`; a lib
+    // missing, a lib whose mode is 0644, an unlisted lib and a payload with libs checked without
+    // `libs` are each named.
+    // Catches: a check that does not see what a pkg of a Mojo program lacks or adds.
+    let d = scratch("bootstrap-pkg-libs-check");
+    let lib = lib_dir(&d);
+    let info = package_info("0.1.5", POSTINSTALL_INFO);
+    let with = |list: &[Vec<u8>]| expanded(&d, "0.1.5", list, &info);
+    let program = binary(&d);
+    let dir = "/usr/local/lib/hostkeeper-bootstrap/lib";
+
+    let at = with(&entries_with_libs(0o755));
+    let lines = check(&at, &version(), &program, Some(&lib)).expect("passes");
+    assert!(lines[0].contains("check-macos-bootstrap-pkg"), "{lines:?}");
+
+    assert_eq!(
+        problems(check(&at, &version(), &program, None)),
+        [
+            format!(
+                "{dir} (\"./usr/local/lib/hostkeeper-bootstrap/lib\") is in the payload, which holds only the program, the plist and their directories"
+            ),
+            format!(
+                "{dir}/libA.dylib (\"./usr/local/lib/hostkeeper-bootstrap/lib/libA.dylib\") is in the payload, which holds only the program, the plist and their directories"
+            ),
+            format!(
+                "{dir}/libB.dylib (\"./usr/local/lib/hostkeeper-bootstrap/lib/libB.dylib\") is in the payload, which holds only the program, the plist and their directories"
+            ),
+        ]
+    );
+
+    let at = with(&entries_with_libs(0o644));
+    assert_eq!(
+        problems(check(&at, &version(), &program, Some(&lib))),
+        [
+            format!("{dir}/libA.dylib: mode 644, not 755"),
+            format!("{dir}/libB.dylib: mode 644, not 755"),
+        ]
+    );
+
+    let mut short = entries_with_libs(0o755);
+    short.pop();
+    let at = with(&short);
+    assert_eq!(
+        problems(check(&at, &version(), &program, Some(&lib))),
+        [format!("missing {dir}/libB.dylib in the payload")]
+    );
+
+    let mut changed = entries_with_libs(0o755);
+    *changed.last_mut().expect("an entry") =
+        odc_entry(&format!(".{dir}/libB.dylib"), 0o100_755, 0, 0, b"other");
+    let at = with(&changed);
+    assert_eq!(
+        problems(check(&at, &version(), &program, Some(&lib))),
+        [format!(
+            "{dir}/libB.dylib: not the bytes release macos-bootstrap-pkg writes"
+        )]
     );
 }

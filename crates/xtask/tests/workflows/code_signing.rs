@@ -59,6 +59,22 @@ pub const UNSIGNED_MACHO: &str = "macho-unsigned-macos-arm64";
 /// The artifact of the signed programs, from [`SIGN_CODE_JOB`].
 pub const SIGNED_MACHO: &str = "macho-signed-macos-arm64";
 
+/// The artifact of the Mojo programs' runnable directories, from the farm build (mac-farm.yml,
+/// job `mojo`).
+pub const UNSIGNED_MOJO: &str = "mojo-unsigned-macos-arm64";
+
+/// The artifact of the Mojo programs' runnable directories after [`SIGN_CODE_JOB`] signed every
+/// Mach-O of them, from [`SIGN_CODE_JOB`]. `launchd_device` is not in it: it is no released
+/// program (release.yml's `macos-device` runs it from [`UNSIGNED_MOJO`], as root, under launchd).
+pub const SIGNED_MOJO: &str = "mojo-signed-macos-arm64";
+
+/// The directory [`SIGN_CODE_JOB`] downloads [`UNSIGNED_MOJO`] into and signs in place.
+pub const MOJO_DIR: &str = "mojo-unsigned";
+
+/// The `path:` of the upload of [`SIGNED_MOJO`]: one runnable directory for each program of
+/// [`PROGRAMS`], as a block scalar reads.
+pub const MOJO_PATH: &str = "mojo-unsigned/hostkeeper\nmojo-unsigned/hk\nmojo-unsigned/hello\nmojo-unsigned/hostkeeper-bootstrap\n";
+
 /// The programs and their signing identifiers (the table of xtask's `mac_programs.rs`, which a
 /// unit test of xtask holds to the workflow too).
 pub const PROGRAMS: [(&str, &str); 4] = [
@@ -73,6 +89,32 @@ pub const MACHO_PATH: &str = "target/release/hostkeeper\ntarget/release/hk\ntarg
 
 /// The chmod of `build-macos`, after the downloads (an artifact does not keep a file's mode).
 pub const CHMOD: &str = "chmod 0755 target/release/hostkeeper target/release/hk target/release/hello target/release/hostkeeper-bootstrap";
+
+/// The `if:` of the steps of `build-macos` that read the signed Mojo programs: a signing run
+/// ([`MACOS_SIGN_IF`]) in which the farm built them ([`mac_farm::FARM_IF`]); a test holds it to
+/// the two.
+pub const MOJO_SIGN_IF: &str = "${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.sign && github.repository == 'komira-ai/hostkeeper' && startsWith(github.ref, 'refs/heads/'))) && (vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true') }}";
+
+/// The checks of the Mojo programs in `build-macos`, each under [`MOJO_SIGN_IF`]: the program's
+/// name, and the run.
+pub const CHECK_MOJO: [(&str, &str); 4] = [
+    (
+        "hostkeeper",
+        "cargo xtask release check-runnable mojo/hostkeeper --program hostkeeper --signature developer-id",
+    ),
+    (
+        "hk",
+        "cargo xtask release check-runnable mojo/hk --program hk --signature developer-id",
+    ),
+    (
+        "hello",
+        "cargo xtask release check-runnable mojo/hello --program hello --signature developer-id",
+    ),
+    (
+        "hostkeeper-bootstrap",
+        "cargo xtask release check-runnable mojo/hostkeeper-bootstrap --program hostkeeper-bootstrap --signature developer-id",
+    ),
+];
 
 /// The check of the packaged hostkeeper in `build-macos`.
 pub const CHECK_PACKAGED_HOSTKEEPER: &str = "cargo xtask release check-code-signature \"$RUNNER_TEMP/unpacked/hostkeeper\" --program hostkeeper";
@@ -175,6 +217,41 @@ pub const SIGN_HELLO_CODE: &str = "cp unsigned/hello signed/hello && codesign --
 /// The signing of the bootstrap.
 pub const SIGN_BOOTSTRAP_CODE: &str = "cp unsigned/hostkeeper-bootstrap signed/hostkeeper-bootstrap && codesign --force --sign \"$IDENTITY\" --keychain \"$RUNNER_TEMP/code-signing.keychain-db\" --identifier dev.hostkeeper.bootstrap --options runtime --timestamp signed/hostkeeper-bootstrap";
 
+/// The signing of the runnable directory of the Mojo program `$1`, whose identifier is `$2`: each
+/// file of its `lib/` (dylibs, first) under an identifier of its own file name, then the program
+/// under its identifier, all in place, with the hardened runtime and a timestamp.
+macro_rules! sign_mojo {
+    ($name:literal, $identifier:literal) => {
+        concat!(
+            "for lib in mojo-unsigned/",
+            $name,
+            "/lib/*; do codesign --force --sign \"$IDENTITY\" --keychain \"$RUNNER_TEMP/code-signing.keychain-db\" --identifier \"${lib##*/}\" --options runtime --timestamp \"$lib\" || exit 1; done && codesign --force --sign \"$IDENTITY\" --keychain \"$RUNNER_TEMP/code-signing.keychain-db\" --identifier ",
+            $identifier,
+            " --options runtime --timestamp mojo-unsigned/",
+            $name,
+            "/",
+            $name
+        )
+    };
+}
+
+/// The signing of the Mojo hostkeeper's runnable directory.
+pub const SIGN_MOJO_HOSTKEEPER: &str = sign_mojo!("hostkeeper", "dev.hostkeeper.hostkeeper");
+
+/// The signing of the Mojo hk's.
+pub const SIGN_MOJO_HK: &str = sign_mojo!("hk", "dev.hostkeeper.hk");
+
+/// The signing of the Mojo hello's.
+pub const SIGN_MOJO_HELLO: &str = sign_mojo!("hello", "dev.hostkeeper.hello");
+
+/// The signing of the Mojo bootstrap's.
+pub const SIGN_MOJO_BOOTSTRAP: &str =
+    sign_mojo!("hostkeeper-bootstrap", "dev.hostkeeper.bootstrap");
+
+/// What the job says when the farm built no Mojo program, so none is signed: the log says why, so
+/// the release goes on without them as it did before they existed.
+pub const MOJO_NOT_SIGNED: &str = "echo \"The Mojo programs are not signed because the farm did not build them in this run (the variable FARM_ADDRESS of the organisation is not set, the repository is not komira-ai/hostkeeper, or RELEASE_FARM_DOWN is true), as docs/farm.md says of a farm outage.\"";
+
 /// The deletion of the job's keychain.
 pub const DELETE_CODE_KEYCHAIN: &str =
     "security delete-keychain \"$RUNNER_TEMP/code-signing.keychain-db\"";
@@ -214,6 +291,14 @@ const fn if_import_failed(run: &'static str) -> Step {
     }
 }
 
+const fn when(run: &'static str, condition: &'static str) -> Step {
+    Step::Run {
+        run,
+        secret: None,
+        condition: Some(condition),
+    }
+}
+
 const fn always(run: &'static str) -> Step {
     Step::Run {
         run,
@@ -223,7 +308,7 @@ const fn always(run: &'static str) -> Step {
 }
 
 /// The steps of [`SIGN_CODE_JOB`], exactly and in this order.
-pub const SIGN_CODE_STEPS: [Step; 27] = [
+pub const SIGN_CODE_STEPS: [Step; 34] = [
     Step::Download(UNSIGNED_MACHO, "unsigned"),
     with_p12(NOT_SET_P12),
     with_password(NOT_SET_PASSWORD),
@@ -259,6 +344,13 @@ pub const SIGN_CODE_STEPS: [Step; 27] = [
     run(SIGN_HK),
     run(SIGN_HELLO_CODE),
     run(SIGN_BOOTSTRAP_CODE),
+    Step::DownloadWhen(UNSIGNED_MOJO, MOJO_DIR, mac_farm::FARM_IF),
+    when(SIGN_MOJO_HOSTKEEPER, mac_farm::FARM_IF),
+    when(SIGN_MOJO_HK, mac_farm::FARM_IF),
+    when(SIGN_MOJO_HELLO, mac_farm::FARM_IF),
+    when(SIGN_MOJO_BOOTSTRAP, mac_farm::FARM_IF),
+    when(MOJO_NOT_SIGNED, mac_farm::HOSTED_IF),
+    Step::UploadWhen(SIGNED_MOJO, MOJO_PATH, mac_farm::FARM_IF),
     always(DELETE_CODE_KEYCHAIN),
     always(DELETE_CODE_P12),
     Step::Upload(SIGNED_MACHO, "signed/"),
@@ -350,6 +442,19 @@ fn sign_code_problems(doc: &Node) -> Vec<String> {
                 "artifacts.yml: job {SIGN_CODE_JOB} does not sign {name} with `{wanted}`"
             ));
         }
+        let mojo = format!(
+            "--identifier {identifier} --options runtime --timestamp {MOJO_DIR}/{name}/{name}"
+        );
+        let mojo_signed = steps(j).iter().any(|s| {
+            text_of(Some(s), "run").is_some_and(|r| {
+                r.contains("codesign --force --sign \"$IDENTITY\"") && r.ends_with(&mojo)
+            })
+        });
+        if !mojo_signed {
+            problems.push(format!(
+                "artifacts.yml: job {SIGN_CODE_JOB} does not sign the Mojo {name} with `{mojo}`"
+            ));
+        }
     }
     problems
 }
@@ -414,6 +519,26 @@ fn build_problems(doc: &Node) -> Vec<String> {
         problems.push(format!(
             "artifacts.yml: job {BUILD_JOB} must download {UNSIGNED_MACHO}, then {SIGNED_MACHO}, then set the modes"
         ));
+    }
+    let mojo_downloaded = all.iter().any(|s| {
+        uses_of(s).starts_with("actions/download-artifact@")
+            && artifact(s) == (Some(SIGNED_MOJO), Some("mojo"))
+            && text_of(Some(s), "if") == Some(MOJO_SIGN_IF)
+    });
+    if !mojo_downloaded {
+        problems.push(format!(
+            "artifacts.yml: job {BUILD_JOB} does not download {SIGNED_MOJO} into mojo under the exact `if: {MOJO_SIGN_IF}`"
+        ));
+    }
+    for (_, command) in CHECK_MOJO {
+        let checked = all.iter().any(|s| {
+            text_of(Some(s), "run") == Some(command) && text_of(Some(s), "if") == Some(MOJO_SIGN_IF)
+        });
+        if !checked {
+            problems.push(format!(
+                "artifacts.yml: job {BUILD_JOB} does not run `{command}` under the exact `if: {MOJO_SIGN_IF}`"
+            ));
+        }
     }
     for command in [CHECK_PACKAGED_HOSTKEEPER, CHECK_PACKAGED_HK] {
         let checked = all.iter().any(|s| {

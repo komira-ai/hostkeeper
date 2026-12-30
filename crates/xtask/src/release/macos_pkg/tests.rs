@@ -173,6 +173,7 @@ pub(super) fn contents(binary: &[u8], plist: &[u8]) -> Contents {
         plist: plist.to_vec(),
         gh: GH_BYTES.to_vec(),
         trusted_root: ROOT_BYTES.to_vec(),
+        libs: Vec::new(),
     }
 }
 
@@ -182,6 +183,7 @@ pub(super) fn sources_in(dir: &Path) -> Sources {
         binary: dir.join("hostkeeper"),
         gh: dir.join("gh"),
         trusted_root: dir.join("trusted_root.json"),
+        libs: None,
     }
 }
 
@@ -441,7 +443,7 @@ fn a_plist_that_does_not_parse_or_names_another_label_or_program_is_listed() {
 }
 
 /// A request for the pkg of 0.1.5 over the binary, `gh` and trusted root written under `dir`.
-fn request(dir: &Path) -> Request {
+pub(super) fn request(dir: &Path) -> Request {
     Request {
         version: version(),
         sources: write_sources(dir),
@@ -450,7 +452,7 @@ fn request(dir: &Path) -> Request {
     }
 }
 
-fn mode_of(path: &Path) -> u32 {
+pub(super) fn mode_of(path: &Path) -> u32 {
     std::fs::symlink_metadata(path).expect("stat").mode() & 0o7777
 }
 

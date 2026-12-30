@@ -88,6 +88,8 @@ pub enum Step {
     /// `actions/download-artifact` of the artifact (`name`) into the directory (`path`), and
     /// no other input.
     Download(&'static str, &'static str),
+    /// As [`Step::Download`], under the `if:` (the third field), exactly.
+    DownloadWhen(&'static str, &'static str, &'static str),
     /// A `run:`, exactly, with the secret its `env:` names (the variable, then the secret it
     /// is set from) and its `if:`.
     Run {
@@ -98,6 +100,8 @@ pub enum Step {
     /// `actions/upload-artifact` of the directory (`path`) as the artifact (`name`), with
     /// `retention-days: 90` and `if-no-files-found: error`, and no other input.
     Upload(&'static str, &'static str),
+    /// As [`Step::Upload`], under the `if:` (the third field), exactly.
+    UploadWhen(&'static str, &'static str, &'static str),
     /// A `run:`, exactly, with the `id` and `continue-on-error: true` and no other key: its
     /// failure does not stop the job, and a later step judges it by `steps.<id>.outcome`.
     Kept { id: &'static str, run: &'static str },
@@ -450,11 +454,34 @@ pub fn step_is(step: &Node, want: &Step) -> bool {
             && with.len() == inputs.len()
             && inputs.iter().all(|i| with.contains(i))
     };
+    // As `action`, with the `if:` `condition` as a third key.
+    let action_when = |prefix: &str, inputs: &[(&str, &str)], condition: &str| {
+        keys == ["if", "uses", "with"]
+            && text_of(Some(step), "if") == Some(condition)
+            && uses_of(step).starts_with(prefix)
+            && with.len() == inputs.len()
+            && inputs.iter().all(|i| with.contains(i))
+    };
     match *want {
         Step::Checkout => action("actions/checkout@", &[("persist-credentials", "false")]),
         Step::Download(name, path) => action(
             "actions/download-artifact@",
             &[("name", name), ("path", path)],
+        ),
+        Step::DownloadWhen(name, path, condition) => action_when(
+            "actions/download-artifact@",
+            &[("name", name), ("path", path)],
+            condition,
+        ),
+        Step::UploadWhen(name, path, condition) => action_when(
+            "actions/upload-artifact@",
+            &[
+                ("name", name),
+                ("path", path),
+                ("retention-days", "90"),
+                ("if-no-files-found", "error"),
+            ],
+            condition,
         ),
         Step::Upload(name, path) => action(
             "actions/upload-artifact@",

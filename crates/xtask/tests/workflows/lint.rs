@@ -163,7 +163,7 @@ pub struct Allowed {
 /// - `trusted-root.yml` / `compare`: `issues`, to open, rewrite or close the one issue that
 ///   says the committed Sigstore trusted root is not the live one, on a run of main
 ///   ([`trusted_root::ISSUE_IF`]); [`trusted_root`] holds the rest of its shape.
-/// - `artifacts.yml` / `compile-macos-farm` and `mac-farm.yml` / `compile`, the job it calls:
+/// - `artifacts.yml` / `compile-macos-farm` and `mac-farm.yml` / `compile` and `mojo`, the jobs it calls:
 ///   `id-token`, for the tailnet join to the build farm alone, where the farm is configured and
 ///   the file runs in this repository ([`mac_farm::FARM_IF`]); [`mac_farm`] holds the called
 ///   job's steps exactly, so no other action or command runs while it holds the token, and the
@@ -229,6 +229,12 @@ pub const WRITE_ALLOWED: &[Allowed] = &[
     Allowed {
         file: mac_farm::FILE,
         job: mac_farm::JOB,
+        scope: "id-token",
+        condition: mac_farm::FARM_IF,
+    },
+    Allowed {
+        file: mac_farm::FILE,
+        job: mac_farm::MOJO_JOB,
         scope: "id-token",
         condition: mac_farm::FARM_IF,
     },

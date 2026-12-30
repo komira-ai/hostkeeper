@@ -45,11 +45,12 @@ fn the_signing_job_signs_each_program_of_the_table_under_its_identifier_and_the_
         sign.contains(&format!("      IDENTITY: \"{APPLICATION_IDENTITY}\"\n")),
         "sign-code's IDENTITY is not {APPLICATION_IDENTITY}"
     );
-    let signings: Vec<&str> = sign
+    let (mojo_lines, signings): (Vec<&str>, Vec<&str>) = sign
         .lines()
         .filter(|l| l.contains("codesign --force"))
-        .collect();
+        .partition(|l| l.contains("mojo-unsigned/"));
     assert_eq!(signings.len(), MAC_PROGRAMS.len(), "{signings:?}");
+    assert_eq!(mojo_lines.len(), MAC_PROGRAMS.len(), "{mojo_lines:?}");
     for program in MAC_PROGRAMS {
         let wanted = format!(
             "--identifier {} --options runtime --timestamp signed/{}",
@@ -70,6 +71,30 @@ fn the_signing_job_signs_each_program_of_the_table_under_its_identifier_and_the_
         assert!(
             lines[0].contains(&format!("cp unsigned/{0} signed/{0} &&", program.name)),
             "{} is not copied from unsigned/",
+            program.name
+        );
+        // The Mojo program of that name: every file of its lib/ and then the program, in place,
+        // under the same identifier and the job's identity.
+        let mojo_wanted = format!(
+            "--identifier {} --options runtime --timestamp mojo-unsigned/{1}/{1}",
+            program.identifier, program.name
+        );
+        let mojo: Vec<&&str> = mojo_lines
+            .iter()
+            .filter(|l| l.ends_with(&mojo_wanted))
+            .collect();
+        assert_eq!(
+            mojo.len(),
+            1,
+            "the Mojo {} is not signed as `{mojo_wanted}`",
+            program.name
+        );
+        assert!(
+            mojo[0].trim_start().starts_with(&format!(
+                "run: for lib in mojo-unsigned/{}/lib/*; do codesign --force --sign \"$IDENTITY\"",
+                program.name
+            )),
+            "the Mojo {} does not sign its lib/ first with the job's identity",
             program.name
         );
     }
