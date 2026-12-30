@@ -1083,8 +1083,19 @@ Each question has the recommended answer.
 5. Are the frozen JSON routes other than `POST /v1/heartbeat` still called? **Port them** until a count of calls, read
    from the edge, shows none for a set time; every Rust daemon's first heartbeat needs the heartbeat route, so that one
    stays while any Rust daemon exists.
-6. Does komira build, sign and package a Mojo executable for macOS arm64? **Ask komira's owners.** Until it does, the Mac
-   programs (`hostkeeper` on a Mac, `hk`, `hostkeeper-bootstrap`, `hello`) stay Rust, and `mac_farm` stays.
+6. Does komira build, sign and package a Mojo executable for macOS arm64? **Answered: komira builds it; this repository
+   signs and packages it.** komira's darwin-arm64 `mojo_binary` makes a runnable directory (the program names its
+   runtime libraries `@rpath/...`, its one run path is `@loader_path/lib`, and `lib/` beside it holds them), so a Mojo
+   program runs on a Mac with no Mojo installed. Signing and the `.pkg` stay in this repository's release, as for the Rust
+   programs: `sign-code` signs every Mach-O of a runnable directory, `lib/` included, with the Developer ID Application
+   identity and the hardened runtime, and runs each signed program (`--version`, empty environment) before anything is
+   packaged; the `.pkg` lays the program and its `lib/` out together. No entitlement: library validation under the
+   hardened runtime loads only libraries of the program's own Team ID, which one Developer ID gives every file. Measured
+   on a farm Mac (macOS 27.2) with a Mojo program: (A) as linked, ad hoc, it runs; (B) signed ad hoc without the runtime,
+   it runs; (C) signed ad hoc with the runtime, dyld refuses `lib/libKGENCompilerRTShared.dylib` ("mapping process and
+   mapped file (non-platform) have different Team IDs": an ad-hoc signature has no Team ID); (D) C with
+   `com.apple.security.cs.disable-library-validation` runs, an entitlement refused here because it lets any library load
+   into a daemon that runs as root. So the macOS runner checks B, and the signing run checks the hardened runtime.
 7. Which capability words does the first Mojo daemon serve? **The fourteen of 5.4 item 6, on Linux with apt only.** The
    rest come with steps H21 to H23 and H29, each announced only when served; the canary group of H25 is one whose hosts
    need no maintenance turn, SSH setup or hardware reports.

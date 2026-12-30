@@ -73,7 +73,7 @@ pub(crate) fn check(
 }
 
 /// The values of every line of `text` that starts with `key` (`Authority=`, say), in order.
-pub(super) fn values<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
+fn values<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
     text.lines()
         .filter_map(|l| l.trim().strip_prefix(key))
         .collect()
@@ -116,7 +116,7 @@ fn display_problems(text: &str, program: &MacProgram) -> Vec<String> {
 
 /// Whether a `CodeDirectory` line of `text` has `flags=0x...(...)` with `runtime` among the
 /// named flags.
-pub(super) fn has_runtime(text: &str) -> bool {
+fn has_runtime(text: &str) -> bool {
     text.lines()
         .filter(|l| l.trim().starts_with("CodeDirectory"))
         .flat_map(str::split_whitespace)
@@ -193,7 +193,7 @@ impl<E: Exec> CodeSign for CodesignCli<E> {
     }
 
     fn sign_adhoc(&self, file: &Path) -> Result<Codesigned, PortError> {
-        self.run(&["--force", "--sign", "-", "--options", "runtime"], file)
+        self.run(&["--force", "--sign", "-"], file)
     }
 }
 

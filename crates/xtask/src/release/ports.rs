@@ -255,8 +255,7 @@ pub(crate) trait CodeSign {
     fn display(&self, binary: &Path) -> Result<Codesigned, PortError>;
     /// `codesign --display --requirements - <binary>`.
     fn requirements(&self, binary: &Path) -> Result<Codesigned, PortError>;
-    /// `codesign --force --sign - --options runtime <file>`: signs `file` ad hoc, with the
-    /// hardened runtime, in place.
+    /// `codesign --force --sign - <file>`: signs `file` ad hoc, with no hardened runtime, in place.
     fn sign_adhoc(&self, file: &Path) -> Result<Codesigned, PortError>;
 }
 

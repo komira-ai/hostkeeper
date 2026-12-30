@@ -10,6 +10,8 @@
 # else: the daemon's start does what a postinstall did before.
 #
 # `Postinstall.pkg()` is the pkg's: the `launchctl` the Mac has and the plist the payload installs; a test gives other paths.
+#
+# Deviations from the Rust: none.
 # =============================================================================
 
 from hostkeeper_launchd.label import Label

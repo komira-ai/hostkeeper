@@ -12,11 +12,13 @@
 # Deviations from the Rust:
 #   * There is no async runtime (`StartError.runtime` is never raised here): serving polls.
 #   * The platform is a runtime branch of `run_daemon`, each arm calling `serve_platform` generic over the maker of its ports
-#     (`SystemdDaemonHost`, `OpenrcDaemonHost`; Rust's `Adapters::for_platform` returned one `Ports` type). A macOS host raises
-#     `StartError.no_adapters("macOS")`, as the build for another platform does in the Rust.
+#     (`SystemdDaemonHost`, `OpenrcDaemonHost`, `LaunchdDaemonHost`; Rust's `Adapters::for_platform` returned one `Ports` type).
+#     A macOS host on a build that is not for macOS raises `StartError.no_adapters("macOS")`, as the Rust build for another
+#     platform does (`platform.check_supported`).
 #   * `start_with` takes the ports made (a test hands in its own); production goes through `start_via`, which makes them after
-#     the config is loaded and the state directories made, as the Rust does. The Mac's steps of `start_with` (managed
-#     preferences, keep awake, automatic install, the update account) come with the Mac (step H29).
+#     the config is loaded and the state directories made, as the Rust does. The Mac's steps of `start_with` are `mac_start`'s:
+#     the managed preferences are rendered by `start_via` before the config is loaded, and keep awake and the automatic install
+#     are done by the Mac's maker (`LaunchdDaemonHost.make`); the update account (step H23) is not made.
 #   * The Links row (step H18) is not here: the enrollment and heartbeat loops and the health keeper are `NoLoops`, and the
 #     heartbeat period, the maintenance scope and the watchdog are taken and carried for H18 to use. Until it lands the daemon
 #     sends no heartbeat and never tells the watchdog it is alive.
@@ -24,6 +26,8 @@
 
 from hostkeeper_config.daemon import DaemonConfig
 from hostkeeper_config.hostkeeper_version import HostkeeperVersion
+from hostkeeper_launchd.launcher import SystemPace
+from hostkeeper_launchd.launchctl import LaunchctlProcess
 from hostkeeper_observe.command import ProcessRunner
 
 from hostkeeper_daemon.adapters import SYSTEMCTL_OUTPUT_CAP
@@ -35,10 +39,12 @@ from hostkeeper_daemon.host_files import HostFiles
 from hostkeeper_daemon.host_ports import host_parts
 from hostkeeper_daemon.layout import ensure_state_dirs
 from hostkeeper_daemon.local import PortsMaker, own_version_of
+from hostkeeper_daemon.mac_start import at_mac_start, render_managed
 from hostkeeper_daemon.notify import ReadyNotifier
 from hostkeeper_daemon.observer import SHOW_OUTPUT_CAP
 from hostkeeper_daemon.platform import HostPlatform, PlatformKind, check_supported
 from hostkeeper_daemon.ports import DaemonPorts
+from hostkeeper_daemon.ports_launchd import LaunchdPorts, host_launchd_ports
 from hostkeeper_daemon.ports_openrc import OpenrcPorts
 from hostkeeper_daemon.ports_systemd import SystemdPorts
 from hostkeeper_daemon.serve import NoLoops, serve_until
@@ -85,6 +91,29 @@ struct OpenrcDaemonHost(PortsMaker, Copyable, Movable):
         )
 
 
+struct LaunchdDaemonHost(PortsMaker, Copyable, Movable):
+    """The ports of a Mac under launchd, as the running daemon has them: once the config is loaded the Mac is kept awake as it
+    says and macOS's automatic install of macOS updates is turned off (`mac_start.at_mac_start`)."""
+
+    comptime Ports = LaunchdPorts[LaunchctlProcess, ProcessRunner, SystemPace]
+
+    var platform: HostPlatform
+    """The platform whose plist directory the unit control reads: a Mac's."""
+
+    def __init__(out self):
+        self.platform = HostPlatform.macos()
+
+    def __init__(out self, var platform: HostPlatform):
+        self.platform = platform^
+
+    def make(
+        self, config: DaemonConfig, settings: Settings, files: HostFiles, own_version: HostkeeperVersion
+    ) raises StartError -> Self.Ports:
+        at_mac_start(config)
+        var parts = host_parts(config, settings, files, own_version)
+        return host_launchd_ports(self.platform.copy(), settings, own_version, parts)
+
+
 def start_with[
     P: DaemonPorts, N: ReadyNotifier
 ](settings: Settings, var ports: P, own_version: HostkeeperVersion, notifier: N) raises StartError -> Started[P]:
@@ -103,6 +132,7 @@ def start_via[
 ) raises StartError -> Started[M.Ports]:
     """`start_with` on the ports `maker` makes from the files of the host, once the config is loaded and the state directories
     are made: the order of the Rust start."""
+    render_managed(settings, files)
     var config = load_config(settings)
     ensure_state_dirs(settings)
     var ports = maker.make(config, settings, files, own_version)
@@ -137,9 +167,11 @@ def serve_on(
     watchdog: HostWatchdog,
 ) raises StartError:
     """Serves the daemon on the ports of a host of the platform `kind` (`StartError.no_adapters` for one this build has none
-    for), over the files `files`: OpenRC's ports for an OpenRC host, systemd's for a Linux one."""
+    for), over the files `files`: launchd's ports for a Mac, OpenRC's for an OpenRC host, systemd's for a Linux one."""
     check_supported(kind)
-    if kind == PlatformKind.OPENRC:
+    if kind == PlatformKind.MACOS:
+        serve_platform(settings, files, own_version, LaunchdDaemonHost(), notifier, watchdog)
+    elif kind == PlatformKind.OPENRC:
         serve_platform(settings, files, own_version, OpenrcDaemonHost(), notifier, watchdog)
     else:
         serve_platform(settings, files, own_version, SystemdDaemonHost(), notifier, watchdog)

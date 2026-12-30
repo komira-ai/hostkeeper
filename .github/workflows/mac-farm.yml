@@ -33,10 +33,11 @@
 #
 # The second job, `mojo`, builds the Mojo programs for the Mac (docs/design/mojo-hostkeeper.md, step
 # H29): buck2 on the farm, for `--target-platforms //platforms:darwin_arm64`, through komira's
-# farm-connect (the Mac worker set and its host identities from the organisation's variables
-# FARM_DARWIN_ARM64_PROPERTIES and FARM_DARWIN_MACOS_HOSTS) and buck2-farm actions, pinned to the one
-# commit farm.yml pins them to, asserting `local: 0`. It builds `//:mojo_macos`, then the runnable
-# directory of each program (the program, and `lib/` beside it with the three runtime libraries it
+# farm-connect (the Mac worker set, its host identities and the properties of a Mac job's Unix
+# sockets, from the organisation's variables FARM_DARWIN_ARM64_PROPERTIES, FARM_DARWIN_MACOS_HOSTS
+# and FARM_MACOS_LOOPBACK_PROPERTIES) and buck2-farm actions, both pinned to one komira commit
+# (one that has farm-connect's `darwin-loopback-properties`; farm.yml's pin is older and has not),
+# asserting `local: 0`. It builds `//:mojo_macos`, then the runnable directory of each program (the program, and `lib/` beside it with the three runtime libraries it
 # loads through @rpath), and uploads them as `mojo-unsigned-macos-arm64`, one directory per
 # program: hostkeeper, hk, hello, hostkeeper-bootstrap and launchd_device (the last is no released
 # program: macos-device runs it under launchd as root, release.yml). artifacts.yml's sign-code signs
@@ -195,13 +196,13 @@ jobs:
       - name: Unpack the checked Zig
         timeout-minutes: 10
         run: tar --extract --xz --file "$RUNNER_TEMP/zig-checked/zig.tar.xz" --directory "$RUNNER_TEMP/zig-checked"
-      # assert_remote's sources at the commit of the two komira actions below (farm.yml's pin).
+      # assert_remote's sources at the commit of the two komira actions below.
       - name: Check out komira's assert_remote at the actions' commit
         timeout-minutes: 10
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: komira-ai/komira
-          ref: 901015765e514feea45246b4c955a917180eff59
+          ref: c1ee3c51ce8e0ecb1563248725fe7d8d339be39b
           path: buck-out/komira
           sparse-checkout: /tools/build/ci/assert_remote/*.zig
           sparse-checkout-cone-mode: false
@@ -213,7 +214,7 @@ jobs:
         run: '"$RUNNER_TEMP/zig-checked/zig-x86_64-linux-$ZIG_VERSION/zig" build-exe -OReleaseSafe -target x86_64-linux-musl -fstrip --cache-dir "$RUNNER_TEMP/zig-local-cache" --global-cache-dir "$RUNNER_TEMP/zig-global-cache" -femit-bin="$RUNNER_TEMP/bin/assert_remote" buck-out/komira/tools/build/ci/assert_remote/assert_remote.zig'
       - name: Connect to the farm, with its Mac workers
         timeout-minutes: 30
-        uses: komira-ai/komira/.github/actions/farm-connect@901015765e514feea45246b4c955a917180eff59
+        uses: komira-ai/komira/.github/actions/farm-connect@c1ee3c51ce8e0ecb1563248725fe7d8d339be39b
         with:
           ts-client-id: ${{ vars.TS_CLIENT_ID }}
           ts-audience: ${{ vars.TS_AUDIENCE }}
@@ -222,45 +223,46 @@ jobs:
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
           darwin-properties: ${{ vars.FARM_DARWIN_ARM64_PROPERTIES }}
           darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}
+          darwin-loopback-properties: ${{ vars.FARM_MACOS_LOOPBACK_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
       - name: buck2 build //:mojo_macos for the Mac on the farm, local 0
         timeout-minutes: 120
-        uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
+        uses: komira-ai/komira/.github/actions/buck2-farm@c1ee3c51ce8e0ecb1563248725fe7d8d339be39b
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
           args: build --target-platforms //platforms:darwin_arm64 //:mojo_macos
       - name: The runnable directory of hostkeeper, local 0
         timeout-minutes: 30
-        uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
+        uses: komira-ai/komira/.github/actions/buck2-farm@c1ee3c51ce8e0ecb1563248725fe7d8d339be39b
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
           args: build --target-platforms //platforms:darwin_arm64 //src/hostkeeper_daemon:hostkeeper[runnable] --out ${{ runner.temp }}/mojo-unsigned/hostkeeper
       - name: The runnable directory of hk, local 0
         timeout-minutes: 30
-        uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
+        uses: komira-ai/komira/.github/actions/buck2-farm@c1ee3c51ce8e0ecb1563248725fe7d8d339be39b
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
           args: build --target-platforms //platforms:darwin_arm64 //src/hostkeeper_hk:hk[runnable] --out ${{ runner.temp }}/mojo-unsigned/hk
       - name: The runnable directory of hello, local 0
         timeout-minutes: 30
-        uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
+        uses: komira-ai/komira/.github/actions/buck2-farm@c1ee3c51ce8e0ecb1563248725fe7d8d339be39b
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
           args: build --target-platforms //platforms:darwin_arm64 //examples/hello/mojo:hello[runnable] --out ${{ runner.temp }}/mojo-unsigned/hello
       - name: The runnable directory of hostkeeper-bootstrap, local 0
         timeout-minutes: 30
-        uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
+        uses: komira-ai/komira/.github/actions/buck2-farm@c1ee3c51ce8e0ecb1563248725fe7d8d339be39b
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
           args: build --target-platforms //platforms:darwin_arm64 //src/hostkeeper_bootstrap:hostkeeper-bootstrap[runnable] --out ${{ runner.temp }}/mojo-unsigned/hostkeeper-bootstrap
       - name: The runnable directory of launchd_device, local 0
         timeout-minutes: 30
-        uses: komira-ai/komira/.github/actions/buck2-farm@901015765e514feea45246b4c955a917180eff59
+        uses: komira-ai/komira/.github/actions/buck2-farm@c1ee3c51ce8e0ecb1563248725fe7d8d339be39b
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote

@@ -1,7 +1,7 @@
 # hostkeeper_install
 
-The host daemon's installers, in Mojo: the port of the Rust crate `hostkeeper-install` (`crates/hostkeeper-install`) but its
-`macos-pkg` installer and `mac_verify`, step H17 of [the design page](../../docs/design/mojo-hostkeeper.md). The Rust crate
+The host daemon's installers, in Mojo: the port of the Rust crate `hostkeeper-install` (`crates/hostkeeper-install`), its
+`macos-pkg` installer and `mac_verify` included, steps H17 and H29 of [the design page](../../docs/design/mojo-hostkeeper.md). The Rust crate
 stays the one a release ships; this package is built and tested beside it, and the switch is a later step. Every module is
 imported by its path (`from hostkeeper_install.apt import Apt`).
 
@@ -38,11 +38,30 @@ and scripted by the tests (`fakes_apt`).
 - `_sys`, `_path`, `_text`: the package's file layer over komira's `libc` (the one owner of its external calls), what Rust's
   `Path` and `BTreeSet` have that Mojo's `String` and `List` have not, and Rust's `str` helpers.
 
-## What is not ported
+## The `macos-pkg` installer (step H29)
 
-`macos_pkg/` (the `macos-pkg` installer: its receipt, payload, signature and signers) and `mac_verify.rs` are step H29, which
-needs the Mac. Their reason enum is in `outcome`, so that a `macos-pkg` step's failure is the repository installer's as the
-daemon reports it.
+- `macos_pkg`: `MacosInstaller`, the facade (`stage`, `activate`, `enable`, `remove`, `retire`) over `MacosPorts` of `macos_ports`.
+- `macos_stage`, `macos_activate`, `macos_remove`, `macos_drift`: its steps over the ports, and the observer's drift check.
+- `macos_order`, `macos_own`, `macos_record`, `macos_tree`: the order of a step, hostkeeper's own package, the service's record
+  (`PkgRecord`, the port `PkgRecords`) and the sorted tree of a payload.
+- `macos_shape`, `macos_payload`, `macos_receipt`, `macos_signature`, `macos_signers`, `macos_xml`: what is read of a package
+  (its Distribution and PackageInfo, its bill of materials, `pkgutil`'s answers, `pkgutil --check-signature` and the signers file).
+- `mac_verify`: the port `MacVerify` of the checks of a package's files and the three verdicts of a signature.
+- `host_tools`: `HostTools`, the `Tools` of the Mac, run through `hostkeeper_launchd`'s `LaunchctlProcess`.
+- `fakes_mac`, `fakes_mac_rig`: the scripted Mac (`FakeMac`, a model of pkgutil, installer, lsbom and launchctl that writes the
+  files an installation would write) and the rig of a test (`Rig`).
+
+It differs from the Rust in these ways:
+
+- The steps are free functions of `MacosPorts[T, R]` and `MacosInstaller` calls them, as the repository installer does.
+- A `BTreeMap` of paths is `Tree`, a sorted list; a `BTreeSet` is a sorted `List[String]`.
+- `Activated` is two fields (`drifted`, `drift_version`), not an `Option` of an `Option`.
+- The drift check's `Seen` is parallel lists, not a map.
+- The scripted Mac's faults are data kinds (`Fault`), not closures.
+- No crypto is written here: the signers' fingerprints are text compared as the Rust compares them.
+- The tests' `every_macos_pkg_failure_reads_as_the_repository_failure_of_its_token` is not ported: `outcome` has that mapping and
+  `test_outcome` holds it.
+- `mac_verify` has no `xattr` or `codesign` implementation: the Rust has none off the Mac either; only the trait and its types.
 
 ## Decisions of the port
 
@@ -108,4 +127,15 @@ assert_equal(
     '"links":["/etc/systemd/system/multi-user.target.wants/mdm.service"],"pending":true}',
 )
 assert_true(PackageRecord.from_json(text) == record)
+```
+
+A payload's paths are kept in the byte order of the Rust `BTreeMap`, so `Z` sorts before `a`:
+
+<!-- mojo-hidden from std.testing import assert_true, assert_false -->
+```mojo
+from hostkeeper_install.macos_tree import less
+
+assert_true(less("Z", "a"))
+assert_true(less("a", "ab"))
+assert_false(less("ab", "ab"))
 ```

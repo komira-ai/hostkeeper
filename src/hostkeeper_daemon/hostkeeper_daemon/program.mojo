@@ -11,13 +11,14 @@
 # Deviations from the Rust:
 #   * `getenv` answers its default for a variable that is not set, so it is asked twice with two different defaults: the same
 #     answer both times is the value (an empty value is `Some("")`, as `var_os` gives it), two answers is "not set".
-#   * `host_exe` is the real path of `/proc/self/exe` (`std::env::current_exe`), empty when it cannot be read
-#     (`unwrap_or_default`); Linux only.
+#   * `host_exe` is the real path of `/proc/self/exe` (`std::env::current_exe`) on Linux, empty when it cannot be read
+#     (`unwrap_or_default`). On macOS, where komira has no `proc_pidpath` or `_NSGetExecutablePath`, it is the real path of the
+#     process's first argument when that is absolute (launchd starts the daemon by its plist's `Program`), else empty.
 #   * The paths a package installs the binary at are `packaged.packaged_binaries()` (Rust's `host_binaries()`).
 # =============================================================================
 
 from std.os import getenv
-from std.sys import argv
+from std.sys import CompilationTarget, argv
 
 from hostkeeper_steps._sys import real_path
 
@@ -53,8 +54,16 @@ def image_of(link: String) -> String:
 
 
 def host_exe() -> String:
-    """The image of this process: the real path of `/proc/self/exe`, empty when it cannot be read."""
-    return image_of("/proc/self/exe")
+    """The image of this process: on Linux the real path of `/proc/self/exe`, empty when it cannot be read; on macOS, which has no
+    `/proc`, the real path of the program as it was started (launchd starts the daemon by the absolute path of its plist's
+    `Program`), empty when that is not a path."""
+    comptime if CompilationTarget.is_macos():
+        var args = argv()
+        if len(args) > 0 and String(args[0]).startswith("/"):
+            return image_of(String(args[0]))
+        return String()
+    else:
+        return image_of("/proc/self/exe")
 
 
 def process_args() -> List[String]:

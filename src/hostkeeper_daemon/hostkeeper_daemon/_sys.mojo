@@ -29,6 +29,9 @@ from libc.path_calls import FileStat
 from libc.sys_error import Errno, SysError
 from libc.unix_datagram import UnixAddress, unix_datagram_send
 
+from std.sys import CompilationTarget
+
+from hostkeeper_package._sys import getpid as package_getpid
 from hostkeeper_steps._sys import IoError, _fchmod, fsync_dir, readlink, rename, sleep_micros
 
 comptime _SLEEP_SLICE_MS: Int = 500
@@ -119,8 +122,12 @@ def write_pid(fd: OwnedFd, pid: Int) raises IoError:
 
 
 def getpid() -> Int:
-    """This process's id: the number the link `/proc/self` names (komira has no `getpid`, and this package makes no FFI); 0 when the link cannot be read. Linux only."""
-    return pid_named_by("/proc/self")
+    """This process's id: on Linux the number the link `/proc/self` names (komira has no `getpid`, and this package makes no FFI;
+    0 when the link cannot be read); on macOS, which has no `/proc`, `hostkeeper_package._sys.getpid`."""
+    comptime if CompilationTarget.is_macos():
+        return package_getpid()
+    else:
+        return pid_named_by("/proc/self")
 
 
 def pid_named_by(link: String) -> Int:

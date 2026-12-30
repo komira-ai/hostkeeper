@@ -36,6 +36,9 @@
 //!   ID Application identity under its stable identifier, with the hardened runtime and a trusted
 //!   timestamp, and has the designated requirement of [`mac_programs`]'s table, read back from
 //!   `codesign`.
+//! - `check-runnable` ([`check_runnable`]): a Mojo program's runnable directory (the program and its
+//!   `lib/`) is signed ad hoc, without the hardened runtime, and the program runs `--version` under
+//!   an empty environment.
 //! - `compare-images` ([`compare_images`]): two OCI image tarballs are byte for byte equal.
 //! - `image-index`, `image-layout` ([`image_index`]): the coordinator's multi-platform image
 //!   index, made of the two image tarballs, and the OCI layout a registry push copies from.
@@ -428,21 +431,16 @@ pub(crate) enum Verb {
         #[arg(long)]
         program: String,
     },
-    /// Refuse a Mojo program's runnable directory (the program and its `lib/` of dylibs) unless
-    /// every Mach-O of it is signed with the hardened runtime and the program runs with an empty
-    /// environment and prints its name for `--version`. `--signature adhoc` signs every Mach-O
-    /// ad hoc first (the macOS test job); `developer-id` checks the release's signature, the
-    /// team of every dylib included. A refusal prints the exact words of `codesign` or of the
-    /// program.
+    /// Sign every Mach-O of a Mojo program's runnable directory (the program and its `lib/` of
+    /// dylibs) ad hoc, with no hardened runtime and no entitlement, verify each, and refuse unless
+    /// the program runs `--version` with an empty environment and exits 0 (the macOS test job). A
+    /// refusal prints the exact words of `codesign` or of the program.
     CheckRunnable {
         /// The runnable directory: the program, and `lib/` beside it.
         dir: PathBuf,
         /// The program's name in the table: hostkeeper, hk, hello or hostkeeper-bootstrap.
         #[arg(long)]
         program: String,
-        /// Whether to sign ad hoc first and check that, or to check the Developer ID signature.
-        #[arg(long, value_enum)]
-        signature: check_runnable::Signature,
     },
     /// Refuse two OCI image tarballs unless they are byte for byte equal.
     CompareImages { a: PathBuf, b: PathBuf },
@@ -733,11 +731,9 @@ fn run_with(verb: Verb, ports: &Ports<'_>) -> Result<Vec<String>, Error> {
         Verb::CheckCodeSignature { binary, program } => {
             code_signature::check(ports.codesign, &binary, &program)
         }
-        Verb::CheckRunnable {
-            dir,
-            program,
-            signature,
-        } => check_runnable::check(ports.codesign, ports.run_version, &dir, &program, signature),
+        Verb::CheckRunnable { dir, program } => {
+            check_runnable::check(ports.codesign, ports.run_version, &dir, &program)
+        }
         Verb::MacosPkg {
             service,
             fail_ready,
