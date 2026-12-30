@@ -91,6 +91,16 @@ mojo_library(
         "tests/test_kbf_tag.mojo",
         "tests/test_launcher.mojo",
         "tests/test_leases_live.mojo",
+        "tests/test_maintenance_ends.mojo",
+        "tests/test_maintenance_json.mojo",
+        "tests/test_maintenance_machine.mojo",
+        "tests/test_maintenance_machine_text.mojo",
+        "tests/test_maintenance_operator.mojo",
+        "tests/test_maintenance_record.mojo",
+        "tests/test_maintenance_repair.mojo",
+        "tests/test_maintenance_replay.mojo",
+        "tests/test_maintenance_step.mojo",
+        "tests/test_maintenance_text.mojo",
         "tests/test_order_try.mojo",
         "tests/test_package_layout.mojo",
         "tests/test_prune.mojo",
@@ -150,6 +160,9 @@ mojo_library(
         },
         "tests/test_leases_live.mojo": {
             "golden/before-order-try": "//crates/hostkeeper-steps:tests/fixtures/before-order-try",
+        },
+        "tests/test_maintenance_json.mojo": {
+            "golden/maintenance-record": "//crates/hostkeeper-steps:tests/fixtures/maintenance-record",
         },
         "tests/test_order_try.mojo": {
             "golden/before-order-try": "//crates/hostkeeper-steps:tests/fixtures/before-order-try",

@@ -23,6 +23,9 @@
 #     `_UnwiredPorts`: the ports of the apt host with the launcher swapped (a `TestPorts` holds a `ScriptedLauncher` alone).
 #   * `drop(first)` is `first^.end()`; the rig is kept to the end of each test that holds a started daemon (`_ = rig^`), so that the
 #     scratch directory outlives it.
+#   * a started daemon resumes an unfinished maintenance turn on a thread of its own (step H22); each test joins it
+#     (`join_maintenance`) before the daemon ends, so no thread outlives the rig. None of these hosts holds a run record, so
+#     the join gives none.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -35,7 +38,8 @@ from hostkeeper_steps.launcher import AdditiveCall, LaunchError, StepCall, StepE
 
 from hostkeeper_daemon.cli import run
 from hostkeeper_daemon.cli_parse import Command, parse
-from hostkeeper_daemon.daemon_flags import DaemonFlags, LinuxScope
+from hostkeeper_daemon.daemon_flags import DaemonFlags
+from hostkeeper_daemon_maintenance.linux_scope import LinuxScope
 from hostkeeper_daemon.defaults import (
     DEFAULT_CONFIG,
     DEFAULT_FACTS_FILE,
@@ -96,6 +100,7 @@ def _refused(rig: PlainRig) raises -> StartError:
     """The error the start of the rig's daemon is refused with; the test fails when it starts."""
     try:
         var started = startup(rig.settings(), rig.ports(), own_version())
+        _ = started.join_maintenance()
         started^.end()
     except e:
         return e^
@@ -169,6 +174,7 @@ def test_a_second_daemon_on_the_same_state_dir_exits_locked() raises:
     assert_true(LOCK_FILE in String(error), String(error))
     assert_equal(lstat(rig.state + "/" + LOCK_FILE).value().inode, lock, "the lock file is still there")
     _ = first.daemon.status()
+    _ = first.join_maintenance()
     first^.end()
     _ = rig^
 
@@ -178,9 +184,11 @@ def test_a_second_daemon_on_the_same_state_dir_exits_locked() raises:
 def test_the_lock_is_released_when_the_first_daemon_ends() raises:
     var rig = PlainRig.new("released", NoHook())
     var first = _start(rig)
+    _ = first.join_maintenance()
     first^.end()
     var third = _start(rig)
     assert_equal(_mode(rig.state + "/" + LOCK_FILE), 0o600)
+    _ = third.join_maintenance()
     third^.end()
     _ = rig^
 
@@ -194,6 +202,7 @@ def test_the_state_dir_is_0700_and_the_lock_0600() raises:
     var started = _start(rig)
     assert_equal(_mode(rig.state), 0o700)
     assert_equal(_mode(rig.state + "/" + LOCK_FILE), 0o600)
+    _ = started.join_maintenance()
     started^.end()
     _ = rig^
 

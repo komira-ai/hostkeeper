@@ -34,7 +34,7 @@ from hostkeeper_daemon.cli_start import (
     serve_platform,
     start_via,
 )
-from hostkeeper_daemon.daemon_flags import LinuxScope
+from hostkeeper_daemon_maintenance.linux_scope import LinuxScope
 from hostkeeper_daemon.defaults import DEADMAN_POLL_SECS
 from hostkeeper_daemon.host_files import ConsoleFiles, HostFiles
 from hostkeeper_daemon.local import PortsMaker

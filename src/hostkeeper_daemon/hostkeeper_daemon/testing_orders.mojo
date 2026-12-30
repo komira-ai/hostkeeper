@@ -17,6 +17,8 @@
 #     order with no verb. `clear_halt_order` names halt generation 1; `clear_halt_order_of` the generation a test gives.
 #   * `with_entry` sets the `target` of the verb of an order that names a package (`update`, `install`, `force_rollback`,
 #     `force`) and leaves any other order as it is.
+#   * `maintain_order_of` (step H22) is the `order_of` of tests/support_maintain/mod.rs: the `maintain` order a test gives its
+#     terms (`testing_maintain.order_of` calls it); `maintain_default_order` is the order with every field at its default.
 # =============================================================================
 
 from hostkeeper_config import HostkeeperVersion
@@ -238,4 +240,12 @@ def maintain_default_order() -> Order:
             False,
         )
     )
+    return order^
+
+
+def maintain_order_of(order_id: String, order_try: UInt64, var maintain: Maintain) -> Order:
+    """The `maintain` order `order_id` of try `order_try` carrying `maintain` (`order_of` of tests/support_maintain/mod.rs)."""
+    var order = _blank(order_id, order_try)
+    order._oneof0_case = _MAINTAIN
+    order.maintain = Optional[Maintain](maintain^)
     return order^

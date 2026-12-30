@@ -15,7 +15,8 @@
 
 from std.testing import TestSuite, assert_equal, assert_true
 
-from hostkeeper_daemon.daemon_flags import DaemonFlags, LinuxScope
+from hostkeeper_daemon.daemon_flags import DaemonFlags
+from hostkeeper_daemon_maintenance.linux_scope import LinuxScope
 
 
 # Proves the scope writes Rust's variant names: `Security` for the default and `All` for `all`. Catches a scope that writes its

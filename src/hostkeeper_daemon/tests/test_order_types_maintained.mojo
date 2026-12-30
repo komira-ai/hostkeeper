@@ -6,8 +6,9 @@
 # The port of the success arm of the `maintain` rows of crates/hostkeeper-daemon/src/verb.rs's decoding (the refusals are
 # test_orders_a.mojo's): a `maintain` whose id, action, run id and kinds are all sound decodes to `Maintained`, whatever the action.
 #
-# Not ported: none. Deviation: the Rust matches `Verb::Maintain(Maintained { .. })` as a pattern; here the verb's `maintained`
-# field is read.
+# Not ported: none. Deviations: the Rust matches `Verb::Maintain(Maintained { .. })` as a pattern; here the verb's `maintained`
+# field is read. `Maintained.params` is the `MaintainParams` of the maintenance hook: the run id and the kinds are read through
+# `params.run_id()` and `params.maintain()` (the order's own `Maintain`, kinds in the order given).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true
@@ -57,10 +58,11 @@ def test_a_sound_maintain_decodes_to_its_turn_action_and_keeps_the_run() raises:
     ref maintained = verb.maintained.value()
     assert_equal(maintained.order_id, "order-1")
     assert_equal(maintained.order_try, UInt64(1))
-    assert_equal(maintained.maintain.run_id, "run-7")
-    assert_equal(len(maintained.maintain.kinds), 2)
-    assert_equal(maintained.maintain.kinds[0].value, MaintenanceKind.MAINTENANCE_KIND_LINUX)
-    assert_equal(maintained.maintain.kinds[1].value, MaintenanceKind.MAINTENANCE_KIND_REBOOT)
+    assert_equal(maintained.params.run_id(), "run-7")
+    var terms = maintained.params.maintain()
+    assert_equal(len(terms.kinds), 2)
+    assert_equal(terms.kinds[0].value, MaintenanceKind.MAINTENANCE_KIND_LINUX)
+    assert_equal(terms.kinds[1].value, MaintenanceKind.MAINTENANCE_KIND_REBOOT)
 
 
 # Proves a `maintain` with a run that is sound whatever its action is decoded as is: the run is checked for a `PUT_BACK` too, so

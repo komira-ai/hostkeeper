@@ -12,7 +12,7 @@
 
 from std.testing import TestSuite, assert_equal
 
-from hostkeeper_daemon.tool_runner import ToolOutput, exit_failure
+from hostkeeper_daemon_maintenance.tool_runner import ToolOutput, exit_failure
 
 
 # Proves the text of a failed tool is its name and exit code alone when it wrote nothing to standard error: no colon, no detail.
