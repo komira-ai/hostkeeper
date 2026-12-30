@@ -98,6 +98,7 @@ mojo_library(
     visibility = [
         "//:mojo",
         "//src/hostkeeper_enroll:",
+        "//src/hostkeeper_install:",
         "//src/hostkeeper_link:",
         "//src/hostkeeper_oidc:",
         "//src/hostkeeper_release:",

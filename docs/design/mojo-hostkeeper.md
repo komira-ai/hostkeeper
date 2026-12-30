@@ -7,9 +7,17 @@ H2 settled"), step H1's package (`src/hostkeeper_proto`, section 4, "What step H
 H3 settled"), step H7's packages (`src/hostkeeper_enrollment`, the CA part, and `src/hostkeeper_oidc`, section 4,
 "What step H7 settled"), step H26's package and program (`src/hostkeeper_coordinator_update`, section 4, "What step H26
 settled"), step H16's package (`src/hostkeeper_steps`, section 4, "What step H16
-settled") and step H28's package and program (`src/hostkeeper_hk` and the test-only `src/hostkeeper_hk_e2e`,
-section 4, "What step H28 settled"); nothing else
-on this page is built.** The owner approved
+settled"), step H17's packages (`src/hostkeeper_placed`, `src/hostkeeper_package` and `src/hostkeeper_install`,
+section 4, "What step H17 settled"), step H19's packages (`src/hostkeeper_observe` and `src/hostkeeper_openrc`, section
+4, "What step H19 settled"), step H28's package and program (`src/hostkeeper_hk` and the test-only
+`src/hostkeeper_hk_e2e`, section 4, "What step H28 settled"), step H6's package (`src/hostkeeper_decide`, section 4,
+"What step H6 settled"), step H8's packages (`src/hostkeeper_coordinator_store` and the test-only
+`src/hostkeeper_testdb`, section 4, "What step H8 settled"), step H10's (`src/hostkeeper_coordinator_enrollment`,
+the enrollment store in `src/hostkeeper_enrollment` with its generated records `src/hostkeeper_enrollment_store`, and
+`PgRecords` in `src/hostkeeper_coordinator_store`, section 4, "What step H10 settled"), step H20's package
+(`src/hostkeeper_daemon`, section 4, "What step H20 settled"), step H21's package (`src/hostkeeper_daemon_health`,
+section 4, "What step H21 settled") and step H22's (`src/hostkeeper_daemon_maintenance` and the maintenance turn in
+`src/hostkeeper_steps`, section 4, "What step H22 settled"); nothing else on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
 switches. Until then the Rust tree gets its normal work, and the Mojo port follows
@@ -652,6 +660,24 @@ bounds the TCP connect and the call. `http_client` dials IPv4 alone, so an endpo
 with no IPv4 address, is accepted as the Rust `hk` accepts it and then not answered; that waits for an IPv6 dial in
 komira (K55). An error of a system call is said as Rust says an `io::Error`, `<strerror text> (os error <n>)`.
 
+**What step H6 settled.** `src/hostkeeper_decide` ports the decision (`decide`, `install_order`, `orderable`,
+`group_scope`) and the update plans (`stages`, `canary`, `bake`, `plan_memo`, and the parts of `rollouts` and
+`group_rollouts` that read where a plan stands) as they are on main, with every rule in the Rust order. It also holds,
+as plain data, the model they read: the fleet state with the effects of a heartbeat on the orders, the bakes and the
+deferrals (`fleet`, `fleet_orders`, `fleet_groups`, `defer`, `silent`, `failed_hosts`, `live`, `queue`), the services
+of the rollout file read with komira's `toml`, the desired state, the picks, the marks and holds, the moves and the halt
+scope. The rest of the fleet row (the views, the waits, the retries, autoretry and the shared store), the operator
+calls, the proto mapping, the ops store and the readers of files come with steps H8, H9 and H11; so does
+`group_decision_support`, which is a test rig. `plan_memo` is ported without its cache: it only saves work. A time is
+an `Int` count of seconds, which every `Duration` of this closure is, with the saturating arithmetic of the Rust kept
+explicitly. The Rust maps are sorted lists (`SMap`, `SSet`) that iterate in the order a `BTreeMap` does, not
+`containers`' `SortedMap`, whose capacity is fixed when it is made. The tests read the expected lines of
+`decide_golden_tests.rs` from that file, byte for byte, and replay the recorded sequences through
+`read_heartbeat`, `record_in` and `decide_in`. Every heartbeat answer recorded there is `nothing`, because a version
+set by the desired-state call keeps no release, so the replay holds only that side; the orders, stages, bakes, canaries
+and slots are held by the ported unit tests. A refusal of the rollout file or the desired state has the Rust text
+without the frame of line and column that the `toml` crate and serde put around it.
+
 **What step H16 settled.** The komira pin is step H2's: its commit holds everything this step stands on (K3's manual
 clock, K28's timed wait, K46's `hostkeeper_hook`, K57's `libc`), and `mojo_pins.bzl` and `mopm_pins.bzl` are unchanged.
 `src/hostkeeper_steps` ports `crates/hostkeeper-steps` as it is on main: the runner with its verify and rollback windows,
@@ -660,7 +686,7 @@ ignored), its store with the lock and the durable write, resume, the force journ
 its digest (docs/tree-digest.md) and the seal, the layout of versions with its links, the self-update and its
 settlement, the hand-over, the list of bad versions, prune, and the port a step is run through (`StepLauncher`) with
 the capture of a hook's output and the ceiling of a `prepare`. The maintenance turn (step H22) and the systemd launcher
-(steps H19 and H20) are not ported, nor their tests; `unit_name` is. The record fixtures of the Rust tests
+(steps H19 and H20) were not ported here, nor their tests; `unit_name` is. The record fixtures of the Rust tests
 (`crates/hostkeeper-steps/tests/fixtures`) are read by the Mojo tests and written back byte for byte. Where Rust hands
 a closure (the record store's crash and write seams, the runner's switch and built-in steps, the settlement's
 `before_confirm`, the owner of a path, prune's `at`), the port takes a trait or a value, and every port is a type
@@ -668,6 +694,116 @@ parameter. `Finished` sits in the record's module, and the self-update's error i
 imports. The dead-man has no `spawn`, since komira has no thread handle at this commit: its caller gives it a thread.
 `at_start` only decides a hand-over; the daemon makes the `execve`. A directory entry whose name is not UTF-8 is refused
 with its directory by komira's `dir_walk`, where Rust's prune skips it; that one Rust case is not ported.
+
+**What step H17 settled.** The komira pin is step H2's, as for step H16. `src/hostkeeper_placed`,
+`src/hostkeeper_package` and `src/hostkeeper_install` port `crates/hostkeeper-placed`, `crates/hostkeeper-package` and
+`crates/hostkeeper-install` as they are on main, but the macOS installer (`macos_pkg/`) and `mac_verify`, which are
+step H29's, with their tests. `placed.json` (schema 1) is read as serde reads it and written as serde_json's pretty
+bytes, its unknown keys kept and sorted as the Rust `BTreeMap` sorts them; the fixture
+`crates/hostkeeper-placed/tests/fixtures/unknown-keys` is saved back byte for byte by both builds
+(`crates/hostkeeper-placed/tests/fixtures.rs` and `test_store_fixtures.mojo`). A record of a wrong shape is refused with
+serde's message without its ` at line L column C`, and text that is not JSON with komira's parse message; a number is
+written back with the text it was read with (`1.50` stays `1.50`, where serde_json writes `1.5`). The fetch streams the body from komira's `http_client` and refuses
+it past the size limit without holding it whole; TLS trusts only the roots it is given; the digests and base64 are
+komira's (Decision D15). `http_client` dials TCP within its own fixed bound, so the connect timeout bounds the TLS
+handshake, as for `hk` (step H28). The scripted `apt-get` of the Rust tests (`crates/hostkeeper-install/tests/apt`)
+is the module `fakes_apt` and its parts. Where Rust hands a closure (the fill of a version tree, the same-check, the
+fake network's answers, the wait of a purge or a hold), the port takes a trait or a value, and every port is a type
+parameter; Rust's `RepositoryInstaller`, whose methods are spread over several modules, is a data struct with free
+functions per module and a thin installer over them, as Mojo has no cyclic imports. `hostkeeper_install` raises step
+H16's `IoError`, the error of the ports it shares with `hostkeeper_steps`; `hostkeeper_placed` and
+`hostkeeper_package` each own their file layer. The staging names and the package models of the scripted `apt-get`
+take a random suffix where Rust counts in a process-wide static, since Mojo has no mutable global. A directory entry
+whose name is not UTF-8 is refused by komira's `list_dir`, where Rust lists it; those Rust cases are not ported.
+
+**What step H8 settled.** `src/hostkeeper_coordinator_store` ports the `store` module of `crates/hostkeeper-coordinator` as
+it is on main: the Backend, the fake with the store's conformance suite, the Postgres store with its migrations, the row
+protocols, the heartbeat's deciding transaction, and the records the store holds. The files backend is not ported (Decision
+D5). The migrations are the Rust crate's files embedded byte for byte, and a test reads those files and holds both to
+their pinned SHA-256. komira has no long-lived thread with a mailbox, so the store has no thread of its own: a write runs
+on its caller's thread under the lease of one of the pool's writing sessions. A heartbeat's open decision is held by the
+store, not by a thread, so an edit begun on the store while a decision is open joins it, where the Rust matches the
+deciding thread. komira's Postgres client takes one host and no URL, so a `postgres://` connection string is refused and
+only the key=value form is read. The connect, TCP and keepalive bounds are read and not applied. The client's errors
+carry no table, constraint or `where`, so the texts that the Rust builds from them lack those parts, and the tests pin
+the Mojo text. A release is kept as its JSON text and compared by its canonical form and index digest, because there is
+no proto3 JSON codec in Mojo. The test-only package `src/hostkeeper_testdb` starts a pinned PostgreSQL build for a test
+program. A golden file of rows (`crates/hostkeeper-coordinator/tests/fixtures/postgres_rows/rows.sql`) holds the two
+stores to the same rows: each store's tests write it and read it back.
+
+**What step H19 settled.** `src/hostkeeper_observe` and `src/hostkeeper_openrc` port their crates; the deviations
+are in each module's header: the observer's ports are type parameters, the runner is komira's `run_with_timeout` (it
+kills the process group at the deadline and refuses an emptied environment), the health dial is IPv4 alone until K55,
+and the launcher reads both streams in the loop that watches the step. `Captured` and `StepLog` are `hostkeeper_steps`'
+module `step_log`.
+
+**What step H10 settled.** `src/hostkeeper_enrollment` gains the `enroll` module of `crates/hostkeeper-enrollment` as it
+is on main: the enrollment store over its records (the `Records` port, the in-memory records with injected failures and
+interleaved writers, the records' conformance suite, and the store's operations: post, approve, issue, poll, reject,
+expire, deny, the MAC nonces and what a host runs). The store's records are the messages of the crate's `store.proto`,
+generated into `src/hostkeeper_enrollment_store`. The file records are not ported (Decision D5): the in-memory records
+take the failures the Rust tests inject through a file system. `src/hostkeeper_coordinator_store` gains `PgRecords`, the
+records on the coordinator's Postgres tables, with the same locks, re-reads and race answer as the Rust. The new package
+`src/hostkeeper_coordinator_enrollment` ports the `enrollment` module of `crates/hostkeeper-coordinator`: the agent's
+`Enroll`, `Poll` and `Renew` (a call takes the message bytes and the peer's certificate, if any), the operator's approve,
+approve by inventory record, pending list, reject and expiry, the nonces and the server certificate's renewal decision
+(bytes in, bytes out). The ops store and the host groups come with later steps, so the package takes the ops it needs
+through a port with an in-memory implementation, and an approval takes the held groups as an argument. The operator
+service that wires enrollment into the coordinator (`operator_enrollment.rs`) is not ported: it needs the coordinator.
+komira's certificate template has no IP address name, so the server certificate names DNS names only. komira's binary
+protobuf encoder writes a field at its default where prost leaves it out; the two read each other's bytes, and the tests
+compare records without those fields. A golden file of rows
+(`crates/hostkeeper-coordinator/tests/fixtures/enrollment_rows/rows.sql`), written by the Rust coordinator for a host it
+enrolled, approved and certified, is loaded into a test database, and the host renews against the Mojo coordinator; the Rust test holds the same rows and renews
+against the Rust one.
+
+**What step H20 settled.** `src/hostkeeper_daemon` ports `crates/hostkeeper-daemon` without the Links row (H18),
+maintenance (H22), health (H21) and the Mac (H29); the deviations are in each module's header. The ports are one trait
+with associated types (`DaemonPorts`), every port and the daemon are handles over an `ArcPointer` and a `SpinMutex`,
+and every wait polls (no condition variable, no async runtime), with no thread body holding a `Daemon`. Guards are
+ended by hand where Mojo would end them early, and the state lock writes a fixed-width pid the Rust reader accepts.
+The directory exchange is three renames (no `renameat2`), so the live path is briefly absent. `renew` answers
+`not_implemented`; `maintain` did too until step H22 (below), and the link seams (`NoFetch`, `NoLoops`) keep H18's
+signatures. `facts.json`, pins, the held halt and step records are byte for byte the Rust's, held by shared fixtures
+and a hand-over from a Rust-written record. The test harness stays in the package as `testing_*`.
+
+**What step H22 settled.** `src/hostkeeper_steps` gains the maintenance turn (record, store, machine, step), its record
+read and written byte for byte as the Rust's (fixtures `crates/hostkeeper-steps/tests/fixtures/maintenance-record`).
+The new package `src/hostkeeper_daemon_maintenance` ports the Linux look, the maintenance hook with its Linux kinds and
+the run sequencer; the macOS kinds and collectors are step H29's, and the heartbeat's use of the look and the run
+report is step H18's. It sits below `src/hostkeeper_daemon`, which answers `maintain` through it (the sequencer is
+generic over a four-method port that the daemon implements over its `Ctx`), resumes a turn at start and runs
+`hostkeeper maintenance-hook`; the tool runner and `LinuxScope` moved down into it. Every program the package runs gets
+the daemon's environment with `LC_ALL=C`, where the Rust gives an empty one. The run's parameters are read through
+komira's lenient proto3 JSON decoder, and a fixture the Rust writes
+(`crates/hostkeeper-daemon/tests/fixtures/maintenance/hook/maintain_params.json`) is read by both. The conformance
+harness runs update hooks (five steps, TOML parameters, a lock on the record directory, a deferral carrying
+`retry_after_secs`); the maintenance hook has three steps, JSON parameters and no such deferral, so its checks 1 to 3
+(well-formed ends, each step run twice, nothing changed outside the record) run over `prepare`, `cutover` and `verify`
+through the harness's own `exec_at` and `twice`; checks 4 to 9 concern the update steps it does not have.
+
+**What step H21 settled.** `src/hostkeeper_daemon_health` ports the rows "Health core", "Linux hardware" and "BMC and
+IPMI" of section 2.2 for Linux; the Mac's sources and its boot time are step H29's. It sits below `hostkeeper_daemon`, which
+takes `PlatformKind`, the link's `Log` trait, the shutdown probe and the tests' `Scratch` from it, so that step H18 can start
+the keeper and its sources from the daemon without a cycle. The link's types the keeper and the sources speak
+(`HostHealthSource`, `Sleeper`, `UnixClock`, the BMC and serial console reports) and enrollment's `Ipmi` with `bmc_lan` are
+stand-ins with the Rust signatures until H18 brings their packages; the bounds of `HostHealth` are constants of this package,
+because `hostkeeper_proto` is generated. `health-state.json` is byte for byte the Rust's, a Mac's `runs` ring kept unchanged,
+held both ways by the shared fixture `crates/hostkeeper-daemon/tests/fixtures/shared/health-state.json`. rasdaemon's database
+is read by the package's own lock-free reader, as in Rust; komira's `libc` has no positioned read, so it reads the file whole
+(at most 256 MiB) and judges the read by the hot journal and the change counter, and its tests write the databases with komira's
+`db_sqlite` (a test dependency), one of them while a write is open. `/dev/ipmi0` is asked with komira's `ioctl` and the
+package's own framing; with no `poll` in komira, the answer is taken by retrying the receive under a one-second deadline. A
+source is one of a closed set of concrete types, each on a detached `NamedThread`; the tests run a worker in place. The
+module header of each module lists the rest.
+
+**What step H23 settled.** `src/hostkeeper_daemon_ssh` ports the SSH host setup row whole, the Mac's modules included,
+since they run over the tool runner (`hostkeeper_daemon_maintenance.tool_runner` since step H22) and need no
+`hostkeeper_launchd`. It builds on `hostkeeper_daemon` (`alerts.Log`, `file_replace`) and the tool runner, so the
+sinks are wired into the heartbeat by whatever holds both, once H18 lands; until then the link's types are stand-ins
+in its `link_seam`. The managed block of `authorized_keys` is byte for byte the Rust's, held by the shared fixtures
+`crates/hostkeeper-daemon/tests/fixtures/shared/authorized_keys`. The sinks take `mut self` (no lock), the ports are
+type parameters, files are synced with `fdatasync`, and the banner check runs over komira's non-blocking sockets.
 
 ## 5. The formats and the switch
 
@@ -687,7 +823,7 @@ added by the step that ports the format.
 | `placed.json` (schema 1, unknown keys kept) | `crates/hostkeeper-placed/src/store.rs` | `crates/hostkeeper-placed/tests/{store,installed,tombstone,save_rules}.rs` |
 | `facts.json`, pins, `coordinator-address.json`, `health-state.json`, the held halt | `crates/hostkeeper-daemon/src/{facts_file,pin,coordinator_address,health_state,halt}.rs` | `crates/hostkeeper-daemon/tests/facts_file.rs` and the module tests; step H20 adds shared fixture files |
 | The host's enrollment store (`gen-<n>/`, `current`) and the identity copy | `crates/hostkeeper-enroll/src/store.rs`; `crates/hostkeeper-daemon/src/host_identity.rs` | step H18 adds a store written by the Rust enroller and read by the Mojo one, and the reverse |
-| The managed block of `authorized_keys` | `crates/hostkeeper-daemon/src/authorized_keys.rs` | the module's tests; step H23 adds shared fixtures |
+| The managed block of `authorized_keys` | `crates/hostkeeper-daemon/src/authorized_keys.rs` | the module's tests; `crates/hostkeeper-daemon/tests/fixtures/shared/authorized_keys/` (step H23), held to the Rust writer by `tests/authorized_keys_shared.rs` and read by `src/hostkeeper_daemon_ssh/tests/test_authorized_keys_shared.mojo` |
 | The update-hook contract (section 5.6) | `crates/hostkeeper-hook` | `crates/hostkeeper-hook/tests/` and the conformance harness |
 | `hostkeeper.agent.v1`, `.operator.v1`, `.release.v1` (additive only) | `crates/hostkeeper-proto/proto`; `crates/hostkeeper-proto/src/compat.rs` | `crates/hostkeeper-proto/proto/compat/baseline.binpb`; `crates/hostkeeper-coordinator/tests/move_v0_1_221.rs` (a daemon of an old release against the new coordinator) |
 | The JSON heartbeat route, the frozen JSON routes, the answers' gated fields | `crates/hostkeeper-wire/src/wire.rs`; `crates/hostkeeper-coordinator/src/http.rs`, `features.rs` | `crates/hostkeeper-coordinator/tests/fixtures/api/`, `fixtures/recorded/sequences/` (replayed by `tests/frozen_routes.rs` and `tests/replay.rs`) |
@@ -885,7 +1021,7 @@ numbering, so the three lists are one.
 | H19 | `hostkeeper_observe`, `hostkeeper_openrc` | K28, H16 | the observer's cases on a scripted `systemctl`; the OpenRC launcher kills its group at the deadline |
 | H20 | `hostkeeper_daemon`: start, the executor, the verbs, the self-update both ways, the local verbs, facts, repositories | K25, K56, H17, H18, H19 | the step and order cases of `crates/hostkeeper-daemon/tests`; a hand-over from a Rust-written record; `facts.json` written only when its bytes change |
 | H21 | `hostkeeper_daemon_health`: health, Linux hardware, IPMI | K57, H20 | the kernel log and rasdaemon fixtures; a database being written is read without a lock |
-| H22 | `hostkeeper_daemon_maintenance` and `hostkeeper maintenance-hook` | H20 | the maintenance cases on scripted package tools; the hook passes the conformance harness |
+| H22 | `hostkeeper_daemon_maintenance` and `hostkeeper maintenance-hook` | H20 | the maintenance cases on scripted package tools; the hook passes checks 1 to 3 of the conformance harness over `prepare`, `cutover` and `verify` |
 | H23 | `hostkeeper_daemon_ssh` | H20 | an `authorized_keys` written by Rust keeps every line outside the managed block |
 | H24 | The Linux daemon's packages (static program, SBOM) and its gate | K60, K61, H20 to H23 | the packages' file lists equal the Rust ones'; release: the gate of 5.3, items 1, 4, 5 and 7 |
 | H25 | The first switch of one canary host group: an operator step | H24 | the gate of 5.3 on that release |

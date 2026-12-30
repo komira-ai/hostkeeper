@@ -30,14 +30,20 @@ built and tested beside it, and the switch is a later step. Every module is impo
 - `fakes`, `rig`: for tests. `FakeClock` (moves when told to), `FakeLauncher` (plays a script), `RunHook` and `HookedFake`
   (an effect a test hangs on a run), `scratch` directories; and `Rig`, the Rust tests' rig: two staged releases, a state
   directory, a clock and a launcher, with the helpers the runner's tests share.
+- `maintenance_record`, `maintenance_json`, `maintenance_store` (step H22): the maintenance run record of one host's turn
+  (`Kind`, `RunStep`, `KindProgress`, `MaintenanceRecord` and the rules of `check`), its JSON in serde's layout (a format shared
+  with the Rust daemon, so every kind is kept, the macOS ones too), and `MaintenanceStore`, which keeps it in the `maintenance`
+  directory beside the state directory: `save` is durable and refuses to write over a record of a newer schema or one that does
+  not read, `clear_record` sets a corrupt one aside. The store is a handle (its copies share the count of writes) and its test
+  seam is the step record's `CrashGate`; the enums are structs over `comptime` Int constants.
+- `maintenance_rig`: for tests: names, boot ids and the records of the golden files (`full_record`, `fresh_record`).
 - `_sys`, `_json`, `_text` (private): the file layer over komira's `libc`, the one owner of the package's external calls
   (`IoError` is the Rust `io::Error`); serde_json's pretty layout and the field readers of a serde derive over komira's
   `json`; and what Rust's `str` has that Mojo's `String` has not (Unicode trimming, lossy UTF-8).
 
-Not ported in this step: the maintenance turn (`maintenance*.rs`, step H22) and the systemd launcher (`systemd.rs`,
-`spawn.rs`, the tool run of the systemd side: the daemon's launchers, steps H19 and H20). The tests of the Rust crate that
-need them (`systemd*.rs`, `spawn.rs`, `tool_run.rs`, `systemd_additive.rs`, `systemd_stop.rs`, `maintenance*.rs`) are not
-ported either. `unit_name` of `systemd.rs` is, in `record`.
+Not ported in this step: the systemd launcher (`systemd.rs`, `spawn.rs`, the tool run of the systemd side: the daemon's
+launchers, steps H19 and H20). The tests of the Rust crate that need it (`systemd*.rs`, `spawn.rs`, `tool_run.rs`,
+`systemd_additive.rs`, `systemd_stop.rs`) are not ported either. `unit_name` of `systemd.rs` is, in `record`.
 
 Where the port differs from the Rust, a module's header says so. The decisions that recur:
 
@@ -117,6 +123,22 @@ err.push(said.as_bytes())
 var tail = err.tail_lines()
 assert_equal(len(tail), 3)
 assert_equal(tail[1], "second")
+```
+
+What a launcher hands its log after a run is a `Captured`: the exit code (none when a signal ended the step) and the two
+rings. Its text gives the sizes, not the bytes; `NoLog`, the log of a launcher that keeps none, takes it and does nothing:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hostkeeper_steps.capture import Ring
+from hostkeeper_steps.step_log import Captured, NoLog
+
+var stdout = Ring()
+stdout.push(String("ok\n").as_bytes())
+var captured = Captured(Optional[Int](0), stdout^, Ring())
+assert_equal(String(captured), "Captured { code: Some(0), stdout: 3 bytes, stderr: 0 bytes }")
+assert_true(captured == captured.copy())
+NoLog().log("hostkeeper-update.service", captured)
 ```
 
 A launcher that runs no tool says so in the Rust words:

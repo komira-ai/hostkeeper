@@ -4,14 +4,15 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # the step runner (`runner`, `runner_after`, `runner_window`, `order`, `switch`), the step record and its store (`record`,
 # `record_json`, `record_store`, `force`), the resume table (`resume`), the dead-man (`deadman`), the verified artifact and the
 # seal (`artifact`, `seal`), the layout of versions and the updater's own update (`layout`, `selfupdate`, `handover`, `bad`),
-# prune (`prune`), the port a step is run through (`launcher`), the clock with its boot id (`clock`), the bounded capture of a
+# prune (`prune`), the port a step is run through (`launcher`) and what a launcher hands its log (`step_log`), the clock with its boot id (`clock`), the bounded capture of a
 # hook's output (`capture`), the prepare ceiling and the oldest reader (`ceiling`, `reader`), and what the tests stand on (`fakes`,
 # the test support clock and launcher, and `rig`, the runner's rig). `_sys` is the package's file layer over komira's `libc` (the
 # one owner of its external calls), `_json` is serde_json's pretty layout and field readers over komira's `json`, and `_text`
 # is Rust's `str` helpers that Mojo's `String` does not have.
 #
-# Not ported: the maintenance turn (crates/hostkeeper-steps/src/maintenance*.rs, step H22) and the systemd launcher
-# (src/systemd.rs, `spawn.rs`, the daemon's launchers, H19 and H20); the port of the launcher (`StepLauncher`) is. The README
+# The maintenance run record, its JSON and its store (`maintenance_record`, `maintenance_json`, `maintenance_store`; step H22) are
+# ported too. Not ported: the systemd launcher (src/systemd.rs, `spawn.rs`, the daemon's launchers, H19 and H20); the port of the
+# launcher (`StepLauncher`) is. The README
 # lists the decisions of the port (closures as traits or data, ports as type parameters, handles that share their state).
 #
 # `buck2 build //src/hostkeeper_steps:hostkeeper_steps` runs every test of `test_srcs` and the examples of README.md, and
@@ -80,6 +81,7 @@ mojo_library(
         "tests/test_ceiling.mojo",
         "tests/test_clock.mojo",
         "tests/test_crash.mojo",
+        "tests/test_crash_gate_across.mojo",
         "tests/test_deadman.mojo",
         "tests/test_digest_change.mojo",
         "tests/test_fakes.mojo",
@@ -90,6 +92,16 @@ mojo_library(
         "tests/test_kbf_tag.mojo",
         "tests/test_launcher.mojo",
         "tests/test_leases_live.mojo",
+        "tests/test_maintenance_ends.mojo",
+        "tests/test_maintenance_json.mojo",
+        "tests/test_maintenance_machine.mojo",
+        "tests/test_maintenance_machine_text.mojo",
+        "tests/test_maintenance_operator.mojo",
+        "tests/test_maintenance_record.mojo",
+        "tests/test_maintenance_repair.mojo",
+        "tests/test_maintenance_replay.mojo",
+        "tests/test_maintenance_step.mojo",
+        "tests/test_maintenance_text.mojo",
         "tests/test_order_try.mojo",
         "tests/test_package_layout.mojo",
         "tests/test_prune.mojo",
@@ -115,6 +127,7 @@ mojo_library(
         "tests/test_selfupdate.mojo",
         "tests/test_selfupdate_activate.mojo",
         "tests/test_selfupdate_settle.mojo",
+        "tests/test_step_log.mojo",
         "tests/test_steps_gaps.mojo",
         "tests/test_switch.mojo",
         "tests/test_sys.mojo",
@@ -148,6 +161,9 @@ mojo_library(
         },
         "tests/test_leases_live.mojo": {
             "golden/before-order-try": "//crates/hostkeeper-steps:tests/fixtures/before-order-try",
+        },
+        "tests/test_maintenance_json.mojo": {
+            "golden/maintenance-record": "//crates/hostkeeper-steps:tests/fixtures/maintenance-record",
         },
         "tests/test_order_try.mojo": {
             "golden/before-order-try": "//crates/hostkeeper-steps:tests/fixtures/before-order-try",

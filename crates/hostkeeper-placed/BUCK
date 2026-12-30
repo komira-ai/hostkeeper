@@ -1,3 +1,12 @@
 load("//:buildrules.bzl", "cargo_package")
 
 cargo_package(path = ".")
+
+# The placed.json the Rust crate writes, held to it by tests/fixtures.rs, which the Mojo package src/hostkeeper_placed
+# reads and writes again in its tests (its `test_data`); exported by reference, so it stays at its path.
+export_file(
+    name = "tests/fixtures/unknown-keys",
+    src = "tests/fixtures/unknown-keys",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)

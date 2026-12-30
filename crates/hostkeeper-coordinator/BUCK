@@ -14,6 +14,8 @@ cargo_package(
     stamp_rustc_env = {"HOSTKEEPER_BUILD_COMMIT": ":build_commit"},
     extra_srcs = [
         "tests/fixtures/audit",
+        "tests/fixtures/enrollment_rows",
+        "tests/fixtures/postgres_rows",
         "tests/fixtures/recorded",
         "tests/fixtures/xcode",
         "tests/support/readers.rs",
@@ -23,6 +25,7 @@ cargo_package(
         "//:docs/gateway.md",
         "//:packaging/container/Dockerfile",
         "//:packaging/coordinator/serve.toml.template",
+        "//crates/hostkeeper-enrollment:tests/fixtures/ca",
         "//crates/hostkeeper-ui-tests:tests/fixtures/alerts_list.json",
         "//crates/hostkeeper-ui-tests:tests/fixtures/hosts_list.json",
         "//crates/xtask:tests/workflows/yaml.rs",
@@ -39,9 +42,52 @@ cargo_package(
         visibility = ["PUBLIC"],
     )
     for path in [
+        # The Rust file of the decision's golden tests, whose expected lines the Mojo package src/hostkeeper_decide
+        # reads in its tests (`test_data`).
+        "src/decide_golden_tests.rs",
         # The two goldens of a JSON update answer, which the Mojo package src/hostkeeper_wire reads in its tests
         # (`test_data`): its `Answer` reads each and writes it back byte for byte.
         "tests/fixtures/api",
+        # The rollout file of kbf's entry, which the Mojo package src/hostkeeper_decide holds its builders to and
+        # replays the recorded calls with.
+        "tests/fixtures/recorded/kbf.services.toml",
+        # The calls kbf's coordinator answered, which the Mojo packages src/hostkeeper_wire and src/hostkeeper_decide
+        # read in their tests (`test_data`).
         "tests/fixtures/recorded/sequences",
+        # The rollout file of tierstore's entry, read as kbf's is.
+        "tests/fixtures/recorded/tierstore.services.toml",
     ]
 ]
+
+# The migration files of the Postgres store, which the Mojo package src/hostkeeper_coordinator_store reads in its tests
+# (`test_data`): its embedded copy of each is held to the file byte for byte.
+[
+    export_file(
+        name = path,
+        src = path,
+        mode = "reference",
+        visibility = ["//src/hostkeeper_coordinator_store:"],
+    )
+    for path in [
+        "src/store/postgres/migrations",
+    ]
+]
+
+# The golden rows of the Postgres store, which its Mojo port reads in a test (`test_data`): the rows the Rust store writes
+# after a fixed commit sequence, so that each store reads what the other wrote.
+export_file(
+    name = "tests/fixtures/postgres_rows/rows.sql",
+    src = "tests/fixtures/postgres_rows/rows.sql",
+    mode = "reference",
+    visibility = ["//src/hostkeeper_coordinator_store:"],
+)
+
+# The golden rows of the enrollment tables, with the host key and CSR they were made from, which the Mojo package
+# src/hostkeeper_coordinator_enrollment reads in a test (`test_data`): the rows the Rust coordinator writes when it enrolls
+# one host, so that a host it enrolled renews against the Mojo one and the Mojo one writes the same rows.
+export_file(
+    name = "tests/fixtures/enrollment_rows",
+    src = "tests/fixtures/enrollment_rows",
+    mode = "reference",
+    visibility = ["//src/hostkeeper_coordinator_enrollment:"],
+)
