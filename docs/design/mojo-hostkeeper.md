@@ -781,6 +781,14 @@ package's own framing; with no `poll` in komira, the answer is taken by retrying
 source is one of a closed set of concrete types, each on a detached `NamedThread`; the tests run a worker in place. The
 module header of each module lists the rest.
 
+**What step H23 settled.** `src/hostkeeper_daemon_ssh` ports the SSH host setup row whole, the Mac's modules included,
+since they run over `hostkeeper_daemon.tool_runner` and need no `hostkeeper_launchd`. It builds on `hostkeeper_daemon`
+(`tool_runner`, `alerts.Log`, `file_replace`), so the sinks are wired into the heartbeat by whatever holds both, once H18
+lands; until then the link's types are stand-ins in its `link_seam`. The managed block of `authorized_keys` is byte for
+byte the Rust's, held by the shared fixtures `crates/hostkeeper-daemon/tests/fixtures/shared/authorized_keys`. The sinks
+take `mut self` (no lock), the ports are type parameters, files are synced with `fdatasync`, and the banner check runs
+over komira's non-blocking sockets.
+
 ## 5. The formats and the switch
 
 ### 5.1 What the two builds share
@@ -799,7 +807,7 @@ added by the step that ports the format.
 | `placed.json` (schema 1, unknown keys kept) | `crates/hostkeeper-placed/src/store.rs` | `crates/hostkeeper-placed/tests/{store,installed,tombstone,save_rules}.rs` |
 | `facts.json`, pins, `coordinator-address.json`, `health-state.json`, the held halt | `crates/hostkeeper-daemon/src/{facts_file,pin,coordinator_address,health_state,halt}.rs` | `crates/hostkeeper-daemon/tests/facts_file.rs` and the module tests; step H20 adds shared fixture files |
 | The host's enrollment store (`gen-<n>/`, `current`) and the identity copy | `crates/hostkeeper-enroll/src/store.rs`; `crates/hostkeeper-daemon/src/host_identity.rs` | step H18 adds a store written by the Rust enroller and read by the Mojo one, and the reverse |
-| The managed block of `authorized_keys` | `crates/hostkeeper-daemon/src/authorized_keys.rs` | the module's tests; step H23 adds shared fixtures |
+| The managed block of `authorized_keys` | `crates/hostkeeper-daemon/src/authorized_keys.rs` | the module's tests; `crates/hostkeeper-daemon/tests/fixtures/shared/authorized_keys/` (step H23), held to the Rust writer by `tests/authorized_keys_shared.rs` and read by `src/hostkeeper_daemon_ssh/tests/test_authorized_keys_shared.mojo` |
 | The update-hook contract (section 5.6) | `crates/hostkeeper-hook` | `crates/hostkeeper-hook/tests/` and the conformance harness |
 | `hostkeeper.agent.v1`, `.operator.v1`, `.release.v1` (additive only) | `crates/hostkeeper-proto/proto`; `crates/hostkeeper-proto/src/compat.rs` | `crates/hostkeeper-proto/proto/compat/baseline.binpb`; `crates/hostkeeper-coordinator/tests/move_v0_1_221.rs` (a daemon of an old release against the new coordinator) |
 | The JSON heartbeat route, the frozen JSON routes, the answers' gated fields | `crates/hostkeeper-wire/src/wire.rs`; `crates/hostkeeper-coordinator/src/http.rs`, `features.rs` | `crates/hostkeeper-coordinator/tests/fixtures/api/`, `fixtures/recorded/sequences/` (replayed by `tests/frozen_routes.rs` and `tests/replay.rs`) |
