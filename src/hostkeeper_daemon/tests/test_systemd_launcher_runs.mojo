@@ -4,10 +4,12 @@
 # streams), what a stop of the unit does to the run it ends, and every refusal of the launcher itself.
 # =============================================================================
 #
-# The port of the behaviour of `SystemdLauncher` of crates/hostkeeper-steps/src/systemd.rs (lines 330-540). The Rust has no
-# unit test of the launcher over a fake spawner (its privileged tests, crates/hostkeeper-privileged/tests/transient_unit.rs, run
-# it against systemd as root); these tests are new in the Mojo port, for the code the package's coverage gate measures. The
-# command lines themselves are the business of systemd_command, whose tests are elsewhere.
+# The port of the behaviour of `SystemdLauncher` of crates/hostkeeper-steps/src/systemd.rs (lines 330-540). The Rust tests of the
+# launcher over a fake spawner, crates/hostkeeper-steps/tests/systemd.rs, systemd_additive.rs and systemd_stop.rs, are ported
+# in test_systemd_launcher_steps.mojo, test_systemd_launcher_additive.mojo and test_systemd_launcher_stop.mojo; this file holds
+# the further cases written for the Mojo port, for the code the package's coverage gate measures. (The Rust privileged tests,
+# crates/hostkeeper-privileged/tests/transient_unit.rs, run the launcher against systemd as root.) The command lines themselves
+# are the business of systemd_command, whose tests are elsewhere.
 #
 # Not ported: the runs against a real systemd (they need root).
 # Deviations from the Rust: the spawner is a double of this file that answers what a test scripted, in order, and can mark a
