@@ -12,23 +12,9 @@
 #
 # Not ported: none.
 #
-# THE MODULE THIS FILE READS IS NOT WRITTEN YET (`hostkeeper_daemon.apt_packages`, the port of src/apt_packages.rs, with the
-# `FileCheck` trait of src/xcode_clt.rs). The API these tests are written against, the shape of the other ports of the package
-# (`tool_runner`, `real_packages`):
-#
-#     comptime DPKG_QUERY = "/usr/bin/dpkg-query"
-#     trait FileCheck(Copyable, Movable, Deinitable): def is_file(self, path: String) -> Bool
-#     struct DiskFiles(FileCheck)                      # the disk
-#     struct AptPackageError(Copyable, Equatable, Movable, Writable)     # String(error) is the reason, as the Rust Display
-#     struct AptPackages[Q: ToolRunner, I: ToolRunner, F: FileCheck]:
-#         var lock: String ; var lock_wait_secs: UInt64
-#         def __init__(out self, var query: Q, var install: I, var files: F, lock: String, lock_wait_secs: UInt64)
-#     def apt_at_host(lock: String, lock_wait_secs: UInt64) -> AptPackages[ProcessToolRunner, ProcessToolRunner, DiskFiles]
-#         def check(self, package: String) raises AptPackageError -> Optional[String]
-#         def install(self, package: String) raises AptPackageError -> String
-#
-# `check` runs `DPKG_QUERY` through the `query` runner, `install` runs `/usr/bin/env` through the `install` runner, both through
-# `tool_runner.run_tool` / `exit_failure`; the installer lock is `hostkeeper_install.lock.InstallerLock`.
+# The module under test is `hostkeeper_daemon.apt_packages`, the port of src/apt_packages.rs with the `FileCheck` trait of
+# src/xcode_clt.rs: `check` runs `DPKG_QUERY` through the `query` runner and `install` runs `/usr/bin/env` through the `install`
+# runner, both through `tool_runner.run_tool` and `exit_failure`; the installer lock is `hostkeeper_install.lock.InstallerLock`.
 #
 # Deviations from the Rust:
 #   * `FakeToolRunner` answers in the order of the calls (`then`), not by argument list as `FakeLaunchctl` does; each test queues the

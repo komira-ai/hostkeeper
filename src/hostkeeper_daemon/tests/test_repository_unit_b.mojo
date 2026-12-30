@@ -4,7 +4,7 @@
 # and a stage of an entry for another installer.
 # =============================================================================
 #
-# The port of the last thirteen tests of crates/hostkeeper-daemon/src/repository_tests.rs:
+# The port of twelve of the last thirteen tests of crates/hostkeeper-daemon/src/repository_tests.rs (the thirteenth below):
 # the_repaired_drift_is_taken_once_by_service, an_entry_with_no_backend_is_refused_by_activate_remove_and_drift,
 # removing_an_apt_service_that_records_nothing_succeeds, a_drift_read_that_cannot_run_its_tool_is_an_io_error,
 # an_activate_whose_order_is_refused_ends_with_the_installers_exit,

@@ -5,7 +5,7 @@
 # another service.
 # =============================================================================
 #
-# The port of the last thirteen tests of crates/hostkeeper-daemon/tests/boot.rs (the first half is test_boot_a.mojo):
+# The port of the last twelve tests of crates/hostkeeper-daemon/tests/boot.rs (the first half is test_boot_a.mojo):
 # the_start_runs_its_parts_in_order_with_before_records_first, a_release_changed_under_an_unfinished_update_halts_it,
 # an_update_that_cannot_be_rebuilt_is_held, an_update_whose_service_is_locked_at_the_start_is_left_busy,
 # what_the_start_cannot_list_is_an_error_or_an_alert, an_alert_is_one_error_line_with_its_alert_field,

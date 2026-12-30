@@ -24,9 +24,8 @@ from hostkeeper_daemon.cli_notify import SystemdVars
 from hostkeeper_daemon.cli_parse import parse
 from hostkeeper_daemon.local_args import HookArgs
 from hostkeeper_daemon.settings import EXIT_CONFIG, EXIT_FAILED
-from hostkeeper_daemon.start import load_config
 from hostkeeper_daemon.streams import Streams
-from hostkeeper_daemon.testing_cli import RecordedExec, line, refused, settings_of
+from hostkeeper_daemon.testing_cli import RecordedExec, line, refused
 from hostkeeper_daemon.testing_scratch import Scratch
 
 
@@ -99,13 +98,7 @@ def test_a_daemon_that_cannot_start_says_why_and_exits_with_the_errors_status() 
     var args = _words("--config", missing, "--state-dir", state, "--packages-dir", scratch.join("packages"))
     var words = _words("daemon")
     words.extend(args.copy())
-    var expected = String()
-    var settings = settings_of(args)
-    try:
-        _ = load_config(settings)
-    except failed:
-        expected = String(failed)
-    assert_true(expected.byte_length() > 0)
+    var expected = missing + ": the daemon config is not a file the host trusts: No such file or directory (os error 2)"
     var streams = Streams.captured()
     var code = run(parse(line(words)), streams)
     assert_equal(Int(code), EXIT_CONFIG)

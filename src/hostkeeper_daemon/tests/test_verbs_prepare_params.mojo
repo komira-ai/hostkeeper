@@ -14,8 +14,8 @@
 #     not the value's).
 #   * The text of a TOML error is the one komira's `toml` writes: each test builds the expected text from the same call, so it holds
 #     whatever komira words it.
-# Not ported: the refusal of an entry that names an installer with no steps is reachable by no order (the receipt check refuses an
-# installer the daemon does not list first); it is tested through `native_or_refuse`.
+# The refusal of an entry that names an installer with no steps is reachable by no order (the receipt check refuses an installer
+# the daemon does not list first), so its test calls `native_or_refuse` directly.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

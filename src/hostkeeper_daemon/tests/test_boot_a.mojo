@@ -4,14 +4,15 @@
 # boot id, a corrupt record, a record that cannot be written, and the boot id file.
 # =============================================================================
 #
-# The port of the first thirteen tests of crates/hostkeeper-daemon/tests/boot.rs (the second half is test_boot_b.mojo):
+# The port of the first fourteen tests of crates/hostkeeper-daemon/tests/boot.rs (the second half is test_boot_b.mojo):
 # a_daemon_restart_in_the_same_boot_stops_the_unit_and_reruns_the_step, a_reboot_during_prepare_rolls_back_and_reports_deferred_rebooted,
 # a_reboot_before_commit_during_cutover_rolls_back_before_any_unit_starts, a_reboot_after_commit_continues_with_the_next_step,
 # a_reboot_during_rollback_or_cleanup_runs_it_again, the_verify_window_restarts_after_a_reboot,
 # resend_after_a_death_during_the_boot_pass_returns_the_recorded_verdict, the_new_boot_id_is_written_only_after_every_record_was_read,
 # a_daemon_killed_between_reading_records_and_writing_the_boot_id_reads_them_as_after_a_boot, a_corrupt_record_holds_only_its_service,
-# a_record_that_cannot_be_written_runs_no_hook, the_boot_id_file_is_a_bare_id_and_an_unknown_future_record_schema_is_held and
-# an_unreadable_boot_id_is_a_boot_and_is_never_written. Nothing is left out.
+# a_record_that_cannot_be_written_runs_no_hook, the_boot_id_file_is_a_bare_id_and_an_unknown_future_record_schema_is_held,
+# an_unreadable_boot_id_is_a_boot_and_is_never_written and a_start_whose_boot_id_cannot_be_read_reports_a_reboot_and_runs_no_hook.
+# Nothing is left out.
 #
 # How the Rust seams read here (the helpers they share with the second half are testing_boot):
 #   * `Log` is `Notes`; `rig.launcher.log_to(log)` writes `run <unit>` and `stop <unit>` to it, `FakeNotifier.new(log)` writes `ready`.

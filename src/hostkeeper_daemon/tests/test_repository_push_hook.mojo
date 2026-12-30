@@ -8,12 +8,8 @@
 # a_staged_directory_the_loader_refuses_is_refused_and_the_live_directory_kept. The others are test_repository_push_a.mojo,
 # _b.mojo and _c.mojo.
 #
-# LIBRARY GAP: both tests call `RepositoryPush.apply_with(set, edit)`, the Rust `apply_with` (an edit made to the staging
-# directory after the files are written and before the loader reads them). `repository_push.mojo` has no `apply_with` (its
-# header says so); these tests are written as the Rust asserts them against
-#     def apply_with(mut self, set: PushedSet, edit: def (String) raises -> None) -> Applied
-# where `edit` is given the staging directory's path, and `apply_set` is `apply_with` of an edit that does nothing. Until that
-# method exists this file does not compile: leave it out of `test_srcs`.
+# Both call `RepositoryPush.apply_with()`, the Rust `apply_with`: an edit made to the staging directory after its files are
+# written and before the loader reads them.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
