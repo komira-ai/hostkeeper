@@ -210,6 +210,7 @@ def test_lock_order_is_service_then_step() raises:
     assert_equal(alpha.result(), succeeded())
     assert_equal(beta.result(), succeeded())
     assert_equal(rig.launcher.most_running(), 1)
+    assert_true(rig.rig.dir.path.byte_length() > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
 
 
 # Proves an order over a step record that is not JSON (`{`), over one a newer daemon wrote (`{"schema": 2}`, which must never be

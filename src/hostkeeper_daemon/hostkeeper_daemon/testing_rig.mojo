@@ -244,6 +244,9 @@ struct Rig[H: LauncherHook](Copyable, Movable):
         var process = FakeProcessProbe()
         var health = FakeHealthClient()
         var expected = FakeExpectedExe()
+        # The Rust fake clock starts in boot `boot-1`; the rig's clock does too.
+        var clock = TestClock.new()
+        clock.set_boot_id("boot-1")
         var observer = RigObserver(manager.copy(), process.copy(), health.copy(), expected.copy(), ObserveOptions())
         return Self(
             RigDir(scratch^),
@@ -252,7 +255,7 @@ struct Rig[H: LauncherHook](Copyable, Movable):
             join(root, "state"),
             packages.copy(),
             ScriptedLauncher[Self.H].new(hook^),
-            TestClock.new(),
+            clock^,
             Versions(packages),
             FakePackages.new(packages),
             FakeUnitControl.new(placed_log.log()),

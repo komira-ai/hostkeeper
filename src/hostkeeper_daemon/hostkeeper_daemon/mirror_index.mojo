@@ -18,7 +18,9 @@
 from hostkeeper_config import debug_str
 from hostkeeper_proto.release import Repository as RepositoryEntry
 from hostkeeper_release.registry import is_private
-from hostkeeper_steps._sys import IoError, join, list_names
+from libc.path_calls import FileKind
+
+from hostkeeper_steps._sys import IoError, join, list_names, lstat
 
 from hostkeeper_daemon.repository_swap import remove_path, under
 
@@ -206,6 +208,28 @@ def _in(names: List[String], name: String) -> Optional[Int]:
     return found
 
 
+comptime _ROOT_ABSENT = 0
+comptime _ROOT_DIR = 1
+comptime _ROOT_OTHER = 2
+
+
+def _kind_of(root: String) raises IoError -> Int:
+    """What `root` is for `prune`: absent, a directory (or a link, which a listing follows), or something that is not
+    one (a file, which `fs::read_dir` refuses with ENOTDIR)."""
+    try:
+        var found = lstat(root)
+        if not found:
+            return _ROOT_ABSENT
+        var kind = found.value().kind
+        if kind == FileKind.DIRECTORY or kind == FileKind.SYMLINK:
+            return _ROOT_DIR
+        return _ROOT_OTHER
+    except e:
+        if e.kind == IoError.NOT_FOUND:
+            return _ROOT_ABSENT
+        raise e^
+
+
 def prune(root: String, entries: List[RepositoryEntry]) raises IoError:
     """Removes the mirror directories under `root` that `entries` (a pushed set) do not keep: a directory that is not a private
     entry's name, and one whose `dists/` holds another suite than the entry's one (a host that changed group loses its old
@@ -223,6 +247,11 @@ def prune(root: String, entries: List[RepositoryEntry]) raises IoError:
         else:
             kept_names.append(entries[i].name.copy())
             kept_suites.append(entries[i].suites[0].copy())
+    var kind_of_root = _kind_of(root)
+    if kind_of_root == _ROOT_ABSENT:
+        return
+    if kind_of_root == _ROOT_OTHER:
+        raise IoError.os(20)
     var names: List[String]
     try:
         names = list_names(root)

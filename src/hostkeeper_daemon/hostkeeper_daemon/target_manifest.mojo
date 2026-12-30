@@ -102,11 +102,11 @@ def hook_command(dir: String, package: Optional[String], command: List[String]) 
 def scalar(param: Param) -> Optional[TomlValue]:
     """A param of the entry as the TOML scalar the hook's params file holds; none for one with no value."""
     var which = param._oneof0_case
-    if which == 1 and param.text:
+    if which == 1 and param.text.__bool__():
         return Optional[TomlValue](TomlValue(string=param.text.value()))
-    if which == 2 and param.integer:
+    if which == 2 and param.integer.__bool__():
         return Optional[TomlValue](TomlValue(integer=param.integer.value()))
-    if which == 3 and param.float:
+    if which == 3 and param.float.__bool__():
         # No float constructor in komira's `TomlValue`: read the float's own text as a one-key document.
         var document = "v = " + String(param.float.value())
         try:
@@ -114,7 +114,7 @@ def scalar(param: Param) -> Optional[TomlValue]:
             return Optional[TomlValue](table.get("v").copy())
         except:
             return Optional[TomlValue]()
-    if which == 4 and param.flag:
+    if which == 4 and param.flag.__bool__():
         return Optional[TomlValue](TomlValue(boolean=param.flag.value()))
     return Optional[TomlValue]()
 

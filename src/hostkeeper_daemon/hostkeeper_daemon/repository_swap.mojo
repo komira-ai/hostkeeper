@@ -11,8 +11,8 @@
 #     (no FFI). It is three renames through the sibling `<b>.exchange`: `b` goes to `<b>.exchange`, `a` to `b`, then
 #     `<b>.exchange` to `a`. For the moment between the first and the second rename `b` is absent; a failed step is undone
 #     as far as it can be and its error returned. A leftover `<b>.exchange` of a crash is removed by the next exchange.
-#   * `remove_path` on a directory is `hostkeeper_steps._sys.remove_tree`, which makes each directory its owner's first, so
-#     a read-only tree (0555) can be emptied, and leaves alone what cannot be looked at.
+#   * `remove_path` on a directory removes the entries below it one by one and then the directory, as `fs::remove_dir_all`
+#     does: a directory no one may write is an error (EACCES), it is not made writable first.
 #   * `write_file` takes the mode where Rust has the module constant `FILE_MODE`; `make_dir` takes `DIR_MODE` likewise.
 #     `make_dirs(path, mode)` makes every missing directory of `path` from its top, where Rust's
 #     `make_dirs(base, relative)` makes the segments of `relative` below a `base` that is there; a caller passes
@@ -20,12 +20,12 @@
 #   * A file is synced with `fdatasync` (komira has no `fsync`).
 # =============================================================================
 
-from libc.at_calls import OpenFlags, at_cwd, openat
+from libc.at_calls import OpenFlags, at_cwd, openat, unlinkat
 from libc.file_calls import fchmod
 from libc.owned_fd import OwnedFd
 from libc.path_calls import FileKind
 
-from hostkeeper_steps._sys import IoError, chmod, fsync_dir, lstat, remove_tree, rename, unlink
+from hostkeeper_steps._sys import IoError, chmod, fsync_dir, list_names, lstat, rename, unlink
 
 from hostkeeper_daemon._sys import mkdir_mode, stat_follow, sync_fd, write_all_fd
 
@@ -43,9 +43,19 @@ def remove_path(path: String) raises IoError:
     if not found:
         raise IoError.os(2)
     if found.value().kind == FileKind.DIRECTORY:
-        remove_tree(path)
+        _remove_all(path)
         return
     unlink(path)
+
+
+def _remove_all(path: String) raises IoError:
+    """`fs::remove_dir_all` of the directory `path`: its entries, each by `remove_path`, then the directory."""
+    for name in list_names(path):
+        remove_path(path + "/" + name)
+    try:
+        unlinkat(at_cwd(), path, True)
+    except e:
+        raise IoError.os(Int(e.code))
 
 
 def sync_dir(path: String) raises IoError:

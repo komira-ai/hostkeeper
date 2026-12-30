@@ -194,14 +194,16 @@ struct RecordedExec(PackagedExec, Copyable, Movable):
 
 
 def _arguments_in(path: String) raises -> List[String]:
-    """The arguments of the `ExecStart=` line of the unit at `path`: its words after the program."""
+    """The arguments of the `ExecStart=` line of the unit at `path`: its words after the program and the subcommand `daemon`."""
     var unit = read_text(path)
     for text in unit.splitlines():
         var row = String(text)
         if row.startswith("ExecStart="):
             var words = List[String]()
             var all = String(row[byte=10:]).split()
-            for i in range(1, len(all)):
+            # The word `daemon` the unit passes to the binary is dropped: `daemon_flags` puts it in front itself.
+            var first = 2 if len(all) > 1 and all[1] == "daemon" else 1
+            for i in range(first, len(all)):
                 words.append(String(all[i]))
             return words^
     raise Error(path + " has no ExecStart=")

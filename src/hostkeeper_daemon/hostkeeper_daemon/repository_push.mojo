@@ -28,8 +28,9 @@
 #     the installer) and its state is plain fields: `RepositorySink.apply` takes `mut self`, so there is no `Mutex`.
 #   * `RepositorySink.installers(base)` takes the announcement of the start as an argument, as the link seam's trait does; the
 #     `base` given to the constructor is kept and not read.
-#   * The Rust `apply_with`, which tests use to change the staging directory between its writing and the loader's judgement,
-#     has no counterpart: `apply_set` is the whole of it.
+#   * `apply_with` is the Rust one: it calls an edit with the staging directory once its files are written and before the loader
+#     judges it (the tests use it); `apply_set` is `apply_with` of an edit that does nothing. An edit that raises is a failure of
+#     the filesystem.
 #   * `swap` is `repository_swap.swap`: where Rust exchanges the two directories in one `renameat2` step, the Mojo exchange is
 #     two renames (no FFI here), so a window exists in which the live path is absent; see `repository_swap`.
 # =============================================================================
@@ -151,6 +152,11 @@ def _adoptable(live: String, files: List[HostFile], owner: UInt32) -> Optional[L
         return None
 
 
+def _no_edit(staged: String) raises:
+    """The edit `apply_set` makes to the staging directory: none."""
+    return
+
+
 struct RepositoryPush[L: Log & Deinitable](RepositorySink, Movable):
     """The daemon's `RepositorySink`: writes the pushed sets into the live directory, and swaps the entries the repository
     installer reads."""
@@ -181,6 +187,10 @@ struct RepositoryPush[L: Log & Deinitable](RepositorySink, Movable):
 
     def apply_set(mut self, set: PushedSet) -> Applied:
         """Applies `set` and says how it ended."""
+        return self.apply_with(set, _no_edit)
+
+    def apply_with(mut self, set: PushedSet, edit: def(String) raises thin -> None) -> Applied:
+        """`apply_set`, calling `edit` with the staging directory once its files are written and before the loader judges it."""
         var files = List[HostFile]()
         try:
             files = judge(set, self.managed.dir, self.ports.dirs.mirror)
@@ -193,15 +203,15 @@ struct RepositoryPush[L: Log & Deinitable](RepositorySink, Movable):
             return Applied.failed("the installer lock: " + String(error))
         if not held:
             return Applied.busy()
-        var applied = self._apply_held(set, files)
+        var applied = self._apply_held(set, files, edit)
         _ = held^
         return applied^
 
-    def _apply_held(mut self, set: PushedSet, files: List[HostFile]) -> Applied:
+    def _apply_held(mut self, set: PushedSet, files: List[HostFile], edit: def(String) raises thin -> None) -> Applied:
         """`apply_set`, once the installer lock is held."""
         var put: _Put
         try:
-            put = self._put(set, files)
+            put = self._put(set, files, edit)
         except fault:
             if fault.kind == _Fault.REFUSED:
                 return Applied.refused(fault.text)
@@ -222,7 +232,7 @@ struct RepositoryPush[L: Log & Deinitable](RepositorySink, Movable):
         except text:
             raise _Fault.refused(text)
 
-    def _put(self, set: PushedSet, files: List[HostFile]) raises _Fault -> _Put:
+    def _put(self, set: PushedSet, files: List[HostFile], edit: def(String) raises thin -> None) raises _Fault -> _Put:
         """The entries of the live directory once it holds `files`, and whether it was written."""
         var live = self.managed.dir.copy()
         var owner = self.managed.owner_uid
@@ -248,6 +258,10 @@ struct RepositoryPush[L: Log & Deinitable](RepositorySink, Movable):
             sync_dir(staged)
         except error:
             raise _Fault.io(error)
+        try:
+            edit(staged)
+        except error:
+            raise _Fault(_Fault.IO, String(error))
         var loaded: Loaded
         try:
             loaded = load_with_keyrings(staged, live, owner)

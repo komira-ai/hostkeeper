@@ -23,6 +23,10 @@
 #   * The `&dyn Fn(&ServiceName) -> Result<Loaded, RecordError>` of `unfinished_other` is the trait `StepRecordLoader`;
 #     `_CtxLoader[P]` is the one the order path passes.
 #   * `Daemon::settle_self_update` and `Daemon::activate_own_package` are free functions of `selfupdate_start`, not here.
+#   * The seam of the step-lock test (`StoreSeam.PARKING`, held at the first write of the record of hostkeeper, which the Rust
+#     does in a hook of the record store's crash gate) is run here: `_park` holds the order, under the step lock, just before the
+#     steps run (the first write of the record), and `_note_waiting` notes `awaiting` once the record that waits for the restart is
+#     written. The seam holds one order: a second order of hostkeeper through here would wait for a second release.
 #   * The `_step` guards of the Rust (`let _step = ...`) are released explicitly as the last use of the value (`step^.release()`),
 #     where Mojo would end them at their last use; an early return drops the guard, which releases it.
 # =============================================================================
@@ -30,7 +34,7 @@
 from hostkeeper_config.names import ServiceName
 from hostkeeper_hook import Class, Phase, Verdict, VerdictKind
 from hostkeeper_placed.store import PlacedRecord
-from hostkeeper_steps._sys import IoError
+from hostkeeper_steps._sys import IoError, read_text
 from hostkeeper_steps.artifact import ArtifactError
 from hostkeeper_steps.bad import BadVersions
 from hostkeeper_steps.layout import Layout, SelfUpdateError
@@ -57,7 +61,7 @@ from hostkeeper_daemon.own_package_rules import (
     OwnActivate,
     deferred,
 )
-from hostkeeper_daemon.ports import DaemonPorts
+from hostkeeper_daemon.ports import DaemonPorts, StoreSeam
 from hostkeeper_daemon.refusal import Refusal
 from hostkeeper_daemon.reply import Reply
 from hostkeeper_daemon.rollback_floor import REASON_ROLLBACK_BELOW_INSTALLER, below
@@ -151,6 +155,7 @@ def _steps[P: DaemonPorts](ctx: Ctx[P], verb: HookedVerb, order: Hooked, guard: 
     if judge(ctx.own_version, version) == Judgement.UNSUPPORTED:
         return _failed(Class.RELEASE, String(REASON_PROTOCOL_UNSUPPORTED))
     var finished: Finished
+    _park(ctx.stores, service)
     try:
         finished = runner[].run(prepared.update)
     except error:
@@ -178,6 +183,7 @@ def _steps[P: DaemonPorts](ctx: Ctx[P], verb: HookedVerb, order: Hooked, guard: 
     try:
         var follow = follow_on(finished, store, layout, running, version, prepared.dir, binary, order_id)
         if follow == FollowOn.RESTART:
+            _note_waiting(ctx.stores)
             ctx.restart.request()
             reply = _awaiting_restart(False)
         else:
@@ -187,6 +193,24 @@ def _steps[P: DaemonPorts](ctx: Ctx[P], verb: HookedVerb, order: Hooked, guard: 
     # The step lock is released only after the hand-over, so a step of another service that waits for it starts after it.
     step^.release()
     return reply^
+
+
+def _park(stores: StoreSeam, service: ServiceName):
+    """The seam that parks the first write of the record of `service`: the order waits here, under the step lock, until the
+    test releases it."""
+    if stores.kind == StoreSeam.PARKING and stores.service == service.as_str() and stores.first_write:
+        stores.first_write.value().park()
+
+
+def _note_waiting(stores: StoreSeam):
+    """The seam that parks notes `awaiting` once the record the seam looks at holds the wait for the restart."""
+    if stores.kind != StoreSeam.PARKING or not stores.log:
+        return
+    try:
+        if read_text(stores.record_path).find("awaiting_restart") >= 0:
+            stores.log.value().add("awaiting")
+    except:
+        pass
 
 
 def _below_installer[P: DaemonPorts](ctx: Ctx[P], version: String) raises Reply -> PlacedRecord:
