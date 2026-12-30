@@ -3,15 +3,16 @@
 # gets a worker of its own; the sources of each kind of host; the names the coordinator expects.
 # =============================================================================
 #
-# The port of crates/hostkeeper-daemon/tests/hardware_sources.rs, in part (6 of its 11 tests): a_worker_reads_waits_its_period_and_
+# The port of crates/hostkeeper-daemon/tests/hardware_sources.rs, in part (6 of its 10 tests): a_worker_reads_waits_its_period_and_
 # stops_when_told, each_source_gets_a_worker_of_its_own, a_linux_host_reads_smart_hwmon_rasdaemon_the_kernel_and_the_sel_and_a_mac_
 # nothing_yet, the_host_sources_are_started_on_the_dispatch_and_read_nothing_before, poll_hands_the_read_to_the_keeper_at_the_clocks_
 # second and the_daemon_starts_its_host_sources_only_when_it_keeps_a_health_state; and of crates/hostkeeper-daemon/src/
-# hardware_sources_expected_tests.rs, the_expected_sources_are_the_names_the_daemon_reports (its Linux half). The other five tests of
-# the Rust file are the keeper's (`HealthKeeper.read`): they are in test_host_health_states.mojo and test_host_health_file.mojo
-# (a_read_with_no_mark_and_no_record_leaves_no_first_read, a_read_with_records_and_no_mark_keeps_the_mark_it_had,
-# a_source_state_is_cut_to_its_bounds_and_at_most_twelve_are_sent and
-# the_health_carries_fewer_records_when_the_states_would_break_its_bound).
+# hardware_sources_expected_tests.rs, the_expected_sources_are_the_names_the_daemon_reports (its Linux half). The other four tests of
+# the Rust file are the keeper's (`HealthKeeper.read`), in test_host_health_states.mojo:
+# a_read_with_no_mark_and_no_record_leaves_no_first_read and a_read_with_records_and_no_mark_keeps_the_mark_it_had are
+# test_a_read_with_neither_mark_nor_records_leaves_the_file_as_it_was; a_source_state_is_cut_to_its_bounds_and_at_most_twelve_are_sent
+# is test_a_state_and_its_reason_are_cut_to_their_bounds and test_a_heartbeat_lists_twelve_states_in_the_order_of_their_tokens; and
+# the_health_carries_fewer_records_when_the_states_would_break_its_bound keeps its name.
 #
 # Not ported: the Mac halves (a Mac's four sources: panic reports, capacity, disk, thermal pressure; step H29); a Mac starts nothing
 # here, which is asserted in its place.
