@@ -762,7 +762,7 @@ with associated types (`DaemonPorts`), every port and the daemon are handles ove
 and every wait polls (no condition variable, no async runtime), with no thread body holding a `Daemon`. Guards are
 ended by hand where Mojo would end them early, and the state lock writes a fixed-width pid the Rust reader accepts.
 The directory exchange is three renames (no `renameat2`), so the live path is briefly absent. `renew` answers
-`not_implemented` (`maintain` until step H22), and the link seams (`NoFetch`, `NoLoops`) keep H18's signatures. `facts.json`, pins, the
+`not_implemented`; `maintain` did too until step H22 (below), and the link seams (`NoFetch`, `NoLoops`) keep H18's signatures. `facts.json`, pins, the
 held halt and step records are byte for byte the Rust's, held by shared fixtures and a hand-over from a Rust-written
 record. The test harness stays in the package as `testing_*`.
 

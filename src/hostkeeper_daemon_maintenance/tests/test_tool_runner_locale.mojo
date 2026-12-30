@@ -3,11 +3,11 @@
 # `FakeToolRunner`, which the tests of the look scripts its tools with.
 # =============================================================================
 #
-# New in the Mojo port (the lead's ruling R2): the Rust runner gave every program an empty environment, so the parsers only ever saw
+# New in the Mojo port (a deliberate change): the Rust runner gave every program an empty environment, so the parsers only ever saw
 # English output. komira reads an empty environment as "inherit", so the runner every program of the look, the stage, the upgraders
 # and the rebooters runs on sets `LC_ALL=C` and drops `LANGUAGE` from the daemon's own environment instead. A /bin/sh script
-# in the scratch directory prints the two variables as the child sees them; the test process sets them first and puts back what it
-# found, in the test and not after it. No test asserts how long anything took.
+# in the scratch directory prints the two variables as the child sees them; each test hands the runner the environment to start
+# from as a value, so no test touches the process's own environment. No test asserts how long anything took.
 #
 # Tests:
 #   * test_the_c_locale_runner_sets_lc_all_and_drops_language -- the child of `in_c_locale()` sees `LC_ALL=C` and no `LANGUAGE`, whatever
@@ -25,7 +25,6 @@
 #     that returns an empty success for a call nobody scripted.
 # =============================================================================
 
-from std.os import getenv, setenv, unsetenv
 from std.testing import TestSuite, assert_equal, assert_true
 
 from runtime_paths import test_tmpdir
@@ -68,13 +67,6 @@ def _printer(name: String) raises -> String:
     return path
 
 
-def _put_back(name: String, before: String):
-    if before == "":
-        _ = unsetenv(name)
-    else:
-        _ = setenv(name, before, True)
-
-
 def _lines_of(output: ToolOutput) -> List[String]:
     var lines = List[String]()
     for piece in output.stdout_text().split("\n"):
@@ -84,24 +76,21 @@ def _lines_of(output: ToolOutput) -> List[String]:
     return lines^
 
 
-def _run_printed(runner: ProcessToolRunner, name: String, lc_all: String, language: String) raises -> List[String]:
-    """What the child of `runner` prints when the daemon's environment holds `lc_all`, `language` and the kept variable."""
+def _run_printed(c_locale: Bool, name: String, lc_all: String, language: String) raises -> List[String]:
+    """What the child prints when the environment it starts from holds `lc_all`, `language` and the kept variable."""
     var path = _printer(name)
-    var before_lc = getenv("LC_ALL", "")
-    var before_lang = getenv("LANGUAGE", "")
-    var before_kept = getenv(_KEPT, "")
-    _ = setenv("LC_ALL", lc_all, True)
-    _ = setenv("LANGUAGE", language, True)
-    _ = setenv(_KEPT, "kept", True)
+    var parent = List[String]()
+    parent.append("PATH=/usr/bin:/bin")
+    parent.append("LC_ALL=" + lc_all)
+    parent.append("LANGUAGE=" + language)
+    parent.append(_KEPT + "=kept")
+    var runner = ProcessToolRunner.with_environment(parent^, c_locale)
     var failure = String()
     var out = ToolOutput(Optional[Int](), List[UInt8](), List[UInt8]())
     try:
         out = runner.run(path, _args(), _SECS)
     except f:
         failure = String(f)
-    _put_back("LC_ALL", before_lc)
-    _put_back("LANGUAGE", before_lang)
-    _put_back(_KEPT, before_kept)
     assert_equal(failure, "")
     assert_equal(out.code.value(), 0)
     remove_tree(join(test_tmpdir(), name))
@@ -111,7 +100,7 @@ def _run_printed(runner: ProcessToolRunner, name: String, lc_all: String, langua
 # Proves the child of the C-locale runner sees LC_ALL=C and no LANGUAGE, though the daemon's environment held `de_DE.UTF-8` and
 # `de:en`. Catches a tool run in the host's language, whose output no parser reads.
 def test_the_c_locale_runner_sets_lc_all_and_drops_language() raises:
-    var seen = _run_printed(ProcessToolRunner.in_c_locale(), "tool_runner_locale_c", "de_DE.UTF-8", "de:en")
+    var seen = _run_printed(True, "tool_runner_locale_c", "de_DE.UTF-8", "de:en")
     assert_equal(seen[0], "LC_ALL=C")
     assert_equal(seen[1], "LANGUAGE=unset")
 
@@ -119,7 +108,7 @@ def test_the_c_locale_runner_sets_lc_all_and_drops_language() raises:
 # Proves an inherited LC_ALL is replaced and the child holds exactly one LC_ALL entry. Catches a runner that appends LC_ALL=C after the
 # inherited entry and leaves the first to win.
 def test_the_c_locale_runner_replaces_an_inherited_lc_all_once() raises:
-    var seen = _run_printed(ProcessToolRunner.in_c_locale(), "tool_runner_locale_once", "fr_FR.UTF-8", "fr")
+    var seen = _run_printed(True, "tool_runner_locale_once", "fr_FR.UTF-8", "fr")
     assert_equal(seen[0], "LC_ALL=C")
     assert_equal(seen[3], "LC_ALL_ENTRIES=1")
 
@@ -127,7 +116,7 @@ def test_the_c_locale_runner_replaces_an_inherited_lc_all_once() raises:
 # Proves the plain runner passes the daemon's LC_ALL and LANGUAGE through. Catches a plain runner whose environment was changed for
 # the programs that are not the look's.
 def test_the_plain_runner_leaves_the_locale_variables_as_they_are() raises:
-    var seen = _run_printed(ProcessToolRunner(), "tool_runner_locale_plain", "de_DE.UTF-8", "de:en")
+    var seen = _run_printed(False, "tool_runner_locale_plain", "de_DE.UTF-8", "de:en")
     assert_equal(seen[0], "LC_ALL=de_DE.UTF-8")
     assert_equal(seen[1], "LANGUAGE=de:en")
 
@@ -135,7 +124,7 @@ def test_the_plain_runner_leaves_the_locale_variables_as_they_are() raises:
 # Proves the C-locale runner keeps the rest of the daemon's environment: a variable the test set reaches the child. Catches an
 # environment cut down to the two locale variables.
 def test_the_c_locale_runner_keeps_the_rest_of_the_environment() raises:
-    var seen = _run_printed(ProcessToolRunner.in_c_locale(), "tool_runner_locale_kept", "de_DE.UTF-8", "de")
+    var seen = _run_printed(True, "tool_runner_locale_kept", "de_DE.UTF-8", "de")
     assert_equal(seen[2], "KEPT=kept")
 
 

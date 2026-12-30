@@ -11,10 +11,10 @@
 # program's standard error, never a parameter.
 #
 # Deviations from the Rust:
-#   * `Busy` is a struct over a tag, not a `fn` pointer; `Try<T>` and the closure of `Calls::waiting` are `Tried` and `Attempt` (decision S2);
+#   * `Busy` is a struct over a tag, not a `fn` pointer; `Try<T>` and the closure of `Calls::waiting` are `Tried` and `Attempt`;
 #   * `Download.dir`/`what` are `String` (the Rust `&'static str`);
-#   * `REASON_SCOPE_INVALID`, `REASON_NO_PACKAGE_MANAGER` and `REASON_OWN_PACKAGES_UNREADABLE` are `linux.mojo`'s (S1);
-#   * `scaled` has no `u128` (S5): the fraction's share is computed from the quotient and the remainder of the unit by the scale;
+#   * `REASON_SCOPE_INVALID`, `REASON_NO_PACKAGE_MANAGER` and `REASON_OWN_PACKAGES_UNREADABLE` are `linux.mojo`'s;
+#   * `scaled` has no `u128`: the fraction's share is computed from the quotient and the remainder of the unit by the scale;
 #   * `not_run` is `tool_runner.run_failure` (the same texts: "<what> could not be run: <why>", "<what> did not finish within its deadline").
 # =============================================================================
 

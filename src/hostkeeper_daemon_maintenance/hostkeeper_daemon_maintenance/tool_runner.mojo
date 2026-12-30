@@ -14,8 +14,8 @@
 #   * `ProcessToolRunner` runs the child through komira's `supervisor.run_with_timeout`, with the environment of `child_env`
 #     (the daemon's less the variables the service manager sets for the daemon alone), not an empty one: komira reads an empty
 #     environment as "inherit". Standard input is at its end at once. A tool that exceeds its deadline is killed with its whole
-#     process group. `ProcessToolRunner.in_c_locale()` is the runner every program of the maintenance package runs on (the lead's
-#     ruling R2): the same environment as `ProcessToolRunner()` with `LC_ALL=C` set (an inherited `LC_ALL` replaced) and
+#     process group. `ProcessToolRunner.in_c_locale()` is the runner every program of the maintenance package runs on (the
+#     Rust's empty environment cannot be passed): the same environment as `ProcessToolRunner()` with `LC_ALL=C` set (an inherited `LC_ALL` replaced) and
 #     `LANGUAGE` removed. This stands in for the Rust's empty environment, in which the parsers' English output was the only
 #     output a tool could give; komira reads an empty environment as "inherit", so an empty one cannot be passed. The apt
 #     install's four variables still ride on `/usr/bin/env`.
@@ -162,9 +162,21 @@ struct ProcessToolRunner(ToolRunner, Copyable, Movable):
 
     var _c_locale: Bool
     """True for the runner of `in_c_locale()`."""
+    var _parent: Optional[List[String]]
+    """The `KEY=VALUE` entries a child starts from when given; none means the daemon's own environment."""
 
     def __init__(out self):
         self._c_locale = False
+        self._parent = None
+
+    @staticmethod
+    def with_environment(var parent: List[String], c_locale: Bool = False) -> Self:
+        """A runner whose children start from the `KEY=VALUE` entries `parent` and not from the daemon's own environment;
+        `c_locale` as for `in_c_locale()`."""
+        var runner = Self()
+        runner._c_locale = c_locale
+        runner._parent = Optional[List[String]](parent^)
+        return runner^
 
     @staticmethod
     def in_c_locale() -> Self:
@@ -192,7 +204,10 @@ struct ProcessToolRunner(ToolRunner, Copyable, Movable):
             spec.with_arg(args[i])
         var env = List[String]()
         try:
-            env = child_env(program, process_environ())
+            if self._parent:
+                env = child_env(program, self._parent.value().copy())
+            else:
+                env = child_env(program, process_environ())
         except e:
             raise ToolFailure.spawn(String(e))
         if self._c_locale:

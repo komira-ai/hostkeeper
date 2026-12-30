@@ -6,7 +6,7 @@ and the rebooters of the Linux kinds, the collectors, the facts joins, the run s
 by its path (`from hostkeeper_daemon_maintenance.texts import split_whitespace`); its harness (`testing_*`) is in the package, so every
 test program reaches it.
 
-## What the foundation holds
+## Modules
 
 | module | what it is |
 |---|---|
@@ -20,10 +20,17 @@ test program reaches it.
 | `unix_source` | The wall clock of the look and of the run, one handle for both. |
 | `probe_file` | `read_probe` and `write_probe`, the file a Mac probe leaves for the next report. |
 | `collect`, `collect_root`, `collect_listing` | `Look`, `Section` and the collector traits; `HostRoot`; `listing` and `LockWait`. |
+| `host`, `reboot`, `look_apt`, `look_apk`, `look_dnf`, `own`, `collectors`, `dispatch` | The look: the collectors of the host, the due reboot and each package manager's due packages, the packages hostkeeper installs itself (never reported due), the collectors of a platform and the production dispatcher. |
+| `facts`, `facts_join` | What the host last found, the source of the heartbeat's report, and how the sections of a look join into it. |
+| `stage`, `stage_apt`, `stage_apk`, `stage_dnf`, `stage_calls`, `stage_programs` | The stage of the `linux` kind (the hook's `prepare`): the disk and lock waits, each manager's download and the programs it runs. |
+| `linux`, `linux_kinds`, `linux_apt`, `linux_apk`, `linux_dnf`, `linux_rebooter`, `reboot_check` | The Linux kinds of the hook: what they share, the `linux` and `reboot` kinds, the upgraders, the rebooters under systemd and OpenRC, and what a host says after an install. |
+| `hook`, `hook_input`, `hook_kind`, `hook_linux_check`, `hook_linux_kinds`, `hook_params`, `hook_ports`, `hook_registry`, `hook_store` | The maintenance hook: its three steps over a registry of kinds, the run record on disk, the parameters it reads and the check of a Linux host. |
+| `drive`, `runs`, `run_state`, `run_texts` | The run: the sequencer that writes the record before each launch and after each end and resumes at start, the sequencer's hold, the run state of the report and the words of a step's end. |
+| `testing_collectors`, `testing_conformance`, `testing_drive`, `testing_hook`, `testing_linux`, `testing_linux_check`, `testing_look`, `testing_stage`, `testing_tool` | The harness the package's tests stand on: fake collectors and threads, the conformance checks of the hook, a scripted port for the sequencer, and fakes of the tools, clocks and logs. |
 
 ## Deviations
 
-Each entry is a deviation of the port from the Rust; units that add modules append theirs.
+Each entry is a deviation of the port from the Rust; a step that adds modules appends its own.
 
 - The runner every program of the package runs on is `ProcessToolRunner.in_c_locale()`: the daemon's environment less the service
   manager's variables, with `LC_ALL=C` and no `LANGUAGE`. It stands in for the Rust's empty environment, which komira reads as "inherit".

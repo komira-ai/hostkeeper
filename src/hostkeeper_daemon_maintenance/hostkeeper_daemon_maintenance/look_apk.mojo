@@ -21,7 +21,7 @@
 from hostkeeper_install._text import lines
 
 from hostkeeper_daemon_maintenance.collect import Collector, Look, Section, linux_item
-from hostkeeper_daemon_maintenance.collect_listing import LockHeld, LockWait, LockWaiter, SleepWaiter, host_lock_wait
+from hostkeeper_daemon_maintenance.collect_listing import LockHeld, LockWait, LockWaiter, SleepWaiter, host_lock_wait, listing
 from hostkeeper_daemon_maintenance.texts import contains_name, rsplitn3, sat_add_u32, split_whitespace
 from hostkeeper_daemon_maintenance.tool_runner import ProcessToolRunner, ToolRunner
 
@@ -191,9 +191,7 @@ struct Apk[T: ToolRunner, W: LockWaiter](Collector, Copyable, Movable):
         _ = self.lock.listing[Self.T, ApkLockHeld](
             self.tool, "apk update", APK, _refresh_args(), _accepted(), APK_REFRESH_DEADLINE_SECS
         )
-        var listed = self.lock.listing[Self.T, ApkLockHeld](
-            self.tool, "apk version", APK, _version_args(), _accepted(), APK_LIST_DEADLINE_SECS
-        )
+        var listed = listing(self.tool, "apk version", APK, _version_args(), _accepted(), APK_LIST_DEADLINE_SECS)
         var versions = parse_apk_version(listed[1])
         var section = Section.empty()
         section.unparsed = versions.unparsed

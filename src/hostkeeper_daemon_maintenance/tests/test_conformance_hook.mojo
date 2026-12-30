@@ -4,7 +4,7 @@
 # fake world of files (testing_conformance).
 # =============================================================================
 #
-# The hook has no rollback, cleanup, kill points, sequences or drain, so checks 4 to 9 of the harness do not apply to it (decision S9: they are about the
+# The hook has no rollback, cleanup, kill points, sequences or drain, so checks 4 to 9 of the harness do not apply to it (they are about the
 # update hooks of services; the hook's own tests cover what it does). The harness runs the hook IN PROCESS through `MaintenanceRunner`.
 #
 # - test_prepare_cutover_and_verify_each_run_twice_and_touch_nothing_outside_the_record: on a fresh sandbox, prepare, cutover and verify each run twice

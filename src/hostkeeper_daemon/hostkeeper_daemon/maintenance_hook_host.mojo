@@ -22,10 +22,8 @@
 #   * standard input is `FdInput.stdin()`, which reads descriptor 0 until the limit or the end (the Rust's `io::stdin().take(limit)`).
 # =============================================================================
 
-# FFI-BOUNDARY: `FdInput` reads a descriptor through `hostkeeper_hook._ffi._read_up_to` (read(2)), as `hostkeeper_steps._sys` does.
 
 from hostkeeper_config.hostkeeper_version import BadHostkeeperVersion, HostkeeperVersion
-from hostkeeper_hook._ffi import _read_up_to
 from hostkeeper_steps._sys import IoError
 from hostkeeper_steps.clock import BootIdSource
 
@@ -41,6 +39,7 @@ from hostkeeper_daemon_maintenance.linux_rebooter import (
 )
 from hostkeeper_daemon_maintenance.tool_runner import ProcessToolRunner
 
+from hostkeeper_daemon._sys import read_up_to
 from hostkeeper_daemon.adapters import host_boot_id
 from hostkeeper_daemon.hook_linux_host import openrc_registry, systemd_registry, unchecked_registry_at_host
 from hostkeeper_daemon.local_args import HookArgs
@@ -72,7 +71,7 @@ struct FdInput(ParamsInput, Copyable, Movable):
         var out = List[UInt8]()
         var chunk = List[UInt8]()
         while len(out) < limit:
-            var n = _read_up_to(self.fd, limit - len(out), chunk)
+            var n = read_up_to(self.fd, limit - len(out), chunk)
             if n < 0:
                 raise IoError.os(-n)
             if n == 0:

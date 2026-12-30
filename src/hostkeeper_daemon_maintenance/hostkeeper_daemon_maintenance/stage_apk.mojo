@@ -13,7 +13,7 @@
 # hostkeeper's own packages are never named; the pin that keeps them where they are during the upgrade is the apply's (the stage changes
 # nothing apk reads). A held lock (`Unable to lock database`) is waited for by the stage (`Calls`).
 #
-# Deviations from the Rust: the const argument arrays are private functions; `busy` is `Busy.apk()`; the sizes are a `Dict[String, UInt64]` (S6);
+# Deviations from the Rust: the const argument arrays are private functions; `busy` is `Busy.apk()`; the sizes are a `Dict[String, UInt64]`;
 # `parse_apk_sizes` and `parse_apk_size` are public (tests call them).
 # =============================================================================
 

@@ -35,6 +35,8 @@
 #       one, one wait of 2 seconds, calls refresh, refresh, listing. Catches a held lock that fails the look.
 #   test_a_database_lock_held_past_the_bound_fails_the_look_naming_the_lock  -- the exact reason, waits 2 and 2 of 4, three
 #       refreshes and no listing. Catches an unbounded wait.
+#   test_a_listing_that_finds_the_lock_held_fails_at_once  -- the listing's own reason by exact equality, no wait, one refresh
+#       and one listing. Catches a listing run through the lock wait.
 #   test_a_lock_is_held_only_by_a_failed_run_that_says_so  -- `Unable to lock database` in a failed run, a signal; not a run
 #       that exited 0 and not another failure; `ApkLockHeld.held` agrees. Catches a successful run judged held.
 #   test_the_two_steps_run_with_their_programs_arguments_and_deadlines  -- `/sbin/apk update -q` for 600 seconds then `/sbin/apk
@@ -304,6 +306,24 @@ def test_a_database_lock_held_past_the_bound_fails_the_look_naming_the_lock() ra
     assert_equal(bounded.waits.waits(), expected_waits)
     var calls: List[List[String]] = [_refresh_args(), _refresh_args(), _refresh_args()]
     assert_true(_calls_are(rig.fake, calls), "three refreshes and no listing")
+
+
+# Proves the listing takes no lock and is not waited for: an `apk version` that says the database lock is held fails the look at
+# once with its own step's reason, by exact equality, and nothing is waited.
+#
+# Catches a listing run through the lock wait, which holds a failed look for the bound and names the lock in its reason.
+def test_a_listing_that_finds_the_lock_held_fails_at_once() raises:
+    var rig = Rig(read_text(FIXTURE_FILE))
+    rig.fake.then(APK, _version_args(), exited(99, "", DATABASE_LOCKED))
+    var bounded = BoundedWaits(4)
+    var collector = ApkOver(rig.fake.copy(), bounded.lock.copy())
+    assert_equal(
+        _failure(collector, LinuxScope.ALL),
+        "apk version failed with exit code 99: ERROR: Unable to lock database: temporary error (try again later)",
+    )
+    assert_equal(len(bounded.waits.waits()), 0)
+    var calls: List[List[String]] = [_refresh_args(), _version_args()]
+    assert_true(_calls_are(rig.fake, calls), "one refresh and one listing")
 
 
 # Proves a held lock is a run that did not exit 0 and says `Unable to lock database`; another failure, or those words in a run that

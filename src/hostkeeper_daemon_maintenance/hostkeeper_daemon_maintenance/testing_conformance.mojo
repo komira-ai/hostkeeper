@@ -10,7 +10,7 @@
 # packages and the services' health, all answering from and writing to files under the sandbox's `world/` only. The rebooter writes the marker `world/reboot-requested`
 # (the same bytes each time), the boot id is fixed, and the run record is the real `StoreRecord` over `record/`.
 #
-# What runs (decision S9): checks 1 (well-formed ends), 2 (run twice) and 3 (nothing outside the record) for prepare, cutover and verify, through the harness's
+# What runs: checks 1 (well-formed ends), 2 (run twice) and 3 (nothing outside the record) for prepare, cutover and verify, through the harness's
 # `fresh`, `twice` and `exec_at`. Not run: the checks about rollback and cleanup (the hook has neither), kill points (the hook has no gate), the sequences,
 # the record lock, unknown reserved keys and drain; the hook's own tests cover what applies. A deferral is judged by `exec_at` and `StepReport.from_stdout`
 # (komira's `exec` would refuse a 75 without `retry_after_secs`, which the hook's deferral line does not carry).

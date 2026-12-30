@@ -21,6 +21,7 @@
 # =============================================================================
 
 from std.memory import ArcPointer
+from std.os import abort
 
 from sync import SpinMutex
 from async_rt.runtime.named_thread import NamedThread, ThreadBody
@@ -35,6 +36,9 @@ from hostkeeper_daemon_maintenance.look_ports import Dispatch, LookJob
 from hostkeeper_daemon_maintenance.unix_source import UnixSource
 from hostkeeper_daemon_maintenance.testing_look import FixedOwn, RecordingLog, START
 
+
+comptime WAIT_POLLS: Int = 200_000_000
+"""How many times a wait looks before it gives up and aborts (a count of looks, not a time)."""
 
 comptime TEST_THREAD: String = "hk-test-look"
 """The name of the threads a `ManualDispatch` starts (12 bytes)."""
@@ -245,8 +249,12 @@ struct Probe(Copyable, Movable):
         return out
 
     def wait_ran(self, count: Int):
-        """Polls `yield_now` until the job ran `count` times: a thread that never ran fails by hanging, not by a clock."""
+        """Polls `yield_now` until the job ran `count` times; after `WAIT_POLLS` looks (a count, not a clock) it aborts naming the run that never came."""
+        var polls = 0
         while self.ran() < count:
+            polls += 1
+            if polls > WAIT_POLLS:
+                abort("the job did not run " + String(count) + " times: it ran " + String(self.ran()))
             yield_now()
 
     def _run(self):
@@ -318,12 +326,16 @@ struct _Parked[J: LookJob](ThreadBody, Movable):
 
     def run(mut self) raises:
         var mode = 0
+        var polls = 0
         while True:
             self.gate[].lock.lock()
             mode = self.gate[].mode
             self.gate[].lock.unlock()
             if mode != 0:
                 break
+            polls += 1
+            if polls > WAIT_POLLS:
+                abort("the gate of the job was never released to run or to abandon it")
             yield_now()
         var failure = Optional[String]()
         if mode == 1:
@@ -397,6 +409,7 @@ struct ManualDispatch(Dispatch, Copyable, Movable):
         gate[].lock.lock()
         gate[].mode = mode
         gate[].lock.unlock()
+        var polls = 0
         while True:
             gate[].lock.lock()
             var ended = gate[].ended
@@ -408,6 +421,9 @@ struct ManualDispatch(Dispatch, Copyable, Movable):
                     self._state[].errors.append(error.value().copy())
                     self._state[].lock.unlock()
                 return True
+            polls += 1
+            if polls > WAIT_POLLS:
+                abort("the released job did not end")
             yield_now()
 
     def run_next(self) -> Bool:

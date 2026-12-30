@@ -9,7 +9,7 @@
 # Deviations from the Rust:
 #   * `Box<dyn MaintenanceKind>` and `Arc<LinuxCheck>` are the type parameters `W` and `K` and an `ArcPointer[K]` (a `Checked` is Copyable: copies share the check);
 #     the check's trait `KindCheck` is new (it keeps `Checked` to two type parameters instead of the check's five);
-#   * `Checked.restart` answers False and does not forward: the Rust leaves the trait default (`None`: the host's rebooter reboots) and forwards nothing (S7);
+#   * `Checked.restart` answers False and does not forward: the Rust leaves the trait default (`None`: the host's rebooter reboots) and forwards nothing;
 #   * `kinds` returns the `Registry[Checked[L, K], Checked[R, K]]` of `hook_registry` (two typed slots), not a registry of boxes.
 # =============================================================================
 

@@ -30,7 +30,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from proto_codec import encode_proto
+from proto_codec import encode_json, encode_proto
 
 from hostkeeper_proto.agent_maintenance import DueItem, InstalledXcode, MacUpdateFacts, MaintenanceKind
 
@@ -146,7 +146,7 @@ def test_versions_compare_by_runs_of_digits_and_of_text() raises:
 # section keeps what it is made with. Catches a default section whose Mac facts are present.
 def test_a_section_is_empty_or_holds_what_it_is_given() raises:
     var empty = Section.empty()
-    assert_equal(encode_proto(empty.host), encode_proto(new_host()))
+    assert_equal(encode_json(empty.host), "{}")
     assert_equal(len(empty.xcodes), 0)
     assert_false(Bool(empty.mac))
     assert_equal(len(empty.due), 0)

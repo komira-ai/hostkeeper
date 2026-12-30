@@ -9,12 +9,12 @@
 #
 # Deviations from the Rust:
 #   * `Programs` is call-shaped: program, arguments and deadline are arguments of each call (the Rust holds program and deadline in the
-#     `Launchctl` / `LineTool` it returns); a listing appends its lines to a `mut` list and returns the exit code (S3);
-#   * the environment: the daemon's, less the service manager's, with `LC_ALL=C` and no `LANGUAGE` (`ProcessToolRunner.in_c_locale()`,
-#     the lead's ruling R2), where the Rust ran with an empty environment; komira reads an empty environment as "inherit" (S4);
+#     `Launchctl` / `LineTool` it returns); a listing appends its lines to a `mut` list and returns the exit code;
+#   * the environment: the daemon's, less the service manager's, with `LC_ALL=C` and no `LANGUAGE` (`ProcessToolRunner.in_c_locale()`),
+#     where the Rust ran with an empty environment; komira reads an empty environment as "inherit";
 #   * a listing is not read line by line: it is read whole (`run_capped`, at most `LISTING_OUTPUT_MAX` bytes of standard output; the
 #     Rust read without a bound) and cut into lines; standard error is not read (the Rust sent it to null); a listing longer than the bound is
-#     a failure naming the bound; a listing past its deadline is "killed after <secs> seconds", as the Rust (S4);
+#     a failure naming the bound; a listing past its deadline is "killed after <secs> seconds", as the Rust;
 #   * `HostDisk` errors carry komira's and the host library's texts after the fixed prefix ("<dir> could not be made: ", "the free
 #     space of <dir> could not be read: "), not rustix's.
 # =============================================================================

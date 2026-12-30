@@ -5,7 +5,7 @@
 #
 # The port of the disk, wait and host-programs tests of crates/hostkeeper-daemon/src/maintenance_hook/linux/stage_tests.rs, and three new tests
 # of `HostPrograms`. The Rust test of the programs ran a re-executed child of the test binary with an empty environment; Mojo has no empty
-# environment (komira reads one as "inherit", decision S4), so the test runs a script of /bin/sh from the scratch directory that prints its
+# environment (komira reads one as "inherit"), so the test runs a script of /bin/sh from the scratch directory that prints its
 # arguments and its environment, and pins what `HostPrograms` promises: the arguments exactly as given, `LC_ALL=C` and no `LANGUAGE`.
 #
 # - test_the_host_disk_makes_and_measures_under_its_root: the host's disk makes a directory and its parents under its root, reads a free space no

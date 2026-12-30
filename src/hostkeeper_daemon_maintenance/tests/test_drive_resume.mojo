@@ -144,7 +144,9 @@ def _rebooting(kinds: List[Kind], at: Kind) raises -> MaintenanceRecord:
     """A turn that asked for the reboot of `at` in the boot `boot-1` and waits for it."""
     var rec = ok_until(record(kinds, List[String]()), Action.launching(Launch.apply(at)))
     var started = on(rec, Event.started()).record.copy()
-    return on(started, Event.reboot_under_way(boot(1))).record.copy()
+    var asked = on(started, Event.reboot_under_way(boot(1))).record.copy()
+    # The launch that asked for the reboot ends; a record that waits is not running.
+    return on(asked, Event.ended(Outcome.ok())).record.copy()
 
 
 def test_nothing_is_resumed_when_there_is_no_record() raises:
@@ -302,7 +304,7 @@ def test_the_same_boot_asks_the_reboot_again() raises:
 
     assert_true(driven.value() == Driven.waiting(Kind.linux()), String(driven.value()))
     assert_equal(_joined(port.steps()), "apply linux")
-    assert_true(port.launches()[0].running)
+    assert_false(port.launches()[0].running)
     assert_equal(
         _joined(port.logs()),
         _text(

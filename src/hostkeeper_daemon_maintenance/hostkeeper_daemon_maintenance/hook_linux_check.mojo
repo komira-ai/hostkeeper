@@ -18,7 +18,7 @@
 #
 # Deviations from the Rust:
 #   * the five parts are type parameters (`LinuxCheck[H, R, P, O, S]`), the package collector an `Optional[P]`; `package_if_any` makes it from the
-#     closed `PackageCollector` (decision S8);
+#     closed `PackageCollector`;
 #   * `HostServices` and `LinuxCheck.at_host` are the daemon's (`hook_services`, `hook_linux_host`: they need the daemon's adapters, observer and placement);
 #   * `Look.own_packages` is a byte-sorted unique `List[String]`; the first-due search returns an index (a Mojo list element is not borrowed);
 #   * the order's scope is the wire number of `Maintain.linux_scope`: 2 (all) is `LinuxScope.ALL`, anything else `LinuxScope SECURITY`;
