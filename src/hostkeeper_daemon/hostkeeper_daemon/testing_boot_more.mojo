@@ -432,20 +432,24 @@ def crash_during_start(fixture: Int, at: CrashPoint, want: Finished) raises:
     var counted_report = boot_pass(counting)
     settle(counting, counted_report)
     _ = counting^
-    var writes = count.before_writes()
-    for k in range(1, writes + 1):
-        for after in range(2):
-            var again = CrashPoint.after_write(UInt64(k)) if after == 1 else CrashPoint.before_write(UInt64(k))
-            var what = fixture_name(fixture) + " killed at " + String(at) + ", its start killed at " + String(again)
-            var id = "sweep2-" + fixture_name(fixture) + "-" + point_label(at) + "-" + point_label(again)
-            var run = first_crash(fixture, at, id)
-            run.rig.reboot()
-            var dying = run.rig.daemon().with_stores(StoreSeam.crashing(CrashGate.across(again)))
-            var dying_report = boot_pass(dying)
-            settle(dying, dying_report)
-            _ = dying^
-            var pair = run.rig.booted()
-            var daemon = pair[0].copy()
-            var report = pair[1].copy()
-            settle(daemon, report)
-            check(run.rig, found, run.before, want, what)
+    start_killed_at_each(fixture, at, found, points(count.before_writes()), want)
+
+
+def start_killed_at_each(fixture: Int, at: CrashPoint, found: Record, again: List[CrashPoint], want: Finished) raises:
+    """The fixture killed at `at` and the host rebooted, with the start after the reboot killed at each of the points `again` in
+    a run of its own; each run is then started a third time, and the update ends as the table says for `found`, the record the
+    first start found."""
+    for i in range(len(again)):
+        var what = fixture_name(fixture) + " killed at " + String(at) + ", its start killed at " + String(again[i])
+        var id = "sweep2-" + fixture_name(fixture) + "-" + point_label(at) + "-" + point_label(again[i])
+        var run = first_crash(fixture, at, id)
+        run.rig.reboot()
+        var dying = run.rig.daemon().with_stores(StoreSeam.crashing(CrashGate.across(again[i])))
+        var dying_report = boot_pass(dying)
+        settle(dying, dying_report)
+        _ = dying^
+        var pair = run.rig.booted()
+        var daemon = pair[0].copy()
+        var report = pair[1].copy()
+        settle(daemon, report)
+        check(run.rig, found, run.before, want, what)

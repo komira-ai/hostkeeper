@@ -13,6 +13,8 @@
 #     shape of every wait of this package). No test asserts a time: the tests set the flags.
 #   * Rust's `Links` (the loops, their stop handle and the health keeper) is the trait `ServeLoops`, which step H18 implements;
 #     `NoLoops` is the loops of a build that has none. The health keeper (step H21) is behind `judge_shutdown`.
+#   * The wait between two looks is `Pause.wait` (`SleepPause`, `SERVE_POLL_MS` real milliseconds, in the daemon); `serve_paced` takes it
+#     as a parameter so that a test makes a look that finds nothing, and then the flag set, without a clock.
 #   * `started._lock` stays held until the function ends, as in Rust: `started^.end()` is the last thing done.
 # =============================================================================
 
@@ -24,6 +26,25 @@ from hostkeeper_daemon.terminate import Terminated
 
 comptime SERVE_POLL_MS: Int = 25
 """How long `serve_until` sleeps between two looks at the flags it waits for."""
+
+
+trait Pause(Copyable, Movable, Deinitable):
+    """How long `serve_paced` waits between two looks at the flags it waits for."""
+
+    def wait(self):
+        """Returns after the pause."""
+        ...
+
+
+struct SleepPause(Pause, Copyable, Movable):
+    """The pause of the daemon: `SERVE_POLL_MS` real milliseconds."""
+
+    def __init__(out self):
+        pass
+
+    def wait(self):
+        """Sleeps `SERVE_POLL_MS`."""
+        sleep_ms(SERVE_POLL_MS)
 
 
 trait ServeLoops(Copyable, Movable, Deinitable):
@@ -71,6 +92,13 @@ def serve[P: DaemonPorts, L: ServeLoops](var started: Started[P], loops: L):
 def serve_until[P: DaemonPorts, L: ServeLoops](var started: Started[P], loops: L, terminated: Terminated):
     """`serve`, which also returns at `terminated`: then, before the loops are told to stop, the clean-shutdown marker is judged
     (`loops.judge_shutdown`). The state-directory lock is held until this returns."""
+    serve_paced(started^, loops, terminated, SleepPause())
+
+
+def serve_paced[
+    P: DaemonPorts, L: ServeLoops, W: Pause
+](var started: Started[P], loops: L, terminated: Terminated, pause: W):
+    """`serve_until`, waiting `pause.wait()` between two looks at the flags."""
     var restart = started.daemon.ctx.restart.copy()
     loops.start(started.daemon_handle())
     var judged = False
@@ -80,7 +108,7 @@ def serve_until[P: DaemonPorts, L: ServeLoops](var started: Started[P], loops: L
         if terminated.is_set():
             judged = True
             break
-        sleep_ms(SERVE_POLL_MS)
+        pause.wait()
     if judged:
         loops.judge_shutdown()
     loops.stop()

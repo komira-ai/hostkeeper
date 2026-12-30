@@ -38,6 +38,7 @@ from hostkeeper_steps._sys import IoError, join, read_text
 from hostkeeper_steps.layout import Layout
 
 from hostkeeper_daemon.adapters import SYSTEMCTL_OUTPUT_CAP
+from hostkeeper_daemon.ctx import Ctx
 from hostkeeper_daemon.executor import Daemon
 from hostkeeper_daemon.host_files import HostFiles
 from hostkeeper_daemon.host_ports import host_parts
@@ -143,19 +144,32 @@ struct Local[P: DaemonPorts](Movable):
 
 def run_local(verb: LocalVerb, streams: Streams) -> UInt8:
     """Runs `verb` on this host to its exit status, writing to standard output and error (or the streams given)."""
+    return run_local_for(HostPlatform.host().kind, HostFiles.host(), verb, streams)
+
+
+def run_local_for(kind: PlatformKind, files: HostFiles, verb: LocalVerb, streams: Streams) -> UInt8:
+    """`run_local` on a host of the platform `kind` that keeps its files as `files` (what `run_local` reads from the host)."""
     if verb.kind == LocalVerb.ACTIVATE:
         ref args = verb.activate.value()
-        var kind = HostPlatform.host().kind
         if kind == PlatformKind.LINUX:
-            return activate_with(args, args.settings(), HostFiles.host(), SystemdHost(), streams.out, streams.err)
+            return activate_with(args, args.settings(), files, SystemdHost(), streams.out, streams.err)
         if kind == PlatformKind.OPENRC:
-            return activate_with(args, args.settings(), HostFiles.host(), OpenrcHost(), streams.out, streams.err)
+            return activate_with(args, args.settings(), files, OpenrcHost(), streams.out, streams.err)
         return said(StartError.no_adapters("macOS"), streams.err)
     if verb.kind == LocalVerb.PIN:
         return pin(verb.pin.value(), streams.out, streams.err)
     if verb.kind == LocalVerb.UNPIN:
         return unpin(verb.unpin.value(), streams.out, streams.err)
     return renew(verb.renew.value(), streams.out, streams.err)
+
+
+def own_version_of(text: String) raises StartError -> HostkeeperVersion:
+    """The daemon's own version, read from `text` (its build's `VERSION`): `StartError.own_version` when it is not
+    major.minor.patch."""
+    try:
+        return HostkeeperVersion.parse(text)
+    except bad:
+        raise StartError.own_version(String(bad))
 
 
 def activate_with[
@@ -165,11 +179,7 @@ def activate_with[
 ) -> UInt8:
     """`hostkeeper activate` with the daemon of `settings` (`open`): its result said on `sout` or `err`, and its exit status."""
     try:
-        var own: HostkeeperVersion
-        try:
-            own = HostkeeperVersion.parse(VERSION)
-        except bad:
-            raise StartError.own_version(String(bad))
+        var own = own_version_of(VERSION)
         var local = open(settings, files, own, maker)
         var code = activate_on(local.daemon, args, sout, err)
         local^.close()
@@ -242,9 +252,14 @@ def _parse_u32(text: String) -> Optional[UInt64]:
 def activate_on[P: DaemonPorts](daemon: Daemon[P], args: ActivateArgs, sout: Stream, err: Stream) -> UInt8:
     """`hostkeeper activate` with `daemon`, which holds the state directory: its result said on `sout` or `err`, and its exit
     status."""
-    ref ctx = daemon.ctx
+    var reply = activate_verb(daemon.ctx, args.service, args.version, args.pin)
+    return tell_activate(daemon.ctx, args, reply, sout, err)
+
+
+def tell_activate[P: DaemonPorts](ctx: Ctx[P], args: ActivateArgs, reply: Reply, sout: Stream, err: Stream) -> UInt8:
+    """Says `reply`, the answer of the activate of `args` on the daemon whose context is `ctx`, on `sout` or `err`, and gives the
+    exit status."""
     ref service = args.service
-    var reply = activate_verb(ctx, service, args.version, args.pin)
     var line: String
     if reply.kind == Reply.FINISHED and reply.verdict.kind == VerdictKind.SUCCEEDED:
         var pinned = String()

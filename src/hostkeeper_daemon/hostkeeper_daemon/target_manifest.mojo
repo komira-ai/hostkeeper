@@ -18,6 +18,8 @@
 #   * `params` is the table of the params in sorted key order, as the Rust's `toml::Table` (a `BTreeMap`) holds them.
 #   * `manifest`, `entry_and_manifest`, `of_entry` and `previous_hook` are here, not in `target` (a module that
 #     `target_manifest` imports cannot import it back); `target.mojo` has the file, its JSON and its constants.
+#   * `param_value`, `put_param` and `float_value` are the parts of the params' table that a refusal can reach, apart so that a
+#     test gives them what the table never does (a param the dictionary lacks, a value that is not a table, a text that is no float).
 #   * `hook_command` takes the entry's `package` and `command` as Rust does, not the whole entry.
 # =============================================================================
 
@@ -99,6 +101,17 @@ def hook_command(dir: String, package: Optional[String], command: List[String]) 
     return out^
 
 
+def float_value(text: String) -> Optional[TomlValue]:
+    """The TOML float `text` names, none when `text` is not one. There is no float constructor in komira's `TomlValue`: the
+    float's own text is read as a one-key document."""
+    var document = "v = " + text
+    try:
+        var table = parse_toml(document.as_bytes())
+        return Optional[TomlValue](table.get("v").copy())
+    except:
+        return Optional[TomlValue]()
+
+
 def scalar(param: Param) -> Optional[TomlValue]:
     """A param of the entry as the TOML scalar the hook's params file holds; none for one with no value."""
     var which = param._oneof0_case
@@ -107,13 +120,7 @@ def scalar(param: Param) -> Optional[TomlValue]:
     if which == 2 and param.integer.__bool__():
         return Optional[TomlValue](TomlValue(integer=param.integer.value()))
     if which == 3 and param.float.__bool__():
-        # No float constructor in komira's `TomlValue`: read the float's own text as a one-key document.
-        var document = "v = " + String(param.float.value())
-        try:
-            var table = parse_toml(document.as_bytes())
-            return Optional[TomlValue](table.get("v").copy())
-        except:
-            return Optional[TomlValue]()
+        return float_value(String(param.float.value()))
     if which == 4 and param.flag.__bool__():
         return Optional[TomlValue](TomlValue(boolean=param.flag.value()))
     return Optional[TomlValue]()
@@ -141,6 +148,26 @@ def _sorted(keys: List[String]) -> List[String]:
     return out^
 
 
+def param_value(params: Dict[String, Param], key: String) raises ManifestRefusal -> TomlValue:
+    """The TOML scalar of the param `key`; a param the table does not hold, or one with no value, is refused."""
+    var value: Optional[TomlValue]
+    try:
+        value = scalar(params[key])
+    except e:
+        raise ManifestRefusal.invalid("params", String(e))
+    if not value:
+        raise ManifestRefusal.invalid("params", "holds a param with no value")
+    return value.take()
+
+
+def put_param(mut table: TomlValue, var key: String, var value: TomlValue) raises ManifestRefusal:
+    """Sets `key` of the TOML table `table` to `value`; a value that is not a table is refused."""
+    try:
+        table.set(key^, value^)
+    except e:
+        raise ManifestRefusal.invalid("params", String(e))
+
+
 def _params(params: Dict[String, Param]) raises ManifestRefusal -> TomlValue:
     """The params of the entry as a TOML table in key order; a param with no value is refused."""
     var keys = List[String]()
@@ -149,17 +176,8 @@ def _params(params: Dict[String, Param]) raises ManifestRefusal -> TomlValue:
     keys = _sorted(keys)
     var table = TomlValue(TomlKind.TABLE)
     for i in range(len(keys)):
-        var value: Optional[TomlValue]
-        try:
-            value = scalar(params[keys[i]])
-        except e:
-            raise ManifestRefusal.invalid("params", String(e))
-        if not value:
-            raise ManifestRefusal.invalid("params", "holds a param with no value")
-        try:
-            table.set(keys[i].copy(), value.take())
-        except e:
-            raise ManifestRefusal.invalid("params", String(e))
+        var value = param_value(params, keys[i])
+        put_param(table, keys[i].copy(), value^)
     return table^
 
 

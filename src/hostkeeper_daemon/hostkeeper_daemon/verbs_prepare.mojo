@@ -160,13 +160,7 @@ def prepare[
         )
     ref entry = order.entry.value()
     check_entry(ctx.own_version, ctx.installers(), service, order.digest, entry)
-    var found = native_of_entry(entry)
-    if not found:
-        raise Reply.refused(
-            Refusal.ORDER_INVALID,
-            "the installer " + debug_str(entry.installer) + " of the entry has no steps in this daemon",
-        )
-    var native = found.take()
+    var native = native_or_refuse(native_of_entry(entry), entry)
     same_installer(ctx, service, running, entry)
     var dir = ctx.repository().stage(native, service, order.version, entry)
     var expected = Expected(service.copy(), order.version.copy(), Platform.current())
@@ -195,6 +189,16 @@ def prepare[
     var declared = declared_params(manifest.params)
     var update = build_update_order(order, dir, manifest, replaced^, declared^, ctx.own_version)
     return Prepared(dir^, entry.copy(), update^, adoption^)
+
+
+def native_or_refuse(var found: Optional[Native], entry: Target) raises Reply -> Native:
+    """The native installer `found` for `entry`; none is `order_invalid`, the entry's installer having no steps in this daemon."""
+    if not found:
+        raise Reply.refused(
+            Refusal.ORDER_INVALID,
+            "the installer " + debug_str(entry.installer) + " of the entry has no steps in this daemon",
+        )
+    return found.take()
 
 
 def same_installer[
@@ -237,8 +241,13 @@ def _mismatch(text: String) -> Reply:
 
 def _scalar(key: String, value: TomlValue) raises Reply -> Scalar:
     """The scalar `value` of `key`; a value that is not one (an array, a table, a date or time) is refused."""
+    return scalar_as(key, value.kind(), value)
+
+
+def scalar_as(key: String, kind: TomlKind, value: TomlValue) raises Reply -> Scalar:
+    """The scalar `value` of `key`, read as of `kind` (`value.kind()` for every caller but a test); a value that is not of that
+    kind, or not a scalar, is refused."""
     try:
-        var kind = value.kind()
         if kind == TomlKind.BOOLEAN:
             return Scalar.boolean(value.as_bool())
         if kind == TomlKind.INTEGER:
@@ -282,6 +291,11 @@ def declared_params(table: TomlValue) raises Reply -> Params:
         keys = _sorted(table.keys())
     except e:
         raise _mismatch("the params file is not a TOML table: " + String(e))
+    return params_of(table, keys)
+
+
+def params_of(table: TomlValue, keys: List[String]) raises Reply -> Params:
+    """The params of `table`, read key by key in the order of `keys` (the table's own keys, sorted, for `declared_params`)."""
     var params = Params()
     for i in range(len(keys)):
         var item: TomlValue

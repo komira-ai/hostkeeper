@@ -71,7 +71,12 @@ def sigterm(log: AlertSink) -> Terminated:
     """The daemon's SIGTERM, taken from its default action from this call on: a `Terminated` that is set at the first one.
     When the signal cannot be taken, that is logged to `log` and the result is never set, the signal keeping its default
     action."""
-    if install_sigterm_handler():
+    return sigterm_taken(install_sigterm_handler(), log)
+
+
+def sigterm_taken(installed: Bool, log: AlertSink) -> Terminated:
+    """`sigterm` once the install is answered: `installed` says whether the signal handler could be installed."""
+    if installed:
         return Terminated(Terminated.PROCESS, StopFlag())
     log.emit(
         "error: SIGTERM is not taken, so the daemon stops at it with no clean-shutdown marker: the signal handler could not"

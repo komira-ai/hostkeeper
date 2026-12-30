@@ -9,7 +9,8 @@
 # Deviations from the Rust: the `String` error of both functions is `BootText`;
 # `Params::parse_declared(&manifest.params.to_string())` (a re-serialise and re-read) is a
 # walk of the manifest's `[params]` table into komira's `Params` with `Params.insert`
-# followed by `Params.validate`, with the same result: a value that is not a scalar
+# (`Params.validate` is not called: it judges only the reserved `updater.` keys, which the walk has refused by then), with the
+# same result: a value that is not a scalar
 # is refused as `params key "<key>" is not a scalar (a dotted key must be quoted)` and a key in the
 # `updater.` namespace as `params key "<key>" is in the namespace `updater.`, which only the
 # updater writes`. (The manifest already refuses both, so neither is reached from a manifest the
@@ -141,10 +142,6 @@ def _declared(table: TomlValue) raises BootText -> Params:
             raise BootText(
                 "params key " + debug_str(keys[i]) + " is in the namespace `updater.`, which only the updater writes"
             )
-    try:
-        params.validate()
-    except bad:
-        raise BootText(String(bad))
     return params^
 
 

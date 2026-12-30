@@ -29,6 +29,9 @@
 #   * `Result<X, Reply>` is `raises Reply -> X`. The Rust tuple `(Target, PackageDigest)` is `KeptTarget`.
 #   * `kept` sorts by the time each seal was last written, newest first (`Sealed.mtime_ns` is the Rust `SystemTime`), then by name
 #     in byte order, as the Rust tuple comparison does.
+#   * The two links of the Rust's `and_then` chain that follow `check_tree` and `read_seal` (`Seal::parse`, then `PackageDigest::new`
+#     of the seal's package digest) are the functions `parsed_seal` and `seal_package_digest`, so that a test can give them a seal
+#     that does not parse and one that names no package digest, which a tree that passed `check_tree` never shows.
 #   * The lock the Rust holds in `activate` is taken by `verbs_force_begin.locked`, which returns it; it is passed to the switch.
 # =============================================================================
 
@@ -180,17 +183,28 @@ def kept_target[
         bytes = read_seal(layout.seal_path(version.as_str()))
     except error:
         raise _unreadable(service, version, String(error))
-    var seal: Seal
+    var seal = parsed_seal(service, version, Span(bytes))
+    var digest = seal_package_digest(service, version, seal)
+    var both = read_manifest(ctx, service, version, layout.version_path(version.as_str()))
+    var target = ForceTarget(both.manifest.copy(), both.entry.copy(), seal.tree_digest())
+    return KeptTarget(target^, digest^)
+
+
+def parsed_seal(service: ServiceName, version: Version, bytes: Span[UInt8, _]) raises Reply -> Seal:
+    """The seal `bytes` hold, or the refusal `release_unreadable` naming why it does not parse (the Rust chains this onto the check
+    of the tree in one `and_then`; here it is a function of its own so that a test can give it bytes)."""
     try:
-        seal = Seal.parse(Span(bytes))
+        return Seal.parse(bytes)
     except error:
         raise _unreadable(service, version, String(error))
+
+
+def seal_package_digest(service: ServiceName, version: Version, seal: Seal) raises Reply -> PackageDigest:
+    """The package digest `seal` names, or the refusal `release_unreadable` when it names none."""
     var digest = PackageDigest.new(seal.package_digest())
     if not digest:
         raise _unreadable(service, version, String("its seal names no package digest"))
-    var both = read_manifest(ctx, service, version, layout.version_path(version.as_str()))
-    var target = ForceTarget(both.manifest.copy(), both.entry.copy(), seal.tree_digest())
-    return KeptTarget(target^, digest.take())
+    return digest.take()
 
 
 def _unreadable(service: ServiceName, version: Version, why: String) -> Reply:

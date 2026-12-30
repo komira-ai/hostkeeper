@@ -68,7 +68,9 @@ def on_disk[
         layout.check_tree(version.as_str())
     except:
         return Optional[OnDisk]()
-    var bytes = List[UInt8]()
+    # `check_tree` read and parsed the seal a moment ago: a seal that cannot be read or parsed now was changed since, and the
+    # directory is not held whole.
+    var bytes: List[UInt8]
     try:
         bytes = read_seal(layout.seal_path(version.as_str()))
     except:

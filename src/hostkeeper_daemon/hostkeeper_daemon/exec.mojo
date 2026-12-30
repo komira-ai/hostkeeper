@@ -26,11 +26,12 @@ def exec_program(path: String, args: List[String]) -> IoError:
     var argv = List[String]()
     argv.append(path)
     argv.extend(args.copy())
+    var failure = IoError.other("execv returned")
     try:
         execv(path, argv)
     except e:
-        return IoError.os(Int(e.code))
-    return IoError.other("execv returned")
+        failure = IoError.os(Int(e.code))
+    return failure^
 
 
 trait PackagedExec(Movable, Deinitable):

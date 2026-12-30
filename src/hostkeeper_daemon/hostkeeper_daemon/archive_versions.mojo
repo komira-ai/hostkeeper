@@ -195,9 +195,7 @@ def _archive_previous(
     var previous_dir = join(base, previous.value().as_str())
     if not _has_target(current_dir):
         return Optional[Version]()
-    if not (_is_dir(previous_dir) and _has_no_target(previous_dir)):
-        return Optional[Version]()
-    if previous.value() == current.value():
+    if not (_is_dir(previous_dir) and _has_no_target(previous_dir)) or previous.value() == current.value():
         return Optional[Version]()
     return previous^
 

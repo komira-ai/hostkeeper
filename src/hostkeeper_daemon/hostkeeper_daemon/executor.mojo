@@ -184,12 +184,9 @@ struct Daemon[P: DaemonPorts](Copyable, Movable):
         var reply = self.execute(Verb.abort(service.copy()))
         var answered = _AbortTry(order_id, order_try, Optional[Reply](reply.copy()))
         self._aborts[].lock.lock()
+        # The name was entered before the abort ran and no name is ever taken out, so it is found.
         at = _find_name(self._aborts[].names, name)
-        if at >= 0:
-            self._aborts[].tries[at] = answered^
-        else:
-            self._aborts[].names.append(name.copy())
-            self._aborts[].tries.append(answered^)
+        self._aborts[].tries[at] = answered^
         self._aborts[].lock.unlock()
         return reply^
 

@@ -27,6 +27,8 @@
 #     stop flag is the dead-man's `StopFlag`.
 #   * A watcher thread that cannot start ends at once with `RunError.LAUNCH` (`LaunchError.LAUNCHER`, "the watcher thread could
 #     not start: ..."), which `supervise` is given, so it is an alert; Rust's `thread::spawn` panics instead.
+#   * `Watchers.named` gives the threads another name, so that a test can make the platform refuse it (over 15 bytes) and the
+#     start of a thread fail; `Watchers()` names them `hk-watch`.
 #   * `WatchEnd`'s text shows a `RunError` as its Display, where Rust's Debug of the result shows the variant.
 # =============================================================================
 
@@ -304,10 +306,21 @@ struct Watchers(Copyable, Movable):
 
     var _table: ArcPointer[_Table]
     var _hooks: ArcPointer[_Hooks]
+    var _thread: String
+    """The name a watcher's thread is given."""
 
     def __init__(out self):
         self._table = ArcPointer[_Table](_Table())
         self._hooks = ArcPointer[_Hooks](_Hooks())
+        self._thread = String(_THREAD_NAME)
+
+    @staticmethod
+    def named(thread: String) -> Self:
+        """Watchers whose threads are named `thread`: a name the platform refuses (over 15 bytes) is a watcher whose thread cannot
+        start, which ends at once with the launcher's error."""
+        var made = Self()
+        made._thread = thread.copy()
+        return made^
 
     def start[
         L: StepLauncher, C: StepClock, B: Supervise
@@ -332,7 +345,7 @@ struct Watchers(Copyable, Movable):
         var failure = Optional[String]()
         try:
             var body = _WatchBody[L, C, B](runner^, order^, supervise.copy(), name, self._hooks, cell)
-            var thread = NamedThread[_WatchBody[L, C, B]](String(_THREAD_NAME), body^)
+            var thread = NamedThread[_WatchBody[L, C, B]](self._thread.copy(), body^)
             # Detached: it ends with its cell, which the table keeps.
             _ = thread^
         except e:

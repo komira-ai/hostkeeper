@@ -378,7 +378,7 @@ struct ServiceBoot(Copyable, Equatable, Movable):
         return not (self == other)
 
 
-struct ServiceBoots(Copyable, Movable):
+struct ServiceBoots(Copyable, Movable, Sized):
     """The services of a report, by name, in byte order (`BTreeMap<String, ServiceBoot>`)."""
 
     var _names: List[String]

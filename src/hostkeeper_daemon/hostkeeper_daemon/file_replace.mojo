@@ -21,10 +21,9 @@
 #   * `Rendered` and `Replace` are structs with a `kind` and `comptime` constants, as the other enums are.
 # =============================================================================
 
-from libc.file_calls import fchmod
 from libc.path_calls import FileKind, FileStat
 
-from hostkeeper_steps._sys import IoError, chmod, fsync_dir, join, lstat, read_file, rename, unlink_if_there
+from hostkeeper_steps._sys import IoError, _fchmod, chmod, fsync_dir, join, lstat, read_file, rename, unlink_if_there
 
 from hostkeeper_daemon._sys import create_new_private, getpid, mkdir_mode, stat_follow, sync_fd, write_all_fd
 
@@ -133,10 +132,7 @@ def _make_dirs(path: String) raises IoError:
 def _write_new(path: String, bytes: Span[UInt8, _]) raises IoError:
     """Makes the file `path`, which must not exist, at mode 0644, writes `bytes` to it and flushes it."""
     var fd = create_new_private(path)
-    try:
-        fchmod(fd.raw(), FILE_MODE)
-    except e:
-        raise IoError.os(Int(e.code))
+    _fchmod(fd, FILE_MODE)
     write_all_fd(fd, bytes)
     sync_fd(fd)
 
@@ -153,33 +149,30 @@ def _same(a: List[UInt8], b: Span[UInt8, _]) -> Bool:
 def replace(target: String, bytes: Span[UInt8, _], owner: UInt32, temporary: String) raises Replace -> Rendered:
     """Makes `target` hold `bytes`, owned by `owner` with mode 0644, through a temporary file in its directory named after
     `temporary` and the process (`.<temporary>.<pid>.tmp`); see the file header."""
-    var found: Optional[FileStat]
+    var done: Optional[Rendered]
     try:
-        found = lstat(target)
+        done = _replace(target, bytes, owner, temporary)
     except e:
         raise Replace.io(e)
+    if not done:
+        raise Replace.not_a_file()
+    return done.value().copy()
+
+
+def _replace(target: String, bytes: Span[UInt8, _], owner: UInt32, temporary: String) raises IoError -> Optional[Rendered]:
+    """`replace`, a filesystem failure being the error and something that is not a file at `target` the answer `None`."""
+    var found = lstat(target)
     if found:
         var meta = found.value()
         if meta.kind != FileKind.REGULAR:
-            raise Replace.not_a_file()
+            return None
         if meta.uid == owner and meta.mode == FILE_MODE:
-            var current: List[UInt8]
-            try:
-                current = read_file(target)
-            except e:
-                raise Replace.io(e)
-            if _same(current, bytes):
-                return Rendered(Rendered.UNCHANGED)
+            if _same(read_file(target), bytes):
+                return Optional[Rendered](Rendered(Rendered.UNCHANGED))
     var parent = _parent(target)
-    try:
-        _make_dirs(parent)
-    except e:
-        raise Replace.io(e)
+    _make_dirs(parent)
     var path = join(parent, "." + temporary + "." + String(getpid()) + ".tmp")
-    try:
-        _ = unlink_if_there(path)
-    except e:
-        raise Replace.io(e)
+    _ = unlink_if_there(path)
     try:
         _write_new(path, bytes)
         rename(path, target)
@@ -188,9 +181,6 @@ def replace(target: String, bytes: Span[UInt8, _], owner: UInt32, temporary: Str
             _ = unlink_if_there(path)
         except:
             pass
-        raise Replace.io(e)
-    try:
-        fsync_dir(parent)
-    except e:
-        raise Replace.io(e)
-    return Rendered(Rendered.WRITTEN)
+        raise e.copy()
+    fsync_dir(parent)
+    return Optional[Rendered](Rendered(Rendered.WRITTEN))

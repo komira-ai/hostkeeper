@@ -19,6 +19,8 @@
 #   * `Apt` (the `&dyn Backend` of `adopt`) is `Backend(Backend.APT)`; the `accept` closure is `AtVersion` (a `Accept`).
 #   * The two `Class` types are kept apart by an alias: the installer's `InstallClass` is mapped to the hook's `Class`.
 #   * `Path::is_dir` is `stat_follow` and a directory kind; any error reads as "not a directory".
+#   * `adopt` is `adopt_service` of the name `SELF_SERVICE`: the name is an argument so that the refusal of a name that is not a
+#     service name (which the one constant never meets) is run by a test.
 # =============================================================================
 
 from libc.path_calls import FileKind
@@ -220,6 +222,12 @@ def adopt[P: DaemonPorts](ctx: Ctx[P]) raises OwnPackageError -> Optional[String
     """The adoption of hostkeeper's own package at the start: the version adopted, none when there is nothing to adopt (the host
     does not announce `apt`, hostkeeper's installer is recorded, a version of hostkeeper is in the packages directory, or the package
     is not installed whole at the version that runs)."""
+    return adopt_service(ctx, String(SELF_SERVICE))
+
+
+def adopt_service[P: DaemonPorts](ctx: Ctx[P], name: String) raises OwnPackageError -> Optional[String]:
+    """`adopt` for the service `name`, which is hostkeeper's own (`SELF_SERVICE`) at every call of the daemon: the name is an
+    argument so that a name that is not a service name, which `adopt` cannot meet, is refused as an error."""
     var announces_apt = False
     var announced = ctx.installers()
     for i in range(len(announced)):
@@ -232,14 +240,14 @@ def adopt[P: DaemonPorts](ctx: Ctx[P]) raises OwnPackageError -> Optional[String
         record = ctx.placer().store().load()
     except e:
         raise OwnPackageError(String(e))
-    if record.installer_of(SELF_SERVICE):
+    if record.installer_of(name):
         return Optional[String]()
     var service: ServiceName
     try:
-        service = ServiceName.parse(SELF_SERVICE)
+        service = ServiceName.parse(name)
     except e:
         raise OwnPackageError(String(e))
-    var packaged = join(ctx.dirs.packages, SELF_SERVICE)
+    var packaged = join(ctx.dirs.packages, name)
     var held: Bool
     try:
         held = has_version(packaged)

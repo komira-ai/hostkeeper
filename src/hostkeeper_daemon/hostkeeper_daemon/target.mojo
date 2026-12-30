@@ -113,15 +113,20 @@ def _create_new(path: String) raises IoError -> OwnedFd:
         raise IoError.os(Int(e.code))
 
 
+def set_read_only(fd: Int32) raises IoError:
+    """Sets the mode of the file open as `fd` to 0400, whatever the umask; a descriptor that is not open is `EBADF`."""
+    try:
+        fchmod(fd, _FILE_MODE)
+    except e:
+        raise IoError.os(Int(e.code))
+
+
 def _write_new(path: String, bytes: Span[UInt8, _]) raises IoError:
     """Writes `bytes` to the new file `path`, mode 0400 whatever the umask, and syncs it."""
     var fd = _create_new(path)
     if len(bytes) > 0:
         write_all_fd(fd, bytes)
-    try:
-        fchmod(fd.raw(), _FILE_MODE)
-    except e:
-        raise IoError.os(Int(e.code))
+    set_read_only(fd.raw())
     sync_fd(fd)
 
 
@@ -143,6 +148,24 @@ def _too_large() -> TargetError:
     return TargetError.invalid("it is larger than " + String(MAX_TARGET_BYTES) + " bytes")
 
 
+def read_failed(e: IoError) raises TargetError -> Optional[Target]:
+    """What a failure to read `target.json` that was there a moment ago comes to: a file that went away meanwhile is no entry
+    (`None`), text that is not UTF-8 is `INVALID`, any other failure is `IO`."""
+    if e.kind == IoError.NOT_FOUND:
+        return None
+    if e.kind == IoError.INVALID_DATA and e.errno == 0:
+        raise TargetError.invalid(e.message)
+    raise TargetError.io(e)
+
+
+def entry_of_text(text: String) raises TargetError -> Target:
+    """The entry the text of a `target.json` holds: `INVALID` when it is longer than `MAX_TARGET_BYTES` (checked again from the
+    bytes read, as the size seen before the read can be stale) or not the JSON of an entry."""
+    if text.byte_length() > MAX_TARGET_BYTES:
+        raise _too_large()
+    return from_json(text)
+
+
 def read(dir: String) raises TargetError -> Optional[Target]:
     """The entry the version directory `dir` was staged for; none when it has no `target.json` (a `hostkeeper-archive`
     version an earlier daemon left). A file larger than `MAX_TARGET_BYTES` or not the JSON of an entry is `INVALID`; any
@@ -161,11 +184,5 @@ def read(dir: String) raises TargetError -> Optional[Target]:
     try:
         text = read_text(path)
     except e:
-        if e.kind == IoError.NOT_FOUND:
-            return None
-        if e.kind == IoError.INVALID_DATA and e.errno == 0:
-            raise TargetError.invalid(e.message)
-        raise TargetError.io(e)
-    if text.byte_length() > MAX_TARGET_BYTES:
-        raise _too_large()
-    return Optional[Target](from_json(text))
+        return read_failed(e)
+    return Optional[Target](entry_of_text(text))

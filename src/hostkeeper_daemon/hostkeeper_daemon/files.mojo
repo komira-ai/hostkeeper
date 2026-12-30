@@ -81,10 +81,8 @@ def _create_all(path: String, mode: Int) raises IoError:
     try:
         _ = mkdir_mode(path, mode)
     except e:
-        if e.kind != IoError.NOT_FOUND:
-            raise e.copy()
         var cut = path.rfind("/")
-        if cut <= 0:
+        if e.kind != IoError.NOT_FOUND or cut <= 0:
             raise e.copy()
         _create_all(String(path[byte=:cut]), mode)
         _ = mkdir_mode(path, mode)

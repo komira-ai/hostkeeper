@@ -123,6 +123,13 @@ struct Slot[T: Copyable & Deinitable & Movable](Copyable, Movable):
             raise Error("the job has not ended")
         return value.take()
 
+    def peek(self) -> Optional[Self.T]:
+        """A copy of the value the job returned; none while it runs, and none for a job that raised."""
+        self._state[].lock.lock()
+        var value = self._state[].value.copy()
+        self._state[].lock.unlock()
+        return value^
+
     def error(self) -> Optional[String]:
         """The error the job raised, if it did."""
         self._state[].lock.lock()
@@ -148,10 +155,8 @@ struct Spawned[T: Copyable & Deinitable & Movable & Writable](Party, Copyable, M
         var error = self._slot.error()
         if error:
             return Optional[String](self._name + " raised " + error.value())
-        try:
-            return Optional[String](self._name + " returned " + String(self._slot.take()))
-        except e:
-            return Optional[String](self._name + " raised " + String(e))
+        var value = self._slot.peek()
+        return Optional[String](self._name + " returned " + String(value.value()))
 
     def result(self) raises -> Self.T:
         """Waits (polling) until the job has ended, and gives its value; raises what the job raised."""

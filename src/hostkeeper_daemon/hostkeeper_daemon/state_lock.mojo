@@ -17,6 +17,8 @@
 #     leading zeros.
 #   * `try_hold` is the helper the Rust tests call `lock()`: it takes the lock without writing a pid.
 #   * Rust's `file.try_lock()` error for a lock held is `ErrorKind::WouldBlock`, text `operation would block`.
+#   * The two calls of the lock that a host cannot be made to fail (the `flock` and the write of the pid) are the static methods of
+#     `LockCalls`, so a test can refuse them: `lock_state_dir` is `lock_state_dir_over[SystemLock]`.
 # =============================================================================
 
 from libc.owned_fd import OwnedFd
@@ -27,6 +29,32 @@ from hostkeeper_daemon._sys import getpid, open_state_lock, try_lock_exclusive, 
 from hostkeeper_daemon.files import make_private
 from hostkeeper_daemon.settings import LOCK_FILE
 from hostkeeper_daemon.start_error import StartError
+
+
+trait LockCalls:
+    """The two calls of taking the lock that are not about a path: the `flock` and the write of the pid."""
+
+    @staticmethod
+    def try_lock(fd: OwnedFd) raises IoError -> Bool:
+        """Takes the exclusive lock of `fd` without waiting: `False` when another open file holds it."""
+        ...
+
+    @staticmethod
+    def write_pid(fd: OwnedFd, pid: Int) raises IoError:
+        """Writes `pid` in the file of `fd`."""
+        ...
+
+
+struct SystemLock(LockCalls):
+    """The calls the daemon makes: the host's `flock(2)` and a write to the file."""
+
+    @staticmethod
+    def try_lock(fd: OwnedFd) raises IoError -> Bool:
+        return try_lock_exclusive(fd)
+
+    @staticmethod
+    def write_pid(fd: OwnedFd, pid: Int) raises IoError:
+        write_pid(fd, pid)
 
 
 struct StateLock(Movable):
@@ -48,6 +76,11 @@ struct StateLock(Movable):
 
 def lock_state_dir(state_dir: String) raises StartError -> StateLock:
     """Takes the exclusive lock of the state directory, made private when it is missing, and writes this process's pid in its file."""
+    return lock_state_dir_over[SystemLock](state_dir)
+
+
+def lock_state_dir_over[C: LockCalls](state_dir: String) raises StartError -> StateLock:
+    """`lock_state_dir` over the calls `C` makes for the `flock` and for the pid."""
     try:
         make_private(state_dir)
     except e:
@@ -60,13 +93,13 @@ def lock_state_dir(state_dir: String) raises StartError -> StateLock:
         raise StartError.io(path, e)
     var taken: Bool
     try:
-        taken = try_lock_exclusive(fd)
+        taken = C.try_lock(fd)
     except e:
         raise StartError.locked(path, e)
     if not taken:
         raise StartError.locked(path, IoError.own(IoError.OTHER, "operation would block"))
     try:
-        write_pid(fd, getpid())
+        C.write_pid(fd, getpid())
     except e:
         raise StartError.io(path, e)
     return StateLock(fd^)

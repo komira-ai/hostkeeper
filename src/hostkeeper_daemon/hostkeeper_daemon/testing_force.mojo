@@ -129,12 +129,9 @@ def _links_below(root: String, dir: String, mut out: List[String]) raises:
     for i in range(len(names)):
         var path = join(dir, names[i])
         var found = lstat(path)
-        if not found:
-            continue
-        var kind = found.value().kind
-        if kind == FileKind.DIRECTORY:
+        if found and found.value().kind == FileKind.DIRECTORY:
             _links_below(root, path, out)
-        elif kind == FileKind.SYMLINK:
+        elif found and found.value().kind == FileKind.SYMLINK:
             out.append(String(path[byte = root.byte_length() + 1 :]) + " -> " + readlink(path))
 
 

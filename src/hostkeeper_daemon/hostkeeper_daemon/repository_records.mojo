@@ -134,8 +134,7 @@ struct PlacedRecords[F: Fs, U: UnitControl](Records, Copyable, Movable):
         _ = lock^
 
     def holder(self, package: String, service: ServiceName) raises RecordError -> Optional[ServiceName]:
-        """The service other than `service` whose entry names `package`, the first by name; a name that is no service name is
-        passed over."""
+        """The service other than `service` whose entry names `package`, the first by name."""
         var placed = self._load()
         for name in placed.installed_services():
             if name == service.as_str():
@@ -143,10 +142,8 @@ struct PlacedRecords[F: Fs, U: UnitControl](Records, Copyable, Movable):
             var entry = placed.installed_entry(name)
             if not entry or not entry.value().package or entry.value().package.value() != package:
                 continue
-            try:
-                return Optional[ServiceName](ServiceName.parse(name))
-            except:
-                continue
+            # `placed.json` was read by `_load`, which refuses a name that is no service name.
+            return Optional[ServiceName](ServiceName(_checked=name))
         return None
 
     def unpend(self, service: ServiceName) raises RecordError -> Bool:

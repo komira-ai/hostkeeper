@@ -215,19 +215,15 @@ comptime _ROOT_OTHER = 2
 
 def _kind_of(root: String) raises IoError -> Int:
     """What `root` is for `prune`: absent, a directory (or a link, which a listing follows), or something that is not
-    one (a file, which `fs::read_dir` refuses with ENOTDIR)."""
-    try:
-        var found = lstat(root)
-        if not found:
-            return _ROOT_ABSENT
-        var kind = found.value().kind
-        if kind == FileKind.DIRECTORY or kind == FileKind.SYMLINK:
-            return _ROOT_DIR
-        return _ROOT_OTHER
-    except e:
-        if e.kind == IoError.NOT_FOUND:
-            return _ROOT_ABSENT
-        raise e^
+    one (a file, which `fs::read_dir` refuses with ENOTDIR). `lstat` answers a missing path as none, so an error here is one
+    that is not a missing path (a parent that is a file, a directory that cannot be searched) and is the caller's."""
+    var found = lstat(root)
+    if not found:
+        return _ROOT_ABSENT
+    var kind = found.value().kind
+    if kind == FileKind.DIRECTORY or kind == FileKind.SYMLINK:
+        return _ROOT_DIR
+    return _ROOT_OTHER
 
 
 def prune(root: String, entries: List[RepositoryEntry]) raises IoError:

@@ -254,6 +254,14 @@ def fill_sealed[
         raise Reply.refused(Refusal.RELEASE_UNREADABLE, String(e))
 
 
+def pin_digest(pin: String) raises Reply -> Sha256Hex:
+    """The order's pin as the SHA-256 the seal records; a pin that is none is `order_invalid`."""
+    var digest = Sha256Hex.parse(pin)
+    if not digest:
+        raise Reply.refused(Refusal.ORDER_INVALID, "the entry's digest is no SHA-256")
+    return digest.take()
+
+
 def stage_with[
     P: DaemonPorts, F: FetchFailed
 ](
@@ -272,14 +280,12 @@ def stage_with[
         order = order_of(parts, service, version, entry)
     except failure:
         raise stage_failed(parts, service, failure)
-    var digest = Sha256Hex.parse(order.pin)
-    if not digest:
-        raise Reply.refused(Refusal.ORDER_INVALID, "the entry's digest is no SHA-256")
+    var digest = pin_digest(order.pin)
     return fill_sealed(
         parts,
         service,
         version,
-        digest.value(),
+        digest,
         entry,
         InstallerFill[P](parts.copy(), service.copy(), order^),
         fetch_failed,

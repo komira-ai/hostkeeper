@@ -44,19 +44,29 @@ def systemd_vars() -> SystemdVars:
     return SystemdVars(_env(NOTIFY_SOCKET), _env(WATCHDOG_USEC))
 
 
-def host_exe() -> String:
-    """The image of this process: the real path of `/proc/self/exe`, empty when it cannot be read."""
+def image_of(link: String) -> String:
+    """The real path `link` (a link to a process image) leads to, empty when it cannot be read (`unwrap_or_default`)."""
     try:
-        return real_path("/proc/self/exe")
+        return real_path(link)
     except:
         return String()
+
+
+def host_exe() -> String:
+    """The image of this process: the real path of `/proc/self/exe`, empty when it cannot be read."""
+    return image_of("/proc/self/exe")
+
+
+def process_args() -> List[String]:
+    """The arguments of this process, its program's name first."""
+    var process = argv()
+    var args = List[String]()
+    for i in range(len(process)):
+        args.append(String(process[i]))
+    return args^
 
 
 def host_main() -> UInt8:
     """The entry point of the `hostkeeper` binary: `run_from` with the process's own arguments and image, the paths a package
     installs the binary at, what systemd set, the process's own exec and its standard output and error."""
-    var process = argv()
-    var args = List[String]()
-    for i in range(len(process)):
-        args.append(String(process[i]))
-    return run_from(args, host_exe(), packaged_binaries(), systemd_vars(), RealExec(), Streams.process())
+    return run_from(process_args(), host_exe(), packaged_binaries(), systemd_vars(), RealExec(), Streams.process())

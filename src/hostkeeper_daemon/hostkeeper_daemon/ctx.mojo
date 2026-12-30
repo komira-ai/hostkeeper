@@ -190,6 +190,8 @@ struct Ctx[P: DaemonPorts](Copyable, Movable):
     var stores: StoreSeam
     var _keep_versions: UInt64
     var _poll_secs: Optional[UInt64]
+    var _deadman_thread: String
+    """The name a dead-man's thread runs under (`_DEADMAN_THREAD`, but for a test that makes the thread fail to start)."""
     var _stop: StopFlag
     """Ends the dead-men; set when the last copy of the `Daemon` is gone."""
     var _repaired: Repaired
@@ -202,6 +204,7 @@ struct Ctx[P: DaemonPorts](Copyable, Movable):
         self.dirs = dirs.copy()
         self.own_version = own_version
         self._poll_secs = ports.deadman_port()
+        self._deadman_thread = String(_DEADMAN_THREAD)
         self.ports = ports^
         self.locks = ServiceLocks()
         self.step_lock = StepLock()
@@ -231,6 +234,12 @@ struct Ctx[P: DaemonPorts](Copyable, Movable):
     def with_alerts(var self, var sink: AlertSink) -> Self:
         """The same context, its alerts sent to `sink` in place of standard error."""
         self.alerts = sink^
+        return self^
+
+    def with_deadman_thread_name(var self, var name: String) -> Self:
+        """The same context, its dead-men's threads started under `name`: the seam of the test that makes a thread fail to start
+        (a name past the length a thread may have)."""
+        self._deadman_thread = name^
         return self^
 
     def stop_flag(self) -> StopFlag:
@@ -420,7 +429,7 @@ struct Ctx[P: DaemonPorts](Copyable, Movable):
         var lane = _DeadManLane[Self.P.Launcher, Self.P.Clock](man^, self._stop, self._poll_secs.value())
         try:
             var thread = NamedThread[_DeadManLane[Self.P.Launcher, Self.P.Clock]](
-                String(_DEADMAN_THREAD), lane^
+                self._deadman_thread.copy(), lane^
             )
             _ = thread^
         except e:

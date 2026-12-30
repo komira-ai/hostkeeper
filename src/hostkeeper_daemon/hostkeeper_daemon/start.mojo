@@ -179,12 +179,18 @@ def activate_own_package_at_start[P: DaemonPorts](daemon: Daemon[P], mut report:
     thread of its own, until it ends or the daemon is gone. The start goes on either way."""
     report.own_activate = activate_own_package(daemon.ctx)
     if report.own_activate and report.own_activate.value().kind == OwnActivate.DEFERRED:
-        try:
-            var thread = NamedThread[_RetryOwnActivate[P]](String(_RETRY_THREAD), _RetryOwnActivate[P](daemon.ctx.copy()))
-            # Detached: it ends once the `activate` ended, or at its next try after the daemon is gone.
-            _ = thread^
-        except error:
-            daemon.ctx.log("the retry of the activate of hostkeeper's own package could not start: " + String(error))
+        start_retry_thread(daemon.ctx, String(_RETRY_THREAD))
+
+
+def start_retry_thread[P: DaemonPorts](ctx: Ctx[P], thread_name: String):
+    """Starts the thread named `thread_name` that tries the `activate` of hostkeeper's own package again (`retry_own_activate`). A
+    thread that cannot start is a line in the log (the Rust `thread::spawn` has no such case), and the start goes on."""
+    try:
+        var thread = NamedThread[_RetryOwnActivate[P]](thread_name, _RetryOwnActivate[P](ctx.copy()))
+        # Detached: it ends once the `activate` ended, or at its next try after the daemon is gone.
+        _ = thread^
+    except error:
+        ctx.log("the retry of the activate of hostkeeper's own package could not start: " + String(error))
 
 
 def retry_own_activate[P: DaemonPorts](ctx: Ctx[P]):

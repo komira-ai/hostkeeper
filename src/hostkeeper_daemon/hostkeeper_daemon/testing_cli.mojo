@@ -193,7 +193,7 @@ struct RecordedExec(PackagedExec, Copyable, Movable):
         return out^
 
 
-def _arguments_in(path: String) raises -> List[String]:
+def arguments_in(path: String) raises -> List[String]:
     """The arguments of the `ExecStart=` line of the unit at `path`: its words after the program and the subcommand `daemon`."""
     var unit = read_text(path)
     for text in unit.splitlines():
@@ -211,12 +211,12 @@ def _arguments_in(path: String) raises -> List[String]:
 
 def package_arguments() raises -> List[String]:
     """The arguments of the package unit."""
-    return _arguments_in(_PACKAGE_UNIT)
+    return arguments_in(_PACKAGE_UNIT)
 
 
 def bootstrap_arguments() raises -> List[String]:
     """The arguments of the bootstrap unit, which starts the packaged binary."""
-    return _arguments_in(_BOOTSTRAP_UNIT)
+    return arguments_in(_BOOTSTRAP_UNIT)
 
 
 def readme_states(text: String) raises -> Bool:

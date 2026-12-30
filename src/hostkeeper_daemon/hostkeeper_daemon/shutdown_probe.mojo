@@ -227,15 +227,23 @@ struct Systemd[R: CommandRunner](ShutdownProbe, Copyable, Movable):
 
     var systemctl: Self.R
     """What runs `systemctl`."""
+    var program: String
+    """The program the runner is asked to run: `SYSTEMCTL` unless a test names a script of its own (`on_program`)."""
 
     def __init__(out self, var systemctl: Self.R):
         """The probe over `systemctl`: the runner `is_system_running()` and `list_jobs()` are given to."""
         self.systemctl = systemctl^
+        self.program = String(SYSTEMCTL)
+
+    def on_program(var self, program: String) -> Self:
+        """This probe asking `program` where it asks `SYSTEMCTL`: how a test runs the probe over a script, not the host's systemd."""
+        self.program = program.copy()
+        return self^
 
     def printed(self, args: List[String]) raises ProbeText -> String:
         """What `systemctl` printed to standard output for `args` (lossy UTF-8), its exit status unread."""
         var argv = List[String]()
-        argv.append(SYSTEMCTL)
+        argv.append(self.program.copy())
         argv.extend(args.copy())
         var joined = String()
         for i in range(len(args)):

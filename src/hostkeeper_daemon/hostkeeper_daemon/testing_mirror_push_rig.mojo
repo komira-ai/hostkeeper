@@ -68,6 +68,11 @@ def keyring(seed: UInt8) raises -> Key:
     bytes.append(UInt8(0))
     bytes.append(UInt8(len(body)))
     bytes.extend(body^)
+    return key_of(bytes^)
+
+
+def key_of(var bytes: List[UInt8]) raises -> Key:
+    """The key of the binary keyring `bytes`, with its fingerprint; a keyring the loader's parser refuses is an error of the test."""
     try:
         var found = keyring_keys(bytes)
         return Key(bytes^, found[0].fingerprint)
@@ -122,6 +127,15 @@ def komira(generation: UInt64, seed: UInt8) raises -> PushedSet:
     return set_of(generation, entries^)
 
 
+def sink_over(ports: RepositoryPorts, log: Notes) raises -> RepositoryPush[AlertSink]:
+    """The push over `ports`, writing to `log`; ports with no repository directory (a host that is not managed) are an error of the
+    test."""
+    var made = RepositoryPush[AlertSink].new(ports, Announcement(), AlertSink.into(log))
+    if not made:
+        raise Error("a managed host has a sink")
+    return made.take()
+
+
 struct Rig(Movable):
     """A managed host in a scratch directory, owned by the test's own user as the loader's rule asks, with no real `/etc`."""
 
@@ -169,10 +183,8 @@ struct Rig(Movable):
             Managed(live, owner, Optional[Installer](Installer.APT))
         )
         var log = Notes()
-        var made = RepositoryPush[AlertSink].new(ports, Announcement(), AlertSink.into(log))
-        if not made:
-            raise Error("a managed host has a sink")
-        return Self(scratch^, base, live, ports^, log^, made.take())
+        var made = sink_over(ports, log)
+        return Self(scratch^, base, live, ports^, log^, made^)
 
     def push_over(self, ports: RepositoryPorts) -> Optional[RepositoryPush[AlertSink]]:
         """A push over `ports`, writing to this rig's log; none when `ports` has no repository directory."""

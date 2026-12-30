@@ -28,6 +28,7 @@
 #   * `Result<X, Refused>` is `raises Refused -> X`; `Result<(), LaunchError>` is `raises LaunchError`.
 #   * `ctx.launcher` and `ctx.clock` are `ctx.ports.launcher_port()` and `ctx.ports.clock_port()`.
 #   * The runner is an `ArcPointer` handle (`Ctx.made_runner`), reached with `[]`.
+#   * `reply_of` is the end of `run`, apart so that a test gives it a record the abort cannot leave in one call.
 #   * `Aborted.__eq__` is written out: an `Optional[String]` and a `Record` are compared field by field.
 # =============================================================================
 
@@ -77,14 +78,19 @@ def run[P: DaemonPorts](ctx: Ctx[P], service: ServiceName) -> Reply:
     """The coordinator's `abort`: the update's verdict, from the record the abort left. A record still unfinished (the runner
     stopped for another reason before it looked again) is `Running`: a second abort ends it."""
     try:
-        var aborted = abort(ctx, service)
-        var finished = finished_of(aborted.record)
-        if not finished:
-            return Reply.running()
-        ref ended = finished.value()
-        return Reply.finished(ended.verdict.copy(), ended.reason.copy(), False)
+        return reply_of(abort(ctx, service))
     except refused:
         return Reply.of_refused(refused)
+
+
+def reply_of(aborted: Aborted) -> Reply:
+    """The answer of the order for an abort that ended as `aborted`: the verdict of its record, or `Running` for a record that is
+    not finished."""
+    var finished = finished_of(aborted.record)
+    if not finished:
+        return Reply.running()
+    ref ended = finished.value()
+    return Reply.finished(ended.verdict.copy(), ended.reason.copy(), False)
 
 
 def abort[P: DaemonPorts](ctx: Ctx[P], service: ServiceName) raises Refused -> Aborted:

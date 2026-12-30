@@ -174,12 +174,9 @@ def _scalar(value: TomlValue) raises TomlError -> Optional[Scalar]:
     return Optional[Scalar]()
 
 
-def _whole(params: Params, key: String) -> Bool:
-    """Whether the value under `key` is a whole number that is not negative (`Params::get_u64`)."""
-    var value = params.get(key)
-    if not value:
-        return False
-    var number = value.value().as_integer()
+def _whole(value: Scalar) -> Bool:
+    """Whether `value` is a whole number that is not negative (`Params::get_u64`)."""
+    var number = value.as_integer()
     return Bool(number) and number.value() >= 0
 
 
@@ -212,9 +209,11 @@ def _read_params(path: String) raises String -> Params:
         if not scalars[i]:
             raise String("params key " + debug_str(keys[i]) + " is not a scalar (a dotted key must be quoted)")
         params.insert(keys[i], scalars[i].value())
-    if params.get(PROMOTION_CEILING_KEY) and not _whole(params, String(PROMOTION_CEILING_KEY)):
+    var ceiling = params.get(PROMOTION_CEILING_KEY)
+    if ceiling and not _whole(ceiling.value()):
         raise String(PROMOTION_CEILING_KEY) + " must be a whole number of seconds, not negative"
-    if params.get(DRAIN_DEADLINE_KEY) and not _whole(params, String(DRAIN_DEADLINE_KEY)):
+    var deadline = params.get(DRAIN_DEADLINE_KEY)
+    if deadline and not _whole(deadline.value()):
         raise String(DRAIN_DEADLINE_KEY) + " must be a whole number of seconds since the Unix epoch, not negative"
     var after_force = params.get(AFTER_FORCE_KEY)
     if after_force and not after_force.value().as_bool():

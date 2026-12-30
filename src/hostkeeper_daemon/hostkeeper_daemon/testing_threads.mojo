@@ -130,34 +130,34 @@ struct _JobRun[B: Job](ThreadBody, Movable):
             self.slot.fail(String(e))
 
 
-def spawn_order[P: DaemonPorts](daemon: Daemon[P], order: Order) -> Spawned[Reply]:
-    """Runs `daemon.order(order)` on a thread of its own; the `Spawned` is over (`the order returned <reply>`) once it answered."""
-    var slot = Slot[Reply]()
+def start_detached[B: ThreadBody & Movable, T: Copyable & Deinitable & Movable](
+    thread_name: String, var body: B, slot: Slot[T]
+):
+    """Runs `body` on a detached thread named `thread_name`; a thread that cannot start (a name of more than 15 bytes is refused)
+    fails `slot` with `could not start: {error}`, so the test that waits on it reads the failure."""
     try:
-        var thread = NamedThread[OrderRun[P]](String(_ORDER_THREAD), OrderRun[P](daemon.copy(), order.copy(), slot))
+        var thread = NamedThread[B](thread_name, body^)
         _ = thread^
     except e:
         slot.fail("could not start: " + String(e))
+
+
+def spawn_order[P: DaemonPorts](daemon: Daemon[P], order: Order) -> Spawned[Reply]:
+    """Runs `daemon.order(order)` on a thread of its own; the `Spawned` is over (`the order returned <reply>`) once it answered."""
+    var slot = Slot[Reply]()
+    start_detached(String(_ORDER_THREAD), OrderRun[P](daemon.copy(), order.copy(), slot), slot)
     return Spawned[Reply](slot, "the order")
 
 
 def spawn_abort[P: DaemonPorts](daemon: Daemon[P], service: ServiceName) -> Spawned[AbortResult]:
     """Runs `daemon.abort(service)` on a thread of its own; the `Spawned` is over (`the abort returned Ok(..)` or `Err(..)`) once it answered."""
     var slot = Slot[AbortResult]()
-    try:
-        var thread = NamedThread[AbortRun[P]](String(_ABORT_THREAD), AbortRun[P](daemon.copy(), service.copy(), slot))
-        _ = thread^
-    except e:
-        slot.fail("could not start: " + String(e))
+    start_detached(String(_ABORT_THREAD), AbortRun[P](daemon.copy(), service.copy(), slot), slot)
     return Spawned[AbortResult](slot, "the abort")
 
 
 def spawn_job[B: Job](var body: B, name: String) -> Spawned[String]:
     """Runs `body` on a thread of its own; the `Spawned` is over as `{name} returned {describe}` or `{name} raised {error}`."""
     var slot = Slot[String]()
-    try:
-        var thread = NamedThread[_JobRun[B]](String(_JOB_THREAD), _JobRun[B](body^, slot))
-        _ = thread^
-    except e:
-        slot.fail("could not start: " + String(e))
+    start_detached(String(_JOB_THREAD), _JobRun[B](body^, slot), slot)
     return Spawned[String](slot, name)

@@ -68,9 +68,6 @@ def write_file(path: String, bytes: Span[UInt8, _], mode: Int) raises IoError:
     var fd: OwnedFd
     try:
         fd = openat(at_cwd(), path, OpenFlags.WRITE_ONLY | OpenFlags.CREATE | OpenFlags.EXCLUSIVE, mode)
-    except e:
-        raise IoError.os(Int(e.code))
-    try:
         fchmod(fd.raw(), mode)
     except e:
         raise IoError.os(Int(e.code))
@@ -93,6 +90,16 @@ def _parent_of(path: String) -> Optional[String]:
     return Optional[String](String(trimmed[byte=:cut]))
 
 
+def _undo(steps: List[String]):
+    """Renames, in order, each `steps[2k]` to `steps[2k + 1]`, as far as it can: the first rename that fails ends the undo, and its
+    error is dropped (the error of the exchange step that made the undo needed is the one returned)."""
+    try:
+        for i in range(0, len(steps), 2):
+            rename(steps[i], steps[i + 1])
+    except:
+        pass
+
+
 def exchange(a: String, b: String) raises IoError:
     """Puts `a` where `b` is and `b` where `a` is (both must exist), through the name `<b>.exchange`: `b` moves there, `a`
     moves to `b`, and what was at `<b>.exchange` moves to `a`. Not atomic: `b` is absent between the first and second
@@ -106,19 +113,20 @@ def exchange(a: String, b: String) raises IoError:
     try:
         rename(a, b)
     except e:
-        try:
-            rename(parked, b)
-        except:
-            pass
+        var steps = List[String]()
+        steps.append(parked)
+        steps.append(b)
+        _undo(steps)
         raise e.copy()
     try:
         rename(parked, a)
     except e:
-        try:
-            rename(b, a)
-            rename(parked, b)
-        except:
-            pass
+        var steps = List[String]()
+        steps.append(b)
+        steps.append(a)
+        steps.append(parked)
+        steps.append(b)
+        _undo(steps)
         raise e.copy()
 
 

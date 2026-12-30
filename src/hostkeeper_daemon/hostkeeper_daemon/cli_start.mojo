@@ -34,7 +34,7 @@ from hostkeeper_daemon.handover import ProcessExec, at_daemon_start
 from hostkeeper_daemon.host_files import HostFiles
 from hostkeeper_daemon.host_ports import host_parts
 from hostkeeper_daemon.layout import ensure_state_dirs
-from hostkeeper_daemon.local import PortsMaker
+from hostkeeper_daemon.local import PortsMaker, own_version_of
 from hostkeeper_daemon.notify import ReadyNotifier
 from hostkeeper_daemon.observer import SHOW_OUTPUT_CAP
 from hostkeeper_daemon.platform import HostPlatform, PlatformKind, check_supported
@@ -46,7 +46,7 @@ from hostkeeper_daemon.settings import Settings
 from hostkeeper_daemon.stamp import VERSION
 from hostkeeper_daemon.start import Started, load_config, startup_notifying
 from hostkeeper_daemon.start_error import StartError
-from hostkeeper_daemon.terminate import sigterm
+from hostkeeper_daemon.terminate import Terminated, sigterm
 
 
 struct SystemdDaemonHost(PortsMaker, Copyable, Movable):
@@ -118,12 +118,31 @@ def serve_platform[
     maker: M,
     notifier: HostNotifier,
     watchdog: HostWatchdog,
+    until: Optional[Terminated] = None,
 ) raises StartError:
     """Starts the daemon on the ports of `maker` and serves it until it is asked to exit for its own update (it returns) or is
-    sent SIGTERM (`start_and_serve`)."""
+    sent SIGTERM (`start_and_serve`). `until` is the end a test gives in place of SIGTERM: none, as in production, takes the
+    process's SIGTERM once the daemon has started."""
     var started = start_via(settings, files, own_version, maker, notifier)
-    var terminated = sigterm(AlertSink.stderr())
+    var terminated = until.value().copy() if until else sigterm(AlertSink.stderr())
     serve_until(started^, NoLoops(), terminated)
+
+
+def serve_on(
+    kind: PlatformKind,
+    settings: Settings,
+    files: HostFiles,
+    own_version: HostkeeperVersion,
+    notifier: HostNotifier,
+    watchdog: HostWatchdog,
+) raises StartError:
+    """Serves the daemon on the ports of a host of the platform `kind` (`StartError.no_adapters` for one this build has none
+    for), over the files `files`: OpenRC's ports for an OpenRC host, systemd's for a Linux one."""
+    check_supported(kind)
+    if kind == PlatformKind.OPENRC:
+        serve_platform(settings, files, own_version, OpenrcDaemonHost(), notifier, watchdog)
+    else:
+        serve_platform(settings, files, own_version, SystemdDaemonHost(), notifier, watchdog)
 
 
 def run_daemon(
@@ -138,19 +157,9 @@ def run_daemon(
     with this process's arguments, `args[1:]`, and this one never returns here), then the daemon starts and serves on the ports
     of the host's platform, returning only on an error or for its own update. `heartbeat_secs` and `scope` are the Links row's
     and the maintenance step's (H18, H22): taken, carried, and not used yet."""
-    var own_version: HostkeeperVersion
-    try:
-        own_version = HostkeeperVersion.parse(VERSION)
-    except bad:
-        raise StartError.own_version(String(bad))
+    var own_version = own_version_of(VERSION)
     var rest = List[String]()
     for i in range(1, len(args)):
         rest.append(args[i].copy())
     _ = at_daemon_start(settings.state_dir, String(own_version), ProcessExec(rest^), AlertSink.stderr())
-    var kind = HostPlatform.host().kind
-    check_supported(kind)
-    var files = HostFiles.host()
-    if kind == PlatformKind.OPENRC:
-        serve_platform(settings, files, own_version, OpenrcDaemonHost(), notifier, watchdog)
-    else:
-        serve_platform(settings, files, own_version, SystemdDaemonHost(), notifier, watchdog)
+    serve_on(HostPlatform.host().kind, settings, HostFiles.host(), own_version, notifier, watchdog)

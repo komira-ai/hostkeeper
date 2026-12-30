@@ -25,32 +25,34 @@ from hostkeeper_daemon.ctx import Ctx
 from hostkeeper_daemon.ports import DaemonPorts
 
 
+def is_native_installer(installer: Optional[String]) -> Bool:
+    """Whether the installer a record names (`installer_of`) is a native one: none for a service with no installer recorded, and a
+    name that is no installer, are not."""
+    if not installer:
+        return False
+    try:
+        return Installer.parse(installer.value()).is_native()
+    except:
+        return False
+
+
 def repair[P: DaemonPorts](ctx: Ctx[P]) -> List[String]:
     """The dangling unit links the start removed (the module's header); an empty list when there was none, or when the repair
     could not run, which is then an alert."""
     var placer = ctx.placer()
-    var services: List[String]
-    var recorded = List[Optional[String]]()
+    var native = List[String]()
     try:
         var record = placer.store().load()
-        services = record.installed_services()
+        var services = record.installed_services()
         for i in range(len(services)):
-            recorded.append(record.installer_of(services[i]))
+            if is_native_installer(record.installer_of(services[i])):
+                native.append(services[i].copy())
     except error:
         ctx.alert(
             String(ALERT_START),
             "placed.json cannot be read, so no dangling unit link is removed: " + String(error),
         )
         return List[String]()
-    var native = List[String]()
-    for i in range(len(services)):
-        if not recorded[i]:
-            continue
-        try:
-            if Installer.parse(recorded[i].value()).is_native():
-                native.append(services[i].copy())
-        except:
-            pass
     if len(native) == 0:
         return List[String]()
     try:

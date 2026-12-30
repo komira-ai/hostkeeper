@@ -40,11 +40,16 @@ def is_valid_input(commit: Optional[String]) -> Bool:
     return True
 
 
+def commit_of(text: String) -> Optional[String]:
+    """`text` as an `Optional` commit: none when it is empty (a build given no commit)."""
+    if text == "":
+        return None
+    return Optional[String](text.copy())
+
+
 def release_commit() -> Optional[String]:
     """`RELEASE_COMMIT` as an `Optional`: none when it is empty."""
-    if RELEASE_COMMIT == "":
-        return None
-    return Optional[String](String(RELEASE_COMMIT))
+    return commit_of(String(RELEASE_COMMIT))
 
 
 def commit_is_valid() -> Bool:

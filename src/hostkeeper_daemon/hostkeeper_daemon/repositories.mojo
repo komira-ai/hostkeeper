@@ -53,12 +53,16 @@ def load(dir: Optional[String], owner_uid: UInt32) raises StartError -> Reposito
 def capable(announcement: Announcement, os_root: String) -> Optional[Installer]:
     """The native repository installer the host could run once it has an entry, when the build registers it: what
     `repository_push` announces after the first set the coordinator pushes."""
-    var found = _capable_native(announcement.family, os_root)
+    return only_registered(_capable_native(announcement.family, os_root), registered())
+
+
+def only_registered(found: Optional[Installer], registered: List[Installer]) -> Optional[Installer]:
+    """`found` when the build registers it (`registered` holds it); none for no installer or one the build has no backend of."""
     if not found:
         return None
-    for installer in registered():
+    for installer in registered:
         if installer == found.value():
-            return found^
+            return found.copy()
     return None
 
 

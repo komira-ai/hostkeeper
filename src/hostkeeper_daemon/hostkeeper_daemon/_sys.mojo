@@ -21,13 +21,13 @@
 from libc.at_calls import MkdirAnswer, OpenFlags, at_cwd, mkdirat, openat
 from libc.fd_calls import FlockAnswer, FlockMode, fdatasync, flock_try, flock_unlock
 from libc.fd_write_all import write_all_fd as _komira_write_all
-from libc.file_calls import fchmod, fstat
+from libc.file_calls import fstat
 from libc.owned_fd import OwnedFd
 from libc.path_calls import FileStat
 from libc.sys_error import Errno, SysError
 from libc.unix_datagram import UnixAddress, unix_datagram_send
 
-from hostkeeper_steps._sys import IoError, fsync_dir, readlink, rename, sleep_micros
+from hostkeeper_steps._sys import IoError, _fchmod, fsync_dir, readlink, rename, sleep_micros
 
 comptime _SLEEP_SLICE_MS: Int = 500
 """The longest single `usleep` this module asks for: `usleep` refuses a second or more on some systems."""
@@ -118,9 +118,14 @@ def write_pid(fd: OwnedFd, pid: Int) raises IoError:
 
 def getpid() -> Int:
     """This process's id: the number the link `/proc/self` names (komira has no `getpid`, and this package makes no FFI); 0 when the link cannot be read. Linux only."""
+    return pid_named_by("/proc/self")
+
+
+def pid_named_by(link: String) -> Int:
+    """The number the link `link` leads to; 0 when the link cannot be read or leads to something that is not a number."""
     var target: String
     try:
-        target = readlink("/proc/self")
+        target = readlink(link)
     except:
         return 0
     try:
@@ -163,10 +168,7 @@ def write_atomic_gated(
     var base = dir if dir.endswith("/") else dir + "/"
     var tmp = base + name + ".tmp"
     var fd = _open(tmp, OpenFlags.WRITE_ONLY | OpenFlags.CREATE | OpenFlags.TRUNCATE, 0o600)
-    try:
-        fchmod(fd.raw(), 0o600)
-    except e:
-        raise _from_sys(e)
+    _fchmod(fd, 0o600)
     write_all_fd(fd, data)
     sync_fd(fd)
     _ = fd^
@@ -187,13 +189,17 @@ def stat_follow(path: String) raises IoError -> Optional[FileStat]:
         if e.errno == Errno.ENOENT:
             return None
         raise _from_sys(e)
-    var facts: FileStat
-    try:
-        facts = fstat(fd.raw())
-    except e:
-        raise _from_sys(e)
+    var facts = stat_fd(fd)
     _ = fd^  # held to here: the descriptor is closed only after the fstat has run on it
     return Optional[FileStat](facts^)
+
+
+def stat_fd(fd: OwnedFd) raises IoError -> FileStat:
+    """The facts of the open file `fd` (`fstat(2)`), its failure as an `IoError`."""
+    try:
+        return fstat(fd.raw())
+    except e:
+        raise _from_sys(e)
 
 
 def open_read_check(path: String) raises IoError:
