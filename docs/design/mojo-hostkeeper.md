@@ -579,8 +579,9 @@ the Rust crate generates code from (`build.rs`: `FILES` less `FROZEN`), less `ho
 staged for protoc by a `proto_srcs` in `proto_deps` and not generated. `messages_only = True`: the messages and enums,
 without the service clients, so the package needs only `proto_codec`'s closure and stays pure; the services are written
 over komira's gRPC runtime in the steps that port them. The two `maintenance.proto` files are the modules
-`agent_maintenance` and `operator_maintenance` of the flat package (`module_names`). The generated files are committed
-in `generated/hostkeeper_proto/` and held to the generator by `:hostkeeper_proto_fresh`. The heartbeat and the answer
+`agent_maintenance` and `operator_maintenance` of the flat package (`module_names`). Nothing generated is committed:
+the plugin runs in the build and the package is compiled from its output, as is `src/hostkeeper_enrollment_store`'s
+(step H10). The heartbeat and the answer
 are held to the bytes prost writes by one fixture, `crates/hostkeeper-proto/tests/fixtures/agent_wire.hex`, read by the
 Rust and the Mojo tests.
 
