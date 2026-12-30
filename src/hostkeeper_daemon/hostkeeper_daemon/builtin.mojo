@@ -131,7 +131,7 @@ struct BuiltinSteps[P: DaemonPorts](BuiltinPort, Copyable, Movable):
         if not seen.manifest:
             return exit_line(1, "release", "manifest_invalid", seen.why, Optional[UInt64]())
         var manifest = seen.manifest.take()
-        var bound_secs = UInt64.MAX if bound.is_unbounded else bound.secs
+        var bound_secs = UInt64.max if bound.is_unbounded else bound.secs
         if (
             step == Step.PREPARE
             or step == Step.CLEANUP

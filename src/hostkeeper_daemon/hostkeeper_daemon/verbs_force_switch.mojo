@@ -26,7 +26,7 @@
 #
 # Deviations from the Rust:
 #   * `run` takes the guard of the service's lock by value (`var held`): Mojo ends a guard by consuming it, and the stuck case
-#     is `held^.keep()`. A caller passes `guard^`.
+#     is `held^.keep()`. A caller passes `hold^`.
 #   * `Result<(), Stop>` is `raises Stop`; `Result<(), String>` is `raises String`. `Stop` is one struct with a `kind`.
 #   * `journal` is not generic (it needs no ports); `ForcePhase` is compared with its `>`/`>=`.
 #   * `OnDisk` (the Rust `(PathBuf, String)` of `on_disk`) is declared here, where `verbs_force_begin` and `verbs_force` import it.

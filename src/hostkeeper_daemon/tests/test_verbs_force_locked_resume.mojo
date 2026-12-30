@@ -117,12 +117,12 @@ def test_the_start_pass_does_not_resume_a_force_while_another_force_holds_the_lo
     var daemon = host.daemon()
     var rec = host.record(WEB)
     var force = rec.force.value().copy()
-    var guard = _held_by(daemon, HookedVerb.FORCE, "9.0.0")
+    var hold = _held_by(daemon, HookedVerb.FORCE, "9.0.0")
     var reply = resume(daemon.ctx, name(WEB), rec^, force^)
     assert_equal(reply, _busy("9.0.0"))
     var holder = daemon.ctx.locks.holder(name(WEB))
     assert_true(Bool(holder) and holder.value().is_force(), "the other force still holds the lock")
-    guard^.release()
+    hold^.release()
     assert_false(Bool(daemon.ctx.locks.holder(name(WEB))))
     _ = host^
 

@@ -86,7 +86,7 @@ def _record(nr: NativeRig) raises -> Record:
 def _has_line(log: List[String], first: String, second: String) -> Bool:
     """Whether a line holds both texts."""
     for i in range(len(log)):
-        if log[i].find(first) >= 0 and log[i].find(second) >= 0:
+        if log[i].find(first).or_else(-1) >= 0 and log[i].find(second).or_else(-1) >= 0:
             return True
     return False
 
@@ -239,17 +239,17 @@ def test_an_activate_whose_end_cannot_be_written_leaves_the_record_waiting() rai
 def test_the_retry_and_an_order_never_run_at_once() raises:
     var nr = _confirmed("own-locked")
     var daemon = nr.daemon_at(V2)
-    var guard = daemon.ctx.locks.take_for(name(HK), Holder.clear_halt())
+    var hold = daemon.ctx.locks.take_for(name(HK), Holder.clear_halt())
     var ended = activate_own_package(daemon.ctx)
     assert_true(Bool(ended))
     assert_true(ended.value().kind == OwnActivate.DEFERRED and ended.value().reason == "busy", String(ended.value()))
-    guard^.release()
+    hold^.release()
     assert_true(_installed_is(nr.host.installed(HK), _held(HK, selfupdate_pv(V1))))
 
     var retry = daemon.ctx.locks.take_for(name(HK), Holder.own_activate())
     var reply = daemon.order(update_order(HK, V2, d(), 2))
     assert_true(reply.refusal() == Optional(Refusal.BUSY), String(reply))
-    assert_true(reply.detail.find("the activate of its own package") >= 0, reply.detail)
+    assert_true(reply.detail.find("the activate of its own package").or_else(-1) >= 0, reply.detail)
     retry^.release()
 
 
@@ -378,7 +378,8 @@ def test_an_adoption_the_host_refuses_records_nothing() raises:
     var adopted = started.boot_report().adopted.copy()
     started^.end()
     assert_true(Bool(adopted) and Bool(adopted.value().error), "the adoption is an error")
-    assert_true(adopted.value().error.value().find("the installer lock") >= 0, adopted.value().error.value())
+    var why = adopted.value().error.value()
+    assert_true(why.find("the installer lock").or_else(-1) >= 0, why)
     assert_false(Bool(nr.installed()))
 
     var written = NativeRig.new("own-adopt-write")

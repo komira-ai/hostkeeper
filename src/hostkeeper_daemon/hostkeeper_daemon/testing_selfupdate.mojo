@@ -336,7 +336,7 @@ struct SelfRig(Copyable, Movable):
         var entry = _apt_entry(hk_manifest("0.1.0"), version, d())
         var dir = self.rig.store.add_entry(HK, version, entry, False)
         var binary = join(dir, APT_RELEASE_BINARY)
-        var cut = binary.rfind("/")
+        var cut = binary.rfind("/").or_else(-1)
         var parent = String(binary[byte=:cut])
         var leaf = String(binary[byte = cut + 1 :])
         mkdir_p(parent)
@@ -390,7 +390,7 @@ struct SelfRig(Copyable, Movable):
         var s = Self.bootstrapped(name)
         _ = s.shipped_release(String(NEW))
         var wants = s.rig.host_path(DEB_WANTS)
-        var cut = wants.rfind("/")
+        var cut = wants.rfind("/").or_else(-1)
         mkdir_p(String(wants[byte=:cut]))
         symlink(DEB_UNIT, wants)
         return s^

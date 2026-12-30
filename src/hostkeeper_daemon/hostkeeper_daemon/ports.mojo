@@ -133,7 +133,7 @@ def _open_up(dir: String):
 
 def _version_root(path: String) -> String:
     """The version directory that holds `path`: what comes before `/tree/`, else the file's own directory."""
-    var at = path.find(_TREE)
+    var at = path.find(_TREE).or_else(-1)
     if at >= 0:
         return String(path[byte=:at])
     return parent_path(path)

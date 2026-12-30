@@ -251,7 +251,7 @@ struct CrashGate(Copyable, Movable):
         if self._state[].needle and point.kind == CrashPoint.AFTER_WRITE and record_path == self._state[].text_path:
             if is_utf8(Span(self._state[].files[len(self._state[].files) - 1])):
                 var text = String(unsafe_from_utf8=Span(self._state[].files[len(self._state[].files) - 1]))
-                if text.find(self._state[].needle.value()) >= 0:
+                if text.find(self._state[].needle.value()).or_else(-1) >= 0:
                     self._state[].dead = True
                     return True
             return False

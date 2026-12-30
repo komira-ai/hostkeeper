@@ -26,12 +26,12 @@ def _prune_of(pruner: RecordingPrune, dir: String) raises:
     """One call of `pruner` over the package directory `dir`, under the lock of a service of its own; a directory that cannot be
     listed is the call's own error, which is no concern of the test."""
     var locks = ServiceLocks()
-    var guard = locks.take_for(name("held"), Holder.uninstall())
+    var hold = locks.take_for(name("held"), Holder.uninstall())
     try:
-        _ = pruner.prune(Layout.package(dir), Protected(), guard)
+        _ = pruner.prune(Layout.package(dir), Protected(), hold)
     except:
         pass
-    guard^.release()
+    hold^.release()
 
 
 # Proves the service a call is recorded under is the last component of the package directory: a directory with one or several

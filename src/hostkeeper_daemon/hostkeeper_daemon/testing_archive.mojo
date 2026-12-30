@@ -95,7 +95,7 @@ def kind_at(rig: Rig[AptHook], path: String) raises -> String:
 def link_at(rig: Rig[AptHook], target: String, at: String) raises:
     """Makes a link at the rig's host path `at` to `target`."""
     var disk = rig.host_path(at)
-    mkdir_p(String(disk[byte = 0 : disk.rfind("/")]))
+    mkdir_p(String(disk[byte = 0 : disk.rfind("/").or_else(-1)]))
     symlink(target, disk)
 
 

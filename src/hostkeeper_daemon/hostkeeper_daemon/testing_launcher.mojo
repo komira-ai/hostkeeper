@@ -687,7 +687,7 @@ struct _AptState(Movable):
 
 
 def _basename(path: String) -> String:
-    var at = path.rfind("/")
+    var at = path.rfind("/").or_else(-1)
     if at < 0:
         return path.copy()
     return String(path[byte=at + 1:])
