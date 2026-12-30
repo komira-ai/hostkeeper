@@ -7,7 +7,13 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # client certificate and the coordinator's server certificate the CA signs under its profiles; the CA's key and
 # certificate as bytes (`Ca.make`, `Ca.load`); and the CA certificate with its SHA-256 and a host certificate read back.
 # A package with no file and no socket: it reads no file (the CA's key file with its owner and mode check comes with
-# komira's trusted open, step K57) and its only clock is the one a caller gives. The store (`enroll`, `fs`) is step H10.
+# komira's trusted open, step K57) and its only clock is the one a caller gives.
+#
+# Step H10 adds the durable enrollment store, the port of the `enroll` module: the store (`EnrollmentStore`) and its
+# decisions (post, approve, issue, poll, reject, expiry, deny, the heartbeat's marks), the `Records` port it keeps its
+# records through (the messages of src/hostkeeper_enrollment_store), the in-memory records (`MemoryRecords`) and the
+# conformance suite every implementation of the port is held to. The file records (`FileRecords`, `fs`) are not
+# ported: the Mojo coordinator serves Postgres only (Decision D5), whose records are src/hostkeeper_coordinator_store's.
 # Every key, signature and certificate is komira's `crypto` over aws-lc (Decision D15: no cryptographic code is written
 # in Mojo).
 #
@@ -18,16 +24,35 @@ mojo_library(
     srcs = glob(["hostkeeper_enrollment/*.mojo"]),
     # Nothing publishes this package: it is built into the programs of this repository.
     conda = False,
-    # The full transitive closure of the Mojo libraries this package builds on: komira's `crypto` and its closure, and `clock` (the wall clock of `SystemClock`).
+    # The full transitive closure of the Mojo libraries this package builds on: komira's `crypto` and its closure,
+    # `clock`, `log` and its closure, `sync`, `toml` (for hostkeeper_config), hostkeeper_config (its `IpAddr`), and the store's messages (src/hostkeeper_enrollment_store) with
+    # `proto_codec` and its closure.
     deps = [
+        "komira//src/atomic_alias:atomic_alias",
         "komira//src/awslc:awslc",
         "komira//src/clock:clock",
+        "komira//src/containers:containers",
         "komira//src/crypto:crypto",
         "komira//src/encoding:encoding",
+        "komira//src/hashing:hashing",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/log:log",
+        "komira//src/metrics:metrics",
+        "komira//src/name_registry:name_registry",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/spsc_ring:spsc_ring",
+        "komira//src/sync:sync",
+        "komira//src/toml:toml",
+        "komira//src/trace:trace",
+        "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_enrollment_store:hostkeeper_enrollment_store",
     ],
-    # The fixtures the Rust crate wrote and the requests of other keys (crates/hostkeeper-enrollment/BUCK exports them to
-    # this package alone): the CA's key and certificates, the host and server certificates the Rust CA issued, and
-    # the requests of tests/fixtures/ca (its README says how each was made), at the same path in the test's directory.
+    # The fixtures the Rust crate wrote and the requests of other keys (crates/hostkeeper-enrollment/BUCK exports them):
+    # the CA's key and certificates, the host and server certificates the Rust CA issued and the requests of
+    # tests/fixtures/ca (its README says how each was made), and the store files of tests/fixtures/v1, at the same path
+    # in the test's directory.
     test_data = {
         "tests/test_issue.mojo": {
             "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
@@ -36,9 +61,43 @@ mojo_library(
             "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
             "fixtures/rsa2048-csr.der": "//crates/hostkeeper-enrollment:tests/fixtures/rsa2048-csr.der",
         },
+        "tests/test_records_conformance.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_records_raced.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
         "tests/test_rust_ca.mojo": {
             "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
             "fixtures/v1/p256-csr.der": "//crates/hostkeeper-enrollment:tests/fixtures/v1/p256-csr.der",
+        },
+        "tests/test_store_approve.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_store_approve_2.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_store_heartbeat.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_store_issue.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_store_nonce.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_store_post.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_store_reject_expire.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_store_running.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_store_v1_files.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+            "fixtures/v1": "//crates/hostkeeper-enrollment:tests/fixtures/v1",
         },
     },
     test_srcs = [
@@ -47,8 +106,21 @@ mojo_library(
         "tests/test_host_role.mojo",
         "tests/test_issue.mojo",
         "tests/test_names.mojo",
+        "tests/test_names_units.mojo",
         "tests/test_profile.mojo",
+        "tests/test_records_conformance.mojo",
+        "tests/test_records_raced.mojo",
         "tests/test_rust_ca.mojo",
+        "tests/test_store_approve.mojo",
+        "tests/test_store_approve_2.mojo",
+        "tests/test_store_heartbeat.mojo",
+        "tests/test_store_issue.mojo",
+        "tests/test_store_nonce.mojo",
+        "tests/test_store_post.mojo",
+        "tests/test_store_reject_expire.mojo",
+        "tests/test_store_running.mojo",
+        "tests/test_store_v1_files.mojo",
+        "tests/test_units.mojo",
         "tests/test_validity.mojo",
     ],
     visibility = ["PUBLIC"],

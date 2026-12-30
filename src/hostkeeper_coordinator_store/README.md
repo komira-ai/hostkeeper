@@ -34,6 +34,9 @@ not ported. Each name is imported from the module that defines it (`from hostkee
   session), `landing` (what a commit of unknown outcome that landed gives memory), `postgres_audit` (the audit lines' statement and
   reads), `postgres_open` (the start: sessions, lock, migrations, epoch, load), `postgres` (the store behind the Backend), `decide`,
   `decide_rows` (a heartbeat's decision on a writing session, and what it reads of the fleet's rows under the gate).
+- The enrollment store's records on the store's tables (step H10): `pg_records` (`PgRecords`, the `Records` port of
+  `hostkeeper_enrollment` over the sessions of a `Postgres` store: `PgRecords.over(store)`), `pg_records_rows` (the rows, the
+  statements and where each record is kept).
 
 Every error writes the Rust text word for word, but where only a library's own message differs. The differences from the Rust a
 user of the package meets:
@@ -204,4 +207,18 @@ assert_equal(len(locks), 4)
 assert_true(locks[0] == Lock.gate())
 assert_true(locks[1] == Lock.of_part(Part.DESIRED) and locks[2] == Lock.of_part(Part.OPS))
 assert_true(locks[3] == Lock.audit_counter())
+```
+
+`PgRecords` needs a server, so its examples are its `test_pg_*` tests; where each record is kept, the place its errors name,
+needs none:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hostkeeper_coordinator_store.pg_records_rows import place_of
+from hostkeeper_enrollment.record_key import RecordKey
+from hostkeeper_enrollment.testing import host_id
+
+assert_equal(place_of(RecordKey.host_key(host_id("web-1"))), "database:enrollment_hosts/web-1")
+assert_equal(place_of(RecordKey.deny(host_id("web-1"))), "database:enrollment_deny/web-1")
+assert_equal(place_of(RecordKey.serial()), "database:enrollment_serial")
 ```

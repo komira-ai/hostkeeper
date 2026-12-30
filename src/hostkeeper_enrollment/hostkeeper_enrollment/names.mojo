@@ -6,12 +6,13 @@
 # service names, the SHA-256 of a public key (which is also a request's id) and
 # MAC addresses. Lengths are bytes. A refusal is a `BadName`, whose text is the
 # Rust crate's word for word. The Rust `Debug` forms (`KeyHash(..)`,
-# `MacAddress(..)`) have no counterpart: a value writes as itself.
+# `MacAddress(..)`) have no counterpart: a value writes as itself. Step H10 adds `KeyHash.__lt__` and `MacAddress.__lt__`
+# (byte and octet order: the Rust types derive `Ord`, and the enrollment store lists by it).
 # =============================================================================
 
 from crypto import hex_lower, sha256
 
-from hostkeeper_enrollment._debug import debug_str
+from hostkeeper_config.debug_text import debug_str
 
 
 struct BadName(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
@@ -134,8 +135,7 @@ struct Role(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
 
 struct ServiceName(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
     """A service name: `^[A-Za-z0-9_][A-Za-z0-9._-]{0,254}$`, the POSIX portable filename characters, 1 to 255 bytes,
-    not beginning with `-` or `.`. The same rule as `hostkeeper_config`'s; this package depends on no other of the
-    repository, so it holds its own copy.
+    not beginning with `-` or `.`. The same rule as `hostkeeper_config`'s, refused with this package's `BadName`.
     """
 
     comptime GRAMMAR = "1 to 255 of A-Z, a-z, 0-9, ., _ and -, not beginning with - or ."
@@ -259,6 +259,14 @@ struct KeyHash(Copyable, Equatable, Movable, Writable):
     def __ne__(self, other: Self) -> Bool:
         return not self.equals_in_constant_time(other)
 
+    def __lt__(self, other: Self) -> Bool:
+        """Whether this hash sorts before `other`: by the 32 bytes from the first (the order of the Rust `derive(Ord)`; the
+        store lists its requests in it)."""
+        for i in range(32):
+            if self._bytes[i] != other._bytes[i]:
+                return self._bytes[i] < other._bytes[i]
+        return False
+
     def write_to(self, mut writer: Some[Writer]):
         writer.write(self.to_hex())
 
@@ -330,6 +338,14 @@ struct MacAddress(Copyable, Equatable, Movable, Writable):
 
     def __ne__(self, other: Self) -> Bool:
         return self._octets != other._octets
+
+    def __lt__(self, other: Self) -> Bool:
+        """Whether this address sorts before `other`: by the six octets from the first (the order of the Rust `derive(Ord)`,
+        which sorts the MACs a host claims)."""
+        for i in range(6):
+            if self._octets[i] != other._octets[i]:
+                return self._octets[i] < other._octets[i]
+        return False
 
     def write_to(self, mut writer: Some[Writer]):
         for i in range(6):
