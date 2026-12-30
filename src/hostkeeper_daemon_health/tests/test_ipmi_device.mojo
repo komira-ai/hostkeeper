@@ -4,8 +4,12 @@
 # =============================================================================
 #
 # The port of the last test of crates/hostkeeper-daemon/src/ipmi_tests.rs (1 test): no_device_is_not_found.
-# The other six tests of that file are in `test_ipmi.mojo`.
-# Not ported: none.
+# The other six tests of that file are in `test_ipmi.mojo`. Two tests of crates/hostkeeper-daemon/tests/bmc_claim.rs are ported
+# here too: the_hosts_bmc_is_behind_dev_ipmi0 (in no_device_is_not_found's assertions on `IPMI_DEVICE` and `DevIpmi.host()`) and
+# a_path_with_no_ipmi_device_behind_it_answers_nothing (in no_device_is_not_found and a_file_that_is_no_ipmi_device_refuses_the_request).
+# Not ported: the other four tests of bmc_claim.rs, enrollment's claims (step H18):
+# a_linux_hosts_enrollment_request_carries_the_mac_its_bmc_answers_with, an_openrc_host_claims_as_a_linux_host,
+# a_linux_host_with_no_ipmi_device_enrolls_without_a_bmc_mac and a_mac_asks_no_bmc.
 #
 # New in the Mojo port (the Rust leaves the device and its wait to `ipmi_rs::File`, which has its own tests): the real device
 # path is tested against a scratch regular file (it opens, and the `ioctl` fails with ENOTTY, with the text Rust's `io::Error`

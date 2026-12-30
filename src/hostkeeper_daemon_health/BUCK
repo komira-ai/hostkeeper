@@ -69,8 +69,17 @@ mojo_library(
         "//src/hostkeeper_steps:hostkeeper_steps",
     ],
     # The SQLite driver, for the tests alone: they write rasdaemon-shaped databases with SQLite itself, and hold a write
-    # open while the reader reads (the reader takes no lock, so the writer is never held back: sqlite_read).
-    test_deps = ["komira//src/db_sqlite:db_sqlite"],
+    # open while the reader reads (the reader takes no lock, so the writer is never held back: sqlite_read). With it, the
+    # packages of its closure `deps` does not already hold.
+    test_deps = [
+        "komira//src/datetime:datetime",
+        "komira//src/db:db",
+        "komira//src/db_sqlite:db_sqlite",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
+        "komira//src/net:net",
+        "komira//src/uuid:uuid",
+    ],
     test_srcs = [
         "tests/test_bmc.mojo",
         "tests/test_capacity.mojo",

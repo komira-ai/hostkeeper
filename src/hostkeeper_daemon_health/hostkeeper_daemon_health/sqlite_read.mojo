@@ -177,6 +177,8 @@ def _read_all(path: String) raises IoError -> List[UInt8]:
         var n = read_some(fd, chunk, 65536)
         if n == 0:
             break
+        if len(out) + n > MAX_FILE:
+            raise IoError.own(IoError.INVALID_DATA, "its size is past the bound of " + String(MAX_FILE) + " bytes")
         out.extend(Span(chunk))
     return out^
 

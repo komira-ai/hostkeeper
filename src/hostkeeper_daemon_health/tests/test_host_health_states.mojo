@@ -9,8 +9,13 @@
 # no mark keeps the mark it had, the reason and the token are cut to their bounds, and a heartbeat lists at most twelve states in the
 # order of their tokens.
 #
+# The port of one test of crates/hostkeeper-daemon/tests/hardware_sources.rs, the keeper's:
+# the_health_carries_fewer_records_when_the_states_would_break_its_bound (its records are `testing_core.full_event`, warnings read
+# at seconds 1 to 6, where the Rust's are criticals of one second: the order they are sent in is the same).
+#
 # Tests: a_read_keeps_the_sources_state_and_holds_its_records, a_read_with_neither_mark_nor_records_leaves_the_file_as_it_was,
-# a_state_and_its_reason_are_cut_to_their_bounds, a_heartbeat_lists_twelve_states_in_the_order_of_their_tokens, and
+# a_state_and_its_reason_are_cut_to_their_bounds, a_heartbeat_lists_twelve_states_in_the_order_of_their_tokens,
+# the_health_carries_fewer_records_when_the_states_would_break_its_bound, and
 # the_helpers_refuse_a_health_past_its_bounds_and_plant_links_and_directories (the helpers of testing_core, whose every line must run).
 # =============================================================================
 
@@ -21,9 +26,23 @@ from hostkeeper_steps._sys import join, read_text
 from hostkeeper_steps.fakes import Notes
 
 from hostkeeper_daemon_health.hardware_source import SourceRead
-from hostkeeper_daemon_health.health_bounds import MAX_BOOT_ID, MAX_SOURCE, MAX_SOURCE_REASON, MAX_SOURCES
+from hostkeeper_daemon_health.health_bounds import MAX_BOOT_ID, MAX_EVENTS, MAX_SOURCE, MAX_SOURCE_REASON, MAX_SOURCES
 from hostkeeper_daemon_health.link_seam import HostHealthSource
-from hostkeeper_daemon_health.testing_core import NOW, WARNING, boot, event, on_file, padded, parent_of, repeat, start, within_bounds, yes
+from hostkeeper_daemon_health.testing_core import (
+    NOW,
+    WARNING,
+    boot,
+    event,
+    full_event,
+    ids,
+    on_file,
+    padded,
+    parent_of,
+    repeat,
+    start,
+    within_bounds,
+    yes,
+)
 from hostkeeper_daemon_health.testing_core_capacity import plant
 from hostkeeper_daemon_health.testing_scratch import Scratch
 
@@ -101,6 +120,33 @@ def test_a_heartbeat_lists_twelve_states_in_the_order_of_their_tokens() raises:
     assert_equal(len(health.sources), MAX_SOURCES)
     for i in range(len(health.sources)):
         assert_equal(health.sources[i].source, "source" + padded(String(i), 10, "0"))
+    _ = dir^
+
+
+# Proves a health whose records are at their widest carries all six, and that once twelve states with reasons at their bound crowd
+# it, it carries fewer records, still at least one, within its encoded bound, and the first of the order. Catches a health past its
+# bound of bytes once the states grow (the coordinator refuses it whole), or records dropped from the front of the order.
+def test_the_health_carries_fewer_records_when_the_states_would_break_its_bound() raises:
+    var dir = Scratch.new("sources-fit")
+    var keeper = start(dir.path, boot("boot-1"), yes(), Notes())
+    var records = List[HardwareEvent]()
+    for n in range(MAX_EVENTS):
+        records.append(full_event(UInt64(n + 1)))
+    _ = keeper.read("fake", SourceRead.ok("m", records^), NOW)
+    var full = keeper.health()
+    assert_equal(len(full.events), MAX_EVENTS)
+    within_bounds(full)
+    for n in range(MAX_SOURCES):
+        _ = keeper.read(padded(String(n), MAX_SOURCE, "0"), SourceRead.unreadable(repeat("r", MAX_SOURCE_REASON)), NOW)
+    var crowded = keeper.health()
+    assert_equal(len(crowded.sources), MAX_SOURCES)
+    assert_true(len(crowded.events) < MAX_EVENTS, String(len(crowded.events)))
+    assert_true(len(crowded.events) > 0)
+    within_bounds(crowded)
+    var all = ids(full)
+    var left = ids(crowded)
+    for i in range(len(left)):
+        assert_equal(left[i], all[i], "the records left are the first of the order")
     _ = dir^
 
 

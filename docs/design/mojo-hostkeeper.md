@@ -766,6 +766,21 @@ answer `not_implemented`, and the link seams (`NoFetch`, `NoLoops`) keep H18's s
 held halt and step records are byte for byte the Rust's, held by shared fixtures and a hand-over from a Rust-written
 record. The test harness stays in the package as `testing_*`.
 
+**What step H21 settled.** `src/hostkeeper_daemon_health` ports the rows "Health core", "Linux hardware" and "BMC and
+IPMI" of section 2.2 for Linux; the Mac's sources and its boot time are step H29's. It sits below `hostkeeper_daemon`, which
+takes `PlatformKind`, the link's `Log` trait, the shutdown probe and the tests' `Scratch` from it, so that step H18 can start
+the keeper and its sources from the daemon without a cycle. The link's types the keeper and the sources speak
+(`HostHealthSource`, `Sleeper`, `UnixClock`, the BMC and serial console reports) and enrollment's `Ipmi` with `bmc_lan` are
+stand-ins with the Rust signatures until H18 brings their packages; the bounds of `HostHealth` are constants of this package,
+because `hostkeeper_proto` is generated. `health-state.json` is byte for byte the Rust's, a Mac's `runs` ring kept unchanged,
+held both ways by the shared fixture `crates/hostkeeper-daemon/tests/fixtures/shared/health-state.json`. rasdaemon's database
+is read by the package's own lock-free reader, as in Rust; komira's `libc` has no positioned read, so it reads the file whole
+(at most 256 MiB) and judges the read by the hot journal and the change counter, and its tests write the databases with komira's
+`db_sqlite` (a test dependency), one of them while a write is open. `/dev/ipmi0` is asked with komira's `ioctl` and the
+package's own framing; with no `poll` in komira, the answer is taken by retrying the receive under a one-second deadline. A
+source is one of a closed set of concrete types, each on a detached `NamedThread`; the tests run a worker in place. The
+module header of each module lists the rest.
+
 ## 5. The formats and the switch
 
 ### 5.1 What the two builds share

@@ -10,8 +10,8 @@
 # hardware_sources_expected_tests.rs, the_expected_sources_are_the_names_the_daemon_reports (its Linux half). The other five tests of
 # the Rust file are the keeper's (`HealthKeeper.read`): they are in test_host_health_states.mojo and test_host_health_file.mojo
 # (a_read_with_no_mark_and_no_record_leaves_no_first_read, a_read_with_records_and_no_mark_keeps_the_mark_it_had,
-# a_source_state_is_cut_to_its_bounds_and_at_most_twelve_are_sent, the_health_carries_fewer_records_when_the_states_would_break_its_
-# bound).
+# a_source_state_is_cut_to_its_bounds_and_at_most_twelve_are_sent and
+# the_health_carries_fewer_records_when_the_states_would_break_its_bound).
 #
 # Not ported: the Mac halves (a Mac's four sources: panic reports, capacity, disk, thermal pressure; step H29); a Mac starts nothing
 # here, which is asserted in its place.

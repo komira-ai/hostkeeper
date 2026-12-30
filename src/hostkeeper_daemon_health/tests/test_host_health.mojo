@@ -12,6 +12,11 @@
 # (the file moved aside, crashed, unwritable, of other releases; the bounds) and test_host_health_boot.mojo (the boot read, the boot
 # before, the capacity).
 #
+# Not ported, two other Rust files of the keeper: crates/hostkeeper-daemon/tests/serve_health.rs (3 tests: the daemon's loops at
+# SIGTERM and at its own update, step H18: a_sigterm_judges_the_marker_and_stops_the_loops,
+# an_exit_for_the_daemons_own_update_leaves_running, a_sigterm_with_no_keeper_stops_the_loops) and
+# crates/hostkeeper-daemon/tests/mac_health.rs (the Mac's panic reports, capacity programs and sources, step H29).
+#
 # Changes from the Rust: the keeper is `HealthKeeper[NotesLog, Says]` (a probe that says what the test says; a log into `Notes`); a
 # daemon restart is a new `start` over the same scratch state directory (what dropping the keeper does in Rust leaves the file as it
 # is); the two cases of the SIGTERM test are two calls of one helper; a health is compared by its fields, as the generated
