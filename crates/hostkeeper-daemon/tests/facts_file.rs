@@ -215,3 +215,26 @@ fn a_probe_source_in_the_links_is_reported_in_the_beats() {
     heartbeater.beat_once();
     assert_eq!(link.beats()[0].remote_login_probe, None);
 }
+
+/// Proves the bytes of the committed facts file `tests/fixtures/shared/facts.json`, which the
+/// Mojo daemon's test reads too, are exactly what this writer renders for those facts: the schema
+/// 1 object in the design's field order, the labels by key, a line feed at the end. Catches a
+/// writer whose bytes drift from the file the other implementation is held to.
+#[test]
+fn the_shared_facts_file_is_what_this_writer_renders() {
+    let facts = PushedFacts {
+        generation: 3,
+        host_id: "web-04".to_owned(),
+        host_group: "web".to_owned(),
+        labels: BTreeMap::from([
+            ("rack".to_owned(), "r12".to_owned()),
+            ("az".to_owned(), "b".to_owned()),
+        ]),
+    };
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/shared/facts.json");
+    assert_eq!(
+        hostkeeper_daemon::facts_file::render(&facts, hostkeeper_link::Platform::LinuxX86_64),
+        fs::read(path).expect("the shared fixture")
+    );
+}

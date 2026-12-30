@@ -481,5 +481,19 @@ def test_the_server_certificate_keeps_its_names_and_purpose() raises:
     assert_equal(_key_usage(parsed) & 0x80, UInt8(0x80))
 
 
+# Proves a CA whose key is not the key of its certificate signs nothing: a host certificate and a server certificate
+# are each refused as `SignError.SIGNING`, the text beginning "signing failed: ".
+# Catches a refusal of the signing library answered as a certificate, or as an abort.
+def test_a_ca_whose_key_is_not_its_certificates_refuses_to_sign() raises:
+    var made = _make(NOW)
+    var other = Ca[FixedClock](_checked=P256PrivateKey.generate(), bundle=made.bundle(), clock=FixedClock(NOW))
+    var host = _refusal_host(other, HOST_VALIDITY_SECS, 2)
+    assert_equal(host.kind, SignError.SIGNING)
+    assert_true(String(host).startswith("signing failed: "))
+    var server = _refusal_server(other, _server_names(), SERVER_VALIDITY_CAP_SECS, 3)
+    assert_equal(server.kind, SignError.SIGNING)
+    assert_true(String(server).startswith("signing failed: "))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

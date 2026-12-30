@@ -24,3 +24,60 @@ cargo_package(
         "//examples/hello:package",
     ],
 )
+
+# The hardware fixtures both builds of the daemon's health readers are held to (docs/design/mojo-hostkeeper.md, step H21),
+# which the Mojo package src/hostkeeper_daemon_health reads in its tests (its `test_data`): the capacity tree, the kernel's
+# log and pstore records, rasdaemon's schema, and the BMC's event log and sensor records. Exported by reference, so each
+# stays at its path.
+export_file(
+    name = "tests/fixtures/capacity",
+    src = "tests/fixtures/capacity",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
+export_file(
+    name = "tests/fixtures/kernel",
+    src = "tests/fixtures/kernel",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
+export_file(
+    name = "tests/fixtures/rasdaemon",
+    src = "tests/fixtures/rasdaemon",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
+export_file(
+    name = "tests/fixtures/sdr",
+    src = "tests/fixtures/sdr",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
+export_file(
+    name = "tests/fixtures/sel",
+    src = "tests/fixtures/sel",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
+# The files both builds of the daemon are held to (docs/design/mojo-hostkeeper.md, section 5.1), which the Mojo package
+# src/hostkeeper_daemon reads in its tests (its `test_data`); exported by reference, so each stays at its path.
+# The maintenance look's listings and files (apt, dnf, apk, host, needrestart), which the Mojo package src/hostkeeper_daemon_maintenance
+# reads in its tests (its `test_data`); exported by reference, so each stays at its path.
+export_file(
+    name = "tests/fixtures/maintenance",
+    src = "tests/fixtures/maintenance",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
+export_file(
+    name = "tests/fixtures/shared",
+    src = "tests/fixtures/shared",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)

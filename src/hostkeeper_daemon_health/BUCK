@@ -1,0 +1,245 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The daemon's reading of its host's health in Mojo (docs/design/mojo-hostkeeper.md, step H21): the port of
+# crates/hostkeeper-daemon's health core (the state file, the keeper, capacity, filesystems, the serial console baseline),
+# its Linux hardware readers (the kernel's log and files, rasdaemon's database, SMART, hwmon), the BMC (IPMI, its event
+# log and sensor names) and the workers that run each source on a thread of its own (`hardware_sources`). It sits below
+# `hostkeeper_daemon`, which takes `PlatformKind`, the `Log` trait and the test's scratch directory from it, so the daemon
+# can start the keeper and its sources without a cycle. Its harness (`testing_*`) is in the package, as hostkeeper_daemon's
+# is, so every test program reaches it. The README lists where the port differs from the Rust.
+#
+# `buck2 build //src/hostkeeper_daemon_health:hostkeeper_daemon_health` runs every test of `test_srcs` and the examples
+# of README.md, and makes the package only once they all pass.
+mojo_library(
+    name = "hostkeeper_daemon_health",
+    srcs = glob(["hostkeeper_daemon_health/*.mojo"]),
+    # Nothing publishes this package: it is built into the program `hostkeeper`.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: hostkeeper_observe with its own closure
+    # (komira's `async_rt`, `clock`, `crypto`, `json`, `libc`, `supervisor`, `sync` and theirs; hostkeeper_config,
+    # hostkeeper_proto and hostkeeper_steps), and komira's `runtime_paths`, whose scratch directory the tests and the README's
+    # examples run in (README examples see `deps` only). One line per library, sorted.
+    deps = [
+        "komira//src/arrow:arrow",
+        "komira//src/arrow_ipc:arrow_ipc",
+        "komira//src/async_api:async_api",
+        "komira//src/async_rt:async_rt",
+        "komira//src/atomic_alias:atomic_alias",
+        "komira//src/awslc:awslc",
+        "komira//src/byte_buffer:byte_buffer",
+        "komira//src/clock:clock",
+        "komira//src/column_kernels:column_kernels",
+        "komira//src/compression:compression",
+        "komira//src/containers:containers",
+        "komira//src/counters:counters",
+        "komira//src/crypto:crypto",
+        "komira//src/dynamic_filter:dynamic_filter",
+        "komira//src/encoding:encoding",
+        "komira//src/fork_join:fork_join",
+        "komira//src/fs:fs",
+        "komira//src/hashing:hashing",
+        "komira//src/host_probe:host_probe",
+        "komira//src/hostkeeper_hook:hostkeeper_hook",
+        "komira//src/join_assembly:join_assembly",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/log:log",
+        "komira//src/lz4:lz4",
+        "komira//src/metrics:metrics",
+        "komira//src/name_registry:name_registry",
+        "komira//src/plan_expr:plan_expr",
+        "komira//src/plan_ir:plan_ir",
+        "komira//src/plan_stats:plan_stats",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/retry:retry",
+        "komira//src/runtime_paths:runtime_paths",
+        "komira//src/scalar_arithmetic:scalar_arithmetic",
+        "komira//src/scan_source:scan_source",
+        "komira//src/simd_ops:simd_ops",
+        "komira//src/spsc_ring:spsc_ring",
+        "komira//src/supervisor:supervisor",
+        "komira//src/sync:sync",
+        "komira//src/toml:toml",
+        "komira//src/trace:trace",
+        "komira//src/zlib:zlib",
+        "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_observe:hostkeeper_observe",
+        "//src/hostkeeper_proto:hostkeeper_proto",
+        "//src/hostkeeper_steps:hostkeeper_steps",
+    ],
+    # The SQLite driver, for the tests alone: they write rasdaemon-shaped databases with SQLite itself, and hold a write
+    # open while the reader reads (the reader takes no lock, so the writer is never held back: sqlite_read). With it, the
+    # packages of its closure `deps` does not already hold.
+    test_deps = [
+        "komira//src/datetime:datetime",
+        "komira//src/db:db",
+        "komira//src/db_sqlite:db_sqlite",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
+        "komira//src/net:net",
+        "komira//src/uuid:uuid",
+    ],
+    test_srcs = [
+        "tests/test_bmc.mojo",
+        "tests/test_capacity.mojo",
+        "tests/test_capacity_devices.mojo",
+        "tests/test_capacity_keeper.mojo",
+        "tests/test_capacity_smbios.mojo",
+        "tests/test_filesystems.mojo",
+        "tests/test_filesystems_keeper.mojo",
+        "tests/test_hardware_sources.mojo",
+        "tests/test_hardware_sources_kernel.mojo",
+        "tests/test_hardware_sources_ras.mojo",
+        "tests/test_hardware_sources_sel.mojo",
+        "tests/test_hardware_sources_smart.mojo",
+        "tests/test_health_state.mojo",
+        "tests/test_health_state_queue.mojo",
+        "tests/test_host_health.mojo",
+        "tests/test_host_health_boot.mojo",
+        "tests/test_host_health_file.mojo",
+        "tests/test_host_health_states.mojo",
+        "tests/test_hwmon.mojo",
+        "tests/test_hwmon_states.mojo",
+        "tests/test_ipmi.mojo",
+        "tests/test_ipmi_device.mojo",
+        "tests/test_ipmi_frame.mojo",
+        "tests/test_ipmi_lan.mojo",
+        "tests/test_kernel_files_flags.mojo",
+        "tests/test_kernel_files_pstore.mojo",
+        "tests/test_kernel_files_remount.mojo",
+        "tests/test_kernel_journal.mojo",
+        "tests/test_kernel_kmsg.mojo",
+        "tests/test_kernel_log_aer.mojo",
+        "tests/test_kernel_log_fixtures.mojo",
+        "tests/test_kernel_log_lines.mojo",
+        "tests/test_kernel_log_parse.mojo",
+        "tests/test_kernel_sources_files.mojo",
+        "tests/test_kernel_sources_log.mojo",
+        "tests/test_kernel_sources_misc.mojo",
+        "tests/test_kernel_text.mojo",
+        "tests/test_link_seam.mojo",
+        "tests/test_rasdaemon.mojo",
+        "tests/test_rasdaemon_source.mojo",
+        "tests/test_sdr.mojo",
+        "tests/test_sel.mojo",
+        "tests/test_sel_mark.mojo",
+        "tests/test_sel_normalize.mojo",
+        "tests/test_sel_reads_a.mojo",
+        "tests/test_sel_reads_b.mojo",
+        "tests/test_sel_reads_c.mojo",
+        "tests/test_sel_tables.mojo",
+        "tests/test_serial_baseline.mojo",
+        "tests/test_serial_baseline_files.mojo",
+        "tests/test_shutdown_probe.mojo",
+        "tests/test_shutdown_probe_platform.mojo",
+        "tests/test_smart_listing.mojo",
+        "tests/test_smart_parse.mojo",
+        "tests/test_smart_records.mojo",
+        "tests/test_sqlite_read.mojo",
+        "tests/test_sqlite_read_format.mojo",
+        "tests/test_sqlite_read_pages.mojo",
+        "tests/test_testing_ras.mojo",
+        "tests/test_testing_scratch_directory.mojo",
+    ],
+    # The fixtures of the Rust tests, staged at `fixtures/<dir>` for each test that reads them.
+    test_data = {
+        "tests/test_capacity.mojo": {
+            "fixtures/capacity": "//crates/hostkeeper-daemon:tests/fixtures/capacity",
+        },
+        "tests/test_capacity_keeper.mojo": {
+            "fixtures/capacity": "//crates/hostkeeper-daemon:tests/fixtures/capacity",
+        },
+        "tests/test_hardware_sources_kernel.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_hardware_sources_ras.mojo": {
+            "fixtures/rasdaemon": "//crates/hostkeeper-daemon:tests/fixtures/rasdaemon",
+        },
+        "tests/test_hardware_sources_sel.mojo": {
+            "fixtures/sdr": "//crates/hostkeeper-daemon:tests/fixtures/sdr",
+            "fixtures/sel": "//crates/hostkeeper-daemon:tests/fixtures/sel",
+        },
+        "tests/test_health_state.mojo": {
+            "fixtures/shared": "//crates/hostkeeper-daemon:tests/fixtures/shared",
+        },
+        "tests/test_kernel_files_flags.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_kernel_files_pstore.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_kernel_files_remount.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_kernel_journal.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_kernel_kmsg.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_kernel_log_aer.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_kernel_log_fixtures.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_kernel_log_lines.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_kernel_log_parse.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_kernel_sources_files.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_kernel_sources_log.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_kernel_sources_misc.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_kernel_text.mojo": {
+            "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_rasdaemon.mojo": {
+            "fixtures/rasdaemon": "//crates/hostkeeper-daemon:tests/fixtures/rasdaemon",
+        },
+        "tests/test_rasdaemon_source.mojo": {
+            "fixtures/rasdaemon": "//crates/hostkeeper-daemon:tests/fixtures/rasdaemon",
+        },
+        "tests/test_sdr.mojo": {
+            "fixtures/sdr": "//crates/hostkeeper-daemon:tests/fixtures/sdr",
+            "fixtures/sel": "//crates/hostkeeper-daemon:tests/fixtures/sel",
+        },
+        "tests/test_sel_normalize.mojo": {
+            "fixtures/sdr": "//crates/hostkeeper-daemon:tests/fixtures/sdr",
+            "fixtures/sel": "//crates/hostkeeper-daemon:tests/fixtures/sel",
+        },
+        "tests/test_sel_reads_a.mojo": {
+            "fixtures/sdr": "//crates/hostkeeper-daemon:tests/fixtures/sdr",
+            "fixtures/sel": "//crates/hostkeeper-daemon:tests/fixtures/sel",
+        },
+        "tests/test_sel_reads_b.mojo": {
+            "fixtures/sdr": "//crates/hostkeeper-daemon:tests/fixtures/sdr",
+            "fixtures/sel": "//crates/hostkeeper-daemon:tests/fixtures/sel",
+        },
+        "tests/test_sel_reads_c.mojo": {
+            "fixtures/sdr": "//crates/hostkeeper-daemon:tests/fixtures/sdr",
+            "fixtures/sel": "//crates/hostkeeper-daemon:tests/fixtures/sel",
+        },
+        "tests/test_sqlite_read.mojo": {
+            "fixtures/rasdaemon": "//crates/hostkeeper-daemon:tests/fixtures/rasdaemon",
+        },
+        "tests/test_sqlite_read_format.mojo": {
+            "fixtures/rasdaemon": "//crates/hostkeeper-daemon:tests/fixtures/rasdaemon",
+        },
+        "tests/test_sqlite_read_pages.mojo": {
+            "fixtures/rasdaemon": "//crates/hostkeeper-daemon:tests/fixtures/rasdaemon",
+        },
+        "tests/test_testing_ras.mojo": {
+            "fixtures/rasdaemon": "//crates/hostkeeper-daemon:tests/fixtures/rasdaemon",
+        },
+    },
+    visibility = ["PUBLIC"],
+)

@@ -6,7 +6,7 @@
 # The port of the types of crates/hostkeeper-enrollment/src/ca/key.rs that need
 # no file: `CaFiles` and `CaError`. This package reads and writes no file (the
 # key file's owner and mode check needs komira's trusted open, step K57; the
-# store's file port is step H10): `Ca.make` and `Ca.load` (issue.mojo) work on
+# store's file port is not ported, Decision D5): `Ca.make` and `Ca.load` (issue.mojo) work on
 # the bytes, and the paths only name a file in a refusal. The key is one PKCS#8
 # DER file of an ECDSA P-256 key, mode 0600; the certificate is the self-signed
 # CA certificate, DER, mode 0644. Its SHA-256 is what every daemon config pins,

@@ -333,6 +333,16 @@ struct PlacedRecord(Copyable, Equatable, Movable):
         self._tombstone_keys.insert(at, service.copy())
         self._tombstones.insert(at, tombstone^)
 
+    def remove_tombstone(mut self, service: String) -> Bool:
+        """Takes out the tombstone of `service`, the others kept as they were: `True` when it had one, `False` (the record
+        unchanged) when it had none."""
+        var at = _find(self._tombstone_keys, service)
+        if at < 0:
+            return False
+        _ = self._tombstone_keys.pop(at)
+        _ = self._tombstones.pop(at)
+        return True
+
     def installed_entry(self, service: String) -> Optional[InstalledEntry]:
         """A copy of the entry of `service`, `None` for a service with none."""
         var at = _find(self._installed_keys, service)
