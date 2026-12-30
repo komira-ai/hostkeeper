@@ -59,10 +59,10 @@ from hostkeeper_pxe_packets.testkit import DhcpClient, answers, both_sets, pxe_c
 
 var dhcp = service(Mode.PROXY)
 var discover = DhcpClient.discover(recorded(), pxe_class(), 7)
-var offer = reply_of(dhcp.on_packet(Port.DHCP, discover.bytes(), answers(Optional[Platform]()), both_sets()))
-assert_equal(offer.boot_file, "hostkeeper/shimx64.efi")
-assert_equal(len(offer.bytes), 300)
-assert_equal(offer.to, ReplyTo.BROADCAST)
+var proxy_offer = reply_of(dhcp.on_packet(Port.DHCP, discover.bytes(), answers(Optional[Platform]()), both_sets()))
+assert_equal(proxy_offer.boot_file, "hostkeeper/shimx64.efi")
+assert_equal(len(proxy_offer.bytes), 300)
+assert_equal(proxy_offer.to, ReplyTo.BROADCAST)
 ```
 
 A MAC the answer set does not hold gets nothing, and the reason reads as `serve` logs it:
@@ -84,14 +84,15 @@ its architecture, and `lease` gives it back:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo
-from hostkeeper_pxe_packets.dhcp import Mode, Outcome, Port
+from hostkeeper_pxe_packets.dhcp import Mode, Port
+from hostkeeper_pxe_packets.dhcp import Outcome as Dhcp_Outcome
 from hostkeeper_pxe_packets.testkit import DhcpClient, answers, both_sets, bs, offered, recorded, service
 from hostkeeper_wire import Platform
 
 var dhcp = service(Mode.ROUTER)
 var request = DhcpClient.selecting(recorded()).plus(93, bs(0, 11))
 var outcome = dhcp.on_packet(Port.DHCP, request.bytes(), answers(Optional[Platform]()), both_sets())
-assert_true(outcome.kind == Outcome.LEASE)
+assert_true(outcome.kind == Dhcp_Outcome.LEASE)
 var lease = dhcp.lease(offered()).value().copy()
 assert_equal(String(lease.mac), "0c:c4:7a:1f:ab:02")
 assert_equal(lease.arch.value().value(), 11)
@@ -115,9 +116,9 @@ request.extend(text("/grub/grub.cfg"))
 request.append(0)
 request.extend(text("octet"))
 request.append(0)
-var read = on_request(request, files, Optional[Lease](), RecordPlatforms(), both_sets())
-assert_equal(read.target, Target.file("grub/grub.cfg"))
-var started = start_transfer(read.options, 700)
+var tftp_read = on_request(request, files, Optional[Lease](), RecordPlatforms(), both_sets())
+assert_equal(tftp_read.target, Target.file("grub/grub.cfg"))
+var started = start_transfer(tftp_read.options, 700)
 assert_equal(started.first, TftpSend.data(1, 0, 512))
 assert_equal(started.transfer.on_packet(bs(0, 4, 0, 1)), TransferStep.of_send(TftpSend.data(2, 512, 700)))
 assert_equal(started.transfer.on_packet(bs(0, 4, 0, 2)), TransferStep.done())

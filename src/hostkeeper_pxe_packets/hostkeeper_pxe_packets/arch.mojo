@@ -7,7 +7,7 @@
 # a boot set for, in `Platform`'s order). `Platform` is `hostkeeper_wire`'s.
 #
 # Where this differs from the Rust: the `BTreeMap<Platform, LoaderNames>` of `BootSets` is the sorted list of its
-# platforms (the names follow from the platform: `LoaderNames.of`); `BootSets.new` takes a list.
+# platforms (the names follow from the platform: `LoaderNames.of(...)`); `BootSets.new(...)` takes a list.
 # =============================================================================
 
 from hostkeeper_wire import Platform

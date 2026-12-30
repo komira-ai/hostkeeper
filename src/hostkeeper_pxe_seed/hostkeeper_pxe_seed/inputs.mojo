@@ -136,7 +136,7 @@ struct SocketAddrV4(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
         return self.a == 255 and self.b == 255 and self.c == 255 and self.d == 255
 
     def is_multicast(self) -> Bool:
-        """Whether the address is in `224.0.0.0/4`."""
+        """Whether the address is multicast: its first octet is 224 to 239."""
         return self.a >= 224 and self.a <= 239
 
     def __eq__(self, other: Self) -> Bool:

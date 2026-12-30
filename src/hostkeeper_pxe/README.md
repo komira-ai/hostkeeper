@@ -122,15 +122,15 @@ from hostkeeper_pxe.copy import BytesSink, BytesSource, copy
 var body = List[UInt8]()
 for b in String("boot file").as_bytes():
     body.append(b)
-var out = BytesSink()
+var boot_out = BytesSink()
 var source = BytesSource(body.copy())
-var measured = copy(source, out, 100)
+var measured = copy(source, boot_out, 100)
 assert_equal(measured.bytes, UInt64(9))
-assert_equal(len(out.data), 9)
+assert_equal(len(boot_out.data), 9)
 var again = BytesSource(body.copy())
 var refused = String()
 try:
-    _ = copy(again, out, 4)
+    _ = copy(again, boot_out, 4)
 except e:
     refused = String(e)
 assert_equal(refused, "more than 4 bytes")

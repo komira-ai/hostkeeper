@@ -14,7 +14,7 @@
 #      `serve`'s own parser with `--dir`; then the files the table names (`read_seed_common`: the daemon config with the
 #      daemon's loader, the repository directory, the SSH keys, the extra partitions and kernel parameters), the coordinator's
 #      CA and the operator token.
-#   3. The sealed directory `--dir`, checked against its seal as `serve` checks it at its start (`Sealed.open`): a file of
+#   3. The sealed directory `--dir`, checked against its seal as `serve` checks it at its start (`Sealed.open(...)`): a file of
 #      another size or digest than the seal names, the deb included, refuses the image.
 #   4. One read of the coordinator, and the answer set of it (`answers`), as `serve` would answer a proxy-mode menu of the
 #      machine: the record of `--host-id` must hold `--mac`, no other record may hold that MAC, the record's platform must be

@@ -2,7 +2,7 @@
 # testing_release.mojo -- a whole release of both platforms, made in memory: for each, an ISO holding the kernel, the initrd and
 # the two pool debs (the shim's with an xz `data.tar`, GRUB's with zstd, as Ubuntu 26.04's are), the hostkeeper deb, and
 # `netboot.json` pinning it all, each asset with its bundle by the trusted signer. A test changes what it needs (`Release`'s
-# fields, then `Release.routes`) and runs the fetch on it (`Release.run`). The port of
+# fields, then `Release.routes`) and runs the fetch on it (`Release.run(...)`). The port of
 # crates/hostkeeper-pxe/src/testing/release.rs.
 #
 # Deviations from the Rust: `netboot` is a komira `JsonValue` edited by `set_member`/`drop_platform`/`set_version` (the Rust

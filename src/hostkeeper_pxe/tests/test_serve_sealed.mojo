@@ -109,7 +109,7 @@ def seal_dir(dir: String, platforms: List[BootPlatform]) raises -> Seal:
 
 
 def _refusal(dir: String) raises -> String:
-    """The text `Sealed.open` of `dir` is refused with."""
+    """The text `Sealed.open(...)` of `dir` is refused with."""
     try:
         _ = Sealed.open(dir)
     except e:

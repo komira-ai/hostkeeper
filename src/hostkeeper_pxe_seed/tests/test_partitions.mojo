@@ -183,7 +183,7 @@ def _many(count: Int) raises -> List[ExtraPartition]:
 
 
 def _partitions_error(partitions: List[ExtraPartition]) raises -> ExtraPartitionsError:
-    """The refusal `ExtraPartitions.new` gives `partitions`; raises when they are accepted."""
+    """The refusal `ExtraPartitions.new(...)` gives `partitions`; raises when they are accepted."""
     try:
         _ = ExtraPartitions.new(partitions)
     except e:

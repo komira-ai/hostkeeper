@@ -77,10 +77,10 @@ def test_each_serve_value_is_checked_as_the_flag_reads_it() raises:
     var bad_address = _serve()
     bad_address[3] = "192.0.2"
     assert_true(_refusal(bad_address).startswith("invalid value '192.0.2' for '--address <ADDRESS>'"))
-    assert_true(_refusal(_serve("--dhcp-listen", "1.2.3.4")).startswith("invalid value '1.2.3.4' for '--dhcp-listen"))
-    assert_true(_refusal(_serve("--http-listen", "1.2.3.4:99999")).startswith("invalid value"))
+    assert_true(_refusal(_serve("--dhcp-listen", "192.0.2.4")).startswith("invalid value '192.0.2.4' for '--dhcp-listen"))
+    assert_true(_refusal(_serve("--http-listen", "192.0.2.4:99999")).startswith("invalid value"))
     assert_true(_refusal(_serve("--proxy-listen", ":4011")).startswith("invalid value"))
-    assert_true(_refusal(_serve("--tftp-listen", "1.2.3.4:x")).startswith("invalid value"))
+    assert_true(_refusal(_serve("--tftp-listen", "192.0.2.4:x")).startswith("invalid value"))
     var big = _serve()
     big[len(big) - 3] = "4294967296"
     assert_true(_refusal(big).startswith("invalid value '4294967296' for '--user-id <USER_ID>'"))
@@ -133,7 +133,7 @@ def test_a_release_url_is_https_with_no_query_or_fragment() raises:
     """Proves `https://` followed by printable characters is taken, and anything else (http, empty host, a query, a fragment,
     a space) is refused with the Rust's words. Catches a release fetched over plain http."""
     assert_equal(release_url("https://releases.example/v1"), "https://releases.example/v1")
-    for bad in strings("http://x", "https://", "https://x?y", "https://x#y", "https://x y", "ftp://x", ""):
+    for bad in strings("http://x.example", "https://", "https://x.example?y", "https://x.example#y", "https://x.example y", "ftp://x.example", ""):
         var refused = String()
         try:
             _ = release_url(bad)

@@ -95,7 +95,7 @@ def _many(count: Int) raises -> List[KernelParameter]:
 
 
 def _words_error(words: List[KernelParameter]) raises -> KernelParametersError:
-    """The refusal `KernelParameters.new` gives `words`; raises when they are accepted."""
+    """The refusal `KernelParameters.new(...)` gives `words`; raises when they are accepted."""
     try:
         _ = KernelParameters.new(words)
     except e:

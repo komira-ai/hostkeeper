@@ -9,9 +9,9 @@
 #     is `PXEClient` or `HTTPClient`, whose MAC is in the answer set, and whose platform has a boot set, gets a `Reply`: an
 #     offer, or an ACK, that gives no address and names the boot file of its platform (a TFTP name for `PXEClient`, an
 #     `http://` URL for `HTTPClient`). Every other packet is `Outcome.IGNORED`, with the reason.
-#   - Router mode. Nothing is ever sent. A DISCOVER's architecture is kept for its MAC (`Outcome.DISCOVER`); a REQUEST that
+#   - Router mode. Nothing is ever sent. A DISCOVER's architecture is kept for its MAC (the outcome `DISCOVER`); a REQUEST that
 #     names the address the router offered (option 50) teaches the address, its client's MAC and its architecture
-#     (`Outcome.LEASE`), which `DhcpService.lease` then gives for that address. A REQUEST that states no architecture takes
+#     (the outcome `LEASE`), which `DhcpService.lease(...)` then gives for that address. A REQUEST that states no architecture takes
 #     the one of the last DISCOVER with its MAC.
 #
 # The platform a client is installed as is that of its architecture (option 93, first value), or, when it states none, the

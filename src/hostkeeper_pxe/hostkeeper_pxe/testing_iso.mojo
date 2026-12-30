@@ -12,7 +12,7 @@ from hostkeeper_pxe._text import split
 
 comptime SECTOR: Int = 2048
 comptime PVD: Int = 16 * SECTOR
-"""The offset of the primary volume descriptor of an image `Image.build` made without a boot record."""
+"""The offset of the primary volume descriptor of an image `Image.build(...)` made without a boot record."""
 
 
 def both32(value: UInt32) -> List[UInt8]:

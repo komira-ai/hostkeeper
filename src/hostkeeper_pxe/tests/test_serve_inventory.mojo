@@ -364,9 +364,9 @@ def test_the_endpoint_reader_takes_a_name_an_address_and_an_ipv6_address_in_brac
     assert_equal(bracketed.value().host, "::1")
     assert_equal(bracketed.value().port, 8443)
     assert_false(Bool(parse_endpoint("https://")))
-    assert_false(Bool(parse_endpoint("https://host:")))
-    assert_false(Bool(parse_endpoint("https://host:99999")))
-    assert_false(Bool(parse_endpoint("https://host:80:90")))
+    assert_false(Bool(parse_endpoint("https://host.example:")))
+    assert_false(Bool(parse_endpoint("https://host.example:99999")))
+    assert_false(Bool(parse_endpoint("https://host.example:80:90")))
 
 
 def test_each_status_code_is_named_as_tonic_names_it() raises:

@@ -2,7 +2,7 @@
 # serve_sealed.mojo -- the sealed directory, checked at start (docs/design/network-install.md, section 5, point 1: "`pxe
 # serve` checks the seal at start and refuses to start on any difference"). The port of crates/hostkeeper-pxe/src/serve/sealed.rs.
 #
-# `Sealed.open` reads `seal.json` (seal.mojo), and for each platform it names opens every file of its boot set and its deb,
+# `Sealed.open(...)` reads `seal.json` (seal.mojo), and for each platform it names opens every file of its boot set and its deb,
 # without following a link, measures its size and SHA-256 from the open file and compares both with the seal. Any difference
 # refuses the start, naming the file: a file that is missing, not a regular file, of another size or another digest; a seal
 # that is missing, does not parse, or is of a format this release cannot read; and a file the seal names under another name

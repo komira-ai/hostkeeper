@@ -7,7 +7,7 @@
 # a host; a test reads the lines as they come, from a `Lines` buffer.
 #
 # Where this differs from the Rust: `Log` is one struct over two choices, where Rust holds two `Arc<dyn Fn>` closures. Its
-# clock is the host's wall clock or a fixed second (`Log.at`), and its sink is standard error or a shared `Lines` buffer.
+# clock is the host's wall clock or a fixed second (`Log.at(...)`), and its sink is standard error or a shared `Lines` buffer.
 # Mojo has no closure that crosses a thread, and a test has no other use for a closure than these two.
 # =============================================================================
 

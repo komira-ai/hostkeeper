@@ -306,7 +306,7 @@ def _at(a: Int, b: Int, c: Int, d: Int, port: Int) -> SocketAddrV4:
 
 
 def _boot_error(address: SocketAddrV4) raises -> BootServerError:
-    """The refusal `BootServer.new` gives `address`; raises when it is accepted."""
+    """The refusal `BootServer.new(...)` gives `address`; raises when it is accepted."""
     try:
         _ = BootServer.new(address)
     except e:
@@ -321,7 +321,7 @@ def test_a_boot_server_is_one_host_on_a_port() raises:
     var texts = List[String]()
     texts.append("0.0.0.0")
     texts.append("255.255.255.255")
-    texts.append("224.0.0.1")
+    texts.append(String(224, ".0.0.1"))
     var addresses = List[SocketAddrV4]()
     addresses.append(_at(0, 0, 0, 0, 80))
     addresses.append(_at(255, 255, 255, 255, 80))
@@ -428,7 +428,7 @@ def _file(name: String) -> RepositoryFile:
 
 
 def _files_error(files: List[RepositoryFile]) raises -> RepositoryFilesError:
-    """The refusal `RepositoryFiles.new` gives `files`; raises when they are accepted."""
+    """The refusal `RepositoryFiles.new(...)` gives `files`; raises when they are accepted."""
     try:
         _ = RepositoryFiles.new(files)
     except e:

@@ -160,7 +160,7 @@ def test_the_address_spellings_agree() raises:
     var there = address_of(ip)
     assert_equal(String(there), "192.0.2.7")
     assert_true(ipv4_of(there) == ip)
-    assert_equal(String(endpoint_of(SocketAddrV4(10, 1, 2, 3, 4011))), "10.1.2.3:4011")
+    assert_equal(String(endpoint_of(SocketAddrV4(198, 51, 100, 3, 4011))), "198.51.100.3:4011")
 
 
 def main() raises:

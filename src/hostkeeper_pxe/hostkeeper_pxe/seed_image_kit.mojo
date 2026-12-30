@@ -5,7 +5,7 @@
 #
 # The port of `Setup`, `file_of`, `install` and `node_seed` of crates/hostkeeper-pxe/src/seed_image_tests.rs, and of the
 # `directory`, `stanza` and `KEYRING` of the repositories tests of `serve` that the image test shares. Where this differs from
-# the Rust: `Setup.run` parses the command line with the program's own command (`program`) and runs `seed_image`, raising the
+# the Rust: `Setup.run(...)` parses the command line with the program's own command (`program`) and runs `seed_image`, raising the
 # line that says why; the records of the fake coordinator are changed by reading and setting them as a whole; the arguments
 # do not hold the program's name.
 # =============================================================================

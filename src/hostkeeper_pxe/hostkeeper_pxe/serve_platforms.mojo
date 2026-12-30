@@ -49,7 +49,7 @@ def menu_mode(mode: Mode) -> MenuMode:
 
 
 def boot_sets(platforms: List[LinuxPlatform]) -> BootSets:
-    """The boot sets of the packet crate for `platforms`. Every Linux platform has boot loaders (`BootSets.new` refuses
+    """The boot sets of the packet crate for `platforms`. Every Linux platform has boot loaders (`BootSets.new(...)` refuses
     only a Mac's), so the fallback, no boot set, is never taken."""
     var wired = List[Platform]()
     for i in range(len(platforms)):

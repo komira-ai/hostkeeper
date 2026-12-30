@@ -27,10 +27,10 @@ def test_a_table_of_scalars_is_read_with_each_kind() raises:
     """Proves text, integers, booleans and floats are read as what they are, and quoted dotted keys are one key. Catches a
     reader that turns an integer into text, or splits `updater.target_version` into a table."""
     var params = parse_params(
-        'release = "https://r"\nn = 7\nflag = true\nratio = 1.5\n"updater.target_version" = "1.2.3"\n'
+        'release = "https://r.example"\nn = 7\nflag = true\nratio = 1.5\n"updater.target_version" = "1.2.3"\n'
         + '"updater.promotion_ceiling_secs" = 90\n"updater.after_force" = false\n'
     )
-    assert_equal(params.get("release").value().as_text().value(), "https://r")
+    assert_equal(params.get("release").value().as_text().value(), "https://r.example")
     assert_equal(params.get("n").value().as_integer().value(), 7)
     assert_true(params.get("flag").value().as_bool().value())
     assert_true(params.get("ratio").value().as_float().value() == 1.5)
