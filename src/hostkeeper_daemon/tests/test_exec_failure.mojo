@@ -15,7 +15,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 from hostkeeper_steps._sys import IoError, chmod, join, mkdir, write_private
 
 from hostkeeper_daemon.exec import PackagedExec, RealExec, exec_program
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Proves an exec of a program that is not there returns `NOT_FOUND` with the operating system's errno 2, and that `RealExec` is that

@@ -16,7 +16,7 @@ from hostkeeper_placed._sys import IoError
 from hostkeeper_placed.fakes import FaultFs, Log
 from hostkeeper_steps._sys import mkdir, write_private
 
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_daemon.uninstall_files import names
 
 

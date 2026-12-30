@@ -235,6 +235,7 @@ filegroup(
         "//src/hostkeeper_coordinator_update:hostkeeper_coordinator_update",
         "//src/hostkeeper_coordinator_update:hostkeeper_coordinator_update_bin",
         "//src/hostkeeper_daemon:hostkeeper_daemon",
+        "//src/hostkeeper_daemon_health:hostkeeper_daemon_health",
         "//src/hostkeeper_daemon_ssh:hostkeeper_daemon_ssh",
         "//src/hostkeeper_decide:hostkeeper_decide",
         "//src/hostkeeper_enrollment:hostkeeper_enrollment",

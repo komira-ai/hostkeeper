@@ -17,7 +17,7 @@ from libc.path_calls import FileKind
 from hostkeeper_steps._sys import IoError, mkdir, read_text, lstat, write_private
 
 from hostkeeper_daemon.repository_swap import _parent_of, _undo, exchange, under, write_file
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 comptime _ENOENT = 2
 comptime _EEXIST = 17

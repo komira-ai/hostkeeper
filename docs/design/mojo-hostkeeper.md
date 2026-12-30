@@ -14,8 +14,9 @@ section 4, "What step H17 settled"), step H19's packages (`src/hostkeeper_observ
 "What step H6 settled"), step H8's packages (`src/hostkeeper_coordinator_store` and the test-only
 `src/hostkeeper_testdb`, section 4, "What step H8 settled"), step H10's (`src/hostkeeper_coordinator_enrollment`,
 the enrollment store in `src/hostkeeper_enrollment` with its generated records `src/hostkeeper_enrollment_store`, and
-`PgRecords` in `src/hostkeeper_coordinator_store`, section 4, "What step H10 settled") and step H20's package
-(`src/hostkeeper_daemon`, section 4, "What step H20 settled"); nothing else on this page is built.** The owner approved
+`PgRecords` in `src/hostkeeper_coordinator_store`, section 4, "What step H10 settled"), step H20's package
+(`src/hostkeeper_daemon`, section 4, "What step H20 settled") and step H21's package (`src/hostkeeper_daemon_health`,
+section 4, "What step H21 settled"); nothing else on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
 switches. Until then the Rust tree gets its normal work, and the Mojo port follows
@@ -764,6 +765,21 @@ The directory exchange is three renames (no `renameat2`), so the live path is br
 answer `not_implemented`, and the link seams (`NoFetch`, `NoLoops`) keep H18's signatures. `facts.json`, pins, the
 held halt and step records are byte for byte the Rust's, held by shared fixtures and a hand-over from a Rust-written
 record. The test harness stays in the package as `testing_*`.
+
+**What step H21 settled.** `src/hostkeeper_daemon_health` ports the rows "Health core", "Linux hardware" and "BMC and
+IPMI" of section 2.2 for Linux; the Mac's sources and its boot time are step H29's. It sits below `hostkeeper_daemon`, which
+takes `PlatformKind`, the link's `Log` trait, the shutdown probe and the tests' `Scratch` from it, so that step H18 can start
+the keeper and its sources from the daemon without a cycle. The link's types the keeper and the sources speak
+(`HostHealthSource`, `Sleeper`, `UnixClock`, the BMC and serial console reports) and enrollment's `Ipmi` with `bmc_lan` are
+stand-ins with the Rust signatures until H18 brings their packages; the bounds of `HostHealth` are constants of this package,
+because `hostkeeper_proto` is generated. `health-state.json` is byte for byte the Rust's, a Mac's `runs` ring kept unchanged,
+held both ways by the shared fixture `crates/hostkeeper-daemon/tests/fixtures/shared/health-state.json`. rasdaemon's database
+is read by the package's own lock-free reader, as in Rust; komira's `libc` has no positioned read, so it reads the file whole
+(at most 256 MiB) and judges the read by the hot journal and the change counter, and its tests write the databases with komira's
+`db_sqlite` (a test dependency), one of them while a write is open. `/dev/ipmi0` is asked with komira's `ioctl` and the
+package's own framing; with no `poll` in komira, the answer is taken by retrying the receive under a one-second deadline. A
+source is one of a closed set of concrete types, each on a detached `NamedThread`; the tests run a worker in place. The
+module header of each module lists the rest.
 
 **What step H23 settled.** `src/hostkeeper_daemon_ssh` ports the SSH host setup row whole, the Mac's modules included,
 since they run over `hostkeeper_daemon.tool_runner` and need no `hostkeeper_launchd`. It builds on `hostkeeper_daemon`

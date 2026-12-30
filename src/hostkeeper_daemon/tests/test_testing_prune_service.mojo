@@ -19,7 +19,7 @@ from hostkeeper_steps.prune import Protected
 from hostkeeper_daemon.locks import Holder, ServiceLocks
 from hostkeeper_daemon.testing_assert import name
 from hostkeeper_daemon.testing_prune import RecordingPrune
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def _prune_of(pruner: RecordingPrune, dir: String) raises:

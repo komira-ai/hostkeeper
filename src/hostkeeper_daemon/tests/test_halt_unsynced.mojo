@@ -19,7 +19,7 @@ from hostkeeper_steps._sys import IoError, chmod, lstat
 
 from hostkeeper_daemon.halt import HELD_HALT_FILE, HaltError, HaltStore
 from hostkeeper_daemon.testing_assert import name
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def _remove_error(store: HaltStore, service: ServiceName) -> Optional[HaltError]:

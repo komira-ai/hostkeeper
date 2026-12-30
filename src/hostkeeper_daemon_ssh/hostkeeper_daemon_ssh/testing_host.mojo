@@ -24,7 +24,7 @@ from std.memory import ArcPointer
 from sync import SpinMutex
 
 from hostkeeper_daemon.alerts import AlertSink
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_steps._sys import geteuid, list_names, lstat, mkdir_p, read_text, unlink_if_there
 from hostkeeper_steps.fakes import Notes
 

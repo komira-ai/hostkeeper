@@ -14,7 +14,7 @@ from libc.path_calls import FileKind
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_daemon.layout import _join_path, _make_all, _parent
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_steps._sys import join, lstat
 
 

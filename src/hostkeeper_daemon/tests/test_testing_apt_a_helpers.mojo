@@ -18,7 +18,7 @@ from hostkeeper_steps._sys import join, mkdir_p, symlink
 from hostkeeper_daemon.testing_apt import StdApt, held, package
 from hostkeeper_daemon.testing_apt_a import install_of, is_dir, is_file, is_link, recorded_version, same_inst
 from hostkeeper_daemon.testing_assert import succeeded
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Proves `same_inst` is true for two absent packages and for two that are the same, and false when only one is absent, in either

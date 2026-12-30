@@ -32,7 +32,7 @@ from hostkeeper_daemon.stamp import VERSION
 from hostkeeper_daemon.state_lock import try_hold
 from hostkeeper_daemon.streams import Streams
 from hostkeeper_daemon.testing_assert import snapshot
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_steps._sys import IoError, chmod, join, lstat, mkdir_p, read_text, symlink, unlink, write_atomic
 from hostkeeper_steps.fakes import Notes
 from hostkeeper_steps.layout import Layout

@@ -56,7 +56,7 @@ from hostkeeper_daemon.target import (
 )
 from hostkeeper_daemon.target_manifest import manifest, of_entry, previous_hook
 from hostkeeper_daemon.testing_manifest import manifest_text
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def _own() -> HostkeeperVersion:

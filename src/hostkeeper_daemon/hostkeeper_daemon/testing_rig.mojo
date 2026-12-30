@@ -77,7 +77,7 @@ from hostkeeper_daemon.testing_packages import FakePackages
 from hostkeeper_daemon.testing_ports import TestPorts
 from hostkeeper_daemon.testing_ports import repository_ports as _repository_ports
 from hostkeeper_daemon.testing_prune import TestLockPoint, TestPrune
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_daemon.testing_versions import Versions
 
 comptime _DIR_MODE: Int = 0o755

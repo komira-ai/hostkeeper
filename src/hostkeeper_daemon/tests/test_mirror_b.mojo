@@ -41,7 +41,7 @@ from hostkeeper_daemon.testing_mirror_push import (
     strs,
     text_of,
 )
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Proves a mirror root that cannot be made because its parent is a file is an I/O failure of the stage, for the index and for

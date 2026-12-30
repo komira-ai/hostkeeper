@@ -21,7 +21,7 @@ from hostkeeper_steps._sys import join, mkdir_p, mkfifo, symlink
 
 from hostkeeper_daemon.testing_assert import snapshot, snapshot_paths
 from hostkeeper_daemon.testing_mirror_push import assert_strs, put_file, strs
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Proves the picture of a directory that is not there is empty, as that of an empty one is: no entry, no path. Catches a picture

@@ -19,7 +19,7 @@ from hostkeeper_steps.prune import Protected, prune_inputs
 from hostkeeper_steps.seal import Seal
 
 from hostkeeper_daemon.prune_confirm import sealed_as
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def _digest(digit: String) -> String:

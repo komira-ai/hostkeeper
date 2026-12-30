@@ -14,10 +14,10 @@ mojo_library(
     # Nothing publishes this package: it is built into the program `hostkeeper`.
     conda = False,
     # The full transitive closure of the Mojo libraries this package builds on: hostkeeper_daemon with its own closure
-    # (hostkeeper_config, hostkeeper_install, hostkeeper_observe, hostkeeper_openrc, hostkeeper_package, hostkeeper_placed,
-    # hostkeeper_proto, hostkeeper_release, hostkeeper_steps and hostkeeper_wire, and komira's libraries under them, `libc`,
-    # `async_rt`, `encoding` and `fork_join` among them), and komira's `runtime_paths`, whose scratch directory the README's
-    # examples run in (README examples see `deps` only). One line per library, sorted.
+    # (hostkeeper_config, hostkeeper_daemon_health, hostkeeper_install, hostkeeper_observe, hostkeeper_openrc,
+    # hostkeeper_package, hostkeeper_placed, hostkeeper_proto, hostkeeper_release, hostkeeper_steps and hostkeeper_wire, and
+    # komira's libraries under them, `libc`, `async_rt`, `encoding` and `fork_join` among them), and komira's `runtime_paths`,
+    # whose scratch directory the README's examples run in (README examples see `deps` only). One line per library, sorted.
     deps = [
         "komira//src/arrow:arrow",
         "komira//src/arrow_ipc:arrow_ipc",
@@ -67,6 +67,7 @@ mojo_library(
         "komira//src/zlib:zlib",
         "//src/hostkeeper_config:hostkeeper_config",
         "//src/hostkeeper_daemon:hostkeeper_daemon",
+        "//src/hostkeeper_daemon_health:hostkeeper_daemon_health",
         "//src/hostkeeper_install:hostkeeper_install",
         "//src/hostkeeper_observe:hostkeeper_observe",
         "//src/hostkeeper_openrc:hostkeeper_openrc",

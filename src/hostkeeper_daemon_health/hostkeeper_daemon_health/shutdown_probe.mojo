@@ -38,7 +38,7 @@ from hostkeeper_observe.ports import CommandRunner
 from hostkeeper_steps._sys import IoError, join, read_text
 from hostkeeper_steps._text import trim, utf8_lossy
 
-from hostkeeper_daemon.platform import PlatformKind
+from hostkeeper_daemon_health.platform_kind import PlatformKind
 
 comptime PROBE_DEADLINE_MS: UInt64 = 5000
 """How long each probe program may run, in milliseconds."""

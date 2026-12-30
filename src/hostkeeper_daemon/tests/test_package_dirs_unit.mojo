@@ -17,7 +17,7 @@ from hostkeeper_steps._sys import IoError, chmod, mkdir, symlink
 from std.testing import TestSuite, assert_equal, assert_true
 
 from hostkeeper_daemon.package_dirs import DirSet, give, close, set_version, subdirs
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Writes the file `path` with `text`.

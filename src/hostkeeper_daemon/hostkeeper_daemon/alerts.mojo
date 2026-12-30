@@ -12,11 +12,14 @@
 #     `Notes` capture (the Rust test's `Log`): `stderr()` writes each line to
 #     standard error, `into(log)` appends it to `log`. Copies share the capture.
 #   * `Log` is the one-method trait the packages, repositories and facts-file
-#     code take (the Rust `Log` of the link crate, until H18 lands); the
-#     `AlertSink` is its one implementation here, so there is no second sink.
+#     code take (the Rust `Log` of the link crate, until H18 lands), declared in
+#     `hostkeeper_daemon_health.link_seam` (the health keeper logs through it
+#     too) and imported here; the `AlertSink` is its one implementation here.
 # =============================================================================
 
 from hostkeeper_steps.fakes import Notes
+
+from hostkeeper_daemon_health.link_seam import Log
 
 from hostkeeper_daemon._sys import write_stderr
 
@@ -48,14 +51,6 @@ def alert_line(alert: String, detail: String) -> String:
 def warn_line(alert: String, detail: String) -> String:
     """The log line of a warning: a failure the daemon recovers from by itself, with its `alert=` field, at warn level."""
     return "hostkeeper daemon: level=warn alert=" + alert + " " + detail
-
-
-trait Log(Copyable, Movable, Deinitable):
-    """Where the lines of the code that is not a verb go: one line at a time."""
-
-    def line(self, text: String):
-        """Writes one line (no line end in `text`)."""
-        ...
 
 
 struct AlertSink(Log, Copyable, Movable):

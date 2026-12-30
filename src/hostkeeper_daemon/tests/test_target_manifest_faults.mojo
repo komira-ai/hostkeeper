@@ -24,7 +24,7 @@ from toml import TomlKind, TomlValue
 
 from hostkeeper_daemon.target import write
 from hostkeeper_daemon.target_manifest import float_value, hook_command, param_value, previous_hook, put_param, scalar
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def _own() -> HostkeeperVersion:
