@@ -119,7 +119,7 @@ def _refusal(text: String) -> Optional[ParamsError]:
 
 
 def _refusal_of_new(kinds: List[Int]) -> Optional[ParamsError]:
-    """The refusal of `MaintainParams.new` of run-1 with the wire numbers `kinds`, none when it is taken."""
+    """The refusal of `MaintainParams.new()` of run-1 with the wire numbers `kinds`, none when it is taken."""
     var wires = List[MaintenanceKind]()
     for number in kinds:
         wires.append(MaintenanceKind(number))

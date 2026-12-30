@@ -98,6 +98,7 @@ def test_the_systemd_daemon_host_makes_the_ports_of_a_systemd_host() raises:
     assert_equal(ports.roots.packages().dir(), rig.packages_dir)
     assert_true(ports.poll_secs == Optional[UInt64](DEADMAN_POLL_SECS), msg="the dead-man's poll")
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the daemon's OpenRC maker builds the ports of an OpenRC host whose prune is the daemon's own: the init script directory
@@ -111,6 +112,7 @@ def test_the_openrc_daemon_host_makes_the_ports_of_an_openrc_host() raises:
     assert_equal(ports.roots.packages().dir(), rig.packages_dir)
     assert_true(ports.poll_secs == Optional[UInt64](DEADMAN_POLL_SECS), msg="the dead-man's poll")
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a start over a maker's ports runs to ready: with a config that loads, the state directories are made, the ports are the
@@ -135,6 +137,7 @@ def test_a_start_over_a_makers_ports_reaches_ready_and_holds_the_lock() raises:
     assert_true(Bool(held), msg="the lock is free once the daemon ends")
     held.take().release()
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves serving ends at the end it is given and lets go of the state directory: a daemon started on a maker's ports serves with
@@ -156,6 +159,7 @@ def test_serving_returns_at_its_end_and_releases_the_lock() raises:
     assert_true(Bool(held), msg="the lock is free after serving")
     held.take().release()
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves each platform is served on its own arm and a Mac is refused: on a systemd host and on an OpenRC host a config that is not
@@ -178,6 +182,7 @@ def test_each_platform_is_served_on_its_own_ports_and_a_mac_is_refused() raises:
     assert_equal(String(mac), "this build of hostkeeper has no adapters for macOS")
     assert_equal(mac.exit_code(), EXIT_FAILED)
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves `hostkeeper daemon` takes its arguments after the program's name and stops at a config it cannot load: with a hand-over
@@ -205,6 +210,7 @@ def test_the_daemon_with_arguments_stops_at_a_config_it_cannot_load() raises:
     assert_true(String(error.value()).startswith(settings.config + ": "), msg=String(error.value()))
     assert_equal(error.value().exit_code(), EXIT_CONFIG)
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

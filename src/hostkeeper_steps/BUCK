@@ -10,8 +10,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # one owner of its external calls), `_json` is serde_json's pretty layout and field readers over komira's `json`, and `_text`
 # is Rust's `str` helpers that Mojo's `String` does not have.
 #
-# Not ported: the maintenance turn (crates/hostkeeper-steps/src/maintenance*.rs, step H22) and the systemd launcher
-# (src/systemd.rs, `spawn.rs`, the daemon's launchers, H19 and H20); the port of the launcher (`StepLauncher`) is. The README
+# The maintenance run record, its JSON and its store (`maintenance_record`, `maintenance_json`, `maintenance_store`; step H22) are
+# ported too. Not ported: the systemd launcher (src/systemd.rs, `spawn.rs`, the daemon's launchers, H19 and H20); the port of the
+# launcher (`StepLauncher`) is. The README
 # lists the decisions of the port (closures as traits or data, ports as type parameters, handles that share their state).
 #
 # `buck2 build //src/hostkeeper_steps:hostkeeper_steps` runs every test of `test_srcs` and the examples of README.md, and

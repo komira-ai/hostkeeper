@@ -64,7 +64,7 @@ def _repair() -> List[MaintenanceKind]:
 # Runs the repair turn of `ORDER` try 1 on `rig`, which must end held for repair; its record.
 def _held(rig: PlainRig) raises -> MaintenanceRecord:
     assert_equal(rig.daemon().order(maintain(_repair())), halted(String(HELD_FOR_REPAIR)))
-    return record(rig).value()
+    return record(rig).value().copy()
 
 
 # Proves a repair order drains `alpha` then `beta` and launches nothing else, answers a halt `held_for_repair`, and its record
@@ -80,6 +80,7 @@ def test_a_repair_order_drains_each_service_and_holds_the_host_for_repair() rais
     assert_true(rec.step == RunStep.apply())
     assert_false(Bool(rec.halted))
     assert_equal(len(rec.drained), 2)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the heartbeat's run state of a held repair turn is HALTED with the reason `held_for_repair` and no kind applied, and the
@@ -92,7 +93,8 @@ def test_the_heartbeat_reports_a_held_repair_turn_halted_held_for_repair() raise
     assert_equal(state.step.value, MaintenanceStep.MAINTENANCE_STEP_HALTED)
     assert_equal(state.halted_reason, String(HELD_FOR_REPAIR))
     assert_equal(len(state.applied), 0)
-    assert_equal(wire_kind(RecordKind.repair()).value, _REPAIR.value)
+    assert_equal(wire_kind(RecordKind.repair()).value, _REPAIR)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a host with nothing to drain is held at once and launches nothing. Catches a host with nothing to drain whose repair turn
@@ -102,6 +104,7 @@ def test_a_repair_order_with_nothing_to_drain_holds_the_host_at_once() raises:
     plain(rig, "alpha", "1.0.0")
     _ = _held(rig)
     assert_equal(len(launched(rig.launcher)), 0)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a daemon started again resumes nothing of the held turn, a resend of the order answers the same halt as a resend and
@@ -122,6 +125,7 @@ def test_a_held_repair_turn_stays_held_across_a_restart_of_the_daemon() raises:
     var state = run_state(record(rig).value())
     assert_equal(state.step.value, MaintenanceStep.MAINTENANCE_STEP_HALTED)
     assert_equal(state.halted_reason, String(HELD_FOR_REPAIR))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves PUT_BACK try 2 of a held repair turn launches `beta`'s then `alpha`'s `resume` and nothing else, answers done, and the
@@ -134,7 +138,7 @@ def test_a_put_back_of_a_held_repair_turn_resumes_in_reverse_and_ends_done() rai
     var put_back = acting_over(_repair(), MaintainAction.MAINTAIN_ACTION_PUT_BACK, 2)
     assert_equal(rig.daemon().order(put_back), succeeded())
     assert_equal(launched_after(rig, before), strings("beta resume", "alpha resume"))
-    var done = record(rig).value()
+    var done = record(rig).value().copy()
     assert_true(done.step == RunStep.done())
     assert_equal(done.order_try, UInt64(2))
     assert_equal(len(done.drained), 0)
@@ -142,6 +146,7 @@ def test_a_put_back_of_a_held_repair_turn_resumes_in_reverse_and_ends_done() rai
     var state = run_state(done)
     assert_equal(state.step.value, MaintenanceStep.MAINTENANCE_STEP_DONE)
     assert_equal(state.halted_reason, "")
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves RETRY try 2 of a held repair turn is refused `invalid_order` word for word, launches nothing and leaves the record as it
@@ -160,6 +165,7 @@ def test_a_retry_of_a_repair_turn_is_refused_and_changes_nothing() raises:
     )
     assert_equal(len(launched(rig.launcher)), steps)
     assert_record(rig, before)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a repair turn whose drain defers (exit 75) halts with the drain's reason, launches no `resume` and no hook step, keeps both
@@ -170,10 +176,11 @@ def test_a_repair_turn_whose_drain_defers_halts_and_resumes_nothing() raises:
     rig.launcher.additive_codes("beta", [75])
     assert_equal(rig.daemon().order(maintain(_repair())), halted("drain beta: exit 75"))
     assert_equal(launched(rig.launcher), strings("alpha drain", "beta drain"))
-    var rec = record(rig).value()
+    var rec = record(rig).value().copy()
     assert_equal(rec.halted, Optional[String]("drain beta: exit 75"))
     assert_false(Bool(rec.deferred))
     assert_equal(len(rec.drained), 2)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

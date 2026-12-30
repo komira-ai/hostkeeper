@@ -159,6 +159,7 @@ def test_a_config_that_fails_to_load_stops_the_daemon_naming_the_key_and_changes
     assert_false(Bool(lstat(rig.state)))
     assert_false(Bool(lstat(rig.run_dir)))
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the lock holds between two daemons and the second does not break it: a second start on the same state directory is `Locked`
@@ -177,6 +178,7 @@ def test_a_second_daemon_on_the_same_state_dir_exits_locked() raises:
     _ = first.join_maintenance()
     first^.end()
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the lock is released when the first daemon ends: a third daemon starts on the same state directory, and the lock file is as
@@ -191,6 +193,7 @@ def test_the_lock_is_released_when_the_first_daemon_ends() raises:
     _ = third.join_maintenance()
     third^.end()
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the state directory and its lock are private: the state directory is 0700 and the lock file 0600, and a state directory of
@@ -205,6 +208,7 @@ def test_the_state_dir_is_0700_and_the_lock_0600() raises:
     _ = started.join_maintenance()
     started^.end()
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves `hostkeeper daemon` with a config that is not there exits with the config error's status, and makes no state directory.
@@ -219,6 +223,7 @@ def test_the_command_line_exits_with_the_config_errors_status() raises:
     assert_equal(Int(code), Int(EXIT_CONFIG))
     assert_false(Bool(lstat(rig.state)))
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves `hostkeeper daemon` alone has the five defaults and no readiness notice, the daemon config is trusted when root owns it, and
@@ -477,6 +482,7 @@ def test_the_unwired_ports_refuse_everything() raises:
     assert_true(reply.kind == Reply.FINISHED, String(reply))
     assert_equal(len(rig.launcher.runs()), 0)
     _ = rig^
+    _ = rig.rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the flag of the trusted root's report is no longer taken: the daemon checks no attestation, so `--trusted-root-max-age-days`

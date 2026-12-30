@@ -143,6 +143,7 @@ def test_a_turn_launches_its_steps_in_order_and_ends_done() raises:
     assert_equal(len(state.applied), 1)
     assert_equal(state.applied[0].value, MaintenanceKind.MAINTENANCE_KIND_LINUX)
     assert_equal(state.halted_reason, "")
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the run state read from the record on disk inside each launch is staging for `prepare`, draining for each `drain`,
@@ -167,6 +168,7 @@ def test_each_step_is_reported_while_it_runs() raises:
     ]:
         steps.append(String(number))
     assert_equal(seen.lines(), steps)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a package that names neither `drain` nor `resume` is launched nothing, has no params file, and is not among the record's
@@ -184,12 +186,13 @@ def test_a_package_naming_no_drain_is_not_touched() raises:
     var ran = rig.launcher.additive_ran()
     for i in range(len(ran)):
         assert_false("gamma" in ran[i].unit, "no unit of gamma: " + ran[i].unit)
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     assert_equal(len(held.services), 1)
     assert_equal(held.services[0], name("alpha"))
     var dir = rig.maintenance_dir()
     assert_true(there(dir + "/alpha.params"))
     assert_false(there(dir + "/gamma.params"))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a run of macOS and Xcode named `XCODE, MACOS` launches `prepare`, two `cutover`s and `verify`; the params of the first
@@ -211,12 +214,13 @@ def test_macos_is_applied_before_xcode_with_the_params_of_one_kind_each() raises
     assert_equal(kinds_in_params(params_of(rig.launcher, 1)), strings("MAINTENANCE_KIND_MACOS"))
     assert_equal(kinds_in_params(params_of(rig.launcher, 2)), strings("MAINTENANCE_KIND_XCODE"))
     assert_equal(kinds_in_params(params_of(rig.launcher, 3)), both)
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     assert_equal(len(held.kinds), 2)
     assert_true(held.kinds[0].kind == RecordKind.macos())
     assert_true(held.kinds[0].applied)
     assert_true(held.kinds[1].kind == RecordKind.xcode())
     assert_true(held.kinds[1].applied)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the hook's steps are this binary with `maintenance-hook` before the step, units `updater-hostkeeper-<step>-1`, no bound;
@@ -257,6 +261,7 @@ def test_the_steps_are_launched_as_the_hook_and_the_services_hooks() raises:
     assert_equal(run.value(), String(RUN))
     assert_false(Bool(params_integer(ran[1].params, DRAIN_DEADLINE_KEY)))
     assert_false("drain_deadline_unix" in ran[1].params)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a deadline of 300 with the unix clock at 1000000 bounds the drain by 300 seconds and puts the deadline 1000300 in its
@@ -276,6 +281,7 @@ def test_a_drain_deadline_bounds_the_drain_and_is_told_in_unix_seconds() raises:
     assert_equal(deadline.value(), UInt64(1_000_300))
     assert_equal(ran[4].step, "resume")
     assert_equal(ran[4].bound, _secs(RESUME_BOUND_SECS))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a deadline of 0 bounds the drain by one second and puts the deadline at the clock's second in its params. Catches a
@@ -292,6 +298,7 @@ def test_a_drain_deadline_of_zero_bounds_the_drain_by_one_second() raises:
     var deadline = params_integer(ran[1].params, DRAIN_DEADLINE_KEY)
     assert_true(Bool(deadline), "the drain's params hold a deadline")
     assert_equal(deadline.value(), UInt64(1_000_000))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves an order of try 3 names every unit, the hook's and the services', with `-3`, and the record holds try 3. Catches units
@@ -317,6 +324,7 @@ def test_the_units_of_a_turn_carry_the_orders_try() raises:
         ),
     )
     assert_equal(record(rig).value().order_try, UInt64(3))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

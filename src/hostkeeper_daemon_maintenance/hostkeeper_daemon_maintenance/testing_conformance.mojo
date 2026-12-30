@@ -234,6 +234,7 @@ struct WorldHost(ToolRunner, Programs, Disk, LockWaiter, OwnPackages, ServiceHea
 
     def wait(self, secs: UInt64):
         """The world's lock is never held: nothing to wait for."""
+        pass
 
     def names(self) raises String -> List[String]:
         var out = List[String]()

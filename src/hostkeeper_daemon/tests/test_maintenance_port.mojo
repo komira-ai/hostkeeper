@@ -44,6 +44,7 @@ def test_the_port_reads_the_boot_id_of_the_daemons_clock() raises:
     except:
         failed = True
     assert_true(failed, "an unreadable boot id is an error")
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a line the port logs is written with the daemon's prefix, and an alert with its level, token and detail. Catches a log or
@@ -63,6 +64,7 @@ def test_the_port_logs_and_alerts_through_the_context() raises:
             "hostkeeper daemon: level=error alert=maintenance_stopped maintenance run run-1: stopped",
         ),
     )
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the port launches the stage as the daemon does: through the host's launcher as `hostkeeper prepare`, and the exit 0 ends
@@ -78,6 +80,7 @@ def test_the_port_launches_a_step_through_the_launcher_of_the_host() raises:
     var outcome = port.launch(dir, fresh(), Launch.stage(), RunParams.of(MaintainParams.new(order^)))
     assert_equal(outcome, Outcome.ok())
     assert_equal(launched(rig.launcher), strings("hostkeeper prepare"))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a context whose host holds no run record resumes nothing: none, and nothing launched. Catches a resume that makes up a
@@ -87,6 +90,7 @@ def test_resume_maintenance_of_a_context_with_no_record_is_none() raises:
     var daemon = rig.daemon()
     assert_nothing_driven(resume_maintenance(daemon.ctx))
     assert_equal(len(launched(rig.launcher)), 0)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

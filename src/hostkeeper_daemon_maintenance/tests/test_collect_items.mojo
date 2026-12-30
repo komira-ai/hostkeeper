@@ -146,7 +146,7 @@ def test_versions_compare_by_runs_of_digits_and_of_text() raises:
 # section keeps what it is made with. Catches a default section whose Mac facts are present.
 def test_a_section_is_empty_or_holds_what_it_is_given() raises:
     var empty = Section.empty()
-    assert_equal(len(encode_proto(empty.host)), 0)
+    assert_equal(encode_proto(empty.host), encode_proto(new_host()))
     assert_equal(len(empty.xcodes), 0)
     assert_false(Bool(empty.mac))
     assert_equal(len(empty.due), 0)

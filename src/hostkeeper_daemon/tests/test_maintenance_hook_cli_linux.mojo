@@ -53,7 +53,7 @@ comptime APT: String = "/usr/bin/apt-get"
 comptime FakeStage = Stage[FakeHost, FakeHost, FakeHost, FakeHost]
 """The stage over the fake host."""
 
-comptime StagedKind = LinuxKind[HostUpgrader, FakeHost, FakeHost, FakeHost, FakeStage]
+comptime StagedKind = LinuxKind[HostUpgrader[FakeHost], FakeHost, FakeHost, FakeHost, FakeStage]
 """The `linux` kind staging with the fake host, whose own packages are the fake's."""
 
 comptime FakeReboot = RebootKind[FakeHost, FakeHost]
@@ -126,7 +126,7 @@ def _check(fake: FakeHost, root: String) -> RebootCheck[FakeHost, FakeHost]:
 # The `linux` kind staging with `fake`'s stage over `root`, its own packages `fake`'s; its install and reboot check are never run by
 # `prepare`.
 def _staged(fake: FakeHost, root: String, wait: UInt64) -> StagedKind:
-    return StagedKind(Optional[HostUpgrader](), fake.copy(), _check(fake, root), fake.stage(root, wait))
+    return StagedKind(Optional[HostUpgrader[FakeHost]](), fake.copy(), _check(fake, root), fake.stage(root, wait))
 
 
 # Runs `step` over the parameters file `file` through `main_with` over `kinds`, the stand-in record and reboot.

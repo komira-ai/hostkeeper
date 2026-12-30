@@ -37,6 +37,7 @@ def test_launched_joins_service_and_step_with_a_space() raises:
     var rig = PlainRig.new("harness-launched", NoHook())
     assert_equal(rig.daemon().order(maintain(linux_kinds())), succeeded())
     assert_equal(launched(rig.launcher), strings("hostkeeper prepare", "hostkeeper cutover", "hostkeeper verify"))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def test_additive_replies_are_given_in_order_and_then_exit_zero() raises:
@@ -46,6 +47,7 @@ def test_additive_replies_are_given_in_order_and_then_exit_zero() raises:
     )
     assert_equal(rig.daemon().order(maintain(linux_kinds())), halted("apply linux: exit 1, disk_full: no space"))
     assert_equal(launched(rig.launcher), strings("hostkeeper prepare", "hostkeeper cutover"))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def test_record_step_reads_the_run_state_at_each_run_and_minus_one_when_it_cannot() raises:
@@ -58,6 +60,10 @@ def test_record_step_reads_the_run_state_at_each_run_and_minus_one_when_it_canno
     var nothing = during_additive_record_step(other.launcher, join(other.state, "elsewhere"))
     assert_equal(other.daemon().order(maintain(linux_kinds())), succeeded())
     assert_equal(nothing.lines(), strings("-1", "-1", "-1"))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
+    _ = other.state  # the scratch directory goes with the last use: keep it until here
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
+    _ = other.state  # the scratch directory goes with the last use: keep it until here
 
 
 def test_params_of_gives_the_params_text_of_the_nth_step() raises:
@@ -66,6 +72,7 @@ def test_params_of_gives_the_params_text_of_the_nth_step() raises:
     assert_equal(rig.daemon().order(order), succeeded())
     assert_true('"MAINTENANCE_KIND_LINUX"' in params_of(rig.launcher, 0))
     assert_true('"MAINTENANCE_KIND_REBOOT"' in params_of(rig.launcher, 0))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def test_kinds_in_params_names_each_kind_once_sorted() raises:

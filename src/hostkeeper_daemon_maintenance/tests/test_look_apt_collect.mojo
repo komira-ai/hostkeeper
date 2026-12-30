@@ -346,13 +346,13 @@ def test_a_failing_update_fails_and_the_simulation_is_not_run() raises:
     fake.always(
         APT_GET,
         _update_args(),
-        exited(100, "", "E: Failed to fetch http://mirror/dists/stable/InRelease\nE: more\n"),
+        exited(100, "", "E: Failed to fetch http://mirror.example/dists/stable/InRelease\nE: more\n"),
     )
     var bounded = BoundedWaits(WAIT_SECS)
     var apt = Apt(fake.copy(), bounded.lock.copy())
     assert_equal(
         _failure(apt, LinuxScope.ALL),
-        "apt-get update failed with exit code 100: E: Failed to fetch http://mirror/dists/stable/InRelease",
+        "apt-get update failed with exit code 100: E: Failed to fetch http://mirror.example/dists/stable/InRelease",
     )
     var calls = fake.calls()
     assert_equal(len(calls), 1)

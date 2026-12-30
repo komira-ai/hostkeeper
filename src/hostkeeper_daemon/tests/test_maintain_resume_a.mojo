@@ -97,14 +97,14 @@ def test_a_turn_stopped_at_any_write_of_its_record_resumes_to_the_same_end() rai
     assert_equal(clean, full_turn())
     assert_equal(counting.before_writes(), 1 + 2 * len(clean))
     assert_equal(counting.before_writes(), FULL_TURN_WRITES)
-    var clean_record = record(rig).value()
+    var clean_record = record(rig).value().copy()
     var expected = done_record([RecordKind.linux()], strings("alpha", "beta"))
     assert_equal(clean_record, expected)
 
     for n in range(1, FULL_TURN_WRITES + 1):
         for when in range(2):
             var label = ("before " if when == 0 else "after ") + String(n)
-            var at = CrashPoint.before_write(n) if when == 0 else CrashPoint.after_write(n)
+            var at = CrashPoint.before_write(UInt64(n)) if when == 0 else CrashPoint.after_write(UInt64(n))
             var turn = PlainRig.new("resume_" + ("before_" if when == 0 else "after_") + String(n), NoHook())
             fleet(turn)
             var reply = turn.daemon().with_maintenance_crash_gate(stop_at(at)).order(maintain(kinds))
@@ -125,6 +125,7 @@ def test_a_turn_stopped_at_any_write_of_its_record_resumes_to_the_same_end() rai
                 assert_nothing_driven(restarted.resume_maintenance(), label + ": a durable last write has nothing to resume")
             assert_equal(once_each(launched(turn.launcher)), clean, label + ": the steps launched")
             assert_record(turn, clean_record, label + ": the record")
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that when the `macos` cutover asks for a reboot the turn waits (`Running`, the record says `rebooting` and holds the boot
@@ -138,7 +139,7 @@ def test_a_reboot_in_the_apply_continues_with_the_next_kind_and_not_the_finished
     var order = maintain(kinds_of(_MACOS, MaintenanceKind.MAINTENANCE_KIND_XCODE))
 
     assert_equal(rig.daemon().order(order), Reply.running())
-    var waiting = record(rig).value()
+    var waiting = record(rig).value().copy()
     assert_true(waiting.step == RunStep.apply())
     assert_false(waiting.running)
     assert_false(waiting.kinds[0].applied)
@@ -174,6 +175,7 @@ def test_a_reboot_in_the_apply_continues_with_the_next_kind_and_not_the_finished
     assert_true(_names(params_of(rig.launcher, 3), "MAINTENANCE_KIND_XCODE"))
     assert_false(_names(params_of(rig.launcher, 3), "MAINTENANCE_KIND_MACOS"))
     assert_record(rig, done_record([RecordKind.macos(), RecordKind.xcode()], List[String]()))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that when the Linux cutover reboots, on the new boot the `reboot` kind that follows it is applied with no cutover of its
@@ -186,7 +188,7 @@ def test_a_reboot_kind_after_a_kind_that_rebooted_is_applied_without_a_second_re
     var order = maintain(kinds_of(_LINUX, _REBOOT))
 
     assert_equal(rig.daemon().order(order), Reply.running())
-    var waiting = record(rig).value()
+    var waiting = record(rig).value().copy()
     assert_true(waiting.kinds[0].kind == RecordKind.linux())
     assert_equal(waiting.kinds[0].reboot_under_way, Optional(boot("boot-1")))
     assert_false(waiting.kinds[1].applied)
@@ -197,6 +199,7 @@ def test_a_reboot_kind_after_a_kind_that_rebooted_is_applied_without_a_second_re
     assert_false(_names(params_of(rig.launcher, 1), "MAINTENANCE_KIND_REBOOT"))
     assert_true(_names(params_of(rig.launcher, 1), "MAINTENANCE_KIND_LINUX"))
     assert_record(rig, done_record([RecordKind.linux(), RecordKind.reboot()], List[String]()))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that on the new boot the first write of the record (the one stopped right after it) already holds both the Linux kind and
@@ -212,7 +215,7 @@ def test_the_reboot_kind_is_applied_in_the_same_write_as_the_reboot_it_rode_on()
     var stopped = rig.daemon().with_maintenance_crash_gate(stop_at(CrashPoint.after_write(1))).resume_maintenance()
     assert_true(Bool(stopped), "a stopped turn")
     assert_true(stopped.value().kind == Driven.STOPPED, String(stopped.value()))
-    var written = record(rig).value()
+    var written = record(rig).value().copy()
     assert_equal(len(written.kinds), 2)
     assert_true(written.kinds[0].kind == RecordKind.linux())
     assert_true(written.kinds[0].applied)
@@ -222,6 +225,7 @@ def test_the_reboot_kind_is_applied_in_the_same_write_as_the_reboot_it_rode_on()
     assert_false(Bool(written.kinds[1].reboot_under_way))
     assert_driven(rig.daemon().resume_maintenance(), Driven.ended(Ending.done()))
     assert_equal(launched(rig.launcher), strings("hostkeeper prepare", "hostkeeper cutover", "hostkeeper verify"))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a run of the `reboot` kind alone, with no earlier kind that rebooted, launches the hook's cutover for it (its params name
@@ -233,6 +237,7 @@ def test_a_reboot_kind_with_no_earlier_reboot_launches_its_cutover() raises:
     assert_equal(launched(rig.launcher), strings("hostkeeper prepare", "hostkeeper cutover", "hostkeeper verify"))
     assert_true(_names(params_of(rig.launcher, 1), "MAINTENANCE_KIND_REBOOT"))
     assert_record(rig, done_record([RecordKind.reboot()], List[String]()))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that when the boot id cannot be read the resumed turn keeps waiting, launches nothing, leaves the record as it is and logs
@@ -243,7 +248,7 @@ def test_a_boot_id_that_cannot_be_read_keeps_the_turn_waiting_and_is_logged() ra
     plain(rig, "alpha", "1.0.0")
     during_additive_reboot_on_cutover(rig.launcher, rig.clock, HookKind.macos())
     assert_equal(rig.daemon().order(maintain(kinds_of(_MACOS))), Reply.running())
-    var waiting = record(rig).value()
+    var waiting = record(rig).value().copy()
     var before = launched(rig.launcher)
 
     rig.clock.lose_boot_id()
@@ -263,6 +268,7 @@ def test_a_boot_id_that_cannot_be_read_keeps_the_turn_waiting_and_is_logged() ra
     reboot(rig)
     assert_driven(rig.daemon().resume_maintenance(), Driven.ended(Ending.done()))
     assert_record(rig, done_record([RecordKind.macos()], List[String]()))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that with no run record `resume_maintenance` answers none, launches nothing and says nothing. Catches a start that makes
@@ -277,6 +283,7 @@ def test_nothing_is_resumed_when_there_is_no_record() raises:
     assert_equal(len(launched(rig.launcher)), 0)
     assert_equal(len(lines(log)), 0)
     assert_no_record(rig)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

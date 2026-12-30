@@ -131,7 +131,7 @@ def test_a_lock_is_held_only_by_a_failed_run_that_says_so() raises:
     assert_true(lock_held(Optional[Int](100), other))
     assert_true(lock_held(Optional[Int](), LISTS_LOCKED))
     assert_false(lock_held(Optional[Int](0), LISTS_LOCKED))
-    assert_false(lock_held(Optional[Int](100), "E: Failed to fetch http://mirror/"))
+    assert_false(lock_held(Optional[Int](100), "E: Failed to fetch http://mirror.example/"))
     assert_true(AptLockHeld.held(Optional[Int](100), LISTS_LOCKED))
     assert_false(AptLockHeld.held(Optional[Int](0), LISTS_LOCKED))
 

@@ -75,9 +75,9 @@ def _put_back(name: String, before: String):
         _ = setenv(name, before, True)
 
 
-def _lines_of(out: ToolOutput) -> List[String]:
+def _lines_of(output: ToolOutput) -> List[String]:
     var lines = List[String]()
-    for piece in out.stdout_text().split("\n"):
+    for piece in output.stdout_text().split("\n"):
         var line = String(piece)
         if line.byte_length() > 0:
             lines.append(line^)

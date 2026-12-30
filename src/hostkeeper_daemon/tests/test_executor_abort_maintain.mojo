@@ -42,6 +42,7 @@ def test_a_resent_abort_order_is_running_while_the_first_waits_for_its_order() r
     assert_equal(order.result(), halted(REASON_ABORTED))
     assert_equal(abort.result(), halted(REASON_ABORTED))
     assert_true(rig.state.byte_length() > 0, "the rig outlives the daemon: its scratch directory goes with its last use")
+    _ = rig.rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

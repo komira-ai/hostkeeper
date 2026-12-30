@@ -11,19 +11,18 @@
 #
 # Deviations from the Rust:
 #   * `NonZeroU64` is `UInt64`: the decode refuses 0 before it builds one.
-#   * `Maintained.maintain` is the raw `Maintain` of the order, checked by
-#     `verb.decode` as `MaintainParams::new` checks it (H22 swaps it for
-#     `MaintainParams`).
+#   * `Maintained.params` is the `MaintainParams` of the maintenance hook (the run id and the 1 to 4 kinds checked by
+#     `MaintainParams.new()`, kinds in cutover order; `params.maintain()` is the order's own `Maintain`, kinds in the order given).
 #   * `BadOrder.rule` is a `String` (a Mojo `comptime` text copied into it),
 #     not a `&'static str`.
 #   * `HookedVerb` and `TurnAction` print Rust's `Debug` text, as every enum of
 #     this package does.
-#   * `MAX_RUN_ID` is declared here (64, `hostkeeper_proto::maintenance`).
 # =============================================================================
 
 from hostkeeper_config.names import SERVICE_NAME_RULE, VERSION_RULE as _VERSION_RULE, ServiceName, Version
-from hostkeeper_proto.agent_maintenance import Maintain
 from hostkeeper_proto.release import Target
+
+from hostkeeper_daemon_maintenance.hook_params import MaintainParams
 
 comptime SELF_SERVICE = "hostkeeper"
 """The service that is the daemon itself (verbs/force/mod.rs `SELF_SERVICE`): the one definition."""
@@ -45,8 +44,6 @@ comptime RUN_ID_RULE = "is not 1 to 64 bytes"
 """What the run id of a `maintain` breaks."""
 comptime KINDS_RULE = "are not 1 to 4 known kinds, each given once"
 """What the kinds of a `maintain` break."""
-comptime MAX_RUN_ID: Int = 64
-"""The most bytes of a run id or of the order id of a `maintain` (`hostkeeper_proto::maintenance::MAX_RUN_ID`)."""
 
 
 struct PackageDigest(Copyable, Equatable, Movable, Writable):
@@ -229,19 +226,19 @@ struct Maintained(Copyable, Movable):
     with the host's turn, and its terms, checked as the maintenance hook reads them."""
 
     var order_id: String
-    """The coordinator's id of the order: 1 to `MAX_RUN_ID` bytes."""
+    """The coordinator's id of the order: 1 to `MAX_RUN_ID` bytes (`report_bounds`)."""
     var order_try: UInt64
     """The coordinator's try of the order, from 1."""
     var action: TurnAction
     """What the order does with the host's turn."""
-    var maintain: Maintain
-    """The run: its id and kinds checked (what `MaintainParams::new` checks), whatever the action."""
+    var params: MaintainParams
+    """The run: its id and kinds, checked, whatever the action."""
 
-    def __init__(out self, var order_id: String, order_try: UInt64, action: TurnAction, var maintain: Maintain):
+    def __init__(out self, var order_id: String, order_try: UInt64, action: TurnAction, var params: MaintainParams):
         self.order_id = order_id^
         self.order_try = order_try
         self.action = action
-        self.maintain = maintain^
+        self.params = params^
 
 
 struct BadOrder(Copyable, Equatable, Movable, Writable):

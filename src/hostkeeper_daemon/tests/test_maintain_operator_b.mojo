@@ -79,6 +79,7 @@ def test_a_put_back_whose_resume_fails_halts_again() raises:
     var before = len(launched(rig.launcher))
     assert_equal(rig.daemon().order(_put_back(2)), halted("resume beta: exit 1"))
     assert_equal(launched_after(rig, before), strings("beta resume"))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the second delivery of RETRY try 2, and of PUT_BACK try 2, answers the end of the first (`resent`), launches nothing more
@@ -92,10 +93,11 @@ def test_an_action_delivered_twice_acts_once() raises:
         var order = _retry(2) if i == 0 else _put_back(2)
         assert_equal(daemon.order(order), succeeded(), labels[i])
         var ran = launched(rig.launcher)
-        var held = record(rig).value()
+        var held = record(rig).value().copy()
         assert_equal(daemon.order(order), succeeded_resent(), labels[i])
         assert_equal(launched(rig.launcher), ran, labels[i])
         assert_record(rig, held, labels[i])
+        _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the second delivery of the RETRY try 2 that halted again answers that halt (`resent`) and launches nothing. Catches a retry
@@ -109,6 +111,7 @@ def test_a_resent_retry_that_halted_again_answers_the_halt() raises:
     var ran = launched(rig.launcher)
     assert_equal(daemon.order(_retry(2)), halted_resent("apply linux: exit 2"))
     assert_equal(launched(rig.launcher), ran)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a retry or a put back is refused `not_halted`, nothing launched and the record left as it was: with no record; with the
@@ -125,7 +128,7 @@ def test_a_retry_or_a_put_back_of_a_turn_that_is_not_halted_is_refused() raises:
 
     assert_equal(daemon.order(maintain(linux_kinds())), succeeded())
     var ran = launched(rig.launcher)
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     var other_run = terms(linux_kinds(), Optional[UInt64]())
     other_run.run_id = "run-2"
     other_run.action = MaintainAction(MaintainAction.MAINTAIN_ACTION_RETRY)
@@ -150,6 +153,7 @@ def test_a_retry_or_a_put_back_of_a_turn_that_is_not_halted_is_refused() raises:
         assert_equal(daemon.order(orders[i]), _refused(Refusal.NOT_HALTED, details[i]), details[i])
     assert_equal(launched(rig.launcher), ran)
     assert_record(rig, held)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves RETRY try 2 while the turn waits for its reboot is refused `not_halted` naming the wait, with nothing run and the record
@@ -160,7 +164,7 @@ def test_a_retry_of_a_turn_that_waits_for_its_reboot_is_refused() raises:
     var daemon = rig.daemon()
     assert_equal(daemon.order(maintain(linux_kinds())), Reply.running())
     var ran = launched(rig.launcher)
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     assert_equal(
         daemon.order(_retry(2)),
         _refused(
@@ -174,6 +178,7 @@ def test_a_retry_of_a_turn_that_waits_for_its_reboot_is_refused() raises:
     )
     assert_equal(launched(rig.launcher), ran)
     assert_record(rig, held)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that after RETRY try 3 halted again, a PUT_BACK try 2 is refused `stale_try` and nothing runs. Catches an action under an
@@ -193,6 +198,7 @@ def test_an_action_under_an_older_try_is_refused_stale() raises:
         ),
     )
     assert_equal(launched(rig.launcher), ran)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves RETRY try 1 on the turn that halted under try 1 is a resend of that order: it answers the halt (`resent`) and launches
@@ -203,6 +209,7 @@ def test_an_action_under_the_records_own_try_is_a_resend() raises:
     var ran = launched(rig.launcher)
     assert_equal(rig.daemon().order(_retry(1)), halted_resent("apply linux: exit 1"))
     assert_equal(launched(rig.launcher), ran)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that when the first write of the lifted halt fails, the retry is refused `store_failed` (`stopped at BeforeWrite(1)`),
@@ -215,6 +222,7 @@ def test_a_retry_whose_record_cannot_be_written_runs_nothing() raises:
     assert_equal(reply, _refused(Refusal.STORE_FAILED, "stopped at BeforeWrite(1)"))
     assert_equal(launched(rig.launcher), ran)
     assert_record(rig, held)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the refusal of a turn that is not halted is reported under the token `not_halted`, the one the coordinator reads. Catches

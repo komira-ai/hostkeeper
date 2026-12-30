@@ -8,8 +8,8 @@
 # `Matches` of `read_flags` into the struct.
 #
 # Deviations from the Rust:
-#   * `LoopFlags` is not a type yet (the link loops are step H18's): `heartbeat_secs` is a plain field, never 0, and
-#     `LinuxScope` is defined here until step H22 owns it.
+#   * `LoopFlags` is not a type yet (the link loops are step H18's): `heartbeat_secs` is a plain field, never 0. `LinuxScope`
+#     lives in `hostkeeper_daemon_maintenance.linux_scope` (step H22), so the look and the hook name one type.
 #   * `--admin-socket`, `--maintenance-macos-major` and `--trusted-root-max-age-days` are not rows: they are unexpected
 #     arguments, as in the Rust daemon.
 #   * `write_to` of both types prints Rust's Debug text.
@@ -31,44 +31,7 @@ from hostkeeper_daemon.flag_table import FlagSpec, Matches
 from hostkeeper_daemon.platform import HostPlatform
 from hostkeeper_daemon.prune import DEFAULT_KEEP_VERSIONS, MAX_KEEP_VERSIONS
 from hostkeeper_daemon.settings import DEFAULT_PACKAGE_LOCK_WAIT_SECS, Settings
-
-
-struct LinuxScope(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
-    """Which Linux updates a host reports due (`--maintenance-linux-scope`): `security`, the default, security updates and newer
-    kernels; `all`, every update."""
-
-    comptime SECURITY: Int = 0
-    """Security updates and newer kernels."""
-    comptime ALL: Int = 1
-    """Every update."""
-
-    var kind: Int
-    """`SECURITY` or `ALL`."""
-
-    def __init__(out self, kind: Int):
-        self.kind = kind
-
-    @staticmethod
-    def parse(word: String) raises -> Self:
-        """`security` or `all`, as clap's `ValueEnum` takes them (exact, in lower case); any other word is refused."""
-        if word == "security":
-            return Self(Self.SECURITY)
-        if word == "all":
-            return Self(Self.ALL)
-        raise Error("invalid value '" + word + "' for the maintenance linux scope: security or all")
-
-    def __eq__(self, other: Self) -> Bool:
-        return self.kind == other.kind
-
-    def __ne__(self, other: Self) -> Bool:
-        return self.kind != other.kind
-
-    def write_to(self, mut writer: Some[Writer]):
-        """Rust's Debug text: `Security` or `All`."""
-        if self.kind == Self.ALL:
-            writer.write("All")
-        else:
-            writer.write("Security")
+from hostkeeper_daemon_maintenance.linux_scope import LinuxScope
 
 
 struct DaemonFlags(Copyable, Equatable, Movable, Writable):

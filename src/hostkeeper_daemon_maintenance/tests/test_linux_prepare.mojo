@@ -132,8 +132,9 @@ def test_a_linux_kind_with_no_stage_does_not_prepare() raises:
     var fake = _apt_host()
     var kind = _Unstaged(Optional[_Upgrade](), fake.copy(), _check(fake, root), NoStage())
     var refused = Optional[KindError]()
+    var order = params(WireScope(WireScope.LINUX_SCOPE_SECURITY))
     try:
-        kind.prepare(params(WireScope(WireScope.LINUX_SCOPE_SECURITY)))
+        kind.prepare(order)
     except e:
         refused = Optional[KindError](e^)
     assert_true(Bool(refused), "an unstaged kind prepared")

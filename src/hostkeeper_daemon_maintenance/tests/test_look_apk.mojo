@@ -233,11 +233,11 @@ def test_every_kernel_flavour_is_a_kernel_and_unknown_lines_are_counted() raises
 def test_a_failed_refresh_fails_before_the_listing() raises:
     var rig = Rig(read_text(FIXTURE_FILE))
     rig.fake.always(
-        APK, _refresh_args(), exited(99, "", "ERROR: https://mirror/alpine/v3.20/main: temporary error\n")
+        APK, _refresh_args(), exited(99, "", "ERROR: https://mirror.example/alpine/v3.20/main: temporary error\n")
     )
     assert_equal(
         _failure(rig.apk, LinuxScope.ALL),
-        "apk update failed with exit code 99: ERROR: https://mirror/alpine/v3.20/main: temporary error",
+        "apk update failed with exit code 99: ERROR: https://mirror.example/alpine/v3.20/main: temporary error",
     )
     var calls: List[List[String]] = [_refresh_args()]
     assert_true(_calls_are(rig.fake, calls), "only the refresh ran")

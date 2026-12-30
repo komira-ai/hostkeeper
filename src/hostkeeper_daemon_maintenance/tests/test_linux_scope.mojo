@@ -6,7 +6,7 @@
 # through the daemon's tests (test_cli_start_hosts, test_daemon_flags_text), and these tests call it on its own. The wire enum
 # `hostkeeper_proto.agent_maintenance.LinuxScope` is another type.
 #
-# Deviation from the Rust: the Rust `Default` is Security; here it is `LinuxScope(LinuxScope.SECURITY)`.
+# Deviation from the Rust: the Rust `Default` is Security; here it is `LinuxScope(LinuxScope SECURITY)`.
 #
 # Tests:
 #   * test_the_two_words_are_the_two_scopes -- `security` and `all` parse to their scope, and the constants are 0 and 1. Catches a

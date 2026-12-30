@@ -90,10 +90,11 @@ def test_the_same_order_delivered_twice_runs_once() raises:
     var order = maintain(linux_kinds())
     assert_equal(daemon.order(order), succeeded())
     assert_equal(launched(rig.launcher), _hook_steps())
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     assert_equal(daemon.order(order), succeeded_resent())
     assert_equal(launched(rig.launcher), _hook_steps())
     assert_record(rig, held)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a higher try of the order whose turn is done answers from the record (`resent`), launches nothing and does not take the
@@ -102,11 +103,12 @@ def test_a_higher_try_of_a_done_order_answers_from_the_record() raises:
     var rig = PlainRig.new("maintain-higher-try", NoHook())
     var daemon = rig.daemon()
     assert_equal(daemon.order(maintain(linux_kinds())), succeeded())
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     var again = order_of(String(ORDER), 3, terms(linux_kinds(), Optional[UInt64]()))
     assert_equal(daemon.order(again), succeeded_resent())
     assert_equal(launched(rig.launcher), _hook_steps())
     assert_record(rig, held)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that with try 2 in the record the order of try 1 is refused `stale_try` naming both tries, launches nothing and leaves the
@@ -116,7 +118,7 @@ def test_a_lower_try_than_the_record_holds_is_refused_stale() raises:
     var daemon = rig.daemon()
     var second = order_of(String(ORDER), 2, terms(linux_kinds(), Optional[UInt64]()))
     assert_equal(daemon.order(second), succeeded())
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     assert_equal(held.order_try, UInt64(2))
     var reply = daemon.order(maintain(linux_kinds()))
     assert_equal(
@@ -125,6 +127,7 @@ def test_a_lower_try_than_the_record_holds_is_refused_stale() raises:
     )
     assert_equal(launched(rig.launcher), _hook_steps())
     assert_record(rig, held)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that with the host's sequencer held for the order, its resend answers `Running` and launches nothing. Catches a resend of
@@ -138,6 +141,7 @@ def test_a_resend_while_the_turn_runs_answers_running() raises:
     assert_equal(reply, Reply.running())
     assert_equal(len(launched(rig.launcher)), 0)
     assert_no_record(rig)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that with the sequencer held for `other-order`, the order is refused `busy` naming that order, launches nothing and writes
@@ -151,6 +155,7 @@ def test_another_order_while_a_turn_runs_is_refused_busy() raises:
     assert_equal(reply, _refused(Refusal.BUSY, "the maintenance turn of order other-order runs on this host"))
     assert_equal(len(launched(rig.launcher)), 0)
     assert_no_record(rig)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that with `alpha`'s lock held the order is refused `busy` naming the service and who holds it, with nothing launched and
@@ -165,6 +170,7 @@ def test_a_held_service_lock_refuses_the_turn() raises:
     assert_equal(reply, _refused(Refusal.BUSY, "alpha is locked by a `clear_record`"))
     assert_equal(len(launched(rig.launcher)), 0)
     assert_no_record(rig)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that a step record of `web` that is still pending refuses the order `busy` naming the service, with nothing launched and no
@@ -178,6 +184,7 @@ def test_an_unfinished_step_record_refuses_the_turn() raises:
     assert_equal(daemon.order(maintain(linux_kinds())), _refused(Refusal.BUSY, "a package step of web is unfinished"))
     assert_equal(len(launched(rig.launcher)), 0)
     assert_no_record(rig)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that with the record of `order-1` waiting for the reboot of `linux`, `order-2` is refused `busy` naming that order, its run
@@ -189,7 +196,7 @@ def test_another_order_while_a_turn_waits_for_a_reboot_is_refused_busy() raises:
     assert_equal(daemon.order(maintain(linux_kinds())), Reply.running())
     var waiting = launched(rig.launcher)
     assert_equal(waiting, strings("hostkeeper prepare", "hostkeeper cutover"))
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     var other = order_of("order-2", 1, terms(linux_kinds(), Optional[UInt64]()))
     assert_equal(
         daemon.order(other),
@@ -204,6 +211,7 @@ def test_another_order_while_a_turn_waits_for_a_reboot_is_refused_busy() raises:
     )
     assert_equal(launched(rig.launcher), waiting)
     assert_record(rig, held)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves each of eight orders is refused `invalid_order` naming the field and its rule (an action unspecified or of no known value,
@@ -255,6 +263,7 @@ def test_an_order_that_breaks_its_grammar_is_refused_before_anything_runs() rais
         assert_equal(daemon.order(orders[i]), _refused(Refusal.INVALID_ORDER, details[i]), details[i])
     assert_equal(len(launched(rig.launcher)), 0)
     assert_no_record(rig)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves garbage in the record file is refused `record_unreadable` (the detail starting `the maintenance record is not readable: `)
@@ -286,6 +295,7 @@ def test_a_record_that_does_not_read_refuses_the_order_and_is_left_as_it_is() ra
     )
     assert_equal(read_text(file), newer)
     assert_equal(len(launched(rig.launcher)), 0)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that when `alpha`'s tree no longer matches its seal the order is refused `release_unreadable` naming `alpha` (the detail
@@ -303,6 +313,7 @@ def test_a_release_that_no_longer_matches_its_seal_refuses_the_turn() raises:
     assert_true(reply.detail.endswith("is not the tree its seal names"), String(reply))
     assert_equal(len(launched(rig.launcher)), 0)
     assert_no_record(rig)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

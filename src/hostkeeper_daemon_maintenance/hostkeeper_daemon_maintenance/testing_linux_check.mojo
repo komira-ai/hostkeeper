@@ -200,7 +200,7 @@ struct Facts(Copyable, Movable):
         var packages = Optional[FakeCollector]()
         if self.packages:
             var answer = self.packages.value().copy()
-            packages = Optional[FakeCollector](FakeCollector("packages", answer.section^, answer.error^, effects))
+            packages = Optional[FakeCollector](FakeCollector("packages", answer.section.copy(), answer.error.copy(), effects))
         return FakeCheck(
             FakeCollector("host", self.host.section.copy(), self.host.error.copy(), effects),
             FakeCollector("reboot", self.reboot.section.copy(), self.reboot.error.copy(), effects),

@@ -270,8 +270,9 @@ def test_the_fake_record_fails_as_it_was_told_to() raises:
         _ = record.state(RUN, Kind.linux())
     except e:
         reads = Optional[RecordError](e.copy())
+    var boot_a = _boot(BOOT_A)
     try:
-        record.reboot_under_way(RUN, Kind.linux(), _boot(BOOT_A))
+        record.reboot_under_way(RUN, Kind.linux(), boot_a)
     except e:
         writes = Optional[RecordError](e.copy())
     assert_equal(reads.value(), RecordError.failed("gone"))

@@ -80,7 +80,7 @@ def test_a_retry_after_a_failed_apply_reruns_the_apply_and_goes_on_to_done() rai
         launched_after(rig, before),
         strings("hostkeeper cutover", "hostkeeper verify", "beta resume", "alpha resume"),
     )
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     assert_equal(held.order_try, UInt64(2))
     assert_true(held.step == RunStep.done())
     assert_true(held.kinds[0].applied)
@@ -88,6 +88,7 @@ def test_a_retry_after_a_failed_apply_reruns_the_apply_and_goes_on_to_done() rai
     assert_false(Bool(held.halted))
     assert_false(Bool(held.put_back))
     assert_no_rollback(rig)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a retry of a failed check launches `verify` alone of the hook's steps, then both `resume`s. Catches a retry of a failed
@@ -99,6 +100,7 @@ def test_a_retry_of_a_failed_check_reruns_the_check_alone() raises:
     assert_equal(rig.daemon().order(_retry(2)), succeeded())
     assert_equal(launched_after(rig, before), strings("hostkeeper verify", "beta resume", "alpha resume"))
     assert_no_rollback(rig)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that after `beta`'s drain failed, a retry launches `beta`'s drain again and goes on to done. Catches a retried drain that
@@ -113,6 +115,7 @@ def test_a_retry_of_a_failed_drain_drains_the_same_service_again() raises:
         launched_after(rig, before),
         strings("beta drain", "hostkeeper cutover", "hostkeeper verify", "beta resume", "alpha resume"),
     )
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a retried `verify` that exits 2 halts the turn again with the new reason under try 2, launches no `resume`, and the run
@@ -124,12 +127,13 @@ def test_a_retry_that_fails_again_halts_again_with_the_new_reason() raises:
     rig.launcher.additive_codes(HOOK, [2])
     assert_equal(rig.daemon().order(_retry(2)), halted("check: exit 2"))
     assert_equal(launched_after(rig, before), strings("hostkeeper verify"))
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     assert_equal(held.order_try, UInt64(2))
     assert_equal(held.halted, Optional[String]("check: exit 2"))
     var state = run_state(held)
     assert_equal(state.step.value, MaintenanceStep.MAINTENANCE_STEP_HALTED)
     assert_equal(state.halted_reason, "check: exit 2")
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that on the boot the reboot was asked in, a retry launches the `cutover` again, which asks for the reboot again, and the
@@ -142,10 +146,11 @@ def test_a_retry_on_the_boot_its_reboot_was_asked_in_launches_the_cutover_again(
     var before = len(launched(rig.launcher))
     assert_equal(rig.daemon().order(_retry(2)), Reply.running())
     assert_equal(launched_after(rig, before), strings("hostkeeper cutover"))
-    var waiting = record(rig).value()
+    var waiting = record(rig).value().copy()
     assert_equal(waiting.kinds[0].reboot_under_way, Optional(boot("boot-1")))
     assert_false(Bool(waiting.halted))
     assert_equal(run_state(waiting).step.value, MaintenanceStep.MAINTENANCE_STEP_REBOOTING)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that when the host came back on a new boot after the failed `cutover`, a retry applies the kind by that reboot with no
@@ -159,6 +164,7 @@ def test_a_retry_on_a_new_boot_applies_the_kind_without_a_second_cutover() raise
     assert_equal(rig.daemon().order(_retry(2)), succeeded())
     assert_equal(launched_after(rig, before), strings("hostkeeper verify", "beta resume", "alpha resume"))
     assert_true(record(rig).value().kinds[0].applied)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a put back after a failed apply launches `beta`'s then `alpha`'s `resume` and nothing else; the answer is done, the
@@ -171,7 +177,7 @@ def test_a_put_back_resumes_in_reverse_and_clears_the_halt_in_the_report() raise
     var before = len(launched(rig.launcher))
     assert_equal(rig.daemon().order(_put_back(2)), succeeded())
     assert_equal(launched_after(rig, before), strings("beta resume", "alpha resume"))
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     assert_equal(held.order_try, UInt64(2))
     assert_true(held.step == RunStep.done())
     assert_false(Bool(held.halted))
@@ -183,6 +189,7 @@ def test_a_put_back_resumes_in_reverse_and_clears_the_halt_in_the_report() raise
     assert_equal(state.halted_reason, "")
     assert_equal(len(state.applied), 0)
     assert_no_rollback(rig)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a put back after the check failed leaves the kind applied, in the record and in the report. Catches a put back that drops
@@ -191,11 +198,12 @@ def test_a_put_back_after_the_apply_keeps_the_kind_applied() raises:
     var rig = host("maintain-operator-put-back-applied")
     _ = halt_turn(rig, [0, 0, 1], "check: exit 1")
     assert_equal(rig.daemon().order(_put_back(2)), succeeded())
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     assert_true(held.kinds[0].applied)
-    var applied = run_state(held).applied
+    var applied = run_state(held).applied.copy()
     assert_equal(len(applied), 1)
     assert_equal(applied[0].value, MaintenanceKind.MAINTENANCE_KIND_LINUX)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that with no service naming a `drain` and the check failed, a put back launches nothing and answers done, the record done
@@ -208,9 +216,10 @@ def test_a_put_back_of_a_host_never_drained_launches_nothing_and_is_done() raise
     var before = len(launched(rig.launcher))
     assert_equal(rig.daemon().order(_put_back(2)), succeeded())
     assert_equal(len(launched_after(rig, before)), 0)
-    var after = record(rig).value()
+    var after = record(rig).value().copy()
     assert_true(after.step == RunStep.done())
     assert_equal(after.put_back, Optional[String]("check: exit 1"))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

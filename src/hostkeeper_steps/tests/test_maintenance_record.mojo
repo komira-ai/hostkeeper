@@ -38,7 +38,7 @@
 #   test_a_file_with_a_value_that_is_not_one_is_corrupt -- a boot id of white space, a service name that is not one, a kind or
 #     a step that is not one, and a file with no schema are each corrupt. Catches a value that is not one accepted, or refused
 #     without saying which.
-#   test_a_record_that_breaks_a_rule_is_neither_made_nor_written -- `MaintenanceRecord.new` refuses an empty id, no kind, a kind
+#   test_a_record_that_breaks_a_rule_is_neither_made_nor_written -- `MaintenanceRecord.new()` refuses an empty id, no kind, a kind
 #     twice (after sorting) and a service twice; a save of a record that breaks a rule is `INVALID` and writes nothing. Catches
 #     a save that writes a record it could not read back.
 #   test_the_store_of_a_state_directory_is_the_maintenance_directory_beside_it -- `beside` is `maintenance` in the parent of the
@@ -142,7 +142,7 @@ def _corrupt_why(store: MaintenanceStore) raises -> String:
 
 
 def _refused(run: String, order: String, kinds: List[Kind], names: List[String]) raises -> InvalidRecord:
-    """The rule `MaintenanceRecord.new` refuses the turn for; raises when it is made."""
+    """The rule `MaintenanceRecord.new()` refuses the turn for; raises when it is made."""
     var planned = services(names)
     try:
         _ = MaintenanceRecord.new(run, order, UInt64(1), kinds, planned^)
@@ -419,7 +419,7 @@ def test_a_file_with_a_value_that_is_not_one_is_corrupt() raises:
     assert_equal(_corrupt_why(store), "missing field `schema`")
 
 
-# Proves `MaintenanceRecord.new` refuses an empty run id, an empty order id, no kind, a kind twice (after the kinds are put in
+# Proves `MaintenanceRecord.new()` refuses an empty run id, an empty order id, no kind, a kind twice (after the kinds are put in
 # the order they are applied) and a service twice, naming the rule; and that a save of a record that breaks a rule is refused as
 # `INVALID` with the rule's text and writes nothing. Catches a new record taken with no id, no kind, a kind or a service twice,
 # and a save that writes a record it could not read back.

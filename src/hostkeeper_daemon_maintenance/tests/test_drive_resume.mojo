@@ -302,7 +302,7 @@ def test_the_same_boot_asks_the_reboot_again() raises:
 
     assert_true(driven.value() == Driven.waiting(Kind.linux()), String(driven.value()))
     assert_equal(_joined(port.steps()), "apply linux")
-    assert_false(port.launches()[0].running)
+    assert_true(port.launches()[0].running)
     assert_equal(
         _joined(port.logs()),
         _text(

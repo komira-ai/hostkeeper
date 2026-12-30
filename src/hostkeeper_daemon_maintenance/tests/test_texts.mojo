@@ -152,7 +152,10 @@ def test_rsplitn3_gives_the_last_two_pieces_and_the_rest_or_nothing() raises:
     assert_equal(four.value()[1], "c")
     assert_equal(four.value()[2], "a:b")
     var three = rsplitn3("a:b:c", ":")
-    assert_equal(three.value()[0] + three.value()[1] + three.value()[2], "cba")
+    var pieces = three.value().copy()
+    var first_piece = pieces[0].copy()
+    var joined = first_piece + pieces[1] + pieces[2]
+    assert_equal(joined, "cba")
     var empty = rsplitn3("::", ":")
     assert_true(Bool(empty))
     assert_equal(empty.value()[2], "")

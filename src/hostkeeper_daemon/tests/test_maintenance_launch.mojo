@@ -95,6 +95,7 @@ def test_write_params_keeps_the_json_of_the_order_beside_the_record() raises:
     mkdir_p(dir)
     write_params(dir, _fixture_order())
     assert_equal(read_text(join(dir, String(PARAMS_FILE))), to_json(_fixture_order()))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the params file of a `cutover` of `reboot` names that kind alone and not `linux`, and its path is the cutover file of the
@@ -109,6 +110,7 @@ def test_the_cutover_params_name_the_one_kind_applied() raises:
     var text = read_text(path)
     assert_true('"MAINTENANCE_KIND_REBOOT"' in text, text)
     assert_false("MAINTENANCE_KIND_LINUX" in text, text)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves params that did not read are refused with their own words by `cutover_params`. Catches a cutover launched over params that
@@ -123,6 +125,7 @@ def test_the_cutover_params_refuse_parameters_that_did_not_read() raises:
     except why:
         raised = why
     assert_equal(raised, "the run's parameters: not json")
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that with an empty path of this binary the stage fails with the words `EXE_UNREADABLE` and nothing is launched. Catches a
@@ -136,6 +139,7 @@ def test_a_step_launched_by_a_binary_that_cannot_be_found_fails_with_its_words()
     var outcome = run(daemon.ctx, String(), dir, fresh(), Launch.stage(), params)
     assert_equal(outcome, Outcome.failed(String(EXE_UNREADABLE)))
     assert_equal(len(launched(rig.launcher)), 0)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a drain of `alpha` over params that did not read is `Failed` with their words in its detail and launches nothing. Catches
@@ -157,6 +161,7 @@ def test_a_drain_over_params_that_did_not_read_fails_with_their_words() raises:
     assert_equal(outcome.kind, Outcome.FAILED)
     assert_true("the run's parameters: not json" in outcome.detail, outcome.detail)
     assert_equal(len(launched(rig.launcher)), 0)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the plan of a turn is the installed services whose release names both a `drain` and a `resume`, in name order: `gamma`,
@@ -174,6 +179,7 @@ def test_the_services_a_turn_plans_are_those_naming_both_steps_in_name_order() r
     assert_equal(planned[0], name("alpha"))
     assert_equal(planned[1], name("beta"))
     assert_equal(planned[2], name("gamma"))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

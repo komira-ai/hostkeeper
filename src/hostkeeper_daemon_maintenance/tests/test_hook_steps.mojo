@@ -75,6 +75,7 @@ from hostkeeper_daemon_maintenance.hook_params import Kind, MaintainParams
 from hostkeeper_daemon_maintenance.hook_ports import KindState, Unwired
 from hostkeeper_daemon_maintenance.testing_hook import (
     BOOT_A,
+    RUN,
     Effects,
     FakeKind,
     FakeKinds,
@@ -250,7 +251,7 @@ def test_verify_checks_each_kind_once_the_record_holds_it_applied() raises:
 def test_the_parameters_come_from_the_file_params_names() raises:
     var dir = scratch(test_tmpdir(), "mh-params-file")
     var file = join(dir, "params.json")
-    _put(file, '{"runId":"run-1","kinds":["MAINTENANCE_KIND_LINUX"]}')
+    _put(file, String('{"runId":"', RUN, '","kinds":["MAINTENANCE_KIND_LINUX"]}'))
     var effects = Effects()
     var host = Host[FakeKinds](effects, FakeKinds(fakes(FakeKind.applying(Kind.linux(), "1", effects))))
     var ports = host.ports_with_record(Unwired())
@@ -293,7 +294,7 @@ def test_unwired_record_names_the_cutover_alone() raises:
     )
     assert_equal(outcome, Outcome.FAILURE)
     assert_equal(written, failed(REASON_RUN_RECORD_FAILED, "this host keeps no run record yet").line + "\n")
-    assert_equal(host.effects_taken(), List[String]())
+    assert_equal(host.effects_taken(), log_of("reboot cutover"))
 
 
 def test_the_step_words_are_the_three_the_command_line_takes() raises:

@@ -95,7 +95,7 @@ def _drained(services: List[String]) raises -> _Drained:
     var next = next_action(rec)
     while next.kind == Action.LAUNCH:
         var stepped = run_step(rec, Outcome.ok())
-        if len(launches) > 0:
+        if launches.byte_length() > 0:
             launches += "|"
         launches += String(stepped.launch)
         rec = stepped.record.copy()

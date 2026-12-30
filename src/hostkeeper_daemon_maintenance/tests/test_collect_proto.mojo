@@ -21,7 +21,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from proto_codec import encode_proto
+from proto_codec import encode_json, encode_proto
 
 from hostkeeper_proto.agent_maintenance import FileVaultState, MaintenanceKind
 
@@ -47,7 +47,7 @@ def test_a_host_is_made_empty_or_with_the_fields_given() raises:
     assert_equal(empty.newest_kernel, "")
     assert_equal(empty.boot_id, "")
     assert_equal(empty.boot_unix, 0)
-    assert_equal(len(encode_proto(empty)), 0)
+    assert_equal(encode_json(empty), "{}")
     var host = new_host("ubuntu", "24.04", "build-7", "serial-9", "6.8.0-1", "6.8.0-2", "boot-x", 1_800_000_000)
     assert_equal(host.os_name, "ubuntu")
     assert_equal(host.os_version, "24.04")
@@ -101,7 +101,7 @@ def test_an_xcode_is_made_empty_or_with_the_fields_given() raises:
     assert_equal(empty.path, "")
     assert_false(empty.selected)
     assert_false(empty.foreign)
-    assert_equal(len(encode_proto(empty)), 0)
+    assert_equal(encode_json(empty), "{}")
     var xcode = new_xcode("27.2", "27C1", "/Applications/Xcode.app", True, False)
     assert_equal(xcode.version, "27.2")
     assert_equal(xcode.build, "27C1")
@@ -123,7 +123,7 @@ def test_the_mac_facts_start_unspecified_and_empty() raises:
     assert_false(Bool(mac.update_account))
     assert_false(Bool(mac.command_line_tools))
     assert_equal(len(mac.mdm_conflicts), 0)
-    assert_equal(len(encode_proto(mac)), 0)
+    assert_equal(encode_json(mac), "{}")
 
 
 # Proves a report starts with no part (host, Mac, run, probe, refusal), empty lists and zeros, and encodes to nothing. Catches a report
@@ -142,7 +142,7 @@ def test_a_report_starts_with_no_part_and_no_entry() raises:
     assert_equal(report.looked_unix, 0)
     assert_equal(report.unparsed_lines, 0)
     assert_equal(report.look_failed, "")
-    assert_equal(len(encode_proto(report)), 0)
+    assert_equal(encode_json(report), "{}")
 
 
 def main() raises:

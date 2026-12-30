@@ -198,30 +198,30 @@ def test_everything_downloaded_downloads_nothing() raises:
     assert_equal(joined_lists(fake.arg_lists()), joined(_estimate(_security_options())))
 
 
-def _unread_answer(case: Int) -> Answer:
-    if case == 0:
+def _unread_answer(which: Int) -> Answer:
+    if which == 0:
         return Answer.ran(1, "Error: Failed to download metadata for repo 'baseos'\n", "")
-    if case == 1:
+    if which == 1:
         return Answer.ran(3, "", "")
     return Answer.ran(1, "Total download size: 3.6 Q\n", "")
 
 
-def _unread_detail(case: Int) -> String:
-    if case == 0:
+def _unread_detail(which: Int) -> String:
+    if which == 0:
         return "dnf upgrade --assumeno exited 1 and printed no download size"
-    if case == 1:
+    if which == 1:
         return "dnf upgrade --assumeno failed with exit code 3"
     return "dnf upgrade --assumeno printed a size it does not know"
 
 
 def test_an_estimate_it_cannot_read_defers() raises:
-    for case in range(3):
+    for which in range(3):
         var root = host_with("stage-dnf-unread", DNF)
         var fake = _dnf_host(_security_options())
-        fake.always(_estimate(_security_options()), _unread_answer(case))
+        fake.always(_estimate(_security_options()), _unread_answer(which))
         var outcome = outcome_of(fake, root, 300, params(_security()))
-        assert_deferred(outcome, REASON_LISTING_FAILED, _unread_detail(case))
-        assert_equal(joined_lists(fake.arg_lists()), joined(_estimate(_security_options())), "case " + String(case))
+        assert_deferred(outcome, REASON_LISTING_FAILED, _unread_detail(which))
+        assert_equal(joined_lists(fake.arg_lists()), joined(_estimate(_security_options())), "case " + String(which))
 
 
 def test_parse_size_reads_dnfs_sizes() raises:

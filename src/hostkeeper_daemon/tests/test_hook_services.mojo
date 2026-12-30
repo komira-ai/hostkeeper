@@ -78,6 +78,8 @@ def test_each_installed_service_is_listed_with_its_heartbeat_health() raises:
     assert_equal(listed[0][1].value, Health.HEALTH_HEALTHY)
     assert_equal(listed[1][0], "stopped")
     assert_equal(listed[1][1].value, Health.HEALTH_UNHEALTHY)
+    _ = host.rig.state  # the host's directory goes with its last use: keep it until here
+    _ = host.rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a host with no packages directory runs no service, and a packages directory that cannot be read is an error naming it:
@@ -104,6 +106,12 @@ def test_no_packages_directory_is_no_service_and_an_unreadable_one_is_an_error()
         raised = True
         assert_equal(e, packages + ": " + why)
     assert_true(raised)
+    _ = scratch.path  # the directory goes with the last use of the Scratch: keep it until here
+    _ = host.rig.state
+    _ = scratch.path  # the scratch directory goes with the last use: keep it until here
+    _ = host.rig.state  # the scratch directory goes with the last use: keep it until here
+    _ = scratch.path  # the scratch directory goes with the last use: keep it until here
+    _ = host.rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

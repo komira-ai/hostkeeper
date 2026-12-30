@@ -95,6 +95,7 @@ def test_the_maintenance_hook_is_run_here_and_reports_on_standard_output() raise
     assert_equal(Int(run_with(parse(line(hook)), SystemdVars.none(), through)), EXIT_FAILED)
     assert_equal(through.out.text(), expected)
     assert_equal(through.err.text(), "")
+    _ = scratch.path  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a daemon whose config is not there says so on standard error as `hostkeeper daemon: <the start error>` and exits with the
@@ -115,6 +116,7 @@ def test_a_daemon_that_cannot_start_says_why_and_exits_with_the_errors_status() 
     assert_equal(streams.out.text(), "")
     assert_false(Bool(lstat(state)))
     assert_true(scratch.path.byte_length() > 0)
+    _ = scratch.path  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

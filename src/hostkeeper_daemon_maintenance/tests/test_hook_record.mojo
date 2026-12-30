@@ -145,8 +145,9 @@ def _outcomes(store: StoreRecord, run_id: String, kind: Kind) raises -> List[Opt
         out.append(Optional[RecordError]())
     except e:
         out.append(Optional[RecordError](e.copy()))
+    var boot_a = _boot(BOOT_A)
     try:
-        store.reboot_under_way(run_id, kind, _boot(BOOT_A))
+        store.reboot_under_way(run_id, kind, boot_a)
         out.append(Optional[RecordError]())
     except e:
         out.append(Optional[RecordError](e.copy()))
@@ -239,8 +240,9 @@ def test_a_record_that_is_not_this_runs_fails_naming_what_is_wrong() raises:
     var stopped = StoreRecord(MaintenanceStore(dir).with_crash_gate(CrashGate.always()))
     # The store counts its writes: the first is stopped as write 1, the second as write 2.
     var first: Optional[RecordError] = None
+    var boot_a = _boot(BOOT_A)
     try:
-        stopped.reboot_under_way(RUN, Kind.linux(), _boot(BOOT_A))
+        stopped.reboot_under_way(RUN, Kind.linux(), boot_a)
     except e:
         first = Optional[RecordError](e.copy())
     var second: Optional[RecordError] = None
@@ -302,8 +304,9 @@ def test_a_host_record_without_a_store_holds_nothing_and_refuses_writes() raises
     for kind in Kind.all():
         assert_equal(empty.state(RUN, kind), KindState.pending())
         var wrote = False
+        var boot_a = _boot(BOOT_A)
         try:
-            empty.reboot_under_way(RUN, kind, _boot(BOOT_A))
+            empty.reboot_under_way(RUN, kind, boot_a)
             wrote = True
         except e:
             assert_equal(e, RecordError.not_wired())

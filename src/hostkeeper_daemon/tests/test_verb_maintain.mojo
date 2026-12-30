@@ -9,7 +9,7 @@
 # test_orders_a.mojo) and those of params.rs (run id, kind count, unknown and repeated kinds), which this file ports as decodes of
 # whole orders; the rest of the cases below have no Rust test and assert what the code does.
 # `Maintained.params` is the `MaintainParams` of the maintenance hook (step H22): the run id and the kinds are checked by
-# `MaintainParams.new`, and what a decoded order holds is read through `params.run_id()` and `params.maintain()` (the order's own
+# `MaintainParams.new()`, and what a decoded order holds is read through `params.run_id()` and `params.maintain()` (the order's own
 # `Maintain`, kinds in the order given). The tests of a built `MaintainParams` (its `kinds()` cutover order, its JSON) are
 # test_maintain_params.mojo's.
 # =============================================================================

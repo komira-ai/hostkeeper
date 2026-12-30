@@ -20,7 +20,7 @@
 #     `damage_record_on` the launch of the step overwrites the record with bytes that are not one. Catches an effect that fires on the
 #     wrong step, or not at all.
 #   * test_the_params_and_the_seed_are_written_as_the_hook_reads_them -- `write_params` writes the run's parameters as proto3 JSON
-#     that `MaintainParams.read` reads back (run id, kinds), `seed` saves the record and its parameters and gives a store that reads
+#     that `MaintainParams.read()` reads back (run id, kinds), `seed` saves the record and its parameters and gives a store that reads
 #     the record back, and a directory that is not there is refused with the system's words. Catches a seeded turn the sequencer
 #     cannot read.
 # =============================================================================

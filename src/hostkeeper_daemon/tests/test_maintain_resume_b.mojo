@@ -80,10 +80,11 @@ def test_nothing_is_resumed_when_the_turn_in_the_record_has_ended() raises:
     fleet(rig)
     assert_equal(rig.daemon().order(maintain(kinds_of(_LINUX))), succeeded())
     var launches = launched(rig.launcher)
-    var ended = record(rig).value()
+    var ended = record(rig).value().copy()
     assert_nothing_driven(rig.daemon().resume_maintenance())
     assert_equal(launched(rig.launcher), launches)
     assert_record(rig, ended)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that while the host's sequencer is held an unfinished record is not resumed (none, nothing launched, the record as it
@@ -95,7 +96,7 @@ def test_nothing_is_resumed_while_a_sequencer_holds_the_host() raises:
         maintain(kinds_of(_LINUX))
     )
     assert_true(reply.kind == Reply.INTERRUPTED, String(reply))
-    var stopped = record(rig).value()
+    var stopped = record(rig).value().copy()
     assert_true(unfinished(stopped))
     var launches = launched(rig.launcher)
     assert_equal(launches, strings("hostkeeper prepare"))
@@ -110,6 +111,7 @@ def test_nothing_is_resumed_while_a_sequencer_holds_the_host() raises:
 
     assert_driven(daemon.resume_maintenance(), Driven.ended(Ending.done()))
     assert_record(rig, _alpha_beta_done())
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a corrupt record is not resumed (none, nothing launched), the file is left as it was, and one line says why (starting
@@ -135,6 +137,7 @@ def test_a_corrupt_record_is_not_resumed_and_the_reason_is_logged() raises:
         said[0],
     )
     assert_equal(read_text(file), "this is not a record")
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a record of schema 99 is not resumed and not touched, and the one line names its schema, word for word. Catches a start
@@ -158,6 +161,7 @@ def test_a_record_of_a_newer_schema_is_not_resumed_and_the_reason_is_logged() ra
         ),
     )
     assert_equal(read_text(file), text)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that when the record cannot be written mid-turn the reply is an interruption `store_failed` with the run named, one
@@ -180,9 +184,10 @@ def test_a_turn_stopped_mid_way_alerts_with_the_run_named() raises:
         if "alert=" in said[i]:
             alerts.append(said[i])
     assert_equal(alerts, strings("hostkeeper daemon: level=error alert=maintenance_stopped " + why))
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     assert_true(held.running)
     assert_true(held.step == RunStep.stage())
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that with the record durable after the cutover ended, a higher try of the same order resumes the turn and finishes it, so
@@ -206,6 +211,7 @@ def test_the_order_sent_again_after_a_restart_resumes_the_same_turn() raises:
 
     assert_equal(rig.daemon().order(again), succeeded_resent())
     assert_equal(launched(rig.launcher), full_turn())
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the start resumes the unfinished turn of the run record on a thread of its own, which ends the turn (the stage cut short
@@ -235,6 +241,10 @@ def test_the_daemon_start_resumes_an_unfinished_turn() raises:
     var idle = startup(empty.settings(), empty.ports(), own_version())
     assert_nothing_driven(idle.join_maintenance(), "a start with no record")
     idle^.end()
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
+    _ = empty.state  # the scratch directory goes with the last use: keep it until here
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
+    _ = empty.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

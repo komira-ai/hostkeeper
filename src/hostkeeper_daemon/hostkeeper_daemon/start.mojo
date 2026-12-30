@@ -10,8 +10,8 @@
 # staged; remove a `policy-rc.d` a killed run left; settle the update of hostkeeper itself that waits for this start; the `activate`
 # of hostkeeper's own package that its new binary owes, retried every minute by a thread of its own while it defers, and the
 # adoption of the package the host was set up with; remove the dangling unit links; `before_records`, the boot pass
-# (`boot.boot_pass_into`) and the sweep of the archive versions; and `after_boot`. No loop starts before `startup` has returned,
-# so no order is taken while the boot work runs.
+# (`boot.boot_pass_into`) and the sweep of the archive versions; and `after_boot`, then the resume of an unfinished maintenance turn
+# on a thread of its own. No loop starts before `startup` has returned, so no order is taken while the boot work runs.
 #
 # Deviations from the Rust:
 #   * `Arc<Daemon>` is `Daemon[P]`, a handle whose copies are one daemon; the Rust `Weak<Daemon>` of the own-activate thread is the
@@ -20,7 +20,8 @@
 #   * `Started` ends explicitly: Mojo destroys a value at its last use, so `started^.end()` is the Rust `drop(started)` (the daemon
 #     handle is dropped, which stops the dead-men and ends the watchers, then the state-directory lock is released). The lock file
 #     is `state_lock`'s.
-#   * No `own_job` (step H29), no maintenance thread (step H22): `Started` has neither, and `startup_notifying` ends at `after_boot`.
+#   * No `own_job` (step H29). The maintenance resume is a komira `NamedThread` ("hk-maintresume") holding a `Ctx[P]` copy;
+#     `Started.join_maintenance` joins it. A thread that cannot start is a log line (Rust's `thread::spawn` has no such case).
 #   * The Rust private functions `settle_self_update`, `activate_own_package`, `adopt_own_package` are `report_self_update`,
 #     `activate_own_package_at_start`, `adopt_own_package`, so that they do not clash with the `selfupdate_start` and `own_package`
 #     names they call.
@@ -40,6 +41,8 @@ from hostkeeper_observe.socket import unlink_stale_registration_socket
 from hostkeeper_package.stage import remove_orphan_fetches
 from hostkeeper_steps.layout import Settled
 
+from hostkeeper_daemon_maintenance.runs import Driven
+
 from hostkeeper_daemon.alerts import ALERT_START
 from hostkeeper_daemon.archive_versions import sweep as sweep_archive_versions
 from hostkeeper_daemon.boot import after_boot, boot_pass_into
@@ -49,6 +52,7 @@ from hostkeeper_daemon.ctx import Ctx
 from hostkeeper_daemon.executor import Daemon
 from hostkeeper_daemon.files import WriteGate
 from hostkeeper_daemon.installed import service_dirs
+from hostkeeper_daemon.maintenance_port import resume_maintenance
 from hostkeeper_daemon.notify import NoNotifier, ReadyNotifier
 from hostkeeper_daemon.own_package import adopt
 from hostkeeper_daemon.own_package_rules import ALERT_OWN_PACKAGE, DEFER_SECS, OwnActivate
@@ -65,6 +69,23 @@ from hostkeeper_daemon.unit_links import repair as repair_unit_links
 comptime _RETRY_THREAD = "hk-ownact"
 """The name of the thread that tries the `activate` of hostkeeper's own package again (at most 15 bytes)."""
 
+comptime _RESUME_THREAD = "hk-maintresume"
+"""The name of the thread that resumes the maintenance turn the record holds (at most 15 bytes)."""
+
+
+struct _ResumeMaintenance[P: DaemonPorts](ThreadBody, Movable):
+    """The thread that resumes the maintenance turn: it holds a `Ctx`, never a `Daemon`."""
+
+    var ctx: Ctx[Self.P]
+    var driven: Optional[Driven]
+
+    def __init__(out self, var ctx: Ctx[Self.P]):
+        self.ctx = ctx^
+        self.driven = Optional[Driven]()
+
+    def run(mut self) raises:
+        self.driven = resume_maintenance(self.ctx)
+
 
 struct Started[P: DaemonPorts](Movable):
     """A daemon that started: its lock is held and its boot work is over."""
@@ -75,11 +96,20 @@ struct Started[P: DaemonPorts](Movable):
     """What the boot work did."""
     var _lock: StateLock
     """Held while the daemon lives: one daemon per state directory."""
+    var _maintenance: Optional[NamedThread[_ResumeMaintenance[Self.P]]]
+    """The thread that resumes the maintenance turn; none once joined, or when it could not start."""
 
-    def __init__(out self, var daemon: Daemon[Self.P], var report: BootReport, var lock: StateLock):
+    def __init__(
+        out self,
+        var daemon: Daemon[Self.P],
+        var report: BootReport,
+        var lock: StateLock,
+        var maintenance: Optional[NamedThread[_ResumeMaintenance[Self.P]]],
+    ):
         self.daemon = daemon^
         self.report = report^
         self._lock = lock^
+        self._maintenance = maintenance^
 
     def daemon_handle(self) -> Daemon[Self.P]:
         """A copy of the daemon's handle (`Started::daemon`)."""
@@ -88,6 +118,19 @@ struct Started[P: DaemonPorts](Movable):
     def boot_report(self) -> BootReport:
         """What the boot work did (`Started::boot_report`): a copy."""
         return self.report.copy()
+
+    def join_maintenance(mut self) -> Optional[Driven]:
+        """Waits for the resume thread and gives how its turn stopped; none when there was none to resume, when it could not start,
+        or the second time."""
+        if not self._maintenance:
+            return Optional[Driven]()
+        var thread = self._maintenance.take()
+        try:
+            var body = thread.join()
+            return body.driven.copy()
+        except error:
+            self.daemon.ctx.log("the resume of the maintenance turn failed: " + String(error))
+            return Optional[Driven]()
 
     def end(deinit self):
         """The end of the daemon, as the Rust `drop(started)`: the daemon handle is dropped (the dead-men stop and the watchers end
@@ -146,7 +189,22 @@ def startup_notifying[
     ref ctx = daemon.ctx
     report.archive_versions = sweep_archive_versions(ctx.placer(), ctx.stores, ctx.locks, ctx.dirs, ctx.alerts)
     after_boot(daemon, report, notifier)
-    return Started[P](daemon^, report^, lock^)
+    var resume = start_resume_thread(daemon.ctx, String(_RESUME_THREAD))
+    return Started[P](daemon^, report^, lock^, resume^)
+
+
+def start_resume_thread[
+    P: DaemonPorts
+](ctx: Ctx[P], thread_name: String) -> Optional[NamedThread[_ResumeMaintenance[P]]]:
+    """Starts the thread named `thread_name` that resumes the maintenance turn (`resume_maintenance`); a thread that cannot start
+    is a log line (`the resume of the maintenance turn could not start: <why>`) and none."""
+    try:
+        return Optional[NamedThread[_ResumeMaintenance[P]]](
+            NamedThread[_ResumeMaintenance[P]](thread_name, _ResumeMaintenance[P](ctx.copy()))
+        )
+    except error:
+        ctx.log("the resume of the maintenance turn could not start: " + String(error))
+        return Optional[NamedThread[_ResumeMaintenance[P]]]()
 
 
 def report_self_update[P: DaemonPorts](daemon: Daemon[P], mut report: BootReport):

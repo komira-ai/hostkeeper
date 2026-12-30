@@ -54,6 +54,7 @@ def test_an_installed_release_gives_its_version_directory_and_manifest() raises:
     assert_true(Bool(release), "a release")
     assert_equal(String(release.value().version), "1.0.0")
     assert_equal(release.value().dir, join(_dir(rig), "1.0.0"))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a service with no `current` has no release (none), not an error. Catches a missing `current` made an error.
@@ -62,6 +63,7 @@ def test_a_service_with_no_current_has_no_release() raises:
     draining(rig, "alpha", "1.0.0")
     unlink(join(_dir(rig), "current"))
     assert_false(Bool(installed_release(_dir(rig), name("alpha"), own_version())))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a `current` that is a file is refused as `` `current` is not a link: ... `` and one that names a path as `` `current` links
@@ -77,6 +79,10 @@ def test_a_current_that_is_not_a_link_or_names_a_path_is_refused_in_words() rais
     draining(path, "alpha", "1.0.0")
     path.link("alpha", "current", "../elsewhere")
     assert_equal(_failure(path), "`current` links to ../elsewhere, not to a version directory beside it")
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
+    _ = path.state  # the scratch directory goes with the last use: keep it until here
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
+    _ = path.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a version directory with no `target.json` is refused in words naming `target.json` and the directory. Catches a manifest
@@ -88,6 +94,7 @@ def test_a_version_with_no_target_is_refused_in_words() raises:
     var why = _failure(rig)
     assert_true(why.startswith("the manifest cannot be read: target.json is not an entry: "), why)
     assert_true(why.endswith("alpha/1.0.0 holds no target.json"), why)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the seal of a tree as sealed matches it, and once a file is added to the tree it does not. Catches a changed tree passing
@@ -95,17 +102,18 @@ def test_a_version_with_no_target_is_refused_in_words() raises:
 def test_a_seal_that_matches_its_tree_is_sealed_and_one_that_does_not_is_not() raises:
     var rig = PlainRig.new("release-seal-matches", NoHook())
     draining(rig, "alpha", "1.0.0")
-    var release = installed_release(_dir(rig), name("alpha"), own_version()).value()
+    var release = installed_release(_dir(rig), name("alpha"), own_version()).value().copy()
     assert_true(seal_of(release).matches())
     write_private(join(_dir(rig), "1.0.0/tree/extra"), String("added after the seal").as_bytes())
     assert_false(seal_of(release).matches())
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a seal that is missing, and one that is not a seal, each raise. Catches a release run without a seal.
 def test_a_seal_that_is_missing_or_not_a_seal_is_refused() raises:
     var rig = PlainRig.new("release-seal-missing", NoHook())
     draining(rig, "alpha", "1.0.0")
-    var release = installed_release(_dir(rig), name("alpha"), own_version()).value()
+    var release = installed_release(_dir(rig), name("alpha"), own_version()).value().copy()
     chmod(join(_dir(rig), "1.0.0.seal"), 0o644)
     write_private(join(_dir(rig), "1.0.0.seal"), String("garbage").as_bytes())
     var garbage = False
@@ -121,6 +129,7 @@ def test_a_seal_that_is_missing_or_not_a_seal_is_refused() raises:
     except:
         missing = True
     assert_true(missing, "a missing seal is refused")
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the launch's reader raises the words `installed_release` raises for a broken `current`. Catches the two readers drifting
@@ -136,6 +145,7 @@ def test_the_launch_and_the_boot_step_word_a_broken_current_alike() raises:
     except why:
         said = why
     assert_equal(said, _failure(rig))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

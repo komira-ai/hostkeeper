@@ -96,13 +96,14 @@ def test_a_drain_deadline_past_the_end_of_time_is_told_as_the_largest_deadline()
     var daemon = rig.daemon().with_unix_clock(UnixSource.manual(UInt64.MAX))
     var order = order_of(String(ORDER), 1, terms(linux_kinds(), Optional[UInt64](5)))
     assert_equal(daemon.order(order), succeeded())
-    var drain = rig.launcher.additive_ran()[1]
+    var drain = rig.launcher.additive_ran()[1].copy()
     assert_equal(drain.service, "alpha")
     assert_equal(drain.step, "drain")
     assert_equal(drain.bound, Bound(False, 5))
     var told = params_integer(drain.params, DRAIN_DEADLINE_KEY)
     assert_true(Bool(told), "a deadline in the params")
     assert_equal(told.value(), UInt64(9223372036854775807))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a resumed turn without readable parameters halts at the step that needs them: with the file gone the `cutover` is not
@@ -135,6 +136,12 @@ def test_a_resumed_turn_without_readable_parameters_halts_at_the_step_that_needs
     why = halted_with(resumed(third))
     assert_true(why.startswith("drain alpha: the run's parameters "), why)
     assert_equal(launched(third.launcher), strings("hostkeeper prepare"))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
+    _ = other.state  # the scratch directory goes with the last use: keep it until here
+    _ = third.state  # the scratch directory goes with the last use: keep it until here
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
+    _ = other.state  # the scratch directory goes with the last use: keep it until here
+    _ = third.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a directory where the temporary file of `alpha`'s params goes halts the drain with the write's error and does not launch
@@ -152,6 +159,7 @@ def test_a_params_file_that_cannot_be_written_halts_the_step_that_needs_it() rai
         var daemon = rig.daemon()
         assert_equal(daemon.order(maintain(linux_kinds())), halted(whys[i]), blocked[i])
         assert_equal(launched(rig.launcher), ran[i], blocked[i])
+        _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a new turn whose parameters or record cannot be written is refused `store_failed` with the error, nothing launched and no
@@ -170,6 +178,7 @@ def test_a_new_turn_that_cannot_be_written_is_refused_and_launches_nothing() rai
         assert_equal(daemon.order(maintain(linux_kinds())), Reply.refused(Refusal.STORE_FAILED, details[i]), blocked[i])
         assert_equal(len(launched(rig.launcher)), 0, blocked[i])
         assert_no_record(rig, blocked[i])
+        _ = rig.state  # the scratch directory goes with the last use: keep it until here
     var rig = PlainRig.new("edges-new-dir-is-a-file", NoHook())
     var dir = rig.maintenance_dir()
     mkdir_p(parent_path(dir))
@@ -180,6 +189,7 @@ def test_a_new_turn_that_cannot_be_written_is_refused_and_launches_nothing() rai
         Reply.refused(Refusal.STORE_FAILED, "cannot use the maintenance directory: Not a directory (os error 20)"),
     )
     assert_equal(len(launched(rig.launcher)), 0)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a record overwritten while the `cutover` runs stops the turn with the record as it is (nothing launched after the
@@ -196,44 +206,45 @@ def test_a_record_damaged_while_a_step_runs_stops_the_turn() raises:
     assert_true(reply.detail.startswith("maintenance run run-1: "), reply.detail)
     assert_equal(launched(rig.launcher), strings("hostkeeper prepare", "hostkeeper cutover"))
     assert_equal(read_text(file), "garbage")
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
-def _break(rig: PlainRig, case: Int) raises:
-    """The `case`-th way a release breaks, on a host whose `alpha` drains."""
+def _break(rig: PlainRig, which: Int) raises:
+    """The `which`-th way a release breaks, on a host whose `alpha` drains."""
     var alpha = join(rig.packages_dir, "alpha")
-    if case == 0:
+    if which == 0:
         unlink(join(alpha, "1.0.0.seal"))
-    elif case == 1:
+    elif which == 1:
         chmod(join(alpha, "1.0.0.seal"), 0o644)
         write_private(join(alpha, "1.0.0.seal"), String("garbage").as_bytes())
-    elif case == 2:
+    elif which == 2:
         # The sealed tree's files are read-only: made writable to break the manifest.
         var target = join(alpha, "1.0.0/target.json")
         chmod(target, 0o644)
         write_private(target, String("garbage").as_bytes())
-    elif case == 3:
+    elif which == 3:
         unlink(join(alpha, "1.0.0/target.json"))
-    elif case == 4:
+    elif which == 4:
         unlink(join(alpha, "current"))
         write_private(join(alpha, "current"), String("a file").as_bytes())
-    elif case == 5:
+    elif which == 5:
         rig.link("alpha", "current", "../elsewhere")
     else:
         remove_tree(rig.packages_dir)
         write_private(rig.packages_dir, String("a file").as_bytes())
 
 
-def _says(case: Int, detail: String) -> Bool:
-    """Whether `detail` is what the `case`-th breakage says."""
-    if case <= 2:
+def _says(which: Int, detail: String) -> Bool:
+    """Whether `detail` is what the `which`-th breakage says."""
+    if which <= 2:
         return detail.startswith("alpha: ")
-    if case == 3:
+    if which == 3:
         return detail.startswith("alpha: the manifest cannot be read: target.json is not an entry: ") and detail.endswith(
             "alpha/1.0.0 holds no target.json"
         )
-    if case == 4:
+    if which == 4:
         return detail.startswith("alpha: `current` is not a link: ")
-    if case == 5:
+    if which == 5:
         return detail == "alpha: `current` links to ../elsewhere, not to a version directory beside it"
     return detail == "Not a directory (os error 20)"
 
@@ -246,17 +257,18 @@ def test_every_way_a_release_cannot_be_read_refuses_the_turn() raises:
     var labels = strings(
         "no-seal", "bad-seal", "bad-manifest", "no-target", "current-is-a-file", "current-names-a-path", "packages-is-a-file"
     )
-    for case in range(len(labels)):
-        var rig = PlainRig.new("edges-release-" + labels[case], NoHook())
+    for which in range(len(labels)):
+        var rig = PlainRig.new("edges-release-" + labels[which], NoHook())
         draining(rig, "alpha", "1.0.0")
         var daemon = rig.daemon()
-        _break(rig, case)
+        _break(rig, which)
         var reply = daemon.order(maintain(linux_kinds()))
-        assert_true(reply.kind == Reply.REFUSED, labels[case] + ": " + String(reply))
-        assert_true(reply.refusal() == Optional[Refusal](Refusal.RELEASE_UNREADABLE), labels[case] + ": " + String(reply))
-        assert_true(_says(case, reply.detail), labels[case] + ": " + reply.detail)
-        assert_equal(len(launched(rig.launcher)), 0, labels[case])
-        assert_no_record(rig, labels[case])
+        assert_true(reply.kind == Reply.REFUSED, labels[which] + ": " + String(reply))
+        assert_true(reply.refusal() == Optional[Refusal](Refusal.RELEASE_UNREADABLE), labels[which] + ": " + String(reply))
+        assert_true(_says(which, reply.detail), labels[which] + ": " + reply.detail)
+        assert_equal(len(launched(rig.launcher)), 0, labels[which])
+        assert_no_record(rig, labels[which])
+        _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def _leftover_hello(rig: PlainRig, top: Int, text: String) raises -> String:
@@ -288,7 +300,7 @@ def test_a_leftover_archive_version_is_passed_over_and_the_turn_goes_on() raises
         var log = made[1].copy()
         var reply = daemon.order(maintain(linux_kinds()))
         assert_true(not Bool(reply.refusal()), labels[i] + ": " + String(reply))
-        var held = record(rig).value()
+        var held = record(rig).value().copy()
         assert_equal(len(held.services), 1, labels[i])
         assert_equal(held.services[0], name("alpha"), labels[i])
         assert_true("alpha drain" in launched(rig.launcher), labels[i])
@@ -299,6 +311,7 @@ def test_a_leftover_archive_version_is_passed_over_and_the_turn_goes_on() raises
             + " is an archive version, which holds no target.json and names no drain"
         )
         assert_equal(count_of(lines(log), note), 1, labels[i])
+        _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a leftover `current` with no `target.json` and no `manifest.toml` file (nothing at all, or a directory of that name), or an
@@ -324,6 +337,7 @@ def test_a_leftover_version_that_is_not_an_archive_version_still_refuses_the_tur
         )
         assert_equal(len(launched(rig.launcher)), 0, labels[i])
         assert_no_record(rig, labels[i])
+        _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves `web`'s finished last update does not hold the host (the turn runs, its record done over no service), while a step record
@@ -352,6 +366,8 @@ def test_a_finished_step_record_does_not_hold_the_host_and_an_unreadable_one_doe
         )
         assert_equal(len(launched(other.launcher)), 0, labels[i])
         assert_no_record(other, labels[i])
+        _ = other.state  # the scratch directory goes with the last use: keep it until here
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a tombstone of `web` in `placed.json` refuses the order `busy` naming it, with nothing launched and no record. Catches a
@@ -367,6 +383,7 @@ def test_an_uninstall_under_way_refuses_the_turn() raises:
     )
     assert_equal(len(launched(rig.launcher)), 0)
     assert_no_record(rig)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

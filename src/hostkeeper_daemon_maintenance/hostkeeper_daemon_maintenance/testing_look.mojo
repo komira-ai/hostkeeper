@@ -19,7 +19,7 @@
 from std.testing import assert_true
 
 from runtime_paths import test_tmpdir
-from proto_codec import encode_proto
+from proto_codec import Serializable, encode_proto
 
 from hostkeeper_steps._sys import IoError, join, mkdir_p, write_atomic
 from hostkeeper_steps.fakes import Notes, scratch as make_scratch
@@ -60,7 +60,8 @@ def _below(root: String, path: String) -> String:
     """The host path `path` under `root`: leading slashes of `path` are dropped."""
     var rest = path.copy()
     while rest.startswith("/"):
-        rest = String(rest[byte=1:])
+        var tail = String(rest[byte=1:])
+        rest = tail^
     return join(root, rest)
 
 

@@ -37,6 +37,7 @@ def test_a_thread_name_past_fifteen_bytes_is_logged_and_gives_no_thread() raises
     assert_true(
         said[0].startswith("hostkeeper daemon: the resume of the maintenance turn could not start: "), said[0]
     )
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a name of 15 bytes starts a thread and logs nothing.
@@ -48,6 +49,7 @@ def test_a_thread_name_of_fifteen_bytes_starts() raises:
     var thread = start_resume_thread(daemon.ctx, String("0123456789abcde"))
     assert_true(Bool(thread), "a thread for a name of 15 bytes")
     assert_equal(len(lines(log)), 0)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a start with no turn to resume joins to none, and a second join is none too.
@@ -57,6 +59,7 @@ def test_a_second_join_of_the_resume_gives_none() raises:
     assert_nothing_driven(started.join_maintenance(), "the first join")
     assert_nothing_driven(started.join_maintenance(), "the second join")
     started^.end()
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

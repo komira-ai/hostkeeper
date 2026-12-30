@@ -205,7 +205,7 @@ struct FakeKinds(KindSet, Copyable, Movable):
         self._kinds = List[FakeKind]()
         for given in kinds:
             var at = -1
-            var before = len(self._kinds)
+            var before = 0
             for i in range(len(self._kinds)):
                 if self._kinds[i].kind == given.kind:
                     at = i

@@ -142,6 +142,8 @@ def test_a_params_file_beside_a_record_is_read_and_reported_through_a_macos_plat
     assert_true(Bool(loaded.record))
     assert_false(loaded.record.value().kinds[0].applied)
     assert_false(Bool(loaded.record.value().kinds[0].reboot_under_way))
+    _ = scratch.path  # the directory goes with the last use of the Scratch: keep it until here
+    _ = scratch.path  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves parameters given as `-` come from the input the hook is given and not from a file: a `prepare` of `reboot` on a Mac is
@@ -203,6 +205,12 @@ def test_the_three_step_words_run_their_steps() raises:
     assert_equal(cutover.out, done().line + "\n")
     assert_equal(cutover.err, "")
     _failed(_on_file("verify", kept, HostPlatform.macos(), "0.1.0", BOOT_A), "unsupported_kind", unsupported)
+    _ = pending.path  # the directory goes with the last use of the Scratch: keep it until here
+    _ = applied.path
+    _ = pending.path  # the scratch directory goes with the last use: keep it until here
+    _ = applied.path  # the scratch directory goes with the last use: keep it until here
+    _ = pending.path  # the scratch directory goes with the last use: keep it until here
+    _ = applied.path  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a daemon whose own version is not `major.minor.patch` ("0.1", "", a word) cannot check its Linux host, on systemd and on
@@ -222,6 +230,12 @@ def test_a_version_that_is_not_a_version_holds_the_unchecked_kinds() raises:
         for own in versions:
             _failed(_on_file("verify", kept, platform, own, BOOT_A), "unsupported_kind", "linux is not supported on this host")
             _failed(_on_file("verify", waiting, platform, own, BOOT_A), "not_applied", "linux is not recorded applied")
+    _ = applied.path  # the directory goes with the last use of the Scratch: keep it until here
+    _ = pending.path
+    _ = applied.path  # the scratch directory goes with the last use: keep it until here
+    _ = pending.path  # the scratch directory goes with the last use: keep it until here
+    _ = applied.path  # the scratch directory goes with the last use: keep it until here
+    _ = pending.path  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the cutover reads the boot id it is given: a `reboot` kind recorded under way in boot A, asked in boot A, is asked for again
@@ -250,6 +264,8 @@ def test_the_boot_id_given_is_the_one_the_cutover_reads() raises:
     assert_true(Bool(loaded.record))
     assert_false(loaded.record.value().kinds[0].applied)
     assert_equal(loaded.record.value().kinds[0].reboot_under_way.value().as_str(), BOOT_A)
+    _ = scratch.path  # the directory goes with the last use of the Scratch: keep it until here
+    _ = scratch.path  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves `FdInput` reads a descriptor: a scratch file's five bytes come whole for a limit above them, the first three for a limit of
@@ -283,6 +299,8 @@ def test_fd_input_reads_the_bytes_of_a_descriptor_up_to_the_limit_and_names_a_ba
         raised = True
         assert_equal(e, IoError.os(9))
     assert_true(raised)
+    _ = scratch.path  # the directory goes with the last use of the Scratch: keep it until here
+    _ = scratch.path  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the reboot each platform has: a systemd host reboots with `systemctl reboot` (the program, its one argument and the step's

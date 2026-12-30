@@ -356,7 +356,7 @@ mojo_library(
             "golden/hand-over": "//crates/hostkeeper-steps:tests/fixtures/hand-over",
         },
         "tests/test_maintenance_launch.mojo": {
-            "fixtures/maintenance/hook": "//crates/hostkeeper-daemon:tests/fixtures/maintenance/hook",
+            "fixtures/maintenance": "//crates/hostkeeper-daemon:tests/fixtures/maintenance",
         },
         "tests/test_selfupdate_install.mojo": {
             "packaging/linux": "//:packaging/linux",

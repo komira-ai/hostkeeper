@@ -89,6 +89,7 @@ def test_a_service_whose_current_is_gone_at_its_drain_is_passed_over() raises:
         strings("hostkeeper prepare", "beta drain", "hostkeeper cutover", "hostkeeper verify", "beta resume"),
     )
     assert_record(rig, done_over(strings("alpha", "beta")))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a service whose release now names a `resume` and no `drain` is not drained (its drain launches nothing) and its resume is
@@ -112,6 +113,7 @@ def test_a_release_that_lost_its_drain_after_the_plan_is_not_drained() raises:
         ),
     )
     assert_record(rig, done_over(strings("alpha", "beta")))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a service whose release now names a `drain` and no `resume` has its drain launched and its resume launches nothing. Catches
@@ -135,6 +137,7 @@ def test_a_release_that_lost_its_resume_after_the_plan_is_not_resumed() raises:
         ),
     )
     assert_record(rig, done_over(strings("alpha", "beta")))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that with `alpha` naming a `drain` alone, `beta` a `resume` alone, `delta` a package and no `current`, and `gamma` both,
@@ -153,6 +156,7 @@ def test_only_a_service_that_names_both_steps_and_runs_is_planned() raises:
         strings("hostkeeper prepare", "gamma drain", "hostkeeper cutover", "hostkeeper verify", "gamma resume"),
     )
     assert_record(rig, done_over(strings("gamma")))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a stop before `alpha`'s drain that fails means the drain is not launched, the turn halts with the launcher's words and the
@@ -170,6 +174,7 @@ def test_a_drain_whose_old_unit_cannot_be_stopped_halts_before_the_launch() rais
     expected.drained = services_of(strings("alpha"))
     expected.halted = Optional[String](why)
     assert_record(rig, expected)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a stop before `prepare` that fails means `prepare` is not launched and the turn defers with nothing drained. Catches a
@@ -186,6 +191,7 @@ def test_a_stage_whose_old_unit_cannot_be_stopped_defers_before_the_launch() rai
     expected.step = RunStep.done()
     expected.deferred = Optional[String](why)
     assert_record(rig, expected)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a `prepare` the launcher lost, whose unit cannot be stopped, is reported with both in the reason. Catches a lost hook unit
@@ -197,6 +203,7 @@ def test_a_lost_unit_that_cannot_be_stopped_is_said_in_the_reason() raises:
     var why = "stage: the launcher failed: the launcher failed: updater-hostkeeper-prepare-1 was lost; its unit updater-hostkeeper-prepare-1 was not stopped: the launcher failed: updater-hostkeeper-prepare-1 could not be stopped"
     assert_equal(daemon.order(maintain(linux_kinds())), deferred(why))
     assert_equal(launched(rig.launcher), strings("hostkeeper prepare"))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a drain the launcher loses and one it cannot start each halt the turn with the launcher's words, and the unit of the drain
@@ -217,6 +224,7 @@ def test_a_drain_the_launcher_loses_or_cannot_start_halts_the_turn() raises:
         assert_equal(daemon.order(maintain(linux_kinds())), halted(reasons[i]), String(faults[i]))
         assert_equal(launched(rig.launcher), strings("hostkeeper prepare", "alpha drain"), String(faults[i]))
         assert_equal(count_of(rig.launcher.stops(), "updater-alpha-drain-1"), 2)
+        _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a stage's reason is made of the exit and what the hook's last line reports: a report with a reason and no detail says the
@@ -231,10 +239,12 @@ def test_the_reason_of_a_stage_says_the_exit_and_what_the_last_line_reports() ra
         rig.launcher.additive_replies(String(HOOK), [1], [lines[i]])
         var daemon = rig.daemon()
         assert_equal(daemon.order(maintain(linux_kinds())), deferred(reasons[i]), labels[i])
+        _ = rig.state  # the scratch directory goes with the last use: keep it until here
     var rig = PlainRig.new("edges-stage-killed", NoHook())
     rig.launcher.additive_fault_of(String(HOOK), AdditiveFault.KILLED)
     var daemon = rig.daemon()
     assert_equal(daemon.order(maintain(linux_kinds())), deferred("stage: ended with no exit code"))
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def _drain_that_exits(label: String, code: Int, spent: UInt64, mut ran: List[String]) raises -> Reply:

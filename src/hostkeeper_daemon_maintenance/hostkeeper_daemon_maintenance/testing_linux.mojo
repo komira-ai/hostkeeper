@@ -122,7 +122,12 @@ def remove(root: String, path: String) raises IoError:
 
 def base_root(name: String) raises IoError -> String:
     """A new scratch host running `OLD_KERNEL` with that kernel alone installed: os-release of Ubuntu 24.04 and a boot id."""
-    var root = scratch(test_tmpdir(), name)
+    var base: String
+    try:
+        base = test_tmpdir()
+    except e:
+        raise IoError.own(IoError.OTHER, String(e))
+    var root = scratch(base, name)
     put(root, "etc/os-release", "ID=ubuntu\nVERSION_ID=\"24.04\"\n")
     put(root, "proc/sys/kernel/random/boot_id", BOOT_ID_TEXT)
     kernel(root, OLD_KERNEL)

@@ -24,7 +24,7 @@
 #     equal only to the same kind with the same text. Catches an error that does not say what is wrong or what is left as it is.
 #   test_the_loaded_record_compares_by_what_it_holds -- `absent`, `current(record)` and `newer(schema)` are equal to themselves and
 #     to no other, and two currents differ by a member. Catches a store whose tests pass over a record that differs.
-#   test_a_new_turn_is_at_stage_with_its_kinds_in_the_order_they_are_applied -- `MaintenanceRecord.new` sorts the kinds it is given
+#   test_a_new_turn_is_at_stage_with_its_kinds_in_the_order_they_are_applied -- `MaintenanceRecord.new()` sorts the kinds it is given
 #     (and keeps the list it was given), sets schema 1, the order's try, stage, nothing running, drained or noted, nothing applied
 #     and no boot, and the services as they came. Catches a kind order that depends on how the order named them.
 #   test_a_new_turn_that_breaks_a_rule_is_refused_by_the_first_rule_it_breaks -- an empty run id before an empty order id before no
@@ -72,7 +72,7 @@ def _names(*items: String) -> List[String]:
 
 
 def _refused(run: String, order: String, kinds: List[Kind], names: List[String]) raises -> InvalidRecord:
-    """The rule `MaintenanceRecord.new` refuses the turn for; raises when it is made."""
+    """The rule `MaintenanceRecord.new()` refuses the turn for; raises when it is made."""
     var planned = services(names)
     try:
         _ = MaintenanceRecord.new(run, order, UInt64(1), kinds, planned^)
@@ -243,7 +243,7 @@ def test_the_loaded_record_compares_by_what_it_holds() raises:
     assert_equal(MaintenanceLoaded.newer(UInt64(2)).schema, UInt64(2))
 
 
-# Proves `MaintenanceRecord.new` sorts the kinds it is given into the order they are applied (and leaves the list it was given as
+# Proves `MaintenanceRecord.new()` sorts the kinds it is given into the order they are applied (and leaves the list it was given as
 # it was), and sets schema 1, the order's try, stage, nothing running, drained or noted, nothing applied, no boot, and the services
 # as they came. Catches a kind order that depends on how the order named them.
 def test_a_new_turn_is_at_stage_with_its_kinds_in_the_order_they_are_applied() raises:

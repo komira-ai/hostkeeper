@@ -51,7 +51,7 @@ def _probe(run_id: String) -> MaintenanceProbe:
     return MaintenanceProbe(run_id, UInt64(1_800_000_000), steps^)
 
 
-def _probe_of_size(total: Int) -> MaintenanceProbe:
+def _probe_of_size(total: Int) raises -> MaintenanceProbe:
     """A probe whose encoding is `total` bytes (a long run id; between 130 and 16000 bytes, where the id's length is a two-byte
     varint)."""
     var n = total

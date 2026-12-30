@@ -102,6 +102,7 @@ def test_a_stage_that_fails_defers_with_nothing_drained() raises:
     expected.step = RunStep.done()
     expected.deferred = Optional[String](why)
     assert_record(rig, expected)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a stage that defers (exit 75) ends the turn deferred the same way, with the exit in the reason, and no service is touched.
@@ -116,6 +117,7 @@ def test_a_stage_that_defers_defers_the_turn_with_nothing_drained() raises:
     expected.step = RunStep.done()
     expected.deferred = Optional[String]("stage: exit 75")
     assert_record(rig, expected)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that when `beta`'s drain defers (exit 75) no cutover runs, both drained services are resumed in reverse (the one whose
@@ -136,6 +138,7 @@ def test_a_drain_that_defers_puts_every_drained_service_back_and_defers() raises
     expected.step = RunStep.done()
     expected.deferred = Optional[String](why)
     assert_record(rig, expected)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a drain the launcher killed with no exit code after the clock passed the deadline defers the turn with the deadline in its
@@ -156,6 +159,7 @@ def test_a_drain_the_launcher_ended_at_its_deadline_defers() raises:
     expected.step = RunStep.done()
     expected.deferred = Optional[String](why)
     assert_record(rig, expected)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves `beta`'s drain exiting 1 with no deadline halts the turn, runs no cutover and no `resume`, and the record still holds both
@@ -172,6 +176,7 @@ def test_a_drain_that_fails_halts_with_the_drained_services_left_drained() raise
     expected.drained = _alpha_beta()
     expected.halted = Optional[String](why)
     assert_record(rig, expected)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the `cutover` of `linux` exiting 1 halts the turn, the launches end at the cutover (no `resume`, no `rollback`), and the
@@ -192,6 +197,7 @@ def test_an_apply_that_fails_halts_without_resume_or_rollback() raises:
     expected.drained = _alpha_beta()
     expected.halted = Optional[String](why)
     assert_record(rig, expected)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the hook's `verify` exiting 1 after the kind applied halts the turn with no `resume` launched and the kind recorded
@@ -218,6 +224,7 @@ def test_a_check_that_fails_halts_without_resume() raises:
     expected.kinds[0].applied = True
     expected.halted = Optional[String](why)
     assert_record(rig, expected)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves `beta`'s `resume` (the first of the reverse order) exiting 1 halts the turn, `alpha`'s `resume` is not launched, and the
@@ -245,6 +252,7 @@ def test_a_resume_that_fails_halts_before_the_next_resume() raises:
     expected.kinds[0].applied = True
     expected.halted = Optional[String](why)
     assert_record(rig, expected)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a launcher that cannot start `prepare` defers the turn with the launcher's words, its unit stopped once before the launch
@@ -261,6 +269,7 @@ def test_a_launcher_that_cannot_start_the_stage_defers_the_turn() raises:
     expected.step = RunStep.done()
     expected.deferred = Optional[String](why)
     assert_record(rig, expected)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves a lost `cutover` halts the turn with the launcher's words and its unit is stopped (once before the launch, once after the
@@ -281,6 +290,7 @@ def test_a_launcher_that_loses_the_cutover_halts_and_stops_its_unit() raises:
     expected.drained = _alpha_beta()
     expected.halted = Optional[String](why)
     assert_record(rig, expected)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that after a halt an order with another id is refused `busy` with the halted turn named, and nothing more is launched.
@@ -291,7 +301,7 @@ def test_a_halted_host_refuses_another_order() raises:
     var daemon = rig.daemon()
     assert_equal(daemon.order(maintain(linux_kinds())), halted("apply linux: exit 1"))
     var ran = launched(rig.launcher)
-    var held = record(rig).value()
+    var held = record(rig).value().copy()
     var reply = daemon.order(order_of("order-2", 1, terms(linux_kinds(), Optional[UInt64]())))
     assert_equal(
         reply,
@@ -299,6 +309,7 @@ def test_a_halted_host_refuses_another_order() raises:
     )
     assert_equal(launched(rig.launcher), ran)
     assert_record(rig, held)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves that after a deferral an order with another id starts a new turn that runs every step to done, and the record is that
@@ -331,6 +342,7 @@ def test_a_deferred_host_takes_a_new_turn() raises:
     expected.step = RunStep.done()
     expected.kinds[0].applied = True
     assert_record(rig, expected)
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the report of a failed install (its reason and detail, from a program that echoed the update account's password) reaches
@@ -348,11 +360,12 @@ def test_a_failed_macos_install_halts_the_record_with_the_reports_words_alone() 
     expected.step = RunStep.apply()
     expected.drained = _alpha_beta()
     expected.halted = Optional[String](why)
-    var stored = record(rig).value()
+    var stored = record(rig).value().copy()
     assert_equal(stored, expected)
     assert_equal(run_state(stored).halted_reason, why)
     var bytes = read_text(join(rig.maintenance_dir(), String(MAINTENANCE_RECORD_FILE)))
     assert_false(String(_PASSWORD) in bytes, "the password is in the record")
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 def main() raises:

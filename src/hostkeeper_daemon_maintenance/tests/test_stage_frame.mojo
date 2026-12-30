@@ -152,46 +152,46 @@ def test_a_directory_that_cannot_be_made_or_measured_defers() raises:
         assert_true(joined(lists[i]) != download, "the download ran after the free space could not be read")
 
 
-def _script(case: Int, fake: FakeHost) raises:
+def _script(which: Int, fake: FakeHost) raises:
     """Scripts one of the five runs that end without an exit."""
-    if case == 0:
+    if which == 0:
         fake.always(args("update", "-qq"), Answer.failing("No such file"))
-    elif case == 1:
+    elif which == 1:
         fake.always(_download_args(), Answer.failing(TIMED_OUT))
-    elif case == 2:
+    elif which == 2:
         fake.always(_download_args(), Answer.signalled())
-    elif case == 3:
+    elif which == 3:
         fake.always(args("--simulate", "-qq", "dist-upgrade"), Answer.failing("No such file"))
     else:
         fake.always(args("--simulate", "-qq", "dist-upgrade"), Answer.signalled())
 
 
-def _case_reason(case: Int) -> String:
-    if case == 0 or case == 3 or case == 4:
+def _case_reason(which: Int) -> String:
+    if which == 0 or which == 3 or which == 4:
         return REASON_LISTING_FAILED
     return REASON_DOWNLOAD_FAILED
 
 
-def _case_detail(case: Int) -> String:
-    if case == 0:
+def _case_detail(which: Int) -> String:
+    if which == 0:
         return "apt-get update could not be run: No such file"
-    if case == 1:
+    if which == 1:
         return "apt-get --download-only did not finish within its deadline"
-    if case == 2:
+    if which == 2:
         return "apt-get --download-only was ended by a signal"
-    if case == 3:
+    if which == 3:
         return "apt-get dist-upgrade simulation could not be run: No such file"
     return "apt-get dist-upgrade simulation was ended by a signal"
 
 
 def test_runs_that_end_without_an_exit_defer_naming_the_step() raises:
     var root = host_with("stage-ends", APT)
-    for case in range(5):
+    for which in range(5):
         var fake = _apt_host()
-        _script(case, fake)
+        _script(which, fake)
         var outcome = outcome_of(fake, root, 300, params(WireScope(WireScope.LINUX_SCOPE_SECURITY)))
-        assert_deferred(outcome, _case_reason(case), _case_detail(case))
-        assert_equal(len(fake.waits()), 0, "case " + String(case))
+        assert_deferred(outcome, _case_reason(which), _case_detail(which))
+        assert_equal(len(fake.waits()), 0, "case " + String(which))
 
 
 def test_scaled_rounds_up_and_refuses_what_is_not_a_number() raises:

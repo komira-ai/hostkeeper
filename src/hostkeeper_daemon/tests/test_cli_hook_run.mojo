@@ -135,6 +135,7 @@ def test_the_binary_runs_the_hook_and_exits_with_its_code() raises:
     assert_equal(Int(ended), EXIT_FAILED)
     assert_equal(again.out.text(), expected)
     assert_equal(len(exec.calls()), 0)
+    _ = scratch.path  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the binary's `cutover` is refused before any kind runs while the host keeps no run record: `unwired_record` names the

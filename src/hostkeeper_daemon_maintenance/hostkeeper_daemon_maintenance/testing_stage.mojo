@@ -367,7 +367,7 @@ def params(scope: WireScope) raises ParamsError -> MaintainParams:
 
 
 def params_scoped(scope: Int) raises ParamsError -> MaintainParams:
-    """The parameters of a `linux` run whose `linux_scope` is the wire number `scope` (0 and 9 are accepted by `MaintainParams.new`)."""
+    """The parameters of a `linux` run whose `linux_scope` is the wire number `scope` (0 and 9 are accepted by `MaintainParams.new()`)."""
     var kinds = List[WireKind]()
     kinds.append(WireKind(WireKind.MAINTENANCE_KIND_LINUX))
     var maintain = maintain_of("run-1", kinds^)
