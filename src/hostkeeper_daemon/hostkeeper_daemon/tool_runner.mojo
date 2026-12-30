@@ -4,8 +4,8 @@
 #
 # The port of the `Launchctl` seam of crates/hostkeeper-launchd (the trait, `LaunchctlOutput`, `LaunchctlError`, the
 # process-backed runner and `FakeLaunchctl`) and of `run`, `run_ok`, `run_ok_named`, `exit_failure` and `run_failure` of
-# crates/hostkeeper-daemon/src/login_account.rs, which `identity_group` (and, in step H23, `ssh`) call. The daemon runs a tool
-# (`groupadd`, `dseditgroup`, `dscl`) through `ToolRunner`; the program is an argument here where the Rust trait is made for one.
+# crates/hostkeeper-daemon/src/login_account.rs, which `apt_packages` calls here (and `identity_group`, step H18, and `ssh`, step
+# H23, will). The daemon runs a tool through `ToolRunner`; the program is an argument here where the Rust trait is made for one.
 #
 # Deviations from the Rust:
 #   * `ToolRunner.run()` takes the program and the deadline (seconds) with the arguments; the Rust `Launchctl` holds the program and
