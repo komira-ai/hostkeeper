@@ -26,7 +26,7 @@ from hostkeeper_daemon.local_args import HookArgs
 from hostkeeper_daemon.settings import EXIT_CONFIG, EXIT_FAILED
 from hostkeeper_daemon.streams import Streams
 from hostkeeper_daemon.testing_cli import RecordedExec, line, refused
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def _words(*items: String) -> List[String]:

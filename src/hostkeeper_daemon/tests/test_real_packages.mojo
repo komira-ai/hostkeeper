@@ -41,7 +41,7 @@ from hostkeeper_daemon.packages import PackageError, PackageRefusal
 from hostkeeper_daemon.real_packages import RealPackages, refusal_of
 from hostkeeper_daemon.refusal import Refusal
 from hostkeeper_daemon.testing_packages import FakePackages
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 comptime SERVICE = "hello"
 

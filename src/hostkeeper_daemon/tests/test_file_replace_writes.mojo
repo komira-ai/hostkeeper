@@ -22,7 +22,7 @@ from hostkeeper_steps._sys import IoError, chmod, list_names, lstat, mkdir_p, re
 
 from hostkeeper_daemon._sys import getpid
 from hostkeeper_daemon.file_replace import Rendered, Replace, _make_dirs, _parent, replace
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 comptime TEMPORARY = "hk-replace-test"
 

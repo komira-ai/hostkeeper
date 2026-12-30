@@ -18,7 +18,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import chmod, write_atomic
 
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_daemon.tool_runner import OUTPUT_MAX, ProcessToolRunner, ToolFailure
 
 comptime _SECS: UInt64 = 60

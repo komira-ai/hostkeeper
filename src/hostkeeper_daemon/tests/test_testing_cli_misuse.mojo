@@ -15,7 +15,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 from hostkeeper_steps._sys import join, mkdir_p
 
 from hostkeeper_daemon.testing_cli import arguments_in, refused
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def _put(path: String, text: String) raises:

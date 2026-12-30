@@ -17,7 +17,7 @@ from hostkeeper_steps._sys import mkdir, write_private
 
 from hostkeeper_daemon.builtin import has_target
 from hostkeeper_daemon.target import TARGET_FILE
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Proves a directory with `target.json` is a repository version and one without is not. Catches a version read as a repository

@@ -34,7 +34,7 @@ from hostkeeper_steps.step_log import Captured, NoLog, StepLog
 
 from hostkeeper_daemon.systemd_command import Program, Spawner
 from hostkeeper_daemon.systemd_launcher import Stops, SystemdLauncher
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 struct Reply(Movable):

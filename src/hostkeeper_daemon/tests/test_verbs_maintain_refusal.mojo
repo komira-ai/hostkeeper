@@ -18,7 +18,7 @@ from hostkeeper_steps._sys import list_names
 from hostkeeper_daemon.refusal import Refusal
 from hostkeeper_daemon.reply import Reply
 from hostkeeper_daemon.testing_orders import maintain_default_order
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_daemon.verb import Verb
 from hostkeeper_daemon.verbs_maintain import MAINTAIN_NOT_IMPLEMENTED, run
 

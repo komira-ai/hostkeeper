@@ -30,7 +30,7 @@ from hostkeeper_steps.switch import SwitchError, SwitchPort, Toward
 
 from hostkeeper_daemon.alerts import AlertSink
 from hostkeeper_daemon.place import retried_with
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def _rep(text: String, times: Int) -> String:
