@@ -13,6 +13,35 @@ assert_equal(cut("rasdaemon", MAX_SOURCE), "rasdaemon")
 assert_equal(cut("née", 2), "n")
 ```
 
+Each heartbeat reports the host's BMC: `HostBmc` asks the IPMI device for the LAN MAC, then the address of the channel that gave
+it, and asks again once `REREAD_SECS` have passed, not before. Here over the package's fake IPMI and a clock the example sets:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from hostkeeper_daemon_health.bmc import REREAD_SECS, HostBmc
+from hostkeeper_daemon_health.ipmi_lan import LAN_IP_PARAMETER, LAN_MAC_PARAMETER
+from hostkeeper_daemon_health.testing_ipmi import FakeIpmi, TestUnixClock, bytes_of
+
+var ipmi = FakeIpmi()
+ipmi.answer(1, LAN_MAC_PARAMETER, bytes_of(0, 0x11, 0x0C, 0xC4, 0x7A, 0, 0, 1))
+ipmi.answer(1, LAN_IP_PARAMETER, bytes_of(0, 0x11, 192, 0, 2, 12))
+var clock = TestUnixClock(1_000)
+var bmc = HostBmc(ipmi.copy(), clock.copy())
+var report = bmc.bmc().value().copy()
+assert_equal(report.ip, "192.0.2.12")
+assert_equal(report.mac, "0c:c4:7a:00:00:01")
+assert_equal(ipmi.count(), 2)
+clock.set(1_000 + REREAD_SECS - 1)
+_ = bmc.bmc()
+assert_equal(ipmi.count(), 2)
+ipmi.clear()
+ipmi.answer(1, LAN_MAC_PARAMETER, bytes_of(0, 0x11, 0x0C, 0xC4, 0x7A, 0, 0, 1))
+ipmi.answer(1, LAN_IP_PARAMETER, bytes_of(0, 0x11, 192, 0, 2, 40))
+clock.set(1_000 + REREAD_SECS)
+assert_equal(bmc.bmc().value().ip, "192.0.2.40")
+assert_equal(ipmi.count(), 4)
+```
+
 ## What is in it
 
 - **The health core.** `health_state` and `health_state_io` (the state file: held records, source marks, the clean-shutdown
@@ -26,8 +55,8 @@ assert_equal(cut("née", 2), "n")
 - **The BMC.** `ipmi`, `ipmi_frame` and `ipmi_device` (the IPMI device), `sel` and `sdr` (event log entries and sensor names),
   `sel_source` (the reader of the event log), `bmc` and `ipmi_lan` (the BMC's LAN address and MAC).
 - **The workers.** `hardware_sources`: `poll` (one read handed to the keeper), `run` (a read, then a wait, until the sleeper says
-  stop), `start` (a worker per source on a `Dispatch`; production is a detached komira `NamedThread`), `for_host` (the closed set
-  of a Linux host's six sources, none on a Mac), `at_host` and `start_host`.
+  stop), `start_source` (a source's worker on a `Dispatch`; production is a detached komira `NamedThread`), `for_host` (the closed
+  set of a Linux host's six sources, none on a Mac), `at_host` and `start_host`.
 - **The harness.** `testing_*` modules, which the tests share and no production module imports.
 
 ## Where the port differs from the Rust
@@ -89,10 +118,11 @@ time) is not here: step H29.
 - **ipmi_lan, bmc.** `ipmi_lan` is a stand-in for the `Ipmi` trait, `parse_lan_mac`, `parse_lan_ip` and `bmc_lan` of
   `hostkeeper_enroll`, which step H18 moves; the tests of enrollment's claims are H18's.
 - **hardware_sources.** The sources are the concrete types of `HostSources` (six, held until `start_sources` takes each to its
-  worker), and `start` takes a list of one type; the sleeper is copied for each worker where the Rust takes a function that makes
-  one; the dispatch (`Dispatch`, `ThreadDispatch`) is here until the link's package (step H18) has its own. A thread that cannot
-  start is a line in the log, never a panic. Its tests run a worker in place (`InlineDispatch`) or count the starts
-  (`CountingDispatch`), so no test races a thread. There are no Mac sources.
+  worker), and the Rust `start` over a list is `start_source`, one source at a time (a source is movable only); the sleeper is
+  copied for each worker where the Rust takes a function that makes one; the dispatch (`Dispatch`, `ThreadDispatch`) is here until
+  the link's package (step H18) has its own. A thread that cannot start is a line in the log, never a panic. Its tests run a
+  worker in place (`InlineDispatch`) or count the starts (`CountingDispatch`), so no test races a thread. There are no Mac
+  sources.
 - **Tests.** Fixtures reach a test as `fixtures/<dir>/<file>` through the BUCK `test_data`. The SMART recordings are held as
   text in `testing_smart_fixtures`. The SQLite writer of the rasdaemon tests is each test file's own, over komira's `db_sqlite`
   (the package takes the driver for its tests alone). A test that makes a scratch directory ends by naming it, because Mojo

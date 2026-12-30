@@ -33,7 +33,7 @@
 #     module of `KernelBoot`, because `host_health` imports no source, so this module may import `host_health`.
 #   * `KernelLog` is generic over its `Kmsg` and `Journal` (not boxes); `at_root` gives `KernelSources`, a struct of the two
 #     concrete sources, where the Rust gives a `Vec<Box<dyn HardwareSource>>`: the lead hands `log` and `files` to the workers.
-#   * The sources read the facts of a mark through `LogMark.read` and `FilesMark.read`; their JSON is in `kernel_marks`.
+#   * The sources read the facts of a mark through `LogMark.read()` and `FilesMark.read()`; their JSON is in `kernel_marks`.
 #   * The reason of an unreadable `/dev/kmsg` and of a file is the error's text as `IoError` writes it, which is Rust's
 #     `io::Error` text (`<strerror text> (os error <n>)`).
 #   * `FilesMark.ext4` and `RemountMark` hold sorted lists where Rust holds `BTreeMap` and `BTreeSet`.

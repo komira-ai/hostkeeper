@@ -26,15 +26,19 @@ from libc.sys_error import SysError
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import IoError, write_private
+from hostkeeper_steps.fakes import Notes
 
 from hostkeeper_daemon_health.ipmi import ANSWER_TIMEOUT_MS, IPMI_DEVICE, BmcRequest, send_recv
 from hostkeeper_daemon_health.ipmi_device import (
     DeviceConnection,
     DevIpmi,
+    MicroSleep,
+    PAUSE_MICROS,
     Pause,
     ReceiveStep,
     SleepPause,
     finish_receive,
+    host_pause,
     receive_failure,
     receive_message_request,
     send_command_request,
@@ -262,9 +266,34 @@ def test_an_answer_to_another_request_is_refused() raises:
     assert_equal(String(failure.value()), "Invalid sequence number on response. Expected 5, got 4")
 
 
-# Proves the production pause returns. Catches a pause that does not.
-def test_the_production_pause_returns() raises:
-    SleepPause().pause()
+struct _Sleeps(MicroSleep, Copyable, Movable):
+    """A sleeper that writes each sleep it is asked for into `notes`, and sleeps none."""
+
+    var notes: Notes
+
+    def __init__(out self, notes: Notes):
+        self.notes = notes.copy()
+
+    def sleep(self, micros: UInt32):
+        self.notes.add(String(micros))
+
+
+# Proves one pause of the wait asks its sleeper for exactly `PAUSE_MICROS` (a millisecond), once, and that the pause of a host is a
+# `SleepPause` over the machine's sleep, which returns when asked for nothing (no time is measured). Catches a pause that sleeps
+# nothing (the wait would spin a core for its whole second), one that sleeps more than a millisecond or sleeps twice, or a host
+# pause not wired to the machine's sleep.
+def test_a_pause_sleeps_one_pause_of_its_sleeper() raises:
+    var notes = Notes()
+    var pause = SleepPause[_Sleeps](_Sleeps(notes))
+    assert_equal(len(notes.lines()), 0, "nothing is slept before the pause")
+    pause.pause()
+    assert_equal(len(notes.lines()), 1)
+    assert_equal(notes.lines()[0], String(PAUSE_MICROS))
+    assert_equal(PAUSE_MICROS, UInt32(1000))
+    pause.pause()
+    assert_equal(len(notes.lines()), 2, "each pause is one sleep")
+    var host = host_pause()
+    host.sleeper.sleep(0)
 
 
 def main() raises:

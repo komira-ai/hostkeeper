@@ -145,17 +145,17 @@ fn sample() -> HealthFile {
             services: BTreeMap::from([
                 (
                     "db".to_owned(),
-                    BTreeMap::from([("com.example.db".to_owned(), samples(&[(1_795_000_100, 1)]))]),
+                    BTreeMap::from([("db.example".to_owned(), samples(&[(1_795_000_100, 1)]))]),
                 ),
                 (
                     "web".to_owned(),
                     BTreeMap::from([
                         (
-                            "com.example.web".to_owned(),
+                            "web.example".to_owned(),
                             samples(&[(1_795_000_000, 3), (1_795_000_300, 4)]),
                         ),
                         (
-                            "com.example.web-helper".to_owned(),
+                            "web.helper.example".to_owned(),
                             samples(&[(1_795_000_050, 0)]),
                         ),
                     ]),

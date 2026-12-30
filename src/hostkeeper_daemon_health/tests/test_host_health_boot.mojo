@@ -14,12 +14,12 @@
 # reads the boot's name from is held by `the_keeper_gives_the_boot_id_and_boot_time_it_started_with`).
 #
 # New in the Mojo port: a_boot_id_is_cut_to_its_bound, a_hosts_keeper_reads_its_boot_capacity_and_filesystems_under_its_root and
-# a_macs_keeper_reads_no_capacity (and the Mac's boot above), which hold `BootFacts.read` to the bound of the boot id and `at_host` to the files of a scratch
+# a_macs_keeper_reads_no_capacity (and the Mac's boot above), which hold `BootFacts.read()` to the bound of the boot id and `at_host` to the files of a scratch
 # root and the probe of each platform (the OpenRC one over a run directory of the scratch root; the systemd one is built and not
 # asked, as it would run the host's `systemctl`).
 #
 # Changes from the Rust: the clock is `hostkeeper_steps.fakes.FakeClock` (its boot id is set by `reboot`, and an empty one cannot
-# be read, as the Rust `lose_boot_id`); there is no `FakeLaunchctl` in `BootFacts.read` (the sysctl is H29's).
+# be read, as the Rust `lose_boot_id`); there is no `FakeLaunchctl` in `BootFacts.read()` (the sysctl is H29's).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

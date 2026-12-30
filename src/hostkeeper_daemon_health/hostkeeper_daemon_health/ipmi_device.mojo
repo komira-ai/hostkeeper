@@ -97,14 +97,40 @@ trait Pause(Movable, Deinitable):
         ...
 
 
-struct SleepPause(Pause, Copyable, Movable):
-    """The production pause: `PAUSE_MICROS` of sleep."""
+trait MicroSleep(Copyable, Movable, Deinitable):
+    """Where a pause sleeps: one sleep of `micros` microseconds."""
+
+    def sleep(self, micros: UInt32):
+        """Sleeps `micros` microseconds."""
+        ...
+
+
+struct SystemMicroSleep(MicroSleep, Copyable, Movable):
+    """The machine's sleep (usleep(3), through `hostkeeper_steps._sys.sleep_micros`)."""
 
     def __init__(out self):
         pass
 
+    def sleep(self, micros: UInt32):
+        sleep_micros(micros)
+
+
+struct SleepPause[S: MicroSleep](Pause, Copyable, Movable):
+    """The production pause: one sleep of `PAUSE_MICROS`, on `SystemMicroSleep` on a host."""
+
+    var sleeper: Self.S
+    """Where it sleeps."""
+
+    def __init__(out self, sleeper: Self.S):
+        self.sleeper = sleeper.copy()
+
     def pause(self):
-        sleep_micros(PAUSE_MICROS)
+        self.sleeper.sleep(PAUSE_MICROS)
+
+
+def host_pause() -> SleepPause[SystemMicroSleep]:
+    """The pause of a host: `SleepPause` over the machine's sleep."""
+    return SleepPause[SystemMicroSleep](SystemMicroSleep())
 
 
 def wait_for_answer[
@@ -205,7 +231,7 @@ struct DeviceConnection(IpmiConnection, Movable):
     def recv(mut self) raises IoError -> IpmiResponse:
         """Waits at most the timeout for the answer to the request sent last, and takes it."""
         var step = _DeviceReceive(self.fd.raw(), self.seq)
-        return wait_for_answer(step, MonotonicClock(), SleepPause(), self.timeout_ms)
+        return wait_for_answer(step, MonotonicClock(), host_pause(), self.timeout_ms)
 
 
 struct DevIpmi(BmcPort, Ipmi, Copyable, Movable):

@@ -9,11 +9,11 @@
 # **One read** (`poll`): the source is given the high-water mark it kept last (`HealthKeeper.mark`: its own words, none before
 # its first read on this host) and the second it reads at, and answers a `SourceRead`: whether it could read (`ok`,
 # `unsupported`, `unreadable` with a reason), its records, and its new mark. The keeper holds the records and the mark, written
-# to the state file together, and reports the state in every heartbeat's `HostHealth.sources` (`HealthKeeper.read`). A source
+# to the state file together, and reports the state in every heartbeat's `HostHealth.sources` (`HealthKeeper.read()`). A source
 # that cannot read at all keeps its mark.
 #
 # **The worker** (`run`): one read, then a wait of the source's period on the daemon's clock, until the sleeper says stop.
-# `start` gives each source its worker; `at_host` starts the sources of a host of a kind, and `start_host` does so for the
+# `start_source` gives a source its worker; `at_host` starts the sources of a host of a kind, and `start_host` does so for the
 # daemon, when it keeps a health state, each worker waiting on the daemon's clock until its stop flag is set. On Linux (systemd
 # and OpenRC) the sources are SMART through `smartctl` (`smart`), the hwmon temperatures (`hwmon`), rasdaemon's database
 # (`rasdaemon`), the kernel's log and files (`kernel_sources`) and the BMC's event log through the IPMI device (`sel_source`);
@@ -22,8 +22,8 @@
 # Deviations from the Rust:
 #   * Mojo has no boxed trait objects: every function is generic over the source, the keeper's log and probe, the clock, the
 #     sleeper and the dispatch, and `for_host` gives `HostSources`, a struct of the six concrete sources (an `Optional`: none on
-#     a Mac), where the Rust gives a `Vec<Box<dyn HardwareSource>>`. `start` takes a list of one source type; `start_sources`
-#     starts the six of `HostSources`.
+#     a Mac), where the Rust gives a `Vec<Box<dyn HardwareSource>>`. The Rust `start` over that list is `start_source`, one
+#     source at a time (a source is movable only, so none is held in a `List`); `start_sources` starts the six of `HostSources`.
 #   * The sleeper of each worker is a copy of the one given (`Sleeper` is `Copyable`), where the Rust takes a function that makes
 #     one: a `ClockSleeper`'s copies share the clock and the stop flag.
 #   * `Dispatch` (hostkeeper-link's, which comes with step H18) is here: `Dispatch.start` runs a `ThreadBody` under a thread name
@@ -149,14 +149,6 @@ def start_source[
     """Starts the worker (`run`) of `source` on `dispatch`, waiting on a copy of `sleeper`."""
     var name = thread_name(source.name())
     dispatch.start(name, _Worker[S, L, P, C, Z](source^, keeper.copy(), clock.copy(), sleeper.copy()))
-
-
-def start[
-    S: HardwareSource, L: Log, P: ShutdownProbe, C: UnixClock, Z: Sleeper, D: Dispatch
-](var sources: List[S], keeper: HealthKeeper[L, P], clock: C, sleeper: Z, dispatch: D):
-    """Starts a worker (`run`) for each of `sources` on `dispatch`, in order, each waiting on a copy of `sleeper`."""
-    while len(sources) > 0:
-        start_source(sources.pop(0), keeper, clock, sleeper, dispatch)
 
 
 struct HostSources(Movable):

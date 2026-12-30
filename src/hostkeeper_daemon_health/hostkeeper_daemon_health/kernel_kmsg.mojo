@@ -15,7 +15,7 @@
 #   * `Read` is the trait `ByteSource` (one read into a buffer of a given size); `FdSource` is the one over an open descriptor.
 #   * `io::ErrorKind::WouldBlock`, `BrokenPipe` and `Interrupted` are read from the error's errno (`EAGAIN`, `EPIPE`, `EINTR`).
 #   * The device is opened without following a link at its end (`/dev/kmsg` is a device node, never a link).
-#   * `DevKmsg.read` keeps the descriptor and the bytes of a cut record in its own fields, taking them out for the call and
+#   * `DevKmsg.read()` keeps the descriptor and the bytes of a cut record in its own fields, taking them out for the call and
 #     putting them back, so a read that fails keeps both, as the Rust does.
 # =============================================================================
 

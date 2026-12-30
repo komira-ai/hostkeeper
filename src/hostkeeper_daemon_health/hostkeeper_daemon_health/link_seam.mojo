@@ -14,6 +14,8 @@
 #   * `StopFlag` is `hostkeeper_steps.deadman.StopFlag` (the same handle over one flag): `stop` is its `request`, `is_stopped`
 #     its `is_set`.
 #   * The reports' `to_json` (the heartbeat's bound counts them) is the link's, and comes with it.
+#   * `SystemUnixClock` is `system_unix_clock()`, a `UnixClockOf` over the machine's wall clock in milliseconds (`WallMillis`),
+#     so a test reads it over a wall clock it sets.
 # =============================================================================
 
 from clock import now_unix_ms
@@ -40,14 +42,41 @@ trait UnixClock(Copyable, Movable, Deinitable):
         ...
 
 
-struct SystemUnixClock(UnixClock, Copyable, Movable):
-    """The system's wall clock. A clock before the epoch reads as 0."""
+trait WallMillis(Copyable, Movable, Deinitable):
+    """The wall clock read in milliseconds since the unix epoch (negative before it): the reading `UnixClockOf` turns into
+    seconds."""
+
+    def unix_ms(self) -> Int64:
+        """Milliseconds since the unix epoch."""
+        ...
+
+
+struct MachineWallMillis(WallMillis, Copyable, Movable):
+    """The machine's wall clock (komira's `clock.now_unix_ms`)."""
 
     def __init__(out self):
         pass
 
+    def unix_ms(self) -> Int64:
+        return now_unix_ms()
+
+
+struct UnixClockOf[W: WallMillis](UnixClock, Copyable, Movable):
+    """Unix seconds over a wall clock in milliseconds: the whole seconds of its reading, and 0 for a reading before the epoch."""
+
+    var wall: Self.W
+    """The wall clock read."""
+
+    def __init__(out self, wall: Self.W):
+        self.wall = wall.copy()
+
     def unix_secs(self) -> UInt64:
-        return UInt64(max(now_unix_ms(), 0)) // 1000
+        return UInt64(max(self.wall.unix_ms(), Int64(0))) // 1000
+
+
+def system_unix_clock() -> UnixClockOf[MachineWallMillis]:
+    """The daemon's `SystemUnixClock`: the system's wall clock in seconds, a clock before the epoch reading as 0."""
+    return UnixClockOf[MachineWallMillis](MachineWallMillis())
 
 
 struct Tick(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):

@@ -76,11 +76,11 @@ def test_the_shared_state_file_reads_to_the_values_it_was_made_from() raises:
     assert_equal(file.runs.services[0].name, "db")
     assert_equal(file.runs.services[1].name, "web")
     assert_equal(len(file.runs.services[1].jobs), 2)
-    assert_equal(file.runs.services[1].jobs[0].name, "com.example.web")
+    assert_equal(file.runs.services[1].jobs[0].name, "web.example")
     assert_equal(len(file.runs.services[1].jobs[0].samples), 2)
     assert_equal(file.runs.services[1].jobs[0].samples[1].at, UInt64(1795000300))
     assert_equal(file.runs.services[1].jobs[0].samples[1].count, UInt32(4))
-    assert_equal(file.runs.services[1].jobs[1].name, "com.example.web-helper")
+    assert_equal(file.runs.services[1].jobs[1].name, "web.helper.example")
     assert_equal(file.runs.services[1].jobs[1].samples[0].count, UInt32(0))
 
 

@@ -118,6 +118,7 @@ mojo_library(
         "tests/test_kernel_sources_log.mojo",
         "tests/test_kernel_sources_misc.mojo",
         "tests/test_kernel_text.mojo",
+        "tests/test_link_seam.mojo",
         "tests/test_rasdaemon.mojo",
         "tests/test_rasdaemon_source.mojo",
         "tests/test_sdr.mojo",

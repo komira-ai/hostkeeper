@@ -22,20 +22,20 @@
 # `HISTORY_SECS` is kept as `info`, its message starting `HISTORY_PREFIX`, and raises nothing. Each heartbeat carries at most
 # six held records, the most severe first, then the oldest; each is held with its texts cut to their bounds.
 #
-# Source states. Each read of a source (`HealthKeeper.read`, from the workers of `hardware_sources`) also says whether the source
+# Source states. Each read of a source (`HealthKeeper.read()`, from the workers of `hardware_sources`) also says whether the source
 # could be read; the last word of each source is kept in memory, by its token, and every heartbeat lists them in `sources` (at
 # most twelve, in the order of their tokens), so a source that reports nothing is never taken for one that found nothing wrong.
 # When the records and the states together would encode to more than the bound of 4096 bytes, the heartbeat carries fewer
 # records, the least severe and newest left for the next.
 #
 # Capacity (`set_capacity`, `reading_capacity`, `at_host`): a Mac's capacity is kept in memory and sent in every heartbeat's
-# `baseline`; on Linux every heartbeat's health carries the host's capacity as `capacity.read` reads it then, and the source
+# `baseline`; on Linux every heartbeat's health carries the host's capacity as `capacity.read()` reads it then, and the source
 # state `smbios` among the other sources' states. In a kdump boot it carries none. When the records, the states and the capacity
 # together would encode past the bound, the memory devices and the filesystems go first, then the latest records; the source
 # states are kept. The devices go in every heartbeat that has room for them, not in a count of first ones.
 #
 # Filesystems (`reading_filesystems`): every heartbeat's health carries how full the host's local filesystems are then, as
-# `filesystems.read` reads them. They go with the memory devices when the health would pass its 4096 bytes: an empty list is no
+# `filesystems.read()` reads them. They go with the memory devices when the health would pass its 4096 bytes: an empty list is no
 # word on fullness.
 #
 # The boot before (`unclean_previous_boot`): in a boot whose first start found the file last written in another boot, with no
@@ -53,7 +53,7 @@
 #     Rust shares an `Arc`. `open` is the constructor; `reading_capacity` and `reading_filesystems` take `var self`.
 #   * The `runs` ring of a Mac (`HealthKeeper.runs`, its `RunUnitRestarts`) is step H29's: the ring is read and written back
 #     unchanged (`health_state`), and the method is not here.
-#   * `BootFacts.read` on a Mac reads the boot id and nothing else (no boot time, no machine id): its `sysctl -n kern.boottime` is
+#   * `BootFacts.read()` on a Mac reads the boot id and nothing else (no boot time, no machine id): its `sysctl -n kern.boottime` is
 #     step H29's, with `Launchctl` and `parse_kern_boottime`.
 #   * `at_host` takes the root the host's files are read under (the Rust passes `/`) and OpenRC's run directory (the Rust reads
 #     `hostkeeper_openrc.manager.OPENRC_RUN_DIR`, a package this one does not import), so a test reads a scratch tree; the
@@ -480,7 +480,7 @@ def at_host[
     kind: PlatformKind, root: String, openrc_run_dir: String, state_dir: String, clock: C, var log: L
 ) -> HealthKeeper[L, PlatformProbe]:
     """The keeper of a host of `kind` whose files are under `root` (`/` on a host) and whose state directory is `state_dir`, its
-    boot read from the host's own files (`BootFacts.read`), its probe the platform's (`for_platform`, OpenRC's run directory
+    boot read from the host's own files (`BootFacts.read()`), its probe the platform's (`for_platform`, OpenRC's run directory
     being `openrc_run_dir`), reading how full the host's filesystems are under `root`, and on Linux reading the host's capacity
     under `root`."""
     var boot = BootFacts.read(kind, root, clock)

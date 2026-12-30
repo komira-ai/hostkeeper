@@ -16,7 +16,9 @@
 #   * A path is a `String`. `Found.paths` are the paths of its files, in name order.
 #   * `tail` reads the whole file in chunks and keeps the last `PSTORE_FILE_MAX` bytes (komira's `libc` has no seek); memory
 #     stays within twice that, and the result is the same bytes Rust reads after its seek.
-#   * A dump file is opened without following a link (`is_file` and the read of a file that is a link both fail).
+#   * A dump file is read without following a link: `tail` opens it with `O_NOFOLLOW`, so the read of a link fails, where Rust's
+#     `File::open` follows it. The listing still follows links, as Rust's does: `kernel_fs.is_file` reads the file a link names
+#     (`Path::is_file`), so a link to a regular file is listed, and then its read fails.
 # =============================================================================
 
 from hostkeeper_steps._sys import IoError, join, open_nofollow, read_some, read_text

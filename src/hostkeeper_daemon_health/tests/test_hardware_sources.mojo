@@ -8,7 +8,7 @@
 # nothing_yet, the_host_sources_are_started_on_the_dispatch_and_read_nothing_before, poll_hands_the_read_to_the_keeper_at_the_clocks_
 # second and the_daemon_starts_its_host_sources_only_when_it_keeps_a_health_state; and of crates/hostkeeper-daemon/src/
 # hardware_sources_expected_tests.rs, the_expected_sources_are_the_names_the_daemon_reports (its Linux half). The other four tests of
-# the Rust file are the keeper's (`HealthKeeper.read`), in test_host_health_states.mojo:
+# the Rust file are the keeper's (`HealthKeeper.read()`), in test_host_health_states.mojo:
 # a_read_with_no_mark_and_no_record_leaves_no_first_read and a_read_with_records_and_no_mark_keeps_the_mark_it_had are
 # test_a_read_with_neither_mark_nor_records_leaves_the_file_as_it_was; a_source_state_is_cut_to_its_bounds_and_at_most_twelve_are_sent
 # is test_a_state_and_its_reason_are_cut_to_their_bounds and test_a_heartbeat_lists_twelve_states_in_the_order_of_their_tokens; and
@@ -37,7 +37,7 @@ from hostkeeper_daemon_health.hardware_sources import (
     for_host,
     poll,
     run,
-    start,
+    start_source,
     start_host,
     thread_name,
 )
@@ -128,23 +128,19 @@ def test_each_source_gets_a_worker_of_its_own() raises:
     var keeper = staying_keeper(dir.path)
     var first_asked = Asked()
     var second_asked = Asked()
-    var sources = List[Scripted]()
-    sources.append(Scripted("one", List[SourceRead](), first_asked))
     var failing = List[SourceRead]()
     failing.append(SourceRead.unreadable("timed out"))
-    sources.append(Scripted("two", failing^, second_asked))
     var counting = CountingDispatch()
-    start(sources^, keeper, TestUnixClock(NOW), ScriptedSleeper(0), counting)
+    start_source(Scripted("one", List[SourceRead](), first_asked), keeper, TestUnixClock(NOW), ScriptedSleeper(0), counting)
+    start_source(Scripted("two", failing^, second_asked), keeper, TestUnixClock(NOW), ScriptedSleeper(0), counting)
     assert_equal(_joined(counting.names()), "hk-one,hk-two")
     assert_equal(first_asked.count() + second_asked.count(), 0, "none run yet")
 
-    var again = List[Scripted]()
-    again.append(Scripted("one", List[SourceRead](), first_asked))
     var failing_again = List[SourceRead]()
     failing_again.append(SourceRead.unreadable("timed out"))
-    again.append(Scripted("two", failing_again^, second_asked))
     var inline = InlineDispatch()
-    start(again^, keeper, TestUnixClock(NOW), ScriptedSleeper(0), inline)
+    start_source(Scripted("one", List[SourceRead](), first_asked), keeper, TestUnixClock(NOW), ScriptedSleeper(0), inline)
+    start_source(Scripted("two", failing_again^, second_asked), keeper, TestUnixClock(NOW), ScriptedSleeper(0), inline)
     assert_equal(_joined(inline.lines.lines()), "ran hk-one,ran hk-two")
     assert_equal(first_asked.count(), 1)
     assert_equal(second_asked.count(), 1)

@@ -22,14 +22,14 @@
 #
 # Deviations from the Rust:
 #   * komira's `libc` has no positioned read, and this package may declare no system call of its own, so a page is not read at
-#     its offset: the file is read whole, by `Database.open` and again at the start of each attempt of `steady`
+#     its offset: the file is read whole, by `Database.open()` and again at the start of each attempt of `steady`
 #     (`Database.reload`), and a page is a copy of its bytes in that snapshot. The snapshot is bounded: a file past `MAX_FILE`
-#     bytes is refused (`SqliteError.IO`, "its size is past the bound of ... bytes"). Reading the file once per attempt, between
+#     bytes is refused (an `IO` `SqliteError`, "its size is past the bound of ... bytes"). Reading the file once per attempt, between
 #     the two reads of the change counter, is the Rust's judgement of a torn read, with the whole read of one attempt taken from
 #     one snapshot; the change counter itself is read from the file, 100 bytes of a fresh open, before and after.
 #   * The path is resolved with `real_path` and opened with `O_NOFOLLOW`, so a link at the path, or at the journal's, is
 #     followed once, as `File::open` does; a link that loops, a path through a file and a directory in the journal's place are
-#     `SqliteError.IO`; a journal whose link leads to nothing is no journal.
+#     an `IO` `SqliteError`; a journal whose link leads to nothing is no journal.
 #   * `Result<T>` is a typed raise, and the closure `read` of `steady` is a value that conforms to `Attempt` and keeps what it
 #     read in its fields (the pattern of the coordinator store's jobs); `TablesRead`, `MaxRowidRead` and `RowsAfterRead` are the
 #     three reads of the Rust, and `steady_tables`, `steady_max_rowid` and `steady_rows_after` run them.
@@ -224,7 +224,7 @@ struct Database(Movable):
     def open(path: String) raises SqliteError -> Self:
         """Reads the file at `path` and its header.
 
-        Raises `SqliteError.IO` when it cannot be opened or read; `NOT_SQLITE`, `WAL`, `ENCODING` or `MALFORMED` by its header.
+        Raises an `IO` `SqliteError` when it cannot be opened or read; `NOT_SQLITE`, `WAL`, `ENCODING` or `MALFORMED` by its header.
         """
         var data = _load(path)
         if data.__len__() < HEADER:
@@ -512,7 +512,7 @@ def steady_rows_after(mut db: Database, root: UInt32, after: Int64, limit: Int) 
 def exists(path: String) raises SqliteError -> Bool:
     """Whether a file is at `path`: false when it is not there; the error of a look that failed.
 
-    Raises `SqliteError.IO` when the look fails other than for want of the file.
+    Raises an `IO` `SqliteError` when the look fails other than for want of the file.
     """
     try:
         _ = real_path(path)
