@@ -11,7 +11,7 @@
 #
 # Deviations from the Rust:
 #   * Rust parks a waiter on a channel and calls it when the party is over (`when_over`); a party here is asked `is_over()`
-#     and every wait polls with 1 ms sleeps (SPEC S7 R16). The text of a finished `Spawned` is computed when it is asked
+#     and every wait polls with 1 ms sleeps. The text of a finished `Spawned` is computed when it is asked
 #     (`{name} returned {value}`, or `{name} raised {error}` where Rust has `{name} panicked`: a body that raises is the
 #     panic), so it needs no `Ending`.
 #   * `Spawned.result()` raises when the thread raised (Rust's `join` is `Err` after a panic), and `Spawned` carries no

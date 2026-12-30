@@ -10,8 +10,8 @@
 #
 # Not ported, with the reason: `child_writes_the_hook_log_to_standard_error` (the ignored child of the next test) and
 # `the_hosts_step_log_writes_to_the_daemons_standard_error`. Both run the test binary again and read the child's standard error,
-# which needs a `dup2` of the process's descriptor 2 (no FFI in this repository, SPEC S7 R15). The real writer is run by the
-# hostkeeper binary's own test (`test_hostkeeper_binary.mojo`).
+# which needs a `dup2` of the process's descriptor 2 (no FFI in this repository). No test of this package reads what the
+# real writer puts on the daemon's standard error.
 #
 # New in the Mojo port: `the_hosts_step_log_is_the_stderr_log` runs `StderrLog.log` once, so the writer the host's launcher is
 # given (`StderrOut`, over `_sys.write_stderr`) is executed; its bytes go to the test's own standard error and are asserted nowhere,

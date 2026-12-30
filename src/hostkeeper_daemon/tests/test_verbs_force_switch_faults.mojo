@@ -102,7 +102,7 @@ def test_a_version_left_that_is_no_version_name_is_logged_and_the_force_goes_on(
 
 
 # Proves a target whose version directory is not on the host fails the switch before it changes anything: `parts` raises
-# `Stop.FAILED` with `Failure.LINK` and the text of the missing directory, and `current` still names the version it named. Catches
+# `Stop.FAILED` with the failure kind `LINK` and the text of the missing directory, and `current` still names the version it named. Catches
 # a switch that goes on to the installer's `activate` for a tree the seal does not describe.
 def test_a_target_whose_tree_is_not_on_the_host_fails_link_failed_before_the_switch() raises:
     var host = StdHost.new("force-switch-no-tree")

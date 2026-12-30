@@ -16,7 +16,7 @@
 # Deviations from the Rust:
 #   * `Watchers` is a handle (copies share one table), NOT generic: the thread is a komira `NamedThread` that is detached, and
 #     its end is a result cell the table keeps (an `ArcPointer` over a `SpinMutex`), where Rust keeps the `JoinHandle`. A wait
-#     for a watcher polls its cell with 1 ms sleeps (no `Condvar`, SPEC S7 R16). `Drop for Watchers` is `end_all`, which the
+#     for a watcher polls its cell with 1 ms sleeps (no `Condvar`). `Drop for Watchers` is `end_all`, which the
 #     daemon's `_StopOnDrop` calls: a thread body never holds the `Daemon` (R18), so the watchers are ended by the one place
 #     that knows the last copy of the daemon is gone.
 #   * `WatchEnd` is a struct (a finished update, or the runner's error), `Supervise` is a trait where Rust boxes a `FnOnce`. A

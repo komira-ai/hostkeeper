@@ -11,8 +11,9 @@ settled"), step H17's packages (`src/hostkeeper_placed`, `src/hostkeeper_package
 section 4, "What step H17 settled"), step H19's packages (`src/hostkeeper_observe` and `src/hostkeeper_openrc`, section
 4, "What step H19 settled"), step H28's package and program (`src/hostkeeper_hk` and the test-only
 `src/hostkeeper_hk_e2e`, section 4, "What step H28 settled"), step H6's package (`src/hostkeeper_decide`, section 4,
-"What step H6 settled") and step H8's packages (`src/hostkeeper_coordinator_store` and the test-only
-`src/hostkeeper_testdb`, section 4, "What step H8 settled"); nothing else on this page is built.** The owner approved
+"What step H6 settled"), step H8's packages (`src/hostkeeper_coordinator_store` and the test-only
+`src/hostkeeper_testdb`, section 4, "What step H8 settled") and step H20's package (`src/hostkeeper_daemon`, section
+4, "What step H20 settled"); nothing else on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
 switches. Until then the Rust tree gets its normal work, and the Mojo port follows
@@ -731,6 +732,16 @@ are in each module's header: the observer's ports are type parameters, the runne
 kills the process group at the deadline and refuses an emptied environment), the health dial is IPv4 alone until K55,
 and the launcher reads both streams in the loop that watches the step. `Captured` and `StepLog` are `hostkeeper_steps`'
 module `step_log`.
+
+**What step H20 settled.** `src/hostkeeper_daemon` ports `crates/hostkeeper-daemon` without the Links row (H18),
+maintenance (H22), health (H21) and the Mac (H29); the deviations are in each module's header. The ports are one trait
+with associated types (`DaemonPorts`), every port and the daemon are handles over an `ArcPointer` and a `SpinMutex`,
+and every wait polls (no condition variable, no async runtime), with no thread body holding a `Daemon`. Guards are
+ended by hand where Mojo would end them early, and the state lock writes a fixed-width pid the Rust reader accepts.
+The directory exchange is three renames (no `renameat2`), so the live path is briefly absent. `maintain` and `renew`
+answer `not_implemented`, and the link seams (`NoFetch`, `NoLoops`) keep H18's signatures. `facts.json`, pins, the
+held halt and step records are byte for byte the Rust's, held by shared fixtures and a hand-over from a Rust-written
+record. The test harness stays in the package as `testing_*`.
 
 ## 5. The formats and the switch
 

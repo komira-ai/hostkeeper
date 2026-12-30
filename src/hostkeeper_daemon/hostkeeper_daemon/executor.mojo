@@ -11,7 +11,7 @@
 # The executor only dispatches: each verb is one module with one function taking the shared `Ctx` and its typed arguments.
 #
 # Deviations from the Rust:
-#   * `Daemon[P]` is a handle (SPEC S4): its copies share the context (every shared field of `Ctx` is a handle), the table of
+#   * `Daemon[P]` is a handle: its copies share the context (every shared field of `Ctx` is a handle), the table of
 #     the coordinator's aborts (behind an `ArcPointer` and a `SpinMutex`) and the end of the daemon. The Rust `Drop for Daemon`
 #     (which sets the stop flag of the dead-men) and `Drop for Watchers` (which joins the watchers) are the destructor of
 #     `_StopOnDrop`, which only the `Daemon` holds (a thread body holds a `Ctx[P]`, never a `Daemon`, R18): when the last

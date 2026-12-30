@@ -7,7 +7,7 @@
 # `sleeps` (a party over once the clock has been slept on that many times more), `park_next_sleep` (the next sleep waits for the
 # test: it sees a waiter enter its wait), `advance`, `set_boot_id` and `lose_boot_id`.
 #
-# Deviations from the Rust (SPEC S7 R7(b)): `hostkeeper_steps.fakes.FakeClock` has no such extras and is not edited, so a
+# Deviations from the Rust: `hostkeeper_steps.fakes.FakeClock` has no such extras and is not edited, so a
 # `TestClock` WRAPS one (a copy of its handle: both read and move one time) and keeps the extras behind its own `ArcPointer`
 # and `SpinMutex`. The boot id starts as the wrapped clock's `boot-a` (Rust's `boot-1`). A frozen clock records the sleep
 # itself and yields with a 1 ms sleep where Rust calls `yield_now`. `Gate` is `signal.Gate` (the fake's side `park` and the

@@ -7,7 +7,7 @@
 # functions over a `Ctx[P]`; `executor.Daemon[P]` owns one.
 #
 # Deviations from the Rust:
-#   * `Ctx[P]` is generic over the one ports bundle (`DaemonPorts`, SPEC S3), where Rust holds a field of `Arc<dyn ...>` per port;
+#   * `Ctx[P]` is generic over the one ports bundle (`DaemonPorts`), where Rust holds a field of `Arc<dyn ...>` per port;
 #     a port is a handle, so every copy of a `Ctx` is one context: the lists the Rust keeps behind a `Mutex` (the runners, the
 #     last uninstalls, the record locks) sit behind an `ArcPointer` and a `SpinMutex`, in two lists that are searched by name
 #     (as the service locks are). The drift a repository activate repaired (`Repaired`) and the counter of the tool units

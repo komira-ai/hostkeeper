@@ -6,7 +6,7 @@
 # The port of the behaviour of `FakePackages` of crates/hostkeeper-daemon/src/testing.rs that a test of the daemon relies on. The
 # Rust has no test of the fake itself; these are the tests of a harness double, each asserting what the double gives back.
 #
-# Not ported: `FakeNotifier` (test_testing_doubles.mojo and the notify tests call it). Deviations from the Rust: `FakePackages.new`
+# Not ported: `FakeNotifier` (test_testing_doubles.mojo and the notify tests call it). Deviations from the Rust: `FakePackages.new()`
 # takes the root directory of the packages as text, and the scratch directory is the harness's `Scratch`.
 # =============================================================================
 

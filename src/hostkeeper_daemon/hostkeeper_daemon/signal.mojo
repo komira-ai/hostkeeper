@@ -14,7 +14,7 @@
 #
 # Deviations from the Rust:
 #   * Rust parks a waiting thread on a channel and a party calls a `Tell` when it is over. Mojo has no condition variable
-#     here (SPEC S7 R16): a wait polls the shared queue with 1 ms sleeps, and a `Party` is asked `is_over()`. The party is
+#     here: a wait polls the shared queue with 1 ms sleeps, and a `Party` is asked `is_over()`. The party is
 #     asked BEFORE the queue is read, and a party sends its signals before it is over, so a signal sent comes first: a
 #     signal sent before its party ended is taken (`Missed` only when the queue was empty after the party was seen over).
 #   * `Signal` and `Notice` are two handles of one queue (copies share it) where Rust has a `(Notice, Signal)` pair.

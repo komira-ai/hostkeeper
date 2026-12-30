@@ -18,7 +18,7 @@
 # Not ported: an_unsound_signers_file_refuses_the_start_naming_the_file, a_missing_signers_file_starts_and_a_sound_one_loads and
 # only_a_mac_has_a_signers_file_path. They drive the Mac's `macos-pkg.toml` (`HostFiles.macos_pkg_signers`, `load_signers`,
 # `SIGNERS_FILE`, `StartError.MacosPkg`), which this daemon does not have until the macOS installer (step H29): a `macos-pkg`
-# entry is refused here as a Linux daemon refuses an installer it does not list (SPEC S1).
+# entry is refused here as a Linux daemon refuses an installer it does not list.
 #
 # Every test runs on the apt host of the harness (`StdApt`: the repository installer's fake of apt and dpkg answers the tool
 # runs of the daemon's step launcher). `_World.untouched` is what each refusal must leave: no tool of the package manager ran,

@@ -6,7 +6,7 @@
 # a pool file (a file or a read-only directory in the way). The Rust code the Mojo lines below port is the same `?` of
 # `CoordinatorMirror::index` and `pool`, each turned into `MirrorError::Io` with the path; here the disk is made to fail where the
 # Rust `?` stands, by `testing_mirror_faults.Tamper`, a coordinator that does something to the disk after it has answered one
-# request: a file planted in the way, a file replaced by a directory, a file closed behind the mirror's back, the staged directory
+# request: a file put in the way, a file replaced by a directory, a file closed behind the mirror's back, the staged directory
 # removed. test_mirror_a.mojo and test_mirror_b.mojo hold the ported tests.
 #
 # Deviations: the Rust `fchmod` of a new file cannot fail on a file just made, so its error arm is run on a descriptor that is

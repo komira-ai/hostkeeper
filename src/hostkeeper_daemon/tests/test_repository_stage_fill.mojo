@@ -12,7 +12,7 @@
 # Deviations from the Rust:
 #   * The fill is a `StageFill` of the test (`Scripted`), not the installer's `stage`, so a stage is run on the host's repository
 #     installer parts with no package manager: it leaves what the test says and nothing else. `fill_sealed` is called with the
-#     parts of a daemon on a host (`Repository.parts`).
+#     parts of a daemon on a host (`Repository.parts()`).
 #   * The Rust `Fill(StageFailure)` always carries its failure; `_reply_of`'s arm for a caller error with no failure in the slot is
 #     a Mojo path (the failure is a text through `stage_filled`), and is called here with an empty slot.
 #   * A packages directory with a `..` in it is what makes the sealing of a published version fail: its path is no plain one.

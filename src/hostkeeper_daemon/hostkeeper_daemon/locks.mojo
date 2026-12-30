@@ -14,7 +14,7 @@
 # Deviations from the Rust:
 #   * `ServiceLocks` and `StepLock` are handles: their copies share one state behind an `ArcPointer`, guarded by komira's
 #     `SpinMutex`, where Rust has `Arc<Mutex<..>>` and clones. A `SpinMutex` does not poison, so there is nothing to ignore.
-#   * There is no `Condvar` (SPEC S7 R16): `wait_let_go` and `ServiceGuard.step` look at the state again after a one
+#   * There is no `Condvar`: `wait_let_go` and `ServiceGuard.step` look at the state again after a one
 #     millisecond sleep (`_sys.sleep_ms`), and no timeout decides a result.
 #   * The Rust guards borrow their lock (`ServiceGuard<'a>`, `StepGuard<'s>`); the Mojo ones hold a copy of the handle, so a
 #     `StepGuard` is not tied to the `ServiceGuard` it was taken through. The discipline is that `ServiceGuard.step` is the only

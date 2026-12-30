@@ -20,7 +20,7 @@
 #     and `additive <unit>` to the same one, so the order of all three is asserted as one list.
 #   * `additive_exits(service, &[1])` is `additive_codes(service, [1])`, `additive_fault(service, fault)` is `additive_fault_of`,
 #     `additive_runs()` is `additive_ran()`, and the effect `during_additive(|_| ..)` that puts a directory where the params file
-#     was is `during_additive_swap_file_for_dir(path)` (a closure cannot hang on a launcher, SPEC D4); `during_additive(|_| {})` is
+#     was is `during_additive_swap_file_for_dir(path)` (a closure cannot hang on a launcher); `during_additive(|_| {})` is
 #     `during_additive_clear()`.
 #   * The params file's text is read by the line, `"updater.staged_release" = "<current>"` and `"updater.target_version" = "1.0.0"`, which
 #     is what `Params::staged_release` and `target_version` read.

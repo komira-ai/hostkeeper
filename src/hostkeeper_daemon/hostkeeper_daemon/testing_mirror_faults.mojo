@@ -12,7 +12,7 @@
 # of the path `on` it does one `Tamper.PLANT`, `Tamper.SWAP_FOR_DIRECTORY`, `Tamper.CLOSE` or `Tamper.REMOVE`.
 #
 # Deviations: `Tamper.CLOSE` finds the file the mirror is writing by the links of `/proc/self/fd`, which is Linux only (the
-# daemon's tests run on Linux; the Mac is step H29). A failure of the act is the coordinator's `GetError.link`.
+# daemon's tests run on Linux; the Mac is step H29). A failure of the act is the coordinator's `GetError.link()`.
 # =============================================================================
 
 from libc.owned_fd import OwnedFd

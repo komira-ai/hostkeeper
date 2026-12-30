@@ -12,8 +12,8 @@
 #
 # Deviations from the Rust:
 #   * The lock is a value that ends with `release()` (or when it is destroyed), where Rust holds a `File` until it is dropped.
-#   * The pid is written as the fixed-width text `{pid:010}\n` at offset 0, with no `set_len(0)` (komira has no `ftruncate`,
-#     SPEC S7 R29): a shorter or longer pid text an earlier daemon left is overwritten whole, and the reader's parse accepts
+#   * The pid is written as the fixed-width text `{pid:010}\n` at offset 0, with no `set_len(0)` (komira has no `ftruncate`):
+#     a shorter or longer pid text an earlier daemon left is overwritten whole, and the reader's parse accepts
 #     leading zeros.
 #   * `try_hold` is the helper the Rust tests call `lock()`: it takes the lock without writing a pid.
 #   * Rust's `file.try_lock()` error for a lock held is `ErrorKind::WouldBlock`, text `operation would block`.

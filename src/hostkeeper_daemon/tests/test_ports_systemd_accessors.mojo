@@ -11,7 +11,7 @@
 #
 # Deviations from the Rust, all of the shape of the language:
 #   * The unit control runs `systemctl` through a `FakeCommandRunner` (`SystemdPorts` is generic over the runner), and the
-#     announcement and the repository ports are given to `SystemdPorts.host` as `HostParts`, as `host_parts` makes them.
+#     announcement and the repository ports are given to `SystemdPorts.host()` as `HostParts`, as `host_parts` makes them.
 #   * The observer's `systemctl show` is the host's: no test asks the observer's manager, so the observer is read through its
 #     expected executables, which `observer_with` is given the packages directory and the daemon's binary directory.
 #

@@ -11,7 +11,7 @@
 # a_clear_record_order_whose_rename_fails_is_store_failed_and_leaves_the_record.
 #
 # Not ported: `the_order_is_taken_by_a_daemon_whose_record_of_the_service_does_not_read`, which runs the real coordinator's
-# `Hosts.ClearRecord`, the real heartbeat loop and the real executor end to end: it needs the Rust coordinator in process (SPEC S1),
+# `Hosts.ClearRecord`, the real heartbeat loop and the real executor end to end: it needs the Rust coordinator in process,
 # and the Links row of step H18.
 #
 # Files read, staged from //crates/hostkeeper-steps:tests/fixtures/kbf-v0.0.64 under golden/kbf-v0.0.64/ (the `test_data` of this file
