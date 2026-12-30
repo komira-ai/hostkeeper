@@ -69,7 +69,7 @@ def test_an_sshd_that_is_not_loaded_is_enabled_and_bootstrapped() raises:
     _same(rig.launchctl.arg_lists(), [print_args(), enable_args(), bootstrap_args(), print_args()])
     assert_equal(
         rig.lines(),
-        List[String]("ssh: Remote Login turned on (launchctl enable and bootstrap of system/com.openssh.sshd)"),
+        [String("ssh: Remote Login turned on (launchctl enable and bootstrap of system/com.openssh.sshd)")],
     )
 
 

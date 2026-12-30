@@ -47,7 +47,7 @@ def _text(bytes: List[UInt8]) -> String:
 
 def _access() -> PushedSsh:
     """A good record: key `ED` with a comment, login user root, principal hk-host-web-04, serials 9, 3, 9, passwords kept."""
-    return PushedSsh(4, True, [ED + " fleet-ca"], "root", "hk-host-web-04", List[UInt64](9, 3, 9), "keep")
+    return PushedSsh(4, True, [ED + " fleet-ca"], "root", "hk-host-web-04", [UInt64(9), UInt64(3), UInt64(9)], "keep")
 
 
 def _planned(access: PushedSsh) raises -> Plan:
@@ -123,15 +123,21 @@ def test_a_good_record_is_a_plan() raises:
 def test_a_record_that_cannot_be_written_safely_is_refused_with_its_field() raises:
     var no_user = _with_user("")
     _is_refused(no_user, SshState.NO_LOGIN_USER, "login_user", "no login user")
-    var users = List[String]("-root", "ro ot", "a/b", "root\nx", "u" * 33)
+    var users = [String("-root"), String("ro ot"), String("a/b"), String("root\nx"), String("u" * 33)]
     for user in users:
-        _is_refused(_with_user(user), SshState.CONFIG_INVALID, "login_user", "login user " + user.__repr__())
-    var principals = List[String](
-        "", "hk-host-", "root", "hk-host-a b", "hk-host-a\nb", "hk-host--x", "hk-host-../x"
-    )
+        _is_refused(_with_user(user), SshState.CONFIG_INVALID, "login_user", "login user " + user)
+    var principals = [
+        String(""),
+        String("hk-host-"),
+        String("root"),
+        String("hk-host-a b"),
+        String("hk-host-a\nb"),
+        String("hk-host--x"),
+        String("hk-host-../x"),
+    ]
     for principal in principals:
         _is_refused(
-            _with_principal(principal), SshState.CONFIG_INVALID, "principal", "principal " + principal.__repr__()
+            _with_principal(principal), SshState.CONFIG_INVALID, "principal", "principal " + principal
         )
     var no_keys = List[String]()
     _is_refused(_with_keys(no_keys), SshState.CONFIG_INVALID, "ca_public_keys", "no keys")

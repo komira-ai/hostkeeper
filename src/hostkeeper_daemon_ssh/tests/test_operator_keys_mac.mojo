@@ -24,7 +24,7 @@ from hostkeeper_steps.fakes import Notes
 from hostkeeper_wire.operator_keys import digest
 
 from hostkeeper_daemon_ssh.link_seam import KeysRefusal, KeysReport, PushedKeys
-from hostkeeper_daemon_ssh.login_account import Account, AccountError, AccountSource
+from hostkeeper_daemon_ssh.login_account import USERS, Account, AccountError, AccountSource
 from hostkeeper_daemon_ssh.mac_ssh import MacSsh
 from hostkeeper_daemon_ssh.operator_keys import OperatorKeys, at_host, home_as_tilde, redact
 from hostkeeper_daemon_ssh.testing_account import scratch_account
@@ -243,8 +243,8 @@ def test_a_sink_is_made_for_each_kind_of_host() raises:
 # Proves a reason has the account's home written `~`, and that a home of `/` (or none) leaves the reason as it is rather than writing
 # every `/` as `~`. Catches a home of `/` that turns every slash into a tilde, and an empty home that matches everywhere.
 def test_a_reason_writes_the_home_as_a_tilde() raises:
-    var reason = "/Users/admin/.ssh is not a directory"
-    assert_equal(home_as_tilde(reason, _account("admin", "/Users/admin")), "~/.ssh is not a directory")
+    var reason = String(USERS) + "/admin/.ssh is not a directory"
+    assert_equal(home_as_tilde(reason, _account("admin", String(USERS) + "/admin")), "~/.ssh is not a directory")
     assert_equal(home_as_tilde(reason, _account("admin", "/")), reason)
     assert_equal(home_as_tilde(reason, _account("admin", "")), reason)
 
@@ -252,7 +252,7 @@ def test_a_reason_writes_the_home_as_a_tilde() raises:
 # Proves `redact` writes the account's home `~` and its name `the login account`, the home first (it holds the name), and leaves an empty
 # name and a home of `/` alone. Catches a name replaced before the home, which leaves a half-written path.
 def test_a_reason_is_redacted_of_the_home_and_the_name() raises:
-    var home = "/Users/admin"
+    var home = String(USERS) + "/admin"
     var reason = home + "/.ssh: record admin is gone"
     assert_equal(redact(reason, _account("admin", home)), "~/.ssh: record the login account is gone")
     assert_equal(redact(reason, _account("", "/")), reason)

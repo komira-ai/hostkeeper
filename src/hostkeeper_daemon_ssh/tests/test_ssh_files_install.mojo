@@ -37,7 +37,7 @@ def _bytes(text: String) -> List[UInt8]:
 def _access() -> PushedSsh:
     """A good record: key `ED` with a comment, login user root, principal hk-host-web-04, serials 9, 3, 9, passwords kept."""
     return PushedSsh(
-        4, True, [ED + " fleet-ca"], "root", "hk-host-web-04", List[UInt64](9, 3, 9), "keep"
+        4, True, [ED + " fleet-ca"], "root", "hk-host-web-04", [UInt64(9), UInt64(3), UInt64(9)], "keep"
     )
 
 

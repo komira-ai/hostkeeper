@@ -144,7 +144,8 @@ struct ArgvRunner(CommandRunner, Copyable, Movable):
             var program = call[0]
             var slash = program.rfind("/")
             if slash >= 0:
-                program = String(program[byte = slash + 1 :])
+                var rest = String(program[byte = slash + 1 :])
+                program = rest^
             var line = program
             for i in range(1, len(call)):
                 line += " " + call[i]

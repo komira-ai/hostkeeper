@@ -28,7 +28,7 @@ from hostkeeper_daemon.alerts import AlertSink
 from hostkeeper_daemon.tool_runner import ToolCall, ToolFailure, ToolOutput, ToolRunner
 from hostkeeper_steps.fakes import Notes
 
-from hostkeeper_daemon_ssh.login_account import Account, AccountError, AccountSource
+from hostkeeper_daemon_ssh.login_account import USERS, Account, AccountError, AccountSource
 from hostkeeper_daemon_ssh.mac_ssh import MacSsh, MacSshError
 
 comptime NO_ANSWER = "no answer"
@@ -175,7 +175,7 @@ def dscl_admins_args() -> List[String]:
 
 def dscl_user_args(name: String) -> List[String]:
     """The arguments of the `dscl` read of the record of the user `name`."""
-    return [".", "-read", "/Users/" + name, "NFSHomeDirectory", "PrimaryGroupID", "IsHidden"]
+    return [".", "-read", String(USERS) + "/" + name, "NFSHomeDirectory", "PrimaryGroupID", "IsHidden"]
 
 
 def print_args() -> List[String]:
@@ -211,8 +211,8 @@ comptime DEADLINE_SECS: UInt64 = 20
 
 
 def alice() -> Account:
-    """The login account of the `mac_ssh` tests: alice, uid 501, group 20, home `/Users/alice`."""
-    return Account("alice", 501, 20, "/Users/alice")
+    """The login account of the `mac_ssh` tests: alice, uid 501, group 20, home `alice` under `USERS`."""
+    return Account("alice", 501, 20, String(USERS) + "/alice")
 
 
 # -- the dscl of a Mac ----------------------------------------------------------------------------------------------------------

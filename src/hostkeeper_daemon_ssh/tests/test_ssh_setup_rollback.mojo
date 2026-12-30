@@ -137,7 +137,10 @@ def test_passwords_off_is_applied_when_every_password_has_a_key() raises:
     assert_true(drop_in.endswith("PasswordAuthentication no\nKbdInteractiveAuthentication no\n"), drop_in)
     # Back to keep: the keywords go.
     _ = rig.apply(access(2))
-    assert_false("PasswordAuthentication" in read_text(rig.paths.drop_in()))
+    var again = read_text(rig.paths.drop_in())
+    assert_false("PasswordAuthentication" in again)
+    # The rig's scratch directory goes with the rig, which Mojo destroys after its last use: keep it to here.
+    _ = rig^
 
 
 # Proves an account other than the login user whose effective settings change, or that sshd can no longer print, puts the files back

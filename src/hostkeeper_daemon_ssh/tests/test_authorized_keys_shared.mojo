@@ -50,14 +50,14 @@ def _cases() -> List[String]:
     return names^
 
 
-def _part(case: String, name: String) raises -> List[UInt8]:
+def _part(fixture: String, name: String) raises -> List[UInt8]:
     """The file `name` (`before`, `keys` or `after`) of the case, as bytes."""
-    return read_file(join(join(SHARED, case), name))
+    return read_file(join(join(SHARED, fixture), name))
 
 
-def _keys(case: String) raises -> List[String]:
+def _keys(fixture: String) raises -> List[String]:
     """The set of the case: the lines of its `keys` file, none for an empty file."""
-    var bytes = _part(case, "keys")
+    var bytes = _part(fixture, "keys")
     return lines(String(unsafe_from_utf8=Span(bytes)))
 
 
@@ -102,12 +102,12 @@ def _hand_lines(text: List[UInt8]) -> List[List[UInt8]]:
     return kept^
 
 
-def _staged(case: String, tag: String) raises -> Account:
+def _staged(fixture: String, tag: String) raises -> Account:
     """A new account whose `authorized_keys` holds the `before` of the case: mode 0600, the test's own user and group, in a
     `.ssh` of mode 0700, as the Rust daemon leaves a file it wrote."""
-    var account = account_in(scratch_root(tag + "_" + case))
+    var account = account_in(scratch_root(tag + "_" + fixture))
     mkdir(ssh_dir(account))
-    write_bytes(keys_file(account), _part(case, "before"))
+    write_bytes(keys_file(account), _part(fixture, "before"))
     chmod(keys_file(account), 0o600)
     chmod(ssh_dir(account), 0o700)
     return account^
@@ -119,14 +119,14 @@ def _staged(case: String, tag: String) raises -> Account:
 # that only starts with a marker's text) is in `after`, byte for byte and in order. Catches a writer whose bytes drift from the
 # other implementation's: a line outside the block changed or moved, a block read in a form the other does not write.
 def test_the_shared_fixtures_are_what_this_writer_makes() raises:
-    for case in _cases():
-        var before = _part(case, "before")
-        var after = _part(case, "after")
-        var set = _keys(case)
+    for fixture in _cases():
+        var before = _part(fixture, "before")
+        var after = _part(fixture, "after")
+        var set = _keys(fixture)
         var made = merged(Span(before), set)
-        assert_true(made == after, case + ": " + describe(Span(made)))
-        assert_equal(block_keys(Span(after)), set, case)
-        assert_true(_hand_lines(after) == _hand_lines(before), case + ": the lines outside the block")
+        assert_true(made == after, fixture + ": " + describe(Span(made)))
+        assert_equal(block_keys(Span(after)), set, fixture)
+        assert_true(_hand_lines(after) == _hand_lines(before), fixture + ": the lines outside the block")
 
 
 # Proves a `put` into a home whose `authorized_keys` is the file the Rust daemon left (`before`, mode 0600, the account's own)
@@ -134,41 +134,41 @@ def test_the_shared_fixtures_are_what_this_writer_makes() raises:
 # writer that cannot read, or rewrites, the lines another build wrote: a line that is not UTF-8 lost, a carriage return dropped,
 # a hand key moved.
 def test_a_file_the_rust_writer_left_keeps_every_line_outside_the_block() raises:
-    for case in _cases():
-        var account = _staged(case, "ak_shared_put")
-        var before = _part(case, "before")
-        _ = put(account, _keys(case))
+    for fixture in _cases():
+        var account = _staged(fixture, "ak_shared_put")
+        var before = _part(fixture, "before")
+        _ = put(account, _keys(fixture))
         var got = read_file(keys_file(account))
-        var after = _part(case, "after")
-        assert_true(got == after, case + ": " + describe(Span(got)))
-        assert_true(_hand_lines(got) == _hand_lines(before), case + ": the lines outside the block")
+        var after = _part(fixture, "after")
+        assert_true(got == after, fixture + ": " + describe(Span(got)))
+        assert_true(_hand_lines(got) == _hand_lines(before), fixture + ": the lines outside the block")
 
 
 # Proves the block of the file a put leaves holds the set as sent, and the account holds the digest of the set. Catches a block
 # written in a form `block_keys` does not read back, and a file `held` does not accept (so every heartbeat would put it again).
 def test_the_block_of_what_is_put_is_the_set_and_is_held() raises:
-    for case in _cases():
-        var account = _staged(case, "ak_shared_held")
-        var set = _keys(case)
+    for fixture in _cases():
+        var account = _staged(fixture, "ak_shared_held")
+        var set = _keys(fixture)
         _ = put(account, set)
         var got = read_file(keys_file(account))
-        assert_equal(block_keys(Span(got)), set, case)
-        assert_true(held(account, digest(set)), case + ": held")
+        assert_equal(block_keys(Span(got)), set, fixture)
+        assert_true(held(account, digest(set)), fixture + ": held")
 
 
 # Proves the file of the case `the_same_set`, which already holds the set, is not written: `Put.UNCHANGED` and the same inode;
 # and the other three cases write: `Put.WRITTEN`. Catches a Mojo writer that rewrites a file the Rust daemon left right (a new
 # inode on every heartbeat), or one that leaves a file that differs.
 def test_the_same_set_is_not_written_again() raises:
-    for case in _cases():
-        var account = _staged(case, "ak_shared_same")
+    for fixture in _cases():
+        var account = _staged(fixture, "ak_shared_same")
         var inode = inode_of(keys_file(account))
-        var done = put(account, _keys(case))
-        if case == "the_same_set":
-            assert_equal(done, Put.UNCHANGED, case)
-            assert_equal(inode_of(keys_file(account)), inode, case + ": the same inode")
+        var done = put(account, _keys(fixture))
+        if fixture == "the_same_set":
+            assert_equal(done, Put.UNCHANGED, fixture)
+            assert_equal(inode_of(keys_file(account)), inode, fixture + ": the same inode")
         else:
-            assert_equal(done, Put.WRITTEN, case)
+            assert_equal(done, Put.WRITTEN, fixture)
 
 
 def main() raises:

@@ -63,7 +63,7 @@ def test_dscl_values_are_read_with_their_continuation_lines() raises:
     )
     assert_equal(_admin(dscl).login_account().home, "/Volumes/homes/alice")
     assert_equal(len(dscl.calls()), 3)
-    assert_equal(group_members("GroupMembership:\n root alice\n"), List[String]("root", "alice"))
+    assert_equal(group_members("GroupMembership:\n root alice\n"), [String("root"), String("alice")])
     assert_equal(len(group_members("No such key: GroupMembership\n")), 0)
     _value_is("Key: a\n\tb\nOther: c\n", "Key", "a b")
     assert_false(Bool(dscl_value("Other: c\n", "Key")))

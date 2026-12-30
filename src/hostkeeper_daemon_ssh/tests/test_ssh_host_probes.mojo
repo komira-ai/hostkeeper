@@ -285,6 +285,8 @@ def test_the_banner_check_reads_ssh_from_the_listening_address() raises:
     assert_true(silent[].failed)
     assert_true(silent[].error.startswith("no banner"), silent[].error)
 
+    # A port the kernel gave a listener that is then closed, as the Rust test takes it: nothing listens there unless another
+    # process is handed that same port between the close and the dial, which the kernel's ephemeral allocation makes remote.
     var closed = TcpListener.bind_loopback(UInt16(0), Int32(1))
     var port = closed.local_port()
     _ = closed^
@@ -325,7 +327,7 @@ def test_sshds_privilege_separation_directory_is_made_before_sshd_runs() raises:
     _checked(_host(runner, dir), "/c")
     assert_equal(_mode(at), 0o755)
     chmod(at, 0o711)
-    _ = _first(_host(runner, dir), "root", "port")
+    _ = _host(runner, dir).effective("root")
     assert_equal(_mode(at), 0o711)
     assert_equal(len(runner.lines()), 2)
 

@@ -5,7 +5,8 @@ account's `authorized_keys` as the daemon finds it, `keys` is the set the coordi
 file is the empty set) and `after` is the file the daemon makes of them. The Rust test
 `the_shared_fixtures_are_what_this_writer_makes` (`tests/authorized_keys_shared.rs`) holds the Rust writer to every `after`,
 and the Mojo package `src/hostkeeper_daemon_ssh` reads the same files in `tests/test_authorized_keys_shared.mojo`, so a
-file one build wrote is one the other keeps line for line.
+file one build wrote is one the other keeps line for line. A new case is a new directory here and a new name in both
+tests' lists of cases; the Rust test `every_shared_case_is_checked` fails until the Rust list names it.
 
 The lines outside the block are those an operator may add by hand and sshd accepts: a comment, a key with options, a key
 whose comment is not UTF-8 (a Latin-1 byte), a line that ends in a carriage return, a line that only starts with the

@@ -99,7 +99,10 @@ def test_a_drifted_file_is_put_right_at_the_same_generation() raises:
     var serials = access(1)
     serials.revoked_serials = [UInt64(3), UInt64(9), UInt64(12)]
     _ = rig.apply(serials)
-    assert_equal(read_text(rig.paths.revoked()), "krl:3,9,12\n", "other serials at the same generation are taken up too")
+    var taken = read_text(rig.paths.revoked())
+    assert_equal(taken, "krl:3,9,12\n", "other serials at the same generation are taken up too")
+    # The rig's scratch directory goes with the rig, which Mojo destroys after its last use: keep it to here.
+    _ = rig^
 
 
 struct _Case(Copyable, Movable):

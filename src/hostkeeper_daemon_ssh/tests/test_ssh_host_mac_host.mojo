@@ -463,6 +463,8 @@ def test_a_mac_reads_sshd_and_the_groups_as_the_linux_host_does() raises:
     assert_equal(len(host.host_key_fingerprints()), 0)
     assert_equal(len(host.revocations([ED], List[UInt64]())), 0)
     host.banner(at)
+    # The Mac stops its banner thread when it is destroyed, which Mojo does after its last use: use it last here.
+    assert_equal(mac.port, at.port)
 
 
 def main() raises:

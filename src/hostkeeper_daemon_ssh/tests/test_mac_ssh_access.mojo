@@ -99,7 +99,7 @@ def test_an_account_that_is_not_a_member_is_added_to_the_access_group() raises:
         rig.dseditgroup.always(add_args(), ToolOutput.success(""))
         rig.access(alice())
         _same(rig.dseditgroup.arg_lists(), [add_args()])
-        assert_equal(rig.lines(), List[String]("operator keys: the login account added to com.apple.access_ssh"))
+        assert_equal(rig.lines(), [String("operator keys: the login account added to com.apple.access_ssh")])
 
 
 # Proves a `dseditgroup` that fails, a group read that fails for another reason, and one that cannot be run are errors naming the
