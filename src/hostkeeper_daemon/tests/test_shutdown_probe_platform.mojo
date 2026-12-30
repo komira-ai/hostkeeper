@@ -15,7 +15,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 from hostkeeper_observe.command import MAX_STDOUT, ProcessRunner
 from hostkeeper_steps._sys import chmod, write_atomic
 
-from hostkeeper_daemon.shutdown_probe import GoingDown, Openrc, PlatformProbe, Systemd, shutdown_job
+from hostkeeper_daemon.shutdown_probe import TARGET_SUFFIX, GoingDown, Openrc, PlatformProbe, Systemd, shutdown_job
 from hostkeeper_daemon.testing_scratch import Scratch
 
 
@@ -30,10 +30,10 @@ def test_a_finding_prints_its_case_and_its_text() raises:
 # Proves the last line of a job list with no final line end is read as a line, and a `\r\n` line end is not part of the word.
 # Catches a list whose last queued job is dropped when systemctl prints no final newline.
 def test_the_last_job_line_needs_no_line_end() raises:
-    var found = shutdown_job(String("7 foo.service start waiting\n8 poweroff.target start waiting"))
+    var found = shutdown_job("7 foo.service start waiting\n8 poweroff" + String(TARGET_SUFFIX) + " start waiting")
     assert_true(Bool(found), "the last line is read")
     assert_equal(found.value(), String("poweroff"))
-    var crlf = shutdown_job(String("9 reboot.target start\r\n"))
+    var crlf = shutdown_job("9 reboot" + String(TARGET_SUFFIX) + " start\r\n")
     assert_true(Bool(crlf), "a carriage return does not hide the line")
     assert_equal(crlf.value(), String("reboot"))
     assert_true(not Bool(shutdown_job(String("7 foo.service start waiting"))), "a line that is no shutdown job")
