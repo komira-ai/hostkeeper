@@ -15,7 +15,8 @@ section 4, "What step H17 settled"), step H19's packages (`src/hostkeeper_observ
 `src/hostkeeper_testdb`, section 4, "What step H8 settled"), step H10's (`src/hostkeeper_coordinator_enrollment`,
 the enrollment store in `src/hostkeeper_enrollment` with its generated records `src/hostkeeper_enrollment_store`, and
 `PgRecords` in `src/hostkeeper_coordinator_store`, section 4, "What step H10 settled") and step H20's package
-(`src/hostkeeper_daemon`, section 4, "What step H20 settled"); nothing else on this page is built.** The owner approved
+(`src/hostkeeper_daemon`, section 4, "What step H20 settled") and step H22's (`src/hostkeeper_daemon_maintenance` and the
+maintenance turn in `src/hostkeeper_steps`, section 4, "What step H22 settled"); nothing else on this page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
 switches. Until then the Rust tree gets its normal work, and the Mojo port follows
@@ -684,7 +685,7 @@ ignored), its store with the lock and the durable write, resume, the force journ
 its digest (docs/tree-digest.md) and the seal, the layout of versions with its links, the self-update and its
 settlement, the hand-over, the list of bad versions, prune, and the port a step is run through (`StepLauncher`) with
 the capture of a hook's output and the ceiling of a `prepare`. The maintenance turn (step H22) and the systemd launcher
-(steps H19 and H20) are not ported, nor their tests; `unit_name` is. The record fixtures of the Rust tests
+(steps H19 and H20) were not ported here, nor their tests; `unit_name` is. The record fixtures of the Rust tests
 (`crates/hostkeeper-steps/tests/fixtures`) are read by the Mojo tests and written back byte for byte. Where Rust hands
 a closure (the record store's crash and write seams, the runner's switch and built-in steps, the settlement's
 `before_confirm`, the owner of a path, prune's `at`), the port takes a trait or a value, and every port is a type
@@ -760,10 +761,25 @@ maintenance (H22), health (H21) and the Mac (H29); the deviations are in each mo
 with associated types (`DaemonPorts`), every port and the daemon are handles over an `ArcPointer` and a `SpinMutex`,
 and every wait polls (no condition variable, no async runtime), with no thread body holding a `Daemon`. Guards are
 ended by hand where Mojo would end them early, and the state lock writes a fixed-width pid the Rust reader accepts.
-The directory exchange is three renames (no `renameat2`), so the live path is briefly absent. `maintain` and `renew`
-answer `not_implemented`, and the link seams (`NoFetch`, `NoLoops`) keep H18's signatures. `facts.json`, pins, the
+The directory exchange is three renames (no `renameat2`), so the live path is briefly absent. `renew` answers
+`not_implemented` (`maintain` until step H22), and the link seams (`NoFetch`, `NoLoops`) keep H18's signatures. `facts.json`, pins, the
 held halt and step records are byte for byte the Rust's, held by shared fixtures and a hand-over from a Rust-written
 record. The test harness stays in the package as `testing_*`.
+
+**What step H22 settled.** `src/hostkeeper_steps` gains the maintenance turn (record, store, machine, step), its record
+read and written byte for byte as the Rust's (fixtures `crates/hostkeeper-steps/tests/fixtures/maintenance-record`).
+The new package `src/hostkeeper_daemon_maintenance` ports the Linux look, the maintenance hook with its Linux kinds and
+the run sequencer; the macOS kinds and collectors are step H29's, and the heartbeat's use of the look and the run
+report is step H18's. It sits below `src/hostkeeper_daemon`, which answers `maintain` through it (the sequencer is
+generic over a four-method port that the daemon implements over its `Ctx`), resumes a turn at start and runs
+`hostkeeper maintenance-hook`; the tool runner and `LinuxScope` moved down into it. Every program the package runs gets
+the daemon's environment with `LC_ALL=C`, where the Rust gives an empty one. The run's parameters are read through
+komira's lenient proto3 JSON decoder, and a fixture the Rust writes
+(`crates/hostkeeper-daemon/tests/fixtures/maintenance/hook/maintain_params.json`) is read by both. The conformance
+harness runs update hooks (five steps, TOML parameters, a lock on the record directory, a deferral carrying
+`retry_after_secs`); the maintenance hook has three steps, JSON parameters and no such deferral, so its checks 1 to 3
+(well-formed ends, each step run twice, nothing changed outside the record) run over `prepare`, `cutover` and `verify`
+through the harness's own `exec_at` and `twice`; checks 4 to 9 concern the update steps it does not have.
 
 ## 5. The formats and the switch
 
@@ -981,7 +997,7 @@ numbering, so the three lists are one.
 | H19 | `hostkeeper_observe`, `hostkeeper_openrc` | K28, H16 | the observer's cases on a scripted `systemctl`; the OpenRC launcher kills its group at the deadline |
 | H20 | `hostkeeper_daemon`: start, the executor, the verbs, the self-update both ways, the local verbs, facts, repositories | K25, K56, H17, H18, H19 | the step and order cases of `crates/hostkeeper-daemon/tests`; a hand-over from a Rust-written record; `facts.json` written only when its bytes change |
 | H21 | `hostkeeper_daemon_health`: health, Linux hardware, IPMI | K57, H20 | the kernel log and rasdaemon fixtures; a database being written is read without a lock |
-| H22 | `hostkeeper_daemon_maintenance` and `hostkeeper maintenance-hook` | H20 | the maintenance cases on scripted package tools; the hook passes the conformance harness |
+| H22 | `hostkeeper_daemon_maintenance` and `hostkeeper maintenance-hook` | H20 | the maintenance cases on scripted package tools; the hook passes checks 1 to 3 of the conformance harness over `prepare`, `cutover` and `verify` |
 | H23 | `hostkeeper_daemon_ssh` | H20 | an `authorized_keys` written by Rust keeps every line outside the managed block |
 | H24 | The Linux daemon's packages (static program, SBOM) and its gate | K60, K61, H20 to H23 | the packages' file lists equal the Rust ones'; release: the gate of 5.3, items 1, 4, 5 and 7 |
 | H25 | The first switch of one canary host group: an operator step | H24 | the gate of 5.3 on that release |
