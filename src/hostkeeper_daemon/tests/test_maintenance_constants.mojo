@@ -15,8 +15,8 @@
 #   * test_a_held_lock_is_read_the_same_by_the_install_and_the_look: for every busy needle and every exit (0, 100, a signal), and for
 #     text with none, `apt_packages._lock_held` and `look_apt.lock_held` answer alike. Catches the install and the look disagreeing
 #     on when the package manager's lock is held.
-#   * test_systemctl_is_one_definition: `shutdown_probe.SYSTEMCTL` is `linux_rebooter.SYSTEMCTL`, `/usr/bin/systemctl`. Catches the
-#     probe asking one program and the reboot another.
+#   * test_the_probe_and_the_reboot_run_the_same_systemctl: `shutdown_probe.SYSTEMCTL` is `linux_rebooter.SYSTEMCTL`,
+#     `/usr/bin/systemctl`. Catches the probe asking one program and the reboot another.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal
@@ -24,7 +24,7 @@ from std.testing import TestSuite, assert_equal
 from hostkeeper_install.apt_parse import BUSY
 
 from hostkeeper_daemon.apt_packages import APT_GET, ENV, INSTALL_DEADLINE_SECS, _lock_held
-from hostkeeper_daemon.shutdown_probe import SYSTEMCTL as PROBE_SYSTEMCTL
+from hostkeeper_daemon_health.shutdown_probe import SYSTEMCTL as PROBE_SYSTEMCTL
 from hostkeeper_daemon_maintenance.linux import INSTALL_DEADLINE_SECS as MAINTENANCE_INSTALL_DEADLINE_SECS
 from hostkeeper_daemon_maintenance.linux_apt import ENV as MAINTENANCE_ENV
 from hostkeeper_daemon_maintenance.linux_rebooter import SYSTEMCTL as REBOOT_SYSTEMCTL
@@ -62,9 +62,9 @@ def test_a_held_lock_is_read_the_same_by_the_install_and_the_look() raises:
             assert_equal(_lock_held(code, text), lock_held(code, text), text)
 
 
-# Proves the shutdown probe and the reboot ask the one `systemctl`: `shutdown_probe.SYSTEMCTL` and `linux_rebooter.SYSTEMCTL` are
+# Proves the shutdown probe and the reboot ask the same `systemctl`: `shutdown_probe.SYSTEMCTL` and `linux_rebooter.SYSTEMCTL` are
 # `/usr/bin/systemctl`. Catches the probe asking one program and the reboot another.
-def test_systemctl_is_one_definition() raises:
+def test_the_probe_and_the_reboot_run_the_same_systemctl() raises:
     assert_equal(String(PROBE_SYSTEMCTL), String(REBOOT_SYSTEMCTL))
     assert_equal(String(REBOOT_SYSTEMCTL), "/usr/bin/systemctl")
 

@@ -53,7 +53,7 @@ from hostkeeper_daemon.maintenance_hook_host import FdInput, UNKNOWN_STEP, _rebo
 from hostkeeper_daemon.platform import HostPlatform, PlatformKind
 from hostkeeper_daemon.settings import EXIT_FAILED
 from hostkeeper_daemon.streams import Streams
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_daemon_maintenance.hook_input import BytesInput
 from hostkeeper_daemon_maintenance.hook_ports import RebootError
 from hostkeeper_daemon_maintenance.linux_rebooter import REBOOT, SYSTEMCTL

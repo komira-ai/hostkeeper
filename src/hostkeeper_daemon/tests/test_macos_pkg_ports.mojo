@@ -17,7 +17,7 @@ from hostkeeper_install.version_fs import Owner
 
 from hostkeeper_daemon.macos_pkg import NO_MACOS_PKG, MacosPkgPorts
 from hostkeeper_daemon.repository_ports import RepositoryPorts
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Proves the text of a step for a `macos-pkg` entry says what is missing: this daemon runs no macos-pkg installer, and the Mac with a

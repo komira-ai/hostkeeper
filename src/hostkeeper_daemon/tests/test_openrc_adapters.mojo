@@ -48,7 +48,7 @@ from hostkeeper_daemon.defaults import PKI_DIR
 from hostkeeper_daemon.host_files import HostFiles
 from hostkeeper_daemon.observer import SHOW_DEADLINE_MS
 from hostkeeper_daemon.platform import HostPlatform, PlatformKind
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 comptime DEADLINE_MS: UInt64 = 7000
 """How long each command of the unit control under test may run."""

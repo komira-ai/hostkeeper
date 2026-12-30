@@ -16,7 +16,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import IoError, join, list_names, lstat, mkdir_p, write_private
 
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Proves a new scratch directory is an empty directory below the test's temporary directory, named as asked, that `join` names a

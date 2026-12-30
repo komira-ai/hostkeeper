@@ -26,7 +26,7 @@ from hostkeeper_daemon.repository_ports import parent_path
 from hostkeeper_daemon.testing_assert import alerting, lines
 from hostkeeper_daemon.testing_launcher import NoHook
 from hostkeeper_daemon.testing_rig import PlainRig
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Writes the file `path` with `text`, mode `mode`; its directory is made.

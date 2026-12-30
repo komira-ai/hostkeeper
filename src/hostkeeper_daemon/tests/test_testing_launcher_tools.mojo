@@ -20,7 +20,7 @@ from hostkeeper_steps.fakes import Notes
 from hostkeeper_steps.launcher import LaunchError, ToolCall, ToolEnv, ToolNetwork
 
 from hostkeeper_daemon.testing_launcher import AptHook, PlacedLog, ScriptedLauncher, params_value
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def _call(program: String, args: List[String]) -> ToolCall:

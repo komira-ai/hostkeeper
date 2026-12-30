@@ -24,7 +24,7 @@ from hostkeeper_daemon.target import (
     read_failed,
     set_read_only,
 )
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_steps._sys import IoError, join, write_private
 
 comptime _NOT_AN_ENTRY = "target.json is not an entry: "

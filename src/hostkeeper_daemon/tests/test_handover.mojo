@@ -28,7 +28,7 @@ from hostkeeper_daemon.start import startup
 from hostkeeper_daemon.start_error import StartError
 from hostkeeper_daemon.state_lock import try_hold
 from hostkeeper_daemon.testing_assert import snapshot
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_daemon.testing_selfupdate import HK, NEW, OLD, SelfRig, awaiting, fell_back, own
 from hostkeeper_hook import VerdictKind
 from hostkeeper_steps._sys import IoError, join, lstat, read_text, symlink

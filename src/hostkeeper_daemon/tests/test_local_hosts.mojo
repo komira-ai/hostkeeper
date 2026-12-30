@@ -46,7 +46,7 @@ from hostkeeper_daemon.testing_assert import name, succeeded
 from hostkeeper_daemon.testing_launcher import NoHook
 from hostkeeper_daemon.testing_orders import own_version
 from hostkeeper_daemon.testing_rig import PlainRig
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 comptime NOT_KEPT = "hostkeeper activate: refused: not_kept: web 1.0.0 is not kept on this host, which keeps none\n"
 

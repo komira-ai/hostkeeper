@@ -56,7 +56,7 @@ from hostkeeper_daemon.testing_repository_unit import (
     save_error,
     write_placed,
 )
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def strs(*items: String) -> List[String]:

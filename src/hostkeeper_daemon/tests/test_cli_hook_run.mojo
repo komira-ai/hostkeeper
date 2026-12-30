@@ -45,7 +45,7 @@ from hostkeeper_daemon.platform import HostPlatform
 from hostkeeper_daemon.settings import EXIT_FAILED
 from hostkeeper_daemon.streams import Streams
 from hostkeeper_daemon.testing_cli import RecordedExec, line
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_daemon_maintenance.hook import HookStep, unwired_record
 from hostkeeper_daemon_maintenance.hook_input import BytesInput
 from hostkeeper_daemon_maintenance.testing_hook import BOOT_A, BrokenInput, FakeBootId, failed

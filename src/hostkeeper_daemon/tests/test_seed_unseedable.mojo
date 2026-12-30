@@ -17,7 +17,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from hostkeeper_daemon.seed import SeedError, seed
 from hostkeeper_daemon.selfupdate_consts import binary_dir
 from hostkeeper_daemon.settings import EXIT_FAILED
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_steps._sys import chmod, join, lstat, mkdir_p, symlink, write_atomic, write_private
 
 comptime VERSION = "1.0.0"

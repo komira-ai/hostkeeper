@@ -24,7 +24,7 @@ from hostkeeper_steps._sys import join, list_names, lstat, mkdir_p, write_privat
 
 from hostkeeper_daemon.fetch_seam import Answer, Bound, ByteSink, Fetch, GetError
 from hostkeeper_daemon.mirror import CoordinatorMirror
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 comptime RELEASE = "/repositories/acme/dists/web/InRelease"
 """The path of the `InRelease` of the suite `web` of the repository `acme`."""

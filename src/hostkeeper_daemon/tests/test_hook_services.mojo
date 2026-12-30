@@ -33,7 +33,7 @@ from hostkeeper_daemon.selfupdate_consts import binary_dir
 from hostkeeper_daemon.testing_host import StdHost
 from hostkeeper_daemon.testing_manifest import manifest_text
 from hostkeeper_daemon.testing_orders import d, own_version
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 comptime URL = "http://127.0.0.1:9301/healthz"
 """The health URL of the live service."""

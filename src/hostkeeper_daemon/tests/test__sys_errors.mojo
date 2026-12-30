@@ -31,7 +31,7 @@ from hostkeeper_daemon._sys import (
     write_all_fd,
     write_pid,
 )
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Proves komira's error text ending `(errno <n>)` is the operating-system error of `n`, whatever its number of digits and what

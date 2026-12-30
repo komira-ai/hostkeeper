@@ -28,7 +28,7 @@ from hostkeeper_daemon.repository_ports import RepositoryPorts, beside, parent_p
 from hostkeeper_daemon.repository_push import RepositoryPush
 from hostkeeper_daemon.repository_shared import Managed, STAGING
 from hostkeeper_daemon.testing_mirror_push import put_file
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 comptime SHAPE_NONE: Int = 0
 """The live directory and its parent are not there."""

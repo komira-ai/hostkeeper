@@ -24,7 +24,7 @@ from hostkeeper_steps._sys import chmod, mkdir_p, mkfifo, symlink, write_private
 from hostkeeper_daemon.config_load import ConfigLoadError, _octal, load_daemon_config, read_trusted
 from hostkeeper_daemon.testing_orders import CONFIG
 from hostkeeper_daemon.testing_rig import my_uid
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 comptime _PREFIX = "the daemon config is not a file the host trusts: "
 

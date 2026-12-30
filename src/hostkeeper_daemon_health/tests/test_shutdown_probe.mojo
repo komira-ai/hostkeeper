@@ -21,8 +21,8 @@ from hostkeeper_observe.fake_io import FakeCommandRunner
 from hostkeeper_observe.ports import CommandOutput
 from hostkeeper_steps._sys import join, write_private
 
-from hostkeeper_daemon.platform import PlatformKind
-from hostkeeper_daemon.shutdown_probe import (
+from hostkeeper_daemon_health.platform_kind import PlatformKind
+from hostkeeper_daemon_health.shutdown_probe import (
     OPENRC_SOFTLEVEL,
     SYSTEMCTL,
     TARGET_SUFFIX,
@@ -35,7 +35,7 @@ from hostkeeper_daemon.shutdown_probe import (
     list_jobs,
     shutdown_job,
 )
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # A line of `systemctl list-jobs --no-legend` for `unit` (named less its `.target`) of `kind`.

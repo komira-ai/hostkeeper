@@ -23,7 +23,7 @@ from hostkeeper_daemon.layout import RUN_SUBDIR, ensure_state_dirs
 from hostkeeper_daemon.prune import DEFAULT_KEEP_VERSIONS
 from hostkeeper_daemon.settings import DEFAULT_PACKAGE_LOCK_WAIT_SECS, Settings
 from hostkeeper_daemon.start_error import StartError
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 comptime NOT_A_DIRECTORY = "is not a directory"
 

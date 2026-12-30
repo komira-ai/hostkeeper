@@ -15,8 +15,8 @@ from std.testing import TestSuite, assert_equal, assert_true
 from hostkeeper_observe.command import MAX_STDOUT, ProcessRunner
 from hostkeeper_steps._sys import chmod, write_atomic
 
-from hostkeeper_daemon.shutdown_probe import TARGET_SUFFIX, GoingDown, Openrc, PlatformProbe, Systemd, shutdown_job
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.shutdown_probe import TARGET_SUFFIX, GoingDown, Openrc, PlatformProbe, Systemd, shutdown_job
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Proves a finding prints as Rust's `Debug` does: the case name and the quoted text, for all three cases. Catches a `No` or an

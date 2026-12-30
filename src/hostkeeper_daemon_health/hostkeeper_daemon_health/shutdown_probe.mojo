@@ -27,8 +27,7 @@
 # environment less the service manager's variables, not an empty one. The Rust constants that are
 # lists (`IS_SYSTEM_RUNNING`, `LIST_JOBS`, `SHUTDOWN_TARGETS`, `OPENRC_DOWN`) are functions. A
 # `Box<dyn ShutdownProbe>` is the closed three-case `PlatformProbe`. Words and lines are split
-# at ASCII white space (systemctl prints ASCII). `SYSTEMCTL` is `linux_rebooter`'s (one definition: the program the systemd probe
-# and the reboot run).
+# at ASCII white space (systemctl prints ASCII).
 # =============================================================================
 
 from hostkeeper_config.debug_text import debug_str
@@ -39,12 +38,13 @@ from hostkeeper_observe.ports import CommandRunner
 from hostkeeper_steps._sys import IoError, join, read_text
 from hostkeeper_steps._text import trim, utf8_lossy
 
-from hostkeeper_daemon_maintenance.linux_rebooter import SYSTEMCTL
-
-from hostkeeper_daemon.platform import PlatformKind
+from hostkeeper_daemon_health.platform_kind import PlatformKind
 
 comptime PROBE_DEADLINE_MS: UInt64 = 5000
 """How long each probe program may run, in milliseconds."""
+
+comptime SYSTEMCTL = "/usr/bin/systemctl"
+"""The program the systemd probe runs (`maintenance_linux::rebooter::SYSTEMCTL`)."""
 
 comptime TARGET_SUFFIX = ".target"
 """The suffix of a target unit's name."""

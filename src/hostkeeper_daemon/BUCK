@@ -13,11 +13,12 @@ mojo_library(
     srcs = glob(["hostkeeper_daemon/*.mojo"]),
     # Nothing publishes this package: it is built into the program `hostkeeper`.
     conda = False,
-    # The full transitive closure of the Mojo libraries this package builds on: hostkeeper_install, hostkeeper_openrc,
-    # hostkeeper_observe, hostkeeper_package, hostkeeper_release and hostkeeper_wire with their own closures (komira's
-    # `async_rt`, `clock`, `crypto`, `hostkeeper_hook`, `http_client`, `json`, `libc`, `supervisor`, `sync`, `toml` and
-    # theirs; hostkeeper_config, hostkeeper_placed, hostkeeper_proto and hostkeeper_steps), and komira's `runtime_paths`,
-    # whose scratch directory the README's examples run in (README examples see `deps` only). One line per library, sorted.
+    # The full transitive closure of the Mojo libraries this package builds on: hostkeeper_daemon_health (`PlatformKind`,
+    # the `Log` trait and the tests' `Scratch`), hostkeeper_install, hostkeeper_openrc, hostkeeper_observe,
+    # hostkeeper_package, hostkeeper_release and hostkeeper_wire with their own closures (komira's `async_rt`, `clock`,
+    # `crypto`, `hostkeeper_hook`, `http_client`, `json`, `libc`, `supervisor`, `sync`, `toml` and theirs;
+    # hostkeeper_config, hostkeeper_placed, hostkeeper_proto and hostkeeper_steps), and komira's `runtime_paths`, whose
+    # scratch directory the README's examples run in (README examples see `deps` only). One line per library, sorted.
     deps = [
         "komira//src/arrow:arrow",
         "komira//src/arrow_ipc:arrow_ipc",
@@ -66,6 +67,7 @@ mojo_library(
         "komira//src/trace:trace",
         "komira//src/zlib:zlib",
         "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_daemon_health:hostkeeper_daemon_health",
         "//src/hostkeeper_daemon_maintenance:hostkeeper_daemon_maintenance",
         "//src/hostkeeper_install:hostkeeper_install",
         "//src/hostkeeper_observe:hostkeeper_observe",
@@ -256,8 +258,6 @@ mojo_library(
         "tests/test_selfupdate_start_no_state.mojo",
         "tests/test_serve_waiting.mojo",
         "tests/test_serves_nothing.mojo",
-        "tests/test_shutdown_probe.mojo",
-        "tests/test_shutdown_probe_platform.mojo",
         "tests/test_stamp.mojo",
         "tests/test_stamp_commit_of.mojo",
         "tests/test_start_drop_retry.mojo",
@@ -304,7 +304,6 @@ mojo_library(
         "tests/test_testing_prune_service.mojo",
         "tests/test_testing_repository_unit_misuse.mojo",
         "tests/test_testing_rig_paths.mojo",
-        "tests/test_testing_scratch_directory.mojo",
         "tests/test_testing_selfupdate_misuse.mojo",
         "tests/test_testing_signal_slot.mojo",
         "tests/test_testing_start_doubles.mojo",

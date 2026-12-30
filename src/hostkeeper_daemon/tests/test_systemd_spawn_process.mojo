@@ -22,7 +22,7 @@ from hostkeeper_steps.step_log import Captured
 
 from hostkeeper_daemon.systemd_command import Program, SYSTEMCTL_PATH, SYSTEMD_RUN
 from hostkeeper_daemon.systemd_spawn import CHILD_ENVIRONMENT, SystemdRunProcess
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # An executable shell script `name` with `body` in the scratch directory; its path.
