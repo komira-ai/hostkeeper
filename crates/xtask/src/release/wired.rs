@@ -7,7 +7,7 @@ use super::git::GitCli;
 use super::github::Gh;
 use super::image_push;
 use super::macos_pkg::PkgbuildCli;
-use super::ports::{Adapters, Exec, Ports};
+use super::ports::{Adapters, Exec, ExecSealed, Ports};
 use crate::advisories::DenyCli;
 
 /// The adapters wired over one [`Exec`]: git, gh (runs, issues, releases and attestations),
@@ -25,7 +25,7 @@ pub(crate) struct Wired<E> {
     sleep: image_push::Sleep,
 }
 
-impl<E: Exec + Clone> Wired<E> {
+impl<E: Exec + ExecSealed + Clone> Wired<E> {
     pub(crate) fn new(exec: E) -> Wired<E> {
         Wired {
             git: GitCli::new(exec.clone()),
@@ -40,7 +40,7 @@ impl<E: Exec + Clone> Wired<E> {
     }
 }
 
-impl<E: Exec> Adapters for Wired<E> {
+impl<E: Exec + ExecSealed> Adapters for Wired<E> {
     fn ports(&self) -> Ports<'_> {
         Ports {
             git: &self.git,
