@@ -32,8 +32,8 @@
 # - `heal_halts` takes the pieces of the Rust `Beating` (the services and desired states of the basis, the host, its
 #   heartbeat and node, whether the transport carries typed orders, the time) as arguments, answers the repair forces
 #   instead of queueing them in the fleet's `autos` (`Healing.repairs`), and reads the standing forces of operators through
-#   the `OperatorForces` seam (`orders::force_orders` is a later unit's);
-# - `paused` is `self_heal::paused` (its own module is a later unit's), here because the heal reads it;
+#   the `OperatorForces` seam (`force_orders` of orders.mojo is what the seam is implemented with);
+# - `paused` is self_heal.mojo's;
 # - an `OpsStore` change is the open and land pair; `Healed.lifted` is `halt_clear.Lifted`.
 # =============================================================================
 
@@ -61,6 +61,7 @@ from hostkeeper_coordinator_fleet.consts import COORDINATOR, FORCED_FEATURE
 from hostkeeper_coordinator_fleet.fleet_state import FleetState
 from hostkeeper_coordinator_fleet.halt_clear import Lifted, lifted_entry, past_held
 from hostkeeper_coordinator_fleet.membership import Standing, standing
+from hostkeeper_coordinator_fleet.self_heal import paused
 
 
 struct Seen(Copyable, Movable):
@@ -303,15 +304,6 @@ def heal[
             Field("why", ArgStr(String(why))),
         )
         return Optional[Cleared]()
-
-
-def paused(def_: ServiceDef, state: FleetState, id: HostId) -> Bool:
-    """Whether self-healing is paused for the host `id` of the service `def_`: the group the definition was made for pauses
-    it (a definition of no group, a coordinator without groups, is never paused by a policy), or an operator holds the
-    service on the host (`self_heal::paused`)."""
-    if def_.scope and def_.scope.value().self_heal_paused:
-        return True
-    return state.fleet.is_held(def_.name, id)
 
 
 trait OperatorForces:

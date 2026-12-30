@@ -63,3 +63,43 @@ struct ManualTime(CoordTime, Copyable, Movable):
 
     def unix_now(self) -> UInt64:
         return self._unix_base + UInt64(self.elapsed_secs())
+
+
+struct Time(CoordTime, Copyable, Movable):
+    """The clock a `Core` reads: the system's, or a manual one a test drives. Copies of a manual `Time` share the time."""
+
+    var _system: Optional[SystemTime]
+    var _manual: Optional[ManualTime]
+
+    def __init__(out self, var system: Optional[SystemTime], var manual: Optional[ManualTime]):
+        self._system = system^
+        self._manual = manual^
+
+    @staticmethod
+    def system() -> Self:
+        """The coordinator's own clocks, started now."""
+        return Self(Optional[SystemTime](SystemTime()), Optional[ManualTime]())
+
+    @staticmethod
+    def manual(unix_base: UInt64) -> Self:
+        """A clock a test drives, which starts at 0 seconds and whose wall clock reads `unix_base` then."""
+        return Self(Optional[SystemTime](), Optional[ManualTime](ManualTime(unix_base)))
+
+    def is_manual(self) -> Bool:
+        """Whether a test drives it."""
+        return Bool(self._manual)
+
+    def advance_secs(self, secs: Int):
+        """Moves a manual clock on by `secs` seconds; the system's does not move."""
+        if self._manual:
+            self._manual.value().advance_secs(secs)
+
+    def elapsed_secs(self) -> Int:
+        if self._manual:
+            return self._manual.value().elapsed_secs()
+        return self._system.value().elapsed_secs()
+
+    def unix_now(self) -> UInt64:
+        if self._manual:
+            return self._manual.value().unix_now()
+        return self._system.value().unix_now()

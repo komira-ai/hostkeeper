@@ -206,6 +206,7 @@ mojo_library(
         "tests/test_types_verdicts.mojo",
         "tests/test_types_write_record.mojo",
         "tests/test_unix_clock.mojo",
+        "tests/test_verdict_store.mojo",
         "tests/test_writers.mojo",
     ],
     visibility = ["PUBLIC"],

@@ -44,7 +44,8 @@ from hostkeeper_decide.testing import beat, desired, id, native, role, version
 
 from hostkeeper_coordinator_fleet.fleet_state import FleetState
 from hostkeeper_coordinator_fleet.halt import note
-from hostkeeper_coordinator_fleet.halt_heal import NoForces, OperatorForces, Seen, _later, held_in, heal_halts, lift_heal, paused
+from hostkeeper_coordinator_fleet.halt_heal import NoForces, OperatorForces, Seen, _later, held_in, heal_halts, lift_heal
+from hostkeeper_coordinator_fleet.self_heal import paused
 from hostkeeper_coordinator_fleet.testing_halts import (
     daemon_node,
     halting,

@@ -40,7 +40,6 @@ from hostkeeper_coordinator_store.backend import (
     default_reload,
     default_revive,
     default_stale,
-    default_take_landings,
 )
 from hostkeeper_coordinator_store.beat import HostBeat
 from hostkeeper_coordinator_store.commit import Commit, Landing
@@ -100,6 +99,10 @@ struct _Durable(Movable):
     """The health a test set (`Fake.set_health`); up otherwise."""
     var line_refusal: Optional[BackendError]
     """The error a commit that carries an audit line is refused with (`Fake.refuse_lines`)."""
+    var ops_refusal: Optional[BackendError]
+    """The error a commit that carries an operations state is refused with (`Fake.refuse_ops`)."""
+    var desired_refusal: Optional[BackendError]
+    """The error a commit that carries a desired state is refused with (`Fake.refuse_desired`)."""
     var begin_refusal: Optional[BackendError]
     """The error every begin fails with (`Fake.refuse_begin`)."""
     var read_refusal: Optional[BackendError]
@@ -115,6 +118,8 @@ struct _Durable(Movable):
     """The texts kept, one for each commit attempt."""
     var held: Optional[_HeldEdits]
     """What an edit that holds a transaction has read afresh (`Fake.hold_edits`)."""
+    var landings: List[Landing]
+    """The commits of unknown outcome a test has had the fake settle (`Fake.settle`), until `take_landings` hands them out."""
 
     def __init__(out self):
         self.mutex = SpinMutex()
@@ -130,6 +135,8 @@ struct _Durable(Movable):
         self.refusal = Optional[BackendError]()
         self.health = Optional[Health]()
         self.line_refusal = Optional[BackendError]()
+        self.ops_refusal = Optional[BackendError]()
+        self.desired_refusal = Optional[BackendError]()
         self.begin_refusal = Optional[BackendError]()
         self.read_refusal = Optional[BackendError]()
         self.claims = 0
@@ -137,6 +144,7 @@ struct _Durable(Movable):
         self.watching = Optional[String]()
         self.watched = List[String]()
         self.held = Optional[_HeldEdits]()
+        self.landings = List[Landing]()
 
 
 def _text_at(path: String) -> String:
@@ -159,6 +167,14 @@ def _commit_in(durable: ArcPointer[_Durable], change: Commit) raises BackendErro
         raise why^
     if durable[].line_refusal and len(change.audit) > 0:
         var why = durable[].line_refusal.value().copy()
+        durable[].mutex.unlock()
+        raise why^
+    if durable[].ops_refusal and change.ops:
+        var why = durable[].ops_refusal.value().copy()
+        durable[].mutex.unlock()
+        raise why^
+    if durable[].desired_refusal and change.desired:
+        var why = durable[].desired_refusal.value().copy()
         durable[].mutex.unlock()
         raise why^
     if change.desired:
@@ -245,6 +261,20 @@ struct Fake(Backend, Copyable):
         self._durable[].line_refusal = Optional[BackendError](why^)
         self._durable[].mutex.unlock()
 
+    def refuse_ops(self, var why: BackendError):
+        """From now on, a commit that carries an operations state is refused with `why`, and nothing of it is kept; a commit
+        with none is taken (an ops store that cannot be written while the desired state can)."""
+        self._durable[].mutex.lock()
+        self._durable[].ops_refusal = Optional[BackendError](why^)
+        self._durable[].mutex.unlock()
+
+    def refuse_desired(self, var why: BackendError):
+        """From now on, a commit that carries a desired state is refused with `why`, and nothing of it is kept; a commit with
+        none is taken (a desired state that cannot be written while the operations state can)."""
+        self._durable[].mutex.lock()
+        self._durable[].desired_refusal = Optional[BackendError](why^)
+        self._durable[].mutex.unlock()
+
     def refuse_begin(self, var why: BackendError):
         """From now on, `begin` raises `why`; commits are unaffected."""
         self._durable[].mutex.lock()
@@ -284,6 +314,8 @@ struct Fake(Backend, Copyable):
         self._durable[].mutex.lock()
         self._durable[].refusal = Optional[BackendError]()
         self._durable[].line_refusal = Optional[BackendError]()
+        self._durable[].ops_refusal = Optional[BackendError]()
+        self._durable[].desired_refusal = Optional[BackendError]()
         self._durable[].begin_refusal = Optional[BackendError]()
         self._durable[].read_refusal = Optional[BackendError]()
         self._durable[].claims = 0
@@ -454,6 +486,12 @@ struct Fake(Backend, Copyable):
         self._durable[].mutex.unlock()
         return keeps
 
+    def settle(self, var landing: Landing):
+        """Has the fake settle a commit of unknown outcome as `landing` says: the next `take_landings` hands it out."""
+        self._durable[].mutex.lock()
+        self._durable[].landings.append(landing^)
+        self._durable[].mutex.unlock()
+
     def health(self) -> Health:
         self._durable[].mutex.lock()
         var set = self._durable[].health.copy()
@@ -466,7 +504,11 @@ struct Fake(Backend, Copyable):
         default_revive()
 
     def take_landings(self) -> List[Landing]:
-        return default_take_landings()
+        self._durable[].mutex.lock()
+        var out = self._durable[].landings.copy()
+        self._durable[].landings = List[Landing]()
+        self._durable[].mutex.unlock()
+        return out^
 
     def epoch(self) -> Optional[UInt64]:
         return default_epoch()

@@ -31,5 +31,33 @@ defines it (`from hostkeeper_coordinator_fleet.caller import Caller`).
   entering the stages it may enter by itself), `desired_groups` (`group_desired`, `of_def`: the desired state of a package in
   a host group), `clear_record` (the queue of `clear_record` orders and their verdicts) and `clear_record_call`
   (`Hosts.ClearRecord`).
+- Forces: `force_call` (`force`: `Releases.Force` of a service of the rollout file), `group_force` (`force_in_groups`, `split`:
+  the same for the packages of host groups, over a `GroupReach` the groups package implements), `force_targets` (`targets_of`,
+  `ForceRefused`: the targets of a request and the refusals), `force_plan` (`plan`, `settled_at`: whom a force orders),
+  `force_apply` (`Forcing`: the marks and entries a force writes), `force_end` (`end`, `end_by_ci`: a set of another version
+  ends a force), `force_release` (`recorded`, `KeptMarks`, `KeptVersions`: the release a force records and the versions the
+  registry keeps), `force_rollback` (`below_running`, `rolls_back`), `picks_release` (`pick_release_of`: a kept release as the
+  pick reads it), `self_heal` (`paused`), `auto_queue` (`AutoQueue`, `Kind`: the forces the coordinator orders by itself),
+  `auto_force` (`take_order_verdicts`), `restart_tracker` (`RestartTracker`, `Due`) and `readiness_restart`
+  (`readiness_restarts`: the restart of a service that does not answer).
+- Assignment, orders and picks: `assignment` (`apply`, `set_min_version`, `roles_of`, `assigned`: which hosts and roles a service
+  is assigned to), `group_uninstall` (`order_uninstalls`, `cancel_uninstalls`, `listed_by`: the uninstalls a host group's
+  change orders), `releases` (`checked`, `release_of`, `audit_reason`: the release a version is set with), `macos_resolve`
+  (`sources_of`, `resolve`, `resolved`: where a Mac finds a `.pkg` named by repository and version), `picks_release`
+  (`pick_release_resolved`: a release as the pick reads it once those are resolved), `order_terms` (`terms`, `typed`: the id,
+  the try and the package of an update), `orders` (`Order`, `next`, `force_for`, `force_orders`, `hooked`, `forced`: the typed
+  orders a host is sent) and `agent_service` (`own_beat`: an agent that is itself a service).
+- The coordinator: `core` (`Core`: the fleet's state behind its lock, the stores, the services, the clock and the dropped-fact
+  counts; the builders), `core_read` (the convergence of a service or of a package in the host groups, as the calls read it),
+  `heartbeat` (`heartbeat`, `heartbeat_with_orders`, `answer`, `reply_to`: a heartbeat noted and answered), `heartbeat_fold`
+  (the node a heartbeat makes and its fold into the fleet), `heartbeat_decision` (the decision a heartbeat is decided in
+  over a shared store, and the rows it takes in), `gate_order` (the rollout gate's order and the priority the services are decided
+  in), `verdict_acks` (the verdicts an agent that asks is acknowledged), `host_cert` (what a heartbeat says of the host's
+  certificate, clock and trusted root), `seams` (`Seams`, `NoSeams`: what a heartbeat asks of enrollment, the host groups, the
+  move and the maintenance turns, which later steps build), `wait` and `waits` (`Releases.WaitConverged`: the slots, the read,
+  and the loop over a `Parker`).
 - Time and tests: `clock` (the monotonic and wall clocks the coordinator reads, and the manual one a test drives),
-  `testing` and `testing_halts` (the builders the tests share).
+  `testing`, `testing_calls`, `testing_halts`, `testing_forces`, `testing_groups` and `testing_releases` (the builders the tests
+  share, among them the rig: a `Core` over a fake backend on the manual clock; `testing_calls` holds what the tests that answer
+  heartbeats use: the operator's calls made over the rig's stores, a host that heartbeats every 15 seconds, the legacy service
+  over a definition, and the holds, labels and clears an operator makes).

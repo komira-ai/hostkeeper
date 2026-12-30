@@ -34,7 +34,7 @@ from hostkeeper_coordinator_store.desired_edit import DesiredCell, Staged
 from hostkeeper_coordinator_store.edit import Edit, Part, Scope
 from hostkeeper_coordinator_store.errors import StoreError
 from hostkeeper_coordinator_store.errors_backend import BackendError
-from hostkeeper_coordinator_store.host_groups import GroupName
+from hostkeeper_coordinator_store.host_groups import GroupDesired, GroupName
 from hostkeeper_coordinator_store.ordered import OrderedMap, key_less
 from hostkeeper_coordinator_store.registry import Digest, Keep, Registry, Release
 from hostkeeper_coordinator_store.releases import Release as Kept, record_release
@@ -305,6 +305,71 @@ struct DesiredStore[B: Backend](Movable):
         no edit is begun, and nothing is committed."""
         var digests = self._digests_of(desired)
         return self._staged(service, desired^, digests^, Optional[Kept](), Optional[WriteId](), keep, True)
+
+    def stage_group_set[
+        K: Keep
+    ](
+        self,
+        groups: List[GroupName],
+        package: String,
+        desired: Desired,
+        var release: Optional[Kept],
+        keep: K,
+        ask: WriteAsk,
+    ) raises WriteError -> Staged[Self.B]:
+        """The desired version of `package` in each of `groups`, set to `desired`'s, staged under the writers' lock with the
+        operations state's change (a force of a host group's package, `stage_group_set` of desired_groups.rs): each group's
+        generation is raised (1 for a group with none), the version it replaces is kept (the one it had when that is
+        another, else the one it had replaced), and the write id is the ask's; `release` and the digest of `desired` are
+        recorded as the registry records them, `keep` keeping the versions it names past the cap. Nothing is committed.
+        Raises `WriteError.CONFLICT` when the write names a generation, and it is not that of a group's desired version of
+        the package (0 before the first write): nothing is staged and the lock is let go."""
+        var staged = self._staging_with_ops()
+        for i in range(len(staged.after.host_groups.groups)):
+            var name = staged.after.host_groups.groups.key_at(i)
+            var listed = False
+            for j in range(len(groups)):
+                if groups[j].as_str() == name:
+                    listed = True
+            if not listed:
+                continue
+            var group = staged.after.host_groups.groups.value_at(i)
+            var old = group.desired.get(package)
+            var seen = UInt64(0)
+            if old:
+                seen = old.value().generation
+            try:
+                ask.admits(seen)
+            except why:
+                staged^.abandon()
+                raise why^
+            var replaced = Optional[Version]()
+            var generation = UInt64(1)
+            if old:
+                replaced = old.value().replaced_version.copy()
+                if old.value().version != desired.version:
+                    replaced = Optional[Version](old.value().version.copy())
+                generation = old.value().generation
+                if generation != UInt64.MAX:
+                    generation += 1
+            var write_id = Optional[String]()
+            if ask.write_id:
+                write_id = Optional[String](ask.write_id.value().as_str())
+            _ = group.desired.insert(package, GroupDesired(desired.version.copy(), generation, write_id^, replaced^))
+            _ = staged.after.host_groups.groups.insert(name, group^)
+        if release:
+            var book = staged.after.releases.get(package)
+            var made = OrderedMap[Kept]()
+            if book:
+                made = book.take()
+            record_release(made, desired.version, release.take(), keep)
+            _ = staged.after.releases.insert(package, made^)
+        var wanted = desired.release()
+        if wanted:
+            var registry = staged.after.digests_of(package)
+            registry.record(desired.version, wanted.take(), keep)
+            _ = staged.after.digests.insert(package, registry^)
+        return staged^
 
     def set_group_version(self, name: GroupName, package: String, version: Version) raises StoreError -> Recorded:
         """Sets the desired version of `package` in the group `name` to `version`, as a rollback does (`set_group_version`

@@ -15,10 +15,10 @@
 # aside is heard, which the next order numbers past. `release_if_final` also forgets what the state keeps of the host, and
 # drops its orders in the rows of a shared store.
 #
-# Not here, each a later step's: the readiness restarts, the forces the coordinator
-# orders by itself, the remote-login-probe and full-disk-access reports (the generations of the facts are `facts`, kept in
-# facts_state.mojo), and the reads of the skew of a node's clock
-# (`note_node` here is the pure fleet's: the decision's `Node` has no `sent_unix`).
+# Not here, each a later step's: the remote-login-probe and full-disk-access reports (the generations of the facts are `facts`, kept in
+# facts_state.mojo). What a node says of its certificate and clock, and the count of its skewed beats, are `certs`
+# (host_cert.mojo): `note_node` here is the pure fleet's, whose `Node` has no `sent_unix`, and `note_cert` is the rest of the
+# Rust `note_node`.
 #
 # Differences from the Rust:
 # - the maps are `SMap`s keyed by `pair_key(host id, service)`; times are whole seconds;
@@ -39,8 +39,11 @@ from hostkeeper_decide.host import Node
 from hostkeeper_decide.ordered import SMap, pair_first, pair_key, pair_second
 from hostkeeper_decide.settings import DeferBackoff, clears_by_itself
 
+from hostkeeper_coordinator_fleet.auto_queue import AutoQueue
 from hostkeeper_coordinator_fleet.clear_record import ClearQueue
 from hostkeeper_coordinator_fleet.facts_state import Reported
+from hostkeeper_coordinator_fleet.host_cert import CLOCK_SKEW_AFTER, HostCert, TrustedRootSaid, is_skewed
+from hostkeeper_coordinator_fleet.restart_tracker import RestartTracker
 from hostkeeper_coordinator_fleet.retries import (
     Aside,
     Failing,
@@ -98,10 +101,18 @@ struct FleetState(Copyable, Movable):
     sent once, at the host's next heartbeat."""
     var clear_records: ClearQueue
     """The `clear_record` orders an operator queued and the verdicts of those sent (clear_record.mojo)."""
+    var restarts: RestartTracker
+    """The readiness restarts: windows and counts (restart_tracker.mojo)."""
+    var autos: AutoQueue
+    """The forces the coordinator orders by itself that wait to be sent (auto_queue.mojo)."""
     var canaries: SMap[String]
     """The canaries that failed a release, by `pair_key(service, version)`, with the node id: kept in memory only."""
     var facts: Reported
     """The facts generations daemons reported over gRPC (facts_state.mojo)."""
+    var certs: SMap[HostCert]
+    """What each host's last heartbeat said of its certificate, its clock and its trusted root (host_cert.mojo)."""
+    var skew_after: Int
+    """How far, in seconds, a heartbeat's clock may be from the coordinator's before it counts as skewed."""
 
     def __init__(out self, started: Int, quiet: Int):
         """A fleet state that knows no host, for a coordinator that started at `started` and orders nothing for `quiet`
@@ -112,10 +123,26 @@ struct FleetState(Copyable, Movable):
         self.shared = Shared()
         self.aborts = SMap[String]()
         self.clear_records = ClearQueue()
+        self.restarts = RestartTracker()
+        self.autos = AutoQueue()
         self.canaries = SMap[String]()
         self.facts = Reported()
+        self.certs = SMap[HostCert]()
+        self.skew_after = CLOCK_SKEW_AFTER
 
     # ---- the heartbeat -----------------------------------------------------------------
+
+    def note_cert(mut self, id: HostId, beat: Heartbeat, var root: TrustedRootSaid, unix_now: UInt64):
+        """Keeps what `beat` of the host `id`, heard when the wall clock read `unix_now`, said of its certificate, its clock
+        and its trusted root. The host's count of skewed heartbeats is what it had before, plus one when the heartbeat's
+        `sent_unix` is further than the skew bound from `unix_now`, either way; a heartbeat that says no time is not counted."""
+        var before = UInt64(0)
+        var known = self.certs.get(id.as_str())
+        if known:
+            before = known.value().skewed_beats
+        if is_skewed(beat.sent_unix, unix_now, self.skew_after):
+            before += 1
+        self.certs.put(id.as_str(), HostCert(beat, root^, before))
 
     def record_in(mut self, service: String, id: HostId, role: RoleName, var beat: Heartbeat, now: Int):
         """Records the heartbeat `beat` of the host `id` for `service`, counted, at `now`."""
@@ -167,6 +194,7 @@ struct FleetState(Copyable, Movable):
             return False
         self.drop_orders(given, now)
         self.retries.forget_host(id)
+        _ = self.certs.remove(id.as_str())
         return True
 
     # ---- the rows of a shared store -------------------------------------------------------

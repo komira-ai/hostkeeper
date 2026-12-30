@@ -41,7 +41,9 @@ from hostkeeper_coordinator_store.audit import AuditBy, AuditEntry, AuditLine, L
 from hostkeeper_coordinator_store.audit_actions import AuditOnly
 from hostkeeper_coordinator_store.backend import Backend, Health, Loaded, LoggedVisitor
 from hostkeeper_coordinator_store.commit import Commit, Pair
-from hostkeeper_coordinator_store.decision import StageClaim
+from hostkeeper_coordinator_store.beat import HostBeat
+from hostkeeper_coordinator_store.commit import Landing
+from hostkeeper_coordinator_store.decision import Opened, StageClaim
 from hostkeeper_coordinator_store.desired import Held as DesiredHeld
 from hostkeeper_coordinator_store.desired_edit import Staged
 from hostkeeper_coordinator_store.edit import Edit, Facts, Part, Scope
@@ -744,6 +746,28 @@ struct OpsStore[B: Backend](Movable):
         self._cell[].lines = List[AuditLine]()
         self._cell[].mutex.unlock()
         unmark(self._cell, self._marker)
+
+    # ---- the backend's own calls the heartbeat makes -----------------------------------------------
+
+    def keep_beat(self, beat: HostBeat):
+        """Keeps a host's heartbeat in the fleet's rows, as the backend does (a no-op for a store one process owns)."""
+        self._backend[].keep_beat(beat)
+
+    def decide(self) raises BackendError -> Opened[Self.B.Deciding]:
+        """Opens the decision of a heartbeat, as the backend does."""
+        return self._backend[].decide()
+
+    def stale(self) -> List[Part]:
+        """The parts whose rows another coordinator changed since this one's copy was read."""
+        return self._backend[].stale()
+
+    def revive(self):
+        """Asks the backend to make a lost link again."""
+        self._backend[].revive()
+
+    def take_landings(self) -> List[Landing]:
+        """The commits of unknown outcome the backend has settled since the last call."""
+        return self._backend[].take_landings()
 
 
 def _load[B: Backend](backend: B) raises OpsError -> Loaded:

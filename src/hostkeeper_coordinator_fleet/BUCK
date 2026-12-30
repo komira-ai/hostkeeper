@@ -1,13 +1,16 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
-# The base of the coordinator's fleet (docs/design/mojo-hostkeeper.md, step H9): the port of the leaf modules of
-# crates/hostkeeper-coordinator that the fleet and its operator calls stand on (README.md lists the modules): the caller and
-# its refusals, the verdicts, the failed reports set aside and the orders named, the fleet as a cache of the fleet's rows,
-# the features, the records of the store as the decision reads them, and `Hosts.Retry`; and the fleet's views (step 4 of the
-# fleet): the convergence of a service and of the host groups, the membership, the picks counts, the silent updates, the facts
-# the hosts reported and what each host runs; and its halts and rollbacks (step 5 of the fleet, the Halts row): the holds and
-# the halts, their healing, the reconcile of the rollbacks and the last good version, the `clear_record` call and the halt
-# of a host group's packages.
+# The coordinator's fleet (docs/design/mojo-hostkeeper.md, step H9): the port of crates/hostkeeper-coordinator's fleet
+# (README.md lists the modules): the caller and its refusals, the verdicts, the failed reports set aside and the orders named,
+# the fleet as a cache of the fleet's rows, the features, the records of the store as the decision reads them, and
+# `Hosts.Retry`; the fleet's views (the convergence of a service and of the host groups, the membership, the picks counts, the
+# silent updates, the facts the hosts reported and what each host runs); its halts and rollbacks (the holds and the halts, their
+# healing, the reconcile of the rollbacks and the last good version, the `clear_record` call and the halt of a host group's
+# packages); its forces (`Releases.Force` of a service and of the packages of host groups, the plan of whom it orders, the marks
+# it writes and its end, and the forces the coordinator orders by itself: the readiness restart and the queue of the repair
+# forces, with their verdicts); its assignments and orders (the assignment of a service to hosts and roles, the uninstall
+# orders, the releases it keeps, where a Mac finds a `.pkg` by version, the terms and the typed orders a host is sent next and
+# the agent that is itself a service); and the coordinator that answers heartbeats with them (`Core`, the heartbeat).
 #
 # `buck2 build //src/hostkeeper_coordinator_fleet:hostkeeper_coordinator_fleet` runs every test of `test_srcs` and the
 # examples of README.md, and makes the package only once they all pass.
@@ -75,40 +78,85 @@ mojo_library(
     ],
     test_srcs = [
         "tests/test_acks.mojo",
+        "tests/test_agent_service.mojo",
+        "tests/test_agent_service_rig.mojo",
+        "tests/test_assignment.mojo",
+        "tests/test_auto_force.mojo",
         "tests/test_bridge.mojo",
         "tests/test_caller.mojo",
         "tests/test_clear_record.mojo",
+        "tests/test_clear_record_rig.mojo",
+        "tests/test_clear_record_verdict_rig.mojo",
         "tests/test_clock.mojo",
         "tests/test_converge.mojo",
         "tests/test_converge_repair.mojo",
         "tests/test_converge_types.mojo",
+        "tests/test_core.mojo",
+        "tests/test_core_groups.mojo",
         "tests/test_desired_groups.mojo",
         "tests/test_facts_state.mojo",
         "tests/test_failure_runs.mojo",
         "tests/test_features.mojo",
         "tests/test_fleet_state.mojo",
+        "tests/test_force_apply.mojo",
+        "tests/test_force_call.mojo",
+        "tests/test_force_plan.mojo",
+        "tests/test_force_release.mojo",
+        "tests/test_force_rig.mojo",
+        "tests/test_force_rollback.mojo",
+        "tests/test_force_rollback_rig.mojo",
+        "tests/test_force_targets.mojo",
+        "tests/test_gate_order.mojo",
         "tests/test_group_converge.mojo",
+        "tests/test_group_force.mojo",
         "tests/test_group_halt.mojo",
+        "tests/test_group_uninstall.mojo",
         "tests/test_halt.mojo",
+        "tests/test_halt_absent.mojo",
         "tests/test_halt_clear.mojo",
         "tests/test_halt_edges.mojo",
         "tests/test_halt_heal.mojo",
+        "tests/test_halt_heal_rig.mojo",
+        "tests/test_halt_membership.mojo",
+        "tests/test_halt_race_rig.mojo",
+        "tests/test_heartbeat.mojo",
+        "tests/test_heartbeat_edges.mojo",
+        "tests/test_host_cert.mojo",
         "tests/test_intents.mojo",
+        "tests/test_macos_resolve.mojo",
         "tests/test_membership.mojo",
+        "tests/test_order_terms.mojo",
+        "tests/test_order_terms_rig.mojo",
+        "tests/test_orders.mojo",
         "tests/test_pick_counts.mojo",
+        "tests/test_picks_release.mojo",
+        "tests/test_picks_rig.mojo",
+        "tests/test_readiness_restart.mojo",
+        "tests/test_readiness_restart_cap.mojo",
+        "tests/test_readiness_restart_never.mojo",
+        "tests/test_readiness_restart_reasons.mojo",
+        "tests/test_readiness_restart_rig.mojo",
+        "tests/test_readiness_tracker.mojo",
         "tests/test_reconcile.mojo",
         "tests/test_reconcile_edges.mojo",
         "tests/test_release_beat.mojo",
+        "tests/test_releases.mojo",
         "tests/test_retries.mojo",
         "tests/test_retry.mojo",
         "tests/test_rollback.mojo",
         "tests/test_rollback_membership.mojo",
         "tests/test_rollback_override.mojo",
+        "tests/test_rollback_override_rig.mojo",
+        "tests/test_rollback_rig.mojo",
         "tests/test_rollouts_advance.mojo",
         "tests/test_running.mojo",
+        "tests/test_seams.mojo",
+        "tests/test_self_heal.mojo",
         "tests/test_shared.mojo",
         "tests/test_silent.mojo",
+        "tests/test_verdict_acks.mojo",
         "tests/test_verdicts.mojo",
+        "tests/test_wait.mojo",
     ],
     visibility = ["PUBLIC"],
 )

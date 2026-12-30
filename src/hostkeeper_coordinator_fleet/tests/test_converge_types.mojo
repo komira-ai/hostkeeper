@@ -79,5 +79,15 @@ def test_counts_compare_by_every_field() raises:
     assert_equal(String(HostCounts(1, 2, 3, 4, 5)), "1 missing, 2 absent, 3 excluded, 4 unmanaged, 5 deferred")
 
 
+# Proves: a role's counts are written as the answer writes them: the role, then the hosts at the desired version, updating, failed and
+# down.
+# Catches: a count written under another's name.
+def test_a_role_count_is_written_as_the_answer_writes_it() raises:
+    """A role count is written as the answer writes it."""
+    assert_equal(
+        String(RoleCounts(String("daemon"), 1, 2, 3, 4)), "daemon: 1 at desired, 2 updating, 3 failed, 4 down"
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

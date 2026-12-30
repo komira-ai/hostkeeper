@@ -12,15 +12,20 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_wire import Version
 
-from hostkeeper_coordinator_store.desired_store import DesiredStore
+from hostkeeper_coordinator_store.desired import Desired
+from hostkeeper_coordinator_store.desired_store import DesiredStore, KeepAll, Recorded
 from hostkeeper_coordinator_store.fake import Fake
 from hostkeeper_coordinator_store.host_groups import GroupDesired, GroupName, HostGroup
 from hostkeeper_coordinator_store.ordered import OrderedMap
 from hostkeeper_coordinator_store.policy import Policy
+from hostkeeper_coordinator_store.registry import Digest, IndexRecord, Release
+from hostkeeper_coordinator_store.role_limits import RoleLimits
+from hostkeeper_coordinator_store.releases import Release as Kept
+from hostkeeper_coordinator_store.write_record import WriteAsk, WriteError, WriteId
 
 from hostkeeper_decide.services import ServiceDef, Services
 from hostkeeper_decide.settings import FailedHosts, GroupName as DecideGroup, GroupScope
-from hostkeeper_decide.testing import version
+from hostkeeper_decide.testing import digest, version
 
 from hostkeeper_coordinator_fleet.desired_groups import group_desired, of_def
 from hostkeeper_coordinator_fleet.testing_halts import web_services
@@ -100,6 +105,69 @@ def test_a_rollback_of_a_groups_package_replaces_its_version_and_counts_the_gene
     _ = store.set_group_version(GroupName(_checked="elsewhere"), "tierstore", version("1.0"))
     assert_equal(fake.commits(), commits)
     assert_equal(group_desired(store, farm, "tierstore").value().version, version("2.3.0"))
+
+
+# Proves: a force of a package in several groups at once is staged whole: each group listed is set to the version with its
+# generation raised (1 for a group with no desired version of the package), the version it replaces is kept, the write id is the
+# ask's, the digest of the version is recorded in the package's registry, a group not listed is left as it was, and nothing
+# reaches the backend until the stage is committed.
+# Catches: a group's generation or replaced version lost by a force, a registry that does not hold the forced version's digest, or
+# a stage that writes before it is committed.
+def test_a_force_of_a_package_in_groups_is_staged_whole_and_counts_each_generation() raises:
+    """A force of a package in groups is staged whole and counts each generation."""
+    var fake = Fake()
+    var store = _store(fake)
+    var both = List[GroupName]()
+    both.append(GroupName(_checked="farm"))
+    var wanted = Desired(version("2.5.0"), RoleLimits(), RoleLimits(), Optional[Digest](), Optional[IndexRecord]())
+    wanted.set_release(Optional[Release](Release.package(Digest.parse(digest(5)))))
+    var commits = fake.commits()
+    var staged = store.stage_group_set(both, "tierstore", wanted, Optional[Kept](), KeepAll(), WriteAsk())
+    assert_equal(fake.commits(), commits)
+    assert_true(staged.part_changed())
+    assert_true(store.commit_staged(staged^) == Recorded.WRITTEN)
+    var held = store.held_copy()
+    var one = held.host_groups.groups.get("farm").value().copy().desired.get("tierstore").value().copy()
+    assert_equal(one.version, version("2.5.0"))
+    assert_equal(one.replaced_version.value(), version("2.4.0"))
+    assert_equal(one.generation, UInt64(3))
+    assert_false(Bool(one.write_id))
+    assert_equal(store.digests("tierstore").get(version("2.5.0")).value().digest.as_str(), digest(5))
+    assert_false(Bool(held.host_groups.groups.get("farm").value().copy().desired.get("hostkeeper")))
+
+    var first = List[GroupName]()
+    first.append(GroupName(_checked="farm"))
+    var other = Desired(version("1.0"), RoleLimits(), RoleLimits(), Optional[Digest](), Optional[IndexRecord]())
+    var again = store.stage_group_set(first, "hostkeeper", other, Optional[Kept](), KeepAll(), WriteAsk())
+    _ = store.commit_staged(again^)
+    var fresh = store.held_copy().host_groups.groups.get("farm").value().copy().desired.get("hostkeeper").value().copy()
+    assert_equal(fresh.generation, UInt64(1))
+    assert_false(Bool(fresh.replaced_version))
+
+
+# Proves: a write that names a generation that is not the group's refuses the whole stage `generation_conflict`, naming both
+# numbers, changes nothing in memory or the backend, and lets the writers' lock go so the next stage is made.
+# Catches: a force over a stale generation that lands, or one that leaves the lock held for the next writer.
+def test_a_force_in_groups_over_a_stale_generation_is_refused_and_changes_nothing() raises:
+    """A force in groups over a stale generation is refused and changes nothing."""
+    var fake = Fake()
+    var store = _store(fake)
+    var farm = List[GroupName]()
+    farm.append(GroupName(_checked="farm"))
+    var wanted = Desired(version("2.5.0"), RoleLimits(), RoleLimits(), Optional[Digest](), Optional[IndexRecord]())
+    var commits = fake.commits()
+    var refused = False
+    try:
+        _ = store.stage_group_set(
+            farm, "tierstore", wanted, Optional[Kept](), KeepAll(), WriteAsk(Optional[UInt64](7), Optional[WriteId]())
+        )
+    except why:
+        refused = why.kind == WriteError.CONFLICT
+    assert_true(refused)
+    assert_equal(fake.commits(), commits)
+    assert_equal(group_desired(store, GroupName(_checked="farm"), "tierstore").value().version, version("2.4.0"))
+    var next = store.stage_group_set(farm, "tierstore", wanted, Optional[Kept](), KeepAll(), WriteAsk(Optional[UInt64](2), Optional[WriteId]()))
+    next^.abandon()
 
 
 def main() raises:

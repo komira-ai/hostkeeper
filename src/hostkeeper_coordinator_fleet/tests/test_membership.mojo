@@ -24,7 +24,8 @@
 #     `selector_new_refuses_with_a_typed_error_that_prints_the_old_text` (test_selector_settings.mojo, test_services.mojo).
 #
 # The other tests are new behaviour tests of what the Rust tests reach through `status`: the placement of a node by every rule,
-# the standing of each, `account`, what `members` shows, the hosts in repair that have not reported, the picks and the halt on
+# the standing of each, `account`, what `members` shows, how a place and a member are written, the hosts in repair that have not
+# reported, the picks and the halt on
 # `convergence_of`.
 # =============================================================================
 
@@ -599,6 +600,25 @@ def test_the_convergence_names_the_hosts_in_repair_the_picks_and_the_halt() rais
     assert_equal(halted.halt.value().node_id, "d0")
     assert_equal(halted.halt.value().check, "disk")
     assert_equal(len(halted.roles), len(c.roles))
+
+
+# Proves: each place a node can stand is written as the answer writes it, in snake case, and a member that is not counted is
+# written as its node, role and place; two members are the same when the node, role, place and reason are.
+# Catches: a place written under another's name, and members told apart by a field the answer does not show.
+def test_a_place_and_a_member_are_written_as_the_answer_writes_them() raises:
+    """A place and a member are written as the answer writes them."""
+    assert_equal(Membership.EXCLUDED.as_str(), "excluded")
+    assert_equal(Membership.NOT_SELECTED.as_str(), "not_selected")
+    assert_equal(Membership.DOWN.as_str(), "down")
+    assert_equal(Membership.ABSENT.as_str(), "absent")
+    assert_equal(Membership.PRESENT.as_str(), "present")
+    assert_equal(Membership.MISSING.as_str(), "missing")
+    assert_equal(Membership.UNMANAGED.as_str(), "unmanaged")
+    var down = Member(String("d1"), String("daemon"), Membership.DOWN, Optional[String]())
+    assert_equal(String(down), "d1 daemon down")
+    assert_true(down == Member(String("d1"), String("daemon"), Membership.DOWN, Optional[String]()))
+    assert_true(down != Member(String("d1"), String("daemon"), Membership.ABSENT, Optional[String]()))
+    assert_true(Membership.DOWN != Membership.PRESENT)
 
 
 def main() raises:
