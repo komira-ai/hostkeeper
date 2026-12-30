@@ -68,6 +68,7 @@ mojo_library(
         "//src/hostkeeper_config:hostkeeper_config",
         "//src/hostkeeper_daemon:hostkeeper_daemon",
         "//src/hostkeeper_daemon_health:hostkeeper_daemon_health",
+        "//src/hostkeeper_daemon_maintenance:hostkeeper_daemon_maintenance",
         "//src/hostkeeper_install:hostkeeper_install",
         "//src/hostkeeper_observe:hostkeeper_observe",
         "//src/hostkeeper_openrc:hostkeeper_openrc",

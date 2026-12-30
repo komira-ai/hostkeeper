@@ -17,7 +17,7 @@
 # =============================================================================
 
 from hostkeeper_daemon.alerts import Log
-from hostkeeper_daemon.tool_runner import ToolOutput, ToolRunner, exit_failure, run_ok_named, run_tool
+from hostkeeper_daemon_maintenance.tool_runner import ToolOutput, ToolRunner, exit_failure, run_ok_named, run_tool
 
 from hostkeeper_daemon_ssh.login_account import Account, group_members
 from hostkeeper_daemon_ssh.mac_tools import ACCESS_SSH_GROUP, DSCL, DSEDITGROUP, LAUNCHCTL, SSHD_PLIST, SSHD_SERVICE

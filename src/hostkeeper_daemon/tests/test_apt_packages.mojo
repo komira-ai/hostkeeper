@@ -28,7 +28,7 @@ from runtime_paths import test_tmpdir
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_daemon.apt_packages import DPKG_QUERY, AptPackages, FileCheck, apt_at_host
-from hostkeeper_daemon.tool_runner import FakeToolRunner, ToolCall, ToolFailure, ToolOutput, ToolRunner
+from hostkeeper_daemon_maintenance.tool_runner import FakeToolRunner, ToolCall, ToolFailure, ToolOutput, ToolRunner
 from hostkeeper_install.lock import InstallerLock
 from hostkeeper_steps._sys import join, lstat
 from hostkeeper_steps.fakes import scratch

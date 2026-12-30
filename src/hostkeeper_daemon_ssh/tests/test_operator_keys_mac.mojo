@@ -18,7 +18,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_daemon.alerts import AlertSink
 from hostkeeper_daemon.platform import PlatformKind
-from hostkeeper_daemon.tool_runner import ToolOutput
+from hostkeeper_daemon_maintenance.tool_runner import ToolOutput
 from hostkeeper_steps._sys import read_text
 from hostkeeper_steps.fakes import Notes
 from hostkeeper_wire.operator_keys import digest

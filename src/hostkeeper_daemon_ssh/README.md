@@ -78,7 +78,7 @@ Each module's header lists its own differences. The ones a reader of the whole p
 - **The sinks take `mut self`.** The Rust sinks hold their state behind a `Mutex`; these hold it in plain fields, so there
   is no lock to poison.
 - **Ports are type parameters.** The Rust trait objects (`Box<dyn AccountSource>`, `Arc<dyn SshHost>`, `Box<dyn Launchctl>`,
-  `Arc<dyn Log>`) become generics. A tool is `hostkeeper_daemon.tool_runner.ToolRunner`, given its program with each run.
+  `Arc<dyn Log>`) become generics. A tool is `hostkeeper_daemon_maintenance.tool_runner.ToolRunner`, given its program with each run.
   `HostAccounts` stands in for the choice of account source by platform.
 - **Syncs are `fdatasync`.** komira has no file `fsync`, so a file and `.ssh` are synced with `fdatasync`.
 - **White space.** Words are split at ASCII white space, where Rust splits at Unicode white space. The two differ only for

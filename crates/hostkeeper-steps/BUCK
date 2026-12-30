@@ -27,5 +27,6 @@ cargo_package(
         "tests/fixtures/force",
         "tests/fixtures/hand-over",
         "tests/fixtures/kbf-v0.0.64",
+        "tests/fixtures/maintenance-record",
     ]
 ]

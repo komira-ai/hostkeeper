@@ -18,7 +18,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from hostkeeper_daemon.tool_runner import ToolFailure, ToolOutput
+from hostkeeper_daemon_maintenance.tool_runner import ToolFailure, ToolOutput
 
 from hostkeeper_daemon_ssh.login_account import AccountError, MacAdmin, dscl_value, group_members
 from hostkeeper_daemon_ssh.testing_tools import (

@@ -5,7 +5,7 @@
 # The port of crates/hostkeeper-daemon/src/login_account.rs: `Account`, `AccountError`, `AccountSource`, `LinuxRoot` (the root line
 # of a passwd file), `MacAdmin` (the one local administrator, found through `dscl`), and the readers of what `dscl -read` writes
 # (`dscl_value`, `is_hidden`, `group_members`). The tool-running helpers of that file (`run`, `run_ok`, `run_ok_named`,
-# `exit_failure`, `run_failure`) are those of `hostkeeper_daemon.tool_runner`, which `mac_ssh` and this module call.
+# `exit_failure`, `run_failure`) are those of `hostkeeper_daemon_maintenance.tool_runner`, which `mac_ssh` and this module call.
 #
 # Deviations from the Rust:
 #   * `AccountError` is a struct with a `kind` (`REFUSED`, `FAILED`) and a `reason`, the shape the other enums here have; it
@@ -22,7 +22,7 @@
 from hostkeeper_install._text import ascii_lower, lines, trim
 from hostkeeper_steps._sys import IoError, read_text
 
-from hostkeeper_daemon.tool_runner import ToolRunner, run_ok, run_ok_named
+from hostkeeper_daemon_maintenance.tool_runner import ToolRunner, run_ok, run_ok_named
 
 from hostkeeper_daemon_ssh.mac_tools import DSCL
 

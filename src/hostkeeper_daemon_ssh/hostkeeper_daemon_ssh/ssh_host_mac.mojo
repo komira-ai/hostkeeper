@@ -27,7 +27,7 @@
 
 from hostkeeper_daemon._sys import stat_follow
 from hostkeeper_daemon.alerts import Log
-from hostkeeper_daemon.tool_runner import ProcessToolRunner, ToolRunner, run_tool
+from hostkeeper_daemon_maintenance.tool_runner import ProcessToolRunner, ToolRunner, run_tool
 from hostkeeper_install._text import ascii_lower, lines, trim, utf8_lossy
 from hostkeeper_observe.command import MAX_STDOUT, ProcessRunner
 from hostkeeper_observe.ports import CommandRunner

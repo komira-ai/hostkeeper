@@ -18,7 +18,7 @@
 
 from std.testing import TestSuite, assert_equal
 
-from hostkeeper_daemon.tool_runner import ToolFailure, ToolOutput
+from hostkeeper_daemon_maintenance.tool_runner import ToolFailure, ToolOutput
 
 from hostkeeper_daemon_ssh.mac_ssh import MacSshError
 from hostkeeper_daemon_ssh.testing_tools import (

@@ -4,8 +4,9 @@
 #
 # The port of the `Launchctl` seam of crates/hostkeeper-launchd (the trait, `LaunchctlOutput`, `LaunchctlError`, the
 # process-backed runner and `FakeLaunchctl`) and of `run`, `run_ok`, `run_ok_named`, `exit_failure` and `run_failure` of
-# crates/hostkeeper-daemon/src/login_account.rs, which `apt_packages` calls here (and `identity_group`, step H18, and `ssh`, step
-# H23, will). The daemon runs a tool through `ToolRunner`; the program is an argument here where the Rust trait is made for one.
+# crates/hostkeeper-daemon/src/login_account.rs, which `apt_packages` calls from `hostkeeper_daemon` (and `identity_group`, step
+# H18, and `ssh`, step H23, will); the package sits below the daemon because every look, stage, upgrader and rebooter of step H22
+# runs tools. The daemon runs a tool through `ToolRunner`; the program is an argument here where the Rust trait is made for one.
 #
 # Deviations from the Rust:
 #   * `ToolRunner.run()` takes the program and the deadline (seconds) with the arguments; the Rust `Launchctl` holds the program and
@@ -13,7 +14,13 @@
 #   * `ProcessToolRunner` runs the child through komira's `supervisor.run_with_timeout`, with the environment of `child_env`
 #     (the daemon's less the variables the service manager sets for the daemon alone), not an empty one: komira reads an empty
 #     environment as "inherit". Standard input is at its end at once. A tool that exceeds its deadline is killed with its whole
-#     process group.
+#     process group. `ProcessToolRunner.in_c_locale()` is the runner every program of the maintenance package runs on (the
+#     Rust's empty environment cannot be passed): the same environment as `ProcessToolRunner()` with `LC_ALL=C` set (an inherited `LC_ALL` replaced) and
+#     `LANGUAGE` removed. This stands in for the Rust's empty environment, in which the parsers' English output was the only
+#     output a tool could give; komira reads an empty environment as "inherit", so an empty one cannot be passed. The apt
+#     install's four variables still ride on `/usr/bin/env`.
+#   * `ProcessToolRunner.run_capped` is new: `run` with the bound of each stream given, which refuses a standard output that
+#     reached the bound (the look's listing must not be parsed from half an output) where `run` returns the cut output.
 #   * `FakeToolRunner` is a handle (copies share one script): `then`/`then_failure` queue an answer used once, in order;
 #     `always`/`always_failure` give the answer of every call after the queue is used up; a call with no answer is a `Spawn`
 #     failure `the fake has no answer`. Rust's fake keys its answers by argument list; this one answers in order of the calls,
@@ -153,18 +160,58 @@ trait ToolRunner(Copyable, Deinitable, Movable):
 struct ProcessToolRunner(ToolRunner, Copyable, Movable):
     """Runs a program as a child process, its standard output and standard error each kept to `OUTPUT_MAX` bytes."""
 
+    var _c_locale: Bool
+    """True for the runner of `in_c_locale()`."""
+    var _parent: Optional[List[String]]
+    """The `KEY=VALUE` entries a child starts from when given; none means the daemon's own environment."""
+
     def __init__(out self):
-        pass
+        self._c_locale = False
+        self._parent = None
+
+    @staticmethod
+    def with_environment(var parent: List[String], c_locale: Bool = False) -> Self:
+        """A runner whose children start from the `KEY=VALUE` entries `parent` and not from the daemon's own environment;
+        `c_locale` as for `in_c_locale()`."""
+        var runner = Self()
+        runner._c_locale = c_locale
+        runner._parent = Optional[List[String]](parent^)
+        return runner^
+
+    @staticmethod
+    def in_c_locale() -> Self:
+        """The runner of every program of the maintenance package: the daemon's environment less the manager's, with `LC_ALL=C`
+        and no `LANGUAGE`, so a tool writes the English text the parsers read."""
+        var runner = Self()
+        runner._c_locale = True
+        return runner^
 
     def run(self, program: String, args: List[String], deadline_secs: UInt64) raises ToolFailure -> ToolOutput:
+        return self._run_with(program, args, deadline_secs, OUTPUT_MAX, False)
+
+    def run_capped(
+        self, program: String, args: List[String], deadline_secs: UInt64, output_max: Int
+    ) raises ToolFailure -> ToolOutput:
+        """`run` with `output_max` the bound of each stream; a standard output that reached the bound is the spawn failure
+        `the output was longer than <output_max> bytes`, not a cut output."""
+        return self._run_with(program, args, deadline_secs, output_max, True)
+
+    def _run_with(
+        self, program: String, args: List[String], deadline_secs: UInt64, output_max: Int, refuse_full: Bool
+    ) raises ToolFailure -> ToolOutput:
         var spec = ChildSpec(program)
         for i in range(len(args)):
             spec.with_arg(args[i])
         var env = List[String]()
         try:
-            env = child_env(program, process_environ())
+            if self._parent:
+                env = child_env(program, self._parent.value().copy())
+            else:
+                env = child_env(program, process_environ())
         except e:
             raise ToolFailure.spawn(String(e))
+        if self._c_locale:
+            env = _c_locale_env(env)
         spec.set_env(env^)
         var secs = min(deadline_secs, _MAX_DEADLINE_SECS)
         var limit = Int(secs * 1000)
@@ -175,7 +222,7 @@ struct ProcessToolRunner(ToolRunner, Copyable, Movable):
         var failed = False
         var failure = String()
         try:
-            var done = run_with_timeout(spec^, limit, OUTPUT_MAX)
+            var done = run_with_timeout(spec^, limit, output_max)
             timed_out = done.timed_out
             stdout = _bytes(done.stdout)
             stderr = _bytes(done.stderr)
@@ -188,7 +235,21 @@ struct ProcessToolRunner(ToolRunner, Copyable, Movable):
             raise ToolFailure.spawn(_why(failure))
         if timed_out:
             raise ToolFailure.timed_out()
+        if refuse_full and len(stdout) >= output_max:
+            raise ToolFailure.spawn("the output was longer than " + String(output_max) + " bytes")
         return ToolOutput(code, stdout^, stderr^)
+
+
+def _c_locale_env(env: List[String]) -> List[String]:
+    """`env` without its `LC_ALL=` and `LANGUAGE=` entries, then `LC_ALL=C`."""
+    var out = List[String]()
+    for i in range(len(env)):
+        var entry = env[i]
+        if entry.startswith("LC_ALL=") or entry.startswith("LANGUAGE="):
+            continue
+        out.append(entry.copy())
+    out.append("LC_ALL=C")
+    return out^
 
 
 struct _Answer(Copyable, Movable):

@@ -31,6 +31,7 @@
 #     `daemon_with(fs, units)` edits `ports()` field by field (`ports.fs`, `ports.units`) and gives it.
 #   * `layout_daemon` is the daemon of a rig whose prune is the production `LayoutPrune` (`TestPrune.layout()`), where the Rust
 #     tests build `Ports { prune: LayoutPrune, ..rig.ports() }`.
+#   * `maintenance_dir` (step H22) is `MaintenanceStore::beside(&rig.state).dir()` of the maintain tests' helper of that name.
 #   * `save_placed` takes the placer's lock itself (`Placer.lock`) over the rig's filesystem and unit control, as the Rust does
 #     over a daemon's placer: the same two.
 # =============================================================================
@@ -50,6 +51,7 @@ from hostkeeper_placed.roots import Roots
 from hostkeeper_placed.store import PlacedRecord, Store
 from hostkeeper_proto.agent import Order
 from hostkeeper_steps._sys import chmod, geteuid, join, lstat, mkdir, mkdir_p, write_private
+from hostkeeper_steps.maintenance_store import MaintenanceStore
 from hostkeeper_steps.record import Loaded, Record, State
 from hostkeeper_steps.record_store import RecordStore
 
@@ -311,6 +313,11 @@ struct Rig[H: LauncherHook](Copyable, Movable):
     def dirs(self) -> Dirs:
         """Where the daemon keeps and finds things."""
         return Dirs(self.state, self.packages_dir, self.facts_file())
+
+    def maintenance_dir(self) -> String:
+        """The directory of the maintenance run record: `MaintenanceStore.beside(state)`, the sibling `maintenance` directory of
+        the state directory (it is made by the first turn that writes a record)."""
+        return MaintenanceStore.beside(self.state).dir()
 
     def facts_file(self) -> String:
         """The host's facts file of the rig: beside its packages directory, as on a host."""

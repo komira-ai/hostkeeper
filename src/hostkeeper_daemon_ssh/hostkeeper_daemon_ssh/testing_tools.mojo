@@ -25,7 +25,7 @@ from std.memory import ArcPointer
 from sync import SpinMutex
 
 from hostkeeper_daemon.alerts import AlertSink
-from hostkeeper_daemon.tool_runner import ToolCall, ToolFailure, ToolOutput, ToolRunner
+from hostkeeper_daemon_maintenance.tool_runner import ToolCall, ToolFailure, ToolOutput, ToolRunner
 from hostkeeper_steps.fakes import Notes
 
 from hostkeeper_daemon_ssh.login_account import USERS, Account, AccountError, AccountSource

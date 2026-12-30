@@ -1,6 +1,7 @@
 # =============================================================================
 # test_tool_runner_process.mojo -- `ProcessToolRunner` run on host programs: an exit code, a program that does not exist, the cut of
-# a tool's output, a tool ended by a signal and a tool killed at its deadline.
+# a tool's output, a tool ended by a signal, a tool killed at its deadline, and `run_capped`, which refuses a standard output that
+# reached its bound.
 # =============================================================================
 #
 # New in the Mojo port: the Rust process runner of the launchctl seam (crates/hostkeeper-launchd) is exercised on a Mac, so no
@@ -16,13 +17,38 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from hostkeeper_steps._sys import chmod, write_atomic
+from runtime_paths import test_tmpdir
 
-from hostkeeper_daemon_health.testing_scratch import Scratch
-from hostkeeper_daemon.tool_runner import OUTPUT_MAX, ProcessToolRunner, ToolFailure
+from hostkeeper_steps._sys import chmod, join, remove_tree, write_atomic
+from hostkeeper_steps.fakes import scratch as make_scratch
+
+from hostkeeper_daemon_maintenance.tool_runner import OUTPUT_MAX, ProcessToolRunner, ToolFailure
 
 comptime _SECS: UInt64 = 60
 """The deadline of a run that must end by itself."""
+
+
+struct Scratch(Movable):
+    """A directory `name` below the test's temporary directory, empty at `new` and removed with what is below it when dropped (the
+    DM package cannot import the daemon's `testing_scratch`)."""
+
+    var path: String
+
+    def __init__(out self, var path: String):
+        self.path = path^
+
+    @staticmethod
+    def new(name: String) raises -> Self:
+        return Self(make_scratch(test_tmpdir(), name))
+
+    def join(self, name: String) -> String:
+        return join(self.path, name)
+
+    def __deinit__(deinit self):
+        try:
+            remove_tree(self.path)
+        except:
+            pass
 
 
 def _script(scratch: Scratch, name: String, body: String) raises -> String:
@@ -118,6 +144,46 @@ def test_a_tool_that_never_ends_is_killed_at_its_deadline() raises:
         why = f.why.copy()
     assert_equal(kind, ToolFailure.TIMED_OUT)
     assert_equal(why, "")
+    _ = scratch^
+
+
+# Proves `run_capped` returns the whole output of a tool that wrote less than the bound it was given, byte for byte, with the tool's
+# own code. Catches a capped run that cuts or refuses an output under the bound.
+def test_a_capped_run_returns_an_output_under_its_bound_whole() raises:
+    var scratch = Scratch.new("tool_runner_process_capped_under")
+    var path = _script(scratch, "small", "head -c 99 /dev/zero | tr '\\000' 'x'\nexit 4")
+    var out = ProcessToolRunner().run_capped(path, List[String](), _SECS, 100)
+    assert_equal(out.code.value(), 4)
+    assert_equal(len(out.stdout), 99)
+    assert_equal(out.stdout_text(), String("x") * 99)
+    _ = scratch^
+
+
+# Proves `run_capped` refuses, with a spawn failure naming the bound, a tool whose standard output reached the bound (it may have
+# been cut), where `run` would return the cut output. Catches a listing parsed from half an output.
+def test_a_capped_run_refuses_an_output_that_reached_its_bound() raises:
+    var scratch = Scratch.new("tool_runner_process_capped_over")
+    var path = _script(scratch, "big", "head -c 500 /dev/zero | tr '\\000' 'x'")
+    var kind = -1
+    var why = String()
+    try:
+        _ = ProcessToolRunner().run_capped(path, List[String](), _SECS, 100)
+    except f:
+        kind = f.kind
+        why = f.why.copy()
+    assert_equal(kind, ToolFailure.SPAWN)
+    assert_equal(why, "the output was longer than 100 bytes")
+    _ = scratch^
+
+
+# Proves a standard error that reached the bound does not refuse the run: only the standard output is the listing. Catches a refusal
+# on the stream nobody parses.
+def test_a_capped_run_does_not_refuse_a_long_standard_error() raises:
+    var scratch = Scratch.new("tool_runner_process_capped_stderr")
+    var path = _script(scratch, "noisy", "echo ok\nhead -c 500 /dev/zero >&2")
+    var out = ProcessToolRunner().run_capped(path, List[String](), _SECS, 100)
+    assert_equal(out.stdout_text(), "ok\n")
+    assert_equal(out.code.value(), 0)
     _ = scratch^
 
 

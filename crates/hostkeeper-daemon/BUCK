@@ -66,6 +66,15 @@ export_file(
 
 # The files both builds of the daemon are held to (docs/design/mojo-hostkeeper.md, section 5.1), which the Mojo package
 # src/hostkeeper_daemon reads in its tests (its `test_data`); exported by reference, so each stays at its path.
+# The maintenance look's listings and files (apt, dnf, apk, host, needrestart), which the Mojo package src/hostkeeper_daemon_maintenance
+# reads in its tests (its `test_data`); exported by reference, so each stays at its path.
+export_file(
+    name = "tests/fixtures/maintenance",
+    src = "tests/fixtures/maintenance",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
 export_file(
     name = "tests/fixtures/shared",
     src = "tests/fixtures/shared",

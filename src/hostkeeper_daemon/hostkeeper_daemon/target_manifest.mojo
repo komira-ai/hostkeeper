@@ -21,6 +21,9 @@
 #   * `param_value`, `put_param` and `float_value` are the parts of the params' table that a refusal can reach, apart so that a
 #     test gives them what the table never does (a param the dictionary lacks, a value that is not a table, a text that is no float).
 #   * `hook_command` takes the entry's `package` and `command` as Rust does, not the whole entry.
+#   * `installed_release` and `seal_of` are the release/seal reading `boot_step` and `maintenance_launch` share (Rust has the two
+#     sequences twice): `installed_release` is `current_version`, then the manifest of the version directory; `seal_of` is the
+#     seal, its parse and the digest of the tree; each caller words a mismatch itself. Their errors are `raises String`.
 # =============================================================================
 
 from libc.path_calls import FileKind
@@ -42,8 +45,12 @@ from hostkeeper_install.program import resolve
 from hostkeeper_install.repository_stage import TREE
 from hostkeeper_proto.release import Param, Target
 from hostkeeper_steps._sys import lstat, join
+from hostkeeper_steps.artifact import Staged
+from hostkeeper_steps.layout import Layout
 from hostkeeper_steps.order import PreviousHook
+from hostkeeper_steps.seal import Seal, read_seal
 
+from hostkeeper_daemon.boot_params import current_version
 from hostkeeper_daemon.target import DEFAULT_CLEANUP_RETRIES, MANIFEST_HOOK_FILE, TARGET_FILE, TargetError, read
 
 
@@ -336,3 +343,78 @@ def previous_hook(
     for i in range(1, len(command)):
         args.append(command[i].copy())
     return Optional[PreviousHook](PreviousHook(command[0], args))
+
+
+struct InstalledRelease(Copyable, Movable):
+    """The release `current` names for a service: its version, the directories and its manifest."""
+
+    var version: Version
+    var layout: Layout
+    var dir: String
+    """The version directory."""
+    var manifest: Manifest
+
+    def __init__(out self, var version: Version, var layout: Layout, var dir: String, var manifest: Manifest):
+        self.version = version^
+        self.layout = layout^
+        self.dir = dir^
+        self.manifest = manifest^
+
+
+def installed_release(
+    package_dir: String, service: ServiceName, own: HostkeeperVersion
+) raises String -> Optional[InstalledRelease]:
+    """The release `current` names in `package_dir`, its manifest read for `service` by a daemon of version `own`; none when there
+    is no `current`; raises the text of a `current` that is not a link to a version, or of a refused manifest."""
+    var found = Optional[Version]()
+    try:
+        found = current_version(package_dir)
+    except bad:
+        raise String(bad)
+    if not found:
+        return Optional[InstalledRelease]()
+    var version = found.take()
+    var layout = Layout.package(package_dir)
+    var dir = layout.version_path(version.as_str())
+    var expected = Expected(service.copy(), version.copy(), Platform.current())
+    var read: Manifest
+    try:
+        read = manifest(dir, expected, own)
+    except refused:
+        raise String(refused)
+    return Optional[InstalledRelease](InstalledRelease(version^, layout^, dir^, read^))
+
+
+struct SealedTree(Copyable, Movable):
+    """A version directory's seal and its tree."""
+
+    var seal: Seal
+    var staged: Staged
+
+    def __init__(out self, var seal: Seal, var staged: Staged):
+        self.seal = seal^
+        self.staged = staged^
+
+    def matches(self) -> Bool:
+        """Whether the tree has the digest its seal names."""
+        return self.staged.digest() == self.seal.tree_digest()
+
+
+def seal_of(release: InstalledRelease) raises String -> SealedTree:
+    """The seal of `release` read and parsed, and its tree sealed; raises the text of whichever fails."""
+    var bytes: List[UInt8]
+    try:
+        bytes = read_seal(release.layout.seal_path(release.version.as_str()))
+    except io:
+        raise String(io)
+    var seal: Seal
+    try:
+        seal = Seal.parse(Span(bytes))
+    except bad_seal:
+        raise String(bad_seal)
+    var staged: Staged
+    try:
+        staged = Staged.seal(release.dir)
+    except bad_tree:
+        raise String(bad_tree)
+    return SealedTree(seal^, staged^)

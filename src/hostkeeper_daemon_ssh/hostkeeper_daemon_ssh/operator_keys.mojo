@@ -33,7 +33,7 @@
 
 from hostkeeper_daemon.alerts import Log
 from hostkeeper_daemon.platform import PlatformKind
-from hostkeeper_daemon.tool_runner import ProcessToolRunner, ToolRunner
+from hostkeeper_daemon_maintenance.tool_runner import ProcessToolRunner, ToolRunner
 from hostkeeper_wire.operator_keys import check_set, digest as keys_digest
 
 from hostkeeper_daemon_ssh.authorized_keys import Put, held as keys_held, put as put_keys

@@ -18,9 +18,12 @@ use hostkeeper_daemon::maintenance_hook::{
     MaintainParams, MaintenanceKind, ParamsError, RebootError, Rebooter, RecordError, Registry,
     RunRecord, Unsupported, Unwired, main_with, registry_for, unwired_record,
 };
+use hostkeeper_daemon::maintenance_run::{PARAMS_FILE, launch};
 use hostkeeper_hook::{Class, Outcome, Report};
 use hostkeeper_launchd::{Platform, PlatformKind};
-use hostkeeper_proto::hostkeeper::agent::v1::{Maintain, MaintenanceKind as WireKind};
+use hostkeeper_proto::hostkeeper::agent::v1::{
+    LinuxScope, Maintain, MaintainAction, MaintenanceKind as WireKind,
+};
 use hostkeeper_steps::{BootId, ProcBootId};
 use hostkeeper_testkit::Scratch;
 
@@ -622,4 +625,33 @@ fn the_registry_of_a_platform_holds_its_kinds() {
         Err(KindError::unsupported(Kind::Xcode))
     );
     assert_eq!(xcode.verify(&params), Ok(()));
+}
+
+/// Proves: the params file the daemon writes for a fixed `Maintain` (a run of `linux` and
+/// `reboot` with a scope, a drain deadline, a return time and the major-upgrade flag) is, byte
+/// for byte, the checked-in `maintain_params.json`, which the Mojo hook's tests read; the hook
+/// reads that file back into the same `Maintain`.
+///
+/// Catches: the daemon's writer changing the form of the parameters (a name, the order of the
+/// members, a 64-bit integer written as a number) while the fixture the other build's hook is
+/// tested on stays as it was.
+#[test]
+fn the_params_the_daemon_writes_are_the_fixture_both_hooks_read() {
+    let maintain = Maintain {
+        run_id: "run-7".to_owned(),
+        action: MaintainAction::Run.into(),
+        kinds: vec![WireKind::Linux.into(), WireKind::Reboot.into()],
+        linux_scope: LinuxScope::All.into(),
+        drain_deadline_secs: Some(600),
+        return_secs: 900,
+        macos_major: true,
+        ..Maintain::default()
+    };
+    let scratch = scratch("mh-params-fixture");
+    launch::write_params(scratch.path(), &maintain).expect("written");
+    let written = fs::read(scratch.path().join(PARAMS_FILE)).expect("read");
+    let mut fixture: &[u8] = include_bytes!("fixtures/maintenance/hook/maintain_params.json");
+    assert_eq!(written, fixture);
+    let read = MaintainParams::read(&mut fixture).expect("the hook reads the fixture");
+    assert_eq!(read.maintain(), &maintain);
 }

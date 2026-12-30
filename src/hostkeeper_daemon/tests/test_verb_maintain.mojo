@@ -8,8 +8,10 @@
 # itself. The Rust tests of those checks are the table of tests/orders.rs (a `maintain` with no action, ported in
 # test_orders_a.mojo) and those of params.rs (run id, kind count, unknown and repeated kinds), which this file ports as decodes of
 # whole orders; the rest of the cases below have no Rust test and assert what the code does.
-# Not ported: the `MaintainParams` tests that read a built `MaintainParams` (its `kinds()` order, its `maintain()`), as `verb`
-# keeps the raw `Maintain` (H22).
+# `Maintained.params` is the `MaintainParams` of the maintenance hook (step H22): the run id and the kinds are checked by
+# `MaintainParams.new()`, and what a decoded order holds is read through `params.run_id()` and `params.maintain()` (the order's own
+# `Maintain`, kinds in the order given). The tests of a built `MaintainParams` (its `kinds()` cutover order, its JSON) are
+# test_maintain_params.mojo's.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -77,11 +79,12 @@ def test_a_good_maintain_decodes_to_the_maintain_verb_with_its_arguments() raise
     assert_equal(got.order_id, "order-7")
     assert_equal(got.order_try, UInt64(3))
     assert_true(got.action == TurnAction.RUN)
-    assert_equal(got.maintain.run_id, "run-7")
-    assert_equal(len(got.maintain.kinds), 3)
-    assert_equal(got.maintain.kinds[0].value, MaintenanceKind.MAINTENANCE_KIND_LINUX)
-    assert_equal(got.maintain.kinds[1].value, MaintenanceKind.MAINTENANCE_KIND_MACOS)
-    assert_equal(got.maintain.kinds[2].value, MaintenanceKind.MAINTENANCE_KIND_REPAIR)
+    assert_equal(got.params.run_id(), "run-7")
+    var terms = got.params.maintain()
+    assert_equal(len(terms.kinds), 3)
+    assert_equal(terms.kinds[0].value, MaintenanceKind.MAINTENANCE_KIND_LINUX)
+    assert_equal(terms.kinds[1].value, MaintenanceKind.MAINTENANCE_KIND_MACOS)
+    assert_equal(terms.kinds[2].value, MaintenanceKind.MAINTENANCE_KIND_REPAIR)
 
 
 # Proves the three actions decode to `RUN`, `RETRY` and `PUT_BACK` of the verb. Catches an action read as another.
@@ -123,7 +126,7 @@ def test_a_run_id_of_no_bytes_or_over_64_is_refused_naming_the_run_id() raises:
     assert_equal(_refused(_order("o", "", run, _one())), BadOrder("maintain.run_id", RUN_ID_RULE))
     assert_equal(_refused(_order("o", "r" * 65, run, _one())), BadOrder("maintain.run_id", RUN_ID_RULE))
     var longest = Verb.decode(_order("o", "r" * 64, run, _one()))
-    assert_equal(longest.maintained.value().maintain.run_id.byte_length(), 64)
+    assert_equal(longest.maintained.value().params.run_id().byte_length(), 64)
     var unspecified = MaintainAction.MAINTAIN_ACTION_UNSPECIFIED
     assert_equal(_refused(_order("o", "", unspecified, _one())), BadOrder("maintain.action", ACTION_RULE))
 
@@ -141,7 +144,7 @@ def test_the_count_of_kinds_is_one_to_four() raises:
     for kind in range(3, 7):
         four.append(kind)
     var verb = Verb.decode(_order("o", "r", run, four))
-    assert_equal(len(verb.maintained.value().maintain.kinds), 4)
+    assert_equal(len(verb.maintained.value().params.maintain().kinds), 4)
 
 
 # Proves a kind of 0 (unspecified) and a kind of 7 (beyond the last known) are refused naming `maintain.kinds`, wherever in the list
@@ -159,7 +162,7 @@ def test_an_unknown_kind_is_refused_naming_the_kinds() raises:
     edges.append(1)
     edges.append(6)
     var verb = Verb.decode(_order("o", "r", run, edges))
-    assert_equal(len(verb.maintained.value().maintain.kinds), 2)
+    assert_equal(len(verb.maintained.value().params.maintain().kinds), 2)
 
 
 # Proves a kind given twice is refused naming `maintain.kinds`, next to each other or apart, and two different kinds are not.
@@ -179,7 +182,7 @@ def test_a_kind_given_twice_is_refused_naming_the_kinds() raises:
     distinct.append(MaintenanceKind.MAINTENANCE_KIND_PROBE)
     distinct.append(MaintenanceKind.MAINTENANCE_KIND_REBOOT)
     var verb = Verb.decode(_order("o", "r", run, distinct))
-    assert_equal(len(verb.maintained.value().maintain.kinds), 2)
+    assert_equal(len(verb.maintained.value().params.maintain().kinds), 2)
 
 
 def main() raises:

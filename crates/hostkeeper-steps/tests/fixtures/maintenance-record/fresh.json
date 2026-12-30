@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "run_id": "run-1",
+  "order_id": "order-1",
+  "order_try": 1,
+  "kinds": [
+    {
+      "kind": "linux",
+      "applied": false
+    }
+  ],
+  "services": [
+    "a"
+  ],
+  "drained": [],
+  "step": "stage",
+  "running": false
+}
