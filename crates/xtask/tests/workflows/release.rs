@@ -83,14 +83,16 @@ pub const RELEASE_EXEMPT: &[(&str, &str)] = &[(
 /// (`plan`, `verify`, `publish`, `image`), hostkeeper's own deploy ([`desired::TARGETS_JOB`],
 /// [`desired::COORDINATOR_JOB`], [`super::no_downgrade::JOB`], [`desired::JOB`]) and the
 /// coordinator's deploy to the control plane ([`cp_deploy::JOB`], [`cp_deploy::DIGEST_JOB`]), and
-/// the Mac's tests ([`super::release_macos::JOBS`]).
-pub const RELEASE_JOBS: [&str; 12] = [
+/// the Mac's tests ([`super::release_macos::JOBS`]) and the Linux job that brings them the Mojo
+/// programs ([`super::release_macos::MOJO_JOB`]).
+pub const RELEASE_JOBS: [&str; 13] = [
     "coordinator",
     "cp-deploy",
     "cp-deploy-digest",
     "image",
     "macos-device",
     "macos-test",
+    "mojo-macos",
     "no-downgrade",
     "plan",
     "publish",
@@ -401,7 +403,7 @@ fn release_problems(doc: &Node) -> Vec<String> {
     want.sort();
     if jobs != want {
         problems.push(format!(
-            "release.yml: jobs are {jobs:?}, not plan, verify, publish, image, targets, coordinator, no-downgrade, set-desired, cp-deploy-digest, cp-deploy, macos-test, macos-device and the jobs of the package channels ({want:?})"
+            "release.yml: jobs are {jobs:?}, not plan, verify, publish, image, targets, coordinator, no-downgrade, set-desired, cp-deploy-digest, cp-deploy, macos-test, macos-device, mojo-macos and the jobs of the package channels ({want:?})"
         ));
     }
     for (name, condition, needs) in [

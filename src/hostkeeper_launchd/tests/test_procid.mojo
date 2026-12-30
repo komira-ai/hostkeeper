@@ -10,11 +10,12 @@
 from runtime_paths import test_tmpdir
 from std.testing import TestSuite, assert_equal, assert_true
 
-from hostkeeper_launchd.procid import FileId, LaunchdProcessProbe, PidInfoError, StdFileIdentity
+from hostkeeper_launchd.procid import FileId, LaunchdProcessProbe, MacPidInfo, PidInfoError, StdFileIdentity
 from hostkeeper_launchd.testing import FakeFileIdentity, FakePidInfo
-from hostkeeper_observe.error import ObserveError
+from hostkeeper_observe.error import ObserveError, RunError
+from hostkeeper_observe.fake_io import FakeCommandRunner
 from hostkeeper_observe.limits import Digest, hex_digest
-from hostkeeper_observe.ports import ExeStat, ProcessIdentity
+from hostkeeper_observe.ports import CommandOutput, ExeStat, ProcessIdentity
 from hostkeeper_steps._sys import join, lstat, mkdir_p, rename, symlink, write_atomic
 from hostkeeper_steps.fakes import scratch
 
@@ -189,6 +190,95 @@ def test_a_link_at_the_path_is_followed() raises:
     assert_equal(probe.exe_stat(UInt32(7)).size, UInt64(3))
     assert_equal(hex_digest(probe.exe_digest(UInt32(7))), ABC)
     assert_equal(_id_of(link), _id_of(target))
+
+
+def _ps_says(code: Int32, text: String) -> CommandOutput:
+    return CommandOutput(Optional[Int32](code), List[UInt8](text.as_bytes()), False)
+
+
+def _path_error(pids: MacPidInfo[FakeCommandRunner], pid: UInt32) -> PidInfoError:
+    try:
+        _ = pids.path(pid)
+    except e:
+        return e^
+    return PidInfoError(UInt32(0), "no error")
+
+
+# Proves the path of a pid on a Mac is what `ps -ww -o comm= -p <pid>` prints, trimmed, and that a `ps` that fails to run, exits
+# with a code or prints nothing is "no such process" or the runner's own words. Catches a path with a line feed, or a failed `ps`
+# taken for a path.
+def test_the_mac_path_of_a_pid_is_what_ps_prints() raises:
+    var runner = FakeCommandRunner()
+    runner.then(_ps_says(0, "/usr/bin/true\n"))
+    var pids = MacPidInfo[FakeCommandRunner](runner.copy())
+    assert_equal(pids.path(UInt32(41)), "/usr/bin/true")
+    assert_equal(" ".join(runner.calls()[0].argv), "/bin/ps -ww -o comm= -p 41")
+    runner.then(_ps_says(1, ""))
+    assert_equal(_path_error(pids, UInt32(42)), PidInfoError(UInt32(42), "no such process"))
+    runner.then(_ps_says(0, "  \n"))
+    assert_equal(_path_error(pids, UInt32(43)), PidInfoError(UInt32(43), "no such process"))
+    runner.then(CommandOutput(Optional[Int32](), List[UInt8](), False))
+    assert_equal(_path_error(pids, UInt32(44)), PidInfoError(UInt32(44), "no such process"))
+    runner.then_error(RunError.empty())
+    assert_equal(_path_error(pids, UInt32(45)), PidInfoError(UInt32(45), String(RunError.empty())))
+
+
+# Proves the image of a pid on a Mac is the device and inode of the file at its path, and a path that cannot be looked at is an
+# error naming the path. Catches an image taken from another file, or a failed lookup passed on as an image.
+def test_the_mac_image_of_a_pid_is_the_identity_of_the_file_at_its_path() raises:
+    var dir = scratch(test_tmpdir(), "launchd_procid_mac_image")
+    var path = _file(dir, "exe", "abc")
+    var runner = FakeCommandRunner()
+    runner.then(_ps_says(0, path + "\n"))
+    var pids = MacPidInfo[FakeCommandRunner](runner.copy())
+    assert_equal(pids.image(UInt32(7)), _id_of(path))
+    var gone = join(dir, "gone")
+    runner.then(_ps_says(0, gone + "\n"))
+    var refused = String()
+    try:
+        _ = pids.image(UInt32(8))
+    except e:
+        refused = String(e)
+    assert_true(refused.startswith("process 8: " + gone + ": "))
+    runner.then(_ps_says(1, ""))
+    refused = String()
+    try:
+        _ = pids.image(UInt32(9))
+    except e:
+        refused = String(e)
+    assert_equal(refused, "process 9: no such process")
+
+
+# Proves a pid the system has no start time for is an error of that pid, never a time. Catches a missing process given a start
+# time of zero.
+def test_the_mac_start_time_of_a_pid_nothing_runs_is_an_error() raises:
+    var pids = MacPidInfo[FakeCommandRunner](FakeCommandRunner())
+    var refused = PidInfoError(UInt32(0), "no error")
+    try:
+        _ = pids.start_time(UInt32(4_000_000_000))
+    except e:
+        refused = e^
+    assert_equal(refused.pid, UInt32(4_000_000_000))
+
+
+# Proves a file identity is written as `(device, inode)`. Catches a message that swaps them.
+def test_a_file_identity_is_written_as_device_and_inode() raises:
+    assert_equal(String(FileId(3, 9)), "(3, 9)")
+
+
+# Proves a digest of something that cannot be read as a file is an error naming the path and the system's words, after the
+# identity checks passed. Catches a read error reported as a replaced file.
+def test_a_digest_of_a_directory_is_an_error_naming_the_path() raises:
+    var dir = scratch(test_tmpdir(), "launchd_procid_directory")
+    var pids = FakePidInfo()
+    pids.set(UInt32(7), dir, UInt64(1), _id_of(dir))
+    var probe = _probe(pids, FakeFileIdentity())
+    var refused = ObserveError.process(UInt32(0), "")
+    try:
+        _ = probe.exe_digest(UInt32(7))
+    except e:
+        refused = e^
+    assert_true(_why(refused).startswith(dir + ": "))
 
 
 def main() raises:

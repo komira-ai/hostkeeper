@@ -181,5 +181,16 @@ def test_the_program_fails_where_there_is_no_launchctl() raises:
     assert_equal(len(run.text.splitlines()), 4)
 
 
+# Proves a work directory that cannot be made is a failed launcher check that says the hook cannot be written, and the other
+# three checks still run. Catches a device run that stops, or passes, when its own files cannot be written.
+def test_the_program_fails_where_the_hook_cannot_be_written() raises:
+    var dir = scratch(test_tmpdir(), "launchd_device_no_work")
+    write_atomic(dir, "file", String("x").as_bytes())
+    var run = run_device(join(join(dir, "file"), "work"), join(dir, "jobs"), join(dir, "no-launchctl"))
+    assert_equal(run.code, 1)
+    assert_true("launcher: FAILED: the launcher failed: the hook cannot be written: " in run.text)
+    assert_equal(len(run.text.splitlines()), 4)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

@@ -1,13 +1,14 @@
 # =============================================================================
 # test_repository_switch_macos_pkg.mojo -- the switch steps of the repository installer answer for an entry of the `macos-pkg`
-# installer: this daemon runs none, so each is the `io_error` whose text is `NO_MACOS_PKG`, and nothing on the host changes.
+# installer on a host that has none of its ports (every host but a Mac with the installer, its tools and a signers file): each is
+# the `io_error` whose text is `NO_MACOS_PKG`, and nothing on the host changes.
 # =============================================================================
 #
 # The port of the `macos-pkg` arms of `activate_installed`, `remove` and `drift` of crates/hostkeeper-daemon/src/repository.rs. In
-# the Rust they call the Mac's installer; the Mojo daemon has none until step H29 (macos_pkg.mojo), and the three steps refuse in the
-# one way. The Rust tests of the Mac's installer run on a Mac (the `macos-test` job of release.yml) and are not ported.
+# the Rust they call the Mac's installer, and on a host without its ports (`RepositoryPorts.macos_pkg` none) they refuse in the one
+# way; the three steps with the ports are `test_repository_pkg_steps`. The Rust tests of the Mac's installer run on a Mac (the `macos-test` job of release.yml) and are not ported.
 #
-# Not ported: the Mac's installer itself, which does not exist here.
+# Not ported: none whole.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

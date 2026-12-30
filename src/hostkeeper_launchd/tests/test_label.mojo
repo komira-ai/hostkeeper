@@ -105,6 +105,7 @@ def test_a_malformed_unit_name_is_refused() raises:
     names.append("updater-web-cutover-99999999999999999999")
     names.append("updater-web-explode-1")
     names.append("updater--cutover-1")
+    names.append("updater-web")
     names.append("updater-cutover-1")
     names.append("")
     for name in names:

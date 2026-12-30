@@ -1,0 +1,108 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
+
+# The Mac's first install in Mojo (docs/design/mojo-hostkeeper.md, step H29): the port of crates/hostkeeper-bootstrap, the
+# small program a one-time signed pkg installs and a launchd job runs. It reads the farm's two values (`settings`, over komira's
+# `plist` and `toml`), fetches hostkeeper's signed macOS pkg from the public repository (`package`), holds it to the pinned Team ID
+# (`signer`), writes the daemon's config and the signers file only when they are absent (`files`, `update_account`), runs `installer`
+# and exits (`run`); on a Mac that has hostkeeper it asks launchd whether the daemon's job is loaded and loads it when it is not.
+# `cli` is the flags (komira's `cli_flags`) and the host's ports, and `testing` is the rig its tests stand on. The README lists
+# where the port differs from the Rust.
+#
+# `buck2 build //src/hostkeeper_bootstrap:hostkeeper_bootstrap` runs every test of `test_srcs` and the examples of README.md, and
+# makes the package only once they all pass.
+mojo_library(
+    name = "hostkeeper_bootstrap",
+    srcs = glob(["hostkeeper_bootstrap/*.mojo"]),
+    # Nothing publishes this package: it is built into the program below.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: hostkeeper_install, hostkeeper_package,
+    # hostkeeper_release, hostkeeper_launchd and hostkeeper_config with their own closures (komira's `http_client`, `cli_flags`,
+    # `plist`, `toml`, `libc`, `supervisor` and theirs), and komira's `runtime_paths`, whose scratch directory the README's
+    # examples run in (README examples see `deps` only). One line per library, sorted.
+    deps = [
+        "komira//src/arrow:arrow",
+        "komira//src/arrow_ipc:arrow_ipc",
+        "komira//src/async_api:async_api",
+        "komira//src/async_rt:async_rt",
+        "komira//src/atomic_alias:atomic_alias",
+        "komira//src/awslc:awslc",
+        "komira//src/byte_buffer:byte_buffer",
+        "komira//src/cli_flags:cli_flags",
+        "komira//src/clock:clock",
+        "komira//src/column_kernels:column_kernels",
+        "komira//src/compression:compression",
+        "komira//src/containers:containers",
+        "komira//src/counters:counters",
+        "komira//src/crypto:crypto",
+        "komira//src/dynamic_filter:dynamic_filter",
+        "komira//src/encoding:encoding",
+        "komira//src/fork_join:fork_join",
+        "komira//src/fs:fs",
+        "komira//src/hashing:hashing",
+        "komira//src/host_probe:host_probe",
+        "komira//src/hostkeeper_hook:hostkeeper_hook",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
+        "komira//src/join_assembly:join_assembly",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/log:log",
+        "komira//src/lz4:lz4",
+        "komira//src/macos_sys:macos_sys",
+        "komira//src/metrics:metrics",
+        "komira//src/name_registry:name_registry",
+        "komira//src/net:net",
+        "komira//src/plan_expr:plan_expr",
+        "komira//src/plan_ir:plan_ir",
+        "komira//src/plan_stats:plan_stats",
+        "komira//src/plist:plist",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/retry:retry",
+        "komira//src/runtime_paths:runtime_paths",
+        "komira//src/scalar_arithmetic:scalar_arithmetic",
+        "komira//src/scan_source:scan_source",
+        "komira//src/simd_ops:simd_ops",
+        "komira//src/spsc_ring:spsc_ring",
+        "komira//src/supervisor:supervisor",
+        "komira//src/sync:sync",
+        "komira//src/toml:toml",
+        "komira//src/trace:trace",
+        "komira//src/xml:xml",
+        "komira//src/zlib:zlib",
+        "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_install:hostkeeper_install",
+        "//src/hostkeeper_launchd:hostkeeper_launchd",
+        "//src/hostkeeper_observe:hostkeeper_observe",
+        "//src/hostkeeper_package:hostkeeper_package",
+        "//src/hostkeeper_placed:hostkeeper_placed",
+        "//src/hostkeeper_proto:hostkeeper_proto",
+        "//src/hostkeeper_release:hostkeeper_release",
+        "//src/hostkeeper_steps:hostkeeper_steps",
+    ],
+    test_srcs = [
+        "tests/test_cli.mojo",
+        "tests/test_files.mojo",
+        "tests/test_job.mojo",
+        "tests/test_package.mojo",
+        "tests/test_program.mojo",
+        "tests/test_readers.mojo",
+        "tests/test_run.mojo",
+        "tests/test_run_failures.mojo",
+        "tests/test_settings.mojo",
+        "tests/test_settings_sources.mojo",
+        "tests/test_signer.mojo",
+        "tests/test_update_account.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# The program `hostkeeper-bootstrap`, built as an ordinary dynamic program like the Mojo hello: komira's static programs refuse a
+# closure with C libraries, and `http_client` reaches s2n and aws-lc. Its `main` only forwards to the package.
+mojo_binary(
+    name = "hostkeeper-bootstrap",
+    srcs = ["main/bootstrap_main.mojo"],
+    main = "main/bootstrap_main.mojo",
+    deps = [":hostkeeper_bootstrap"],
+    visibility = ["PUBLIC"],
+)

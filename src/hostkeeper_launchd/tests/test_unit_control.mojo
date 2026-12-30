@@ -24,7 +24,7 @@ from hostkeeper_launchd.launchctl import (
 from hostkeeper_launchd.testing import FakeLaunchctl
 from hostkeeper_launchd.unit_control import LaunchdUnitControl, UNLOAD_POLL_SECS
 from hostkeeper_placed.unit_control import UnitControlError
-from hostkeeper_steps._sys import join, mkdir_p, symlink, write_atomic
+from hostkeeper_steps._sys import IoError, join, mkdir_p, symlink, write_atomic
 from hostkeeper_steps.fakes import FakeClock, scratch
 
 comptime WEB = "dev.hostkeeper.web-main"
@@ -89,7 +89,7 @@ struct _Rig(Movable):
 
     def control(
         self, fake: FakeLaunchctl, clock: FakeClock, bound: UInt64 = BOUND
-    ) raises -> LaunchdUnitControl[FakeLaunchctl, FakeClock]:
+    ) raises IoError -> LaunchdUnitControl[FakeLaunchctl, FakeClock]:
         return LaunchdUnitControl[FakeLaunchctl, FakeClock](
             fake.copy(), self.units, clock.copy(), bound
         )
@@ -208,7 +208,7 @@ def test_regular_files_other_names_and_dangling_links_are_left_alone() raises:
 
 
 # Proves a link whose name is not a label is an error at construction, naming the path and the label's refusal, and a missing
-# directory is an error. Catches a name that would reach launchctl unchecked.
+# directory is a not-found error. Catches a name that would reach launchctl unchecked.
 def test_a_bad_link_name_or_a_missing_directory_is_an_error() raises:
     var rig = _Rig("bad_name")
     symlink(join(rig.v1, WEB + ".plist"), join(rig.units, "bad name.plist"))
@@ -223,14 +223,14 @@ def test_a_bad_link_name_or_a_missing_directory_is_an_error() raises:
         refused,
         join(rig.units, "bad name.plist") + ': launchd label "bad name" holds the byte 0x20, which a label may not',
     )
-    var missing = String()
+    var missing_kind = -1
     try:
         _ = LaunchdUnitControl[FakeLaunchctl, FakeClock](
             FakeLaunchctl(), join(rig.units, "nowhere"), FakeClock(), BOUND
         )
     except e:
-        missing = String(e)
-    assert_true(missing.startswith(join(rig.units, "nowhere") + ": "))
+        missing_kind = e.kind
+    assert_equal(missing_kind, IoError.NOT_FOUND)
     # A directory that goes away is an error of the reload, naming what was read.
     var rig2 = _Rig("vanishing")
     var control = rig2.control(FakeLaunchctl(), FakeClock())

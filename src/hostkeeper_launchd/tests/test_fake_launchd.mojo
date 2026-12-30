@@ -162,5 +162,24 @@ def test_the_other_commands() raises:
     assert_equal(refused.code.value(), 5)
 
 
+# Proves the fake refuses a command with no words, fails a bootstrap of a plist it cannot read with launchd's I/O error, and
+# prints a label given without the domain. Catches a fake that crashes on what a real launchctl would refuse.
+def test_the_fake_refuses_what_launchctl_would() raises:
+    var fake = FakeLaunchd()
+    var failed = String()
+    try:
+        _ = fake.run(List[String]())
+    except e:
+        failed = String(e)
+    assert_equal(failed, "cannot run launchctl : the fake launchd does not know this command")
+    var dir = scratch(test_tmpdir(), "launchd_fake_unreadable")
+    var junk = join(dir, "dev.hostkeeper.fake-c.plist")
+    write_atomic(dir, "dev.hostkeeper.fake-c.plist", String("not a plist").as_bytes())
+    var refused = _run(fake, "bootstrap system " + junk)
+    assert_equal(refused.code.value(), 5)
+    assert_equal(refused.stderr_text(), "Bootstrap failed: 5: Input/output error")
+    assert_equal(_run(fake, "print " + String(LABEL)).code.value(), 113)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

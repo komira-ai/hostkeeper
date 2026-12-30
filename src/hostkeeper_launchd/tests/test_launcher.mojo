@@ -16,7 +16,8 @@ from hostkeeper_hook import Step
 
 from hostkeeper_launchd.label import Label
 from hostkeeper_launchd.launchctl import JobInfo, JobState, JobStatus
-from hostkeeper_launchd.launcher import LaunchdLauncher, POLL_MS, Poll, ended, poll
+from hostkeeper_launchd.launcher import LaunchdLauncher, POLL_MS, Poll, SystemPace, ended, poll
+from hostkeeper_launchd.plist import PlistError
 from hostkeeper_launchd.testing import Ending, FakeLaunchd, FakePace, KeptLog
 from hostkeeper_steps._sys import chmod, join, lstat, mkdir_p, write_atomic
 from hostkeeper_steps.fakes import scratch
@@ -168,10 +169,10 @@ def test_a_leftover_job_is_booted_out_first() raises:
     rig.launchd.always_ends(LABEL, 0, Ending.exit(0, "", ""))
     _ = rig.launcher().run(rig.call(_secs(60)))
     var calls = _calls(rig.launchd)
+    # The stop of a label is a print (is it loaded?) and, when it is, the bootout: as the Rust's `bootout` does.
     assert_equal(calls[0], "print system/" + String(LABEL))
-    assert_equal(calls[1], "print system/" + String(LABEL))
-    assert_equal(calls[2], "bootout system/" + String(LABEL))
-    assert_equal(calls[3].split(" ")[0], "bootstrap")
+    assert_equal(calls[1], "bootout system/" + String(LABEL))
+    assert_equal(calls[2].split(" ")[0], "bootstrap")
 
 
 # Proves what an earlier run of the label wrote is not read as this run's: the output files are made empty before the job loads.
@@ -404,6 +405,31 @@ def test_run_tool_is_not_run_by_this_launcher() raises:
     except e:
         failed = e^
     assert_equal(failed, LaunchError.no_start("this launcher runs no tool, so /usr/bin/tool for web did not start"))
+
+
+# Proves the arguments of a step are the hook's, the step's name, the artifact when there is one and then `--params <file>`, and a
+# call whose argument holds a control character is refused as a launcher error naming it, before any launchctl call. Catches an
+# artifact dropped from the job, or a plist that cannot be written reaching launchd.
+def test_the_artifact_is_an_argument_and_an_unwritable_plist_is_refused() raises:
+    var rig = _Rig("artifact")
+    rig.launchd.always_ends(LABEL, 0, Ending.exit(0, "", ""))
+    var call = rig.call(_secs(60))
+    call.invocation.artifact = Optional[String]("/srv/releases/7")
+    _ = rig.launcher().run(call)
+    var job = rig.launchd.last_loaded(LABEL).value().copy()
+    assert_equal(" ".join(job.arguments[1:]), "cutover /srv/releases/7 --params " + String(PARAMS))
+    var bad = rig.call(_secs(60))
+    bad.hook_args.append("a\u0001b")
+    assert_equal(_run_error(rig, bad), LaunchError.launcher(String(PlistError("a\u0001b"))))
+
+
+# Proves the host's pace reads a clock that does not go back and a sleep of no time returns at once. Catches a pace that reads
+# an unset origin.
+def test_the_system_pace_reads_a_clock_that_does_not_go_back() raises:
+    var pace = SystemPace()
+    var first = pace.elapsed_ms()
+    pace.sleep_ms(0)
+    assert_true(pace.elapsed_ms() >= first)
 
 
 def main() raises:

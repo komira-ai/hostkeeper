@@ -548,9 +548,59 @@ def test_print_disabled_is_read_per_label() raises:
     assert_true(not legacy["dev.hostkeeper.hostkeeper"])
     assert_true(legacy["dev.hostkeeper.hostkeeper-helper"])
     var messy = parse_disabled('a line\n\t"x" => maybe\n\t"y" => disabled\n\t"y" => enabled\n\t"z" =>   true  \n}\n')
+    var odd = parse_disabled('\t"unclosed => disabled\n\t"w" disabled\n')
+    assert_equal(len(odd), 0)
     assert_true("x" not in messy)
     assert_true(not messy["y"])
     assert_true(messy["z"])
+
+
+# Proves numbers are read as Rust's `u32` and `i32` read them: one `+` before a pid or a count is allowed, a `-` before an exit code
+# or a signal is, the i32 range ends at -2147483648 and 2147483647, and 64 bits of digits is too many. Catches a sign refused, a
+# range off by one, or a number that wraps.
+def test_numbers_are_read_as_rust_reads_integers() raises:
+    var lines = List[String]()
+    lines.append("state = running")
+    lines.append("pid = +5")
+    assert_equal(parse_print(_job(lines)).pid.value(), UInt32(5))
+    assert_equal(parse_print(_job(_one("last exit code = -5"))).last_exit_status.value(), Int32(-5))
+    assert_equal(parse_print(_job(_one("last exit code = +7"))).last_exit_status.value(), Int32(7))
+    assert_equal(parse_print(_job(_one("last exit code = -2147483648"))).last_exit_status.value(), Int32(-2147483648))
+    assert_equal(parse_print(_job(_one("last exit code = 2147483647"))).last_exit_status.value(), Int32(2147483647))
+    assert_equal(
+        _refusal(_job(_one("last exit code = -2147483649"))), ParseError.bad_value("last exit code", "-2147483649")
+    )
+    assert_equal(
+        _refusal(_job(_one("last exit code = 2147483648"))), ParseError.bad_value("last exit code", "2147483648")
+    )
+    lines[1] = "pid = 4294967296"
+    assert_equal(_refusal(_job(lines)), ParseError.bad_value("pid", "4294967296"))
+    lines[1] = "pid = 99999999999999999999999"
+    assert_equal(_refusal(_job(lines)), ParseError.bad_value("pid", "99999999999999999999999"))
+
+
+# Proves a job's printed form names its state and two statuses are equal only when both are loaded alike or both are not.
+# Catches a loaded job equal to a label that is not loaded.
+def test_a_job_prints_its_state_and_a_status_is_loaded_or_not() raises:
+    var running = _info(JobState.RUNNING, Optional[UInt32](7), Optional[Int32](), Optional[Int32]())
+    assert_equal(String(running), "JobInfo { state: running }")
+    assert_true(JobStatus.loaded(running) != JobStatus.not_loaded())
+    assert_true(JobStatus.not_loaded() == JobStatus.not_loaded())
+    assert_true(JobStatus.loaded(running) == JobStatus.loaded(running))
+
+
+# Proves a bootout whose command failed and whose second print cannot be read is a print error. Catches a failed second print
+# taken for the label being gone.
+def test_a_failed_bootout_followed_by_an_unreadable_print_is_a_print_error() raises:
+    var fake = _printing(_loaded())
+    fake.then(bootout_args(_label()), LaunchctlOutput.exit(3, "Boot-out failed: 3: No such process"))
+    fake.then(print_args(_label()), LaunchctlOutput.exit(7, "boom"))
+    var refused = String()
+    try:
+        bootout_job(fake, _label())
+    except e:
+        refused = String(e)
+    assert_equal(refused, "launchctl print exited with Some(7): boom")
 
 
 def main() raises:

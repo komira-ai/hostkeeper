@@ -48,46 +48,19 @@ fn failing(text: &str) -> Result<Codesigned, PortError> {
     })
 }
 
-/// What `--display --verbose=2` prints of a file signed ad hoc with the hardened runtime.
-const ADHOC_DISPLAY: &str = "\
-Identifier=hello
-Format=Mach-O thin (arm64)
-CodeDirectory v=20400 size=800 flags=0x10002(adhoc,runtime) hashes=20+2 location=embedded
-Signature=adhoc
-TeamIdentifier=not set
-";
-
-/// What it prints of a dylib signed by the release.
-const RELEASE_DYLIB: &str = "\
-Identifier=libMSupportGlobals
-Format=Mach-O thin (arm64)
-CodeDirectory v=20500 size=1234 flags=0x10000(runtime) hashes=30+2 location=embedded
-Signature size=9012
-Authority=Developer ID Application: Komira AI, Inc. (U7RTX4XD3X)
-Authority=Developer ID Certification Authority
-Authority=Apple Root CA
-Timestamp=Nov 21, 2026 at 10:00:00
-TeamIdentifier=U7RTX4XD3X
-";
-
 /// A `codesign` whose answers are scripted by file name, recording `<verb> <path>` calls. A file
-/// with no scripted answer is signed as `signature` says: ad hoc with the runtime, or by the
-/// release (the program's identifier read from its name).
+/// with no scripted answer is signed and verified.
 struct Codesign {
-    signature: Signature,
     sign: HashMap<String, Result<Codesigned, PortError>>,
     verify: HashMap<String, Result<Codesigned, PortError>>,
-    display: HashMap<String, String>,
     calls: RefCell<Vec<String>>,
 }
 
 impl Codesign {
-    fn new(signature: Signature) -> Codesign {
+    fn new() -> Codesign {
         Codesign {
-            signature,
             sign: HashMap::new(),
             verify: HashMap::new(),
-            display: HashMap::new(),
             calls: RefCell::new(Vec::new()),
         }
     }
@@ -113,24 +86,13 @@ impl CodeSign for Codesign {
     }
 
     fn display(&self, binary: &Path) -> Result<Codesigned, PortError> {
-        let name = self.record("display", binary);
-        if let Some(text) = self.display.get(&name) {
-            return ok(text);
-        }
-        match (self.signature, MacProgram::named(&name)) {
-            (Signature::Adhoc, _) => ok(ADHOC_DISPLAY),
-            (Signature::DeveloperId, None) => ok(RELEASE_DYLIB),
-            (Signature::DeveloperId, Some(p)) => ok(&RELEASE_DYLIB.replace(
-                "Identifier=libMSupportGlobals",
-                &format!("Identifier={}", p.identifier),
-            )),
-        }
+        self.record("display", binary);
+        panic!("check-runnable reads no signature display");
     }
 
     fn requirements(&self, binary: &Path) -> Result<Codesigned, PortError> {
-        let name = self.record("requirements", binary);
-        let program = MacProgram::named(&name).expect("a program");
-        ok(&format!("designated => {}\n", program.requirement()))
+        self.record("requirements", binary);
+        panic!("check-runnable reads no requirements");
     }
 
     fn sign_adhoc(&self, file: &Path) -> Result<Codesigned, PortError> {
@@ -200,16 +162,16 @@ fn path(dir: &Path, rest: &str) -> String {
 }
 
 #[test]
-fn an_adhoc_run_signs_every_library_in_name_order_then_the_program_and_reads_them_back() {
-    // Proves: the libraries are signed (sorted by name) before the program, since the program's
-    // signature seals nothing of them but a Mac signs inside out, then each file is verified and
-    // displayed in that order, and the program is run last, with its sealed `--version`.
+fn every_file_is_signed_ad_hoc_in_name_order_then_verified_and_the_program_runs_last() {
+    // Proves: the libraries (sorted by name) and then the program are signed, each is verified
+    // in that order, and the program is run last, sealed (empty environment), with its output
+    // reported.
     // Catches: a program signed before its libraries, an unordered listing, a check that reads
-    // nothing back.
+    // nothing back, a run before the files are verified.
     let dir = runnable("runnable-adhoc", "hello", &LIBS);
-    let tools = Codesign::new(Signature::Adhoc);
+    let tools = Codesign::new();
     let run = Program::printing("hello 0.1.2+0123456789ab\n");
-    let out = check(&tools, &run, &dir, "hello", Signature::Adhoc).expect("a runnable directory");
+    let out = check(&tools, &run, &dir, "hello").expect("a runnable directory");
     let file = |rest: &str| path(&dir, rest);
     let files = [
         file("lib/libAsyncRTRuntimeGlobals.dylib"),
@@ -218,20 +180,17 @@ fn an_adhoc_run_signs_every_library_in_name_order_then_the_program_and_reads_the
         file("hello"),
     ];
     let mut want: Vec<String> = files.iter().map(|f| format!("sign {f}")).collect();
-    for f in &files {
-        want.push(format!("verify {f}"));
-        want.push(format!("display {f}"));
-    }
+    want.extend(files.iter().map(|f| format!("verify {f}")));
     assert_eq!(*tools.calls.borrow(), want);
     assert_eq!(*run.calls.borrow(), [format!("sealed {}", file("hello"))]);
     assert_eq!(
         out,
         [
-            format!("{}: signed ad hoc, with the hardened runtime", files[0]),
-            format!("{}: signed ad hoc, with the hardened runtime", files[1]),
-            format!("{}: signed ad hoc, with the hardened runtime", files[2]),
+            format!("{}: signed ad hoc and verified", files[0]),
+            format!("{}: signed ad hoc and verified", files[1]),
+            format!("{}: signed ad hoc and verified", files[2]),
             format!(
-                "{}: signed ad hoc, with the hardened runtime, and runs: hello 0.1.2+0123456789ab",
+                "{}: signed ad hoc and verified, and runs with an empty environment: hello 0.1.2+0123456789ab",
                 files[3]
             ),
         ]
@@ -239,263 +198,68 @@ fn an_adhoc_run_signs_every_library_in_name_order_then_the_program_and_reads_the
 }
 
 #[test]
-fn a_developer_id_run_signs_nothing_and_holds_the_program_to_the_release_signature() {
-    // Proves: with the release's signature the verb only reads: nothing is signed, each
-    // library is read for the runtime and the team, and the program through check-code-signature
-    // (its requirements are read too).
-    // Catches: a developer-id check that re-signs the files it is checking, or reads the program
-    // as it reads a library.
+fn every_program_of_the_table_is_checked_by_its_own_name() {
+    // Proves: each program of the release's table has its directory read as `<dir>/<name>`.
+    // Catches: a program name hard-coded to one program.
     for program in MAC_PROGRAMS {
-        let dir = runnable("runnable-dev-id", program.name, &LIBS[..1]);
-        let tools = Codesign::new(Signature::DeveloperId);
-        let run = Program::printing(&format!("{} 0.1.2\n", program.name));
-        let out = check(&tools, &run, &dir, program.name, Signature::DeveloperId)
-            .unwrap_or_else(|e| panic!("{}: {e}", program.name));
-        let lib = path(&dir, "lib/libAsyncRTRuntimeGlobals.dylib");
-        let exe = path(&dir, program.name);
+        let dir = runnable("runnable-table", program.name, &LIBS[..1]);
+        let tools = Codesign::new();
+        let run = Program::printing("x\n");
+        check(&tools, &run, &dir, program.name).unwrap_or_else(|e| panic!("{}: {e}", program.name));
         assert_eq!(
-            *tools.calls.borrow(),
-            [
-                format!("verify {lib}"),
-                format!("display {lib}"),
-                format!("verify {exe}"),
-                format!("display {exe}"),
-                format!("requirements {exe}"),
-            ]
-        );
-        assert_eq!(
-            out,
-            [
-                format!("{lib}: signed by the release, with the hardened runtime"),
-                format!(
-                    "{exe}: signed by the release, with the hardened runtime, and runs: {} 0.1.2",
-                    program.name
-                ),
-            ]
+            *run.calls.borrow(),
+            [format!("sealed {}", path(&dir, program.name))]
         );
     }
 }
 
 #[test]
-fn a_library_signed_by_another_team_is_refused_and_the_program_is_not_run() {
-    // Proves: a dylib of another team (which the hardened runtime's library validation would
-    // refuse to load) is named by its path and team, beside the programs' own problems, and the
-    // program is not started.
-    // Catches: a check that reads only the program's signature.
-    let dir = runnable("runnable-other-team", "hello", &LIBS);
-    let mut tools = Codesign::new(Signature::DeveloperId);
-    tools.display.insert(
-        "libKGENCompilerRTShared.dylib".to_owned(),
-        RELEASE_DYLIB.replace("U7RTX4XD3X", "ABCDE12345"),
+fn a_file_that_fails_the_strict_verification_is_refused_with_codesigns_words_and_nothing_runs() {
+    // Proves: every file that fails `codesign --verify` is named by path with the tool's text,
+    // all of them in one refusal, and the program is not run.
+    // Catches: a verification failure ignored, or only the first reported.
+    let dir = runnable("runnable-verify-fails", "hello", &LIBS);
+    let mut tools = Codesign::new();
+    tools
+        .verify
+        .insert(LIBS[0].to_owned(), failing("a.dylib: invalid Info.plist\n"));
+    tools.verify.insert(
+        "hello".to_owned(),
+        failing("hello: a sealed resource is missing\n"),
     );
     let run = Program::printing("hello\n");
-    let lines = refused(check(&tools, &run, &dir, "hello", Signature::DeveloperId));
     assert_eq!(
-        lines,
-        [format!(
-            "{}: the team is [\"ABCDE12345\"], not \"U7RTX4XD3X\"",
-            path(&dir, "lib/libKGENCompilerRTShared.dylib")
-        )]
+        refused(check(&tools, &run, &dir, "hello")),
+        [
+            format!(
+                "{}: codesign --verify fails: a.dylib: invalid Info.plist",
+                path(&dir, "lib/libAsyncRTRuntimeGlobals.dylib")
+            ),
+            format!(
+                "{}: codesign --verify fails: hello: a sealed resource is missing",
+                path(&dir, "hello")
+            ),
+        ]
     );
     assert!(run.calls.borrow().is_empty());
 }
 
 #[test]
-fn an_adhoc_library_beside_a_developer_id_run_is_refused_as_adhoc_and_teamless() {
-    // Proves: a library the signing run missed (still ad hoc) is refused by both its signature
-    // kind and its missing team.
-    // Catches: an ad hoc dylib accepted because it carries the runtime flag.
-    let dir = runnable("runnable-adhoc-lib", "hk", &LIBS[..1]);
-    let mut tools = Codesign::new(Signature::DeveloperId);
-    tools
-        .display
-        .insert(LIBS[0].to_owned(), ADHOC_DISPLAY.to_owned());
-    let lines = refused(check(
-        &tools,
-        &Program::printing("hk\n"),
-        &dir,
-        "hk",
-        Signature::DeveloperId,
-    ));
-    let lib = path(&dir, "lib/libAsyncRTRuntimeGlobals.dylib");
-    assert_eq!(
-        lines,
-        [
-            format!("{lib}: the signature is ad hoc, not a Developer ID signature"),
-            format!("{lib}: the team is [\"not set\"], not \"U7RTX4XD3X\""),
-        ]
-    );
-}
-
-#[test]
-fn a_file_without_the_runtime_flag_is_refused_by_its_path() {
-    // Proves: a library or the program whose CodeDirectory flags lack `runtime` is named, in an
-    // ad hoc run (what `codesign --options runtime` should have set).
-    // Catches: a sign step that drops --options runtime going unseen.
-    let dir = runnable("runnable-no-runtime", "hello", &LIBS[..2]);
-    let mut tools = Codesign::new(Signature::Adhoc);
-    let plain = ADHOC_DISPLAY.replace("(adhoc,runtime)", "(adhoc)");
-    tools.display.insert(LIBS[1].to_owned(), plain.clone());
-    tools.display.insert("hello".to_owned(), plain);
-    let lines = refused(check(
-        &tools,
-        &Program::printing("hello\n"),
-        &dir,
-        "hello",
-        Signature::Adhoc,
-    ));
-    let why = "the hardened runtime is not on (no runtime flag in the CodeDirectory flags)";
-    assert_eq!(
-        lines,
-        [
-            format!("{}: {why}", path(&dir, "lib/libKGENCompilerRTShared.dylib")),
-            format!("{}: {why}", path(&dir, "hello")),
-        ]
-    );
-}
-
-#[test]
-fn a_file_that_fails_the_strict_verification_or_lacks_the_runtime_is_refused_with_codesigns_words()
-{
-    // Proves: codesign's own text of a failed --verify or --display is in the refusal.
-    // Catches: a refusal that hides what codesign said.
-    let dir = runnable("runnable-verify", "hello", &LIBS[..2]);
-    let mut tools = Codesign::new(Signature::Adhoc);
-    tools.verify.insert(
-        LIBS[0].to_owned(),
-        failing("a.dylib: invalid signature (code or signature have been modified)\n"),
-    );
-    tools.display.insert(LIBS[1].to_owned(), String::new());
-    let lines = refused(check(
-        &tools,
-        &Program::printing("hello\n"),
-        &dir,
-        "hello",
-        Signature::Adhoc,
-    ));
-    assert_eq!(
-        lines,
-        [
-            format!(
-                "{}: codesign --verify fails: a.dylib: invalid signature (code or signature have been modified)",
-                path(&dir, "lib/libAsyncRTRuntimeGlobals.dylib")
-            ),
-            format!(
-                "{}: the hardened runtime is not on (no runtime flag in the CodeDirectory flags)",
-                path(&dir, "lib/libKGENCompilerRTShared.dylib")
-            ),
-        ]
-    );
-}
-
-#[test]
-fn a_display_that_fails_is_refused_with_codesigns_words() {
-    // Proves: a failed `codesign --display` is named with its text.
-    // Catches: a failed display read as an empty signature.
-    struct NoDisplay(Codesign);
-    impl CodeSign for NoDisplay {
-        fn verify(&self, binary: &Path) -> Result<Codesigned, PortError> {
-            self.0.verify(binary)
-        }
-        fn display(&self, _binary: &Path) -> Result<Codesigned, PortError> {
-            failing("code object is not signed at all\n")
-        }
-        fn requirements(&self, binary: &Path) -> Result<Codesigned, PortError> {
-            self.0.requirements(binary)
-        }
-        fn sign_adhoc(&self, file: &Path) -> Result<Codesigned, PortError> {
-            self.0.sign_adhoc(file)
-        }
-    }
-    let dir = runnable("runnable-display", "hello", &LIBS[..1]);
-    let lines = refused(check(
-        &NoDisplay(Codesign::new(Signature::Adhoc)),
-        &Program::printing("hello\n"),
-        &dir,
-        "hello",
-        Signature::Adhoc,
-    ));
-    let why = "codesign --display fails: code object is not signed at all";
-    assert_eq!(
-        lines,
-        [
-            format!(
-                "{}: {why}",
-                path(&dir, "lib/libAsyncRTRuntimeGlobals.dylib")
-            ),
-            format!("{}: {why}", path(&dir, "hello")),
-        ]
-    );
-}
-
-#[test]
-fn a_program_not_signed_as_the_release_signs_it_is_refused_by_check_code_signature() {
-    // Proves: in a developer-id run the program's problems are those of check-code-signature (an
-    // ad hoc program is named as ad hoc), listed after the libraries'.
-    // Catches: a developer-id run that accepts a program the release's own check refuses.
-    let dir = runnable("runnable-prog", "hello", &LIBS[..1]);
-    let mut tools = Codesign::new(Signature::DeveloperId);
-    tools
-        .display
-        .insert("hello".to_owned(), ADHOC_DISPLAY.to_owned());
-    let lines = refused(check(
-        &tools,
-        &Program::printing("hello\n"),
-        &dir,
-        "hello",
-        Signature::DeveloperId,
-    ));
-    let exe = path(&dir, "hello");
-    assert_eq!(
-        lines[0],
-        format!("{exe}: the signature is ad hoc, not a Developer ID signature")
-    );
-    assert_eq!(lines.len(), 5, "{lines:?}");
-    assert!(lines.iter().all(|l| l.starts_with(&format!("{exe}: "))));
-}
-
-#[test]
 fn a_program_that_exits_non_zero_is_refused_with_its_exact_stderr() {
-    // Proves: a program the loader refuses to start (a dyld library-validation refusal, here)
-    // is reported with its own stderr, trimmed of the trailing line break only.
-    // Catches: a refusal that says only "failed", hiding the loader's reason.
-    let dir = runnable("runnable-dyld", "hello", &LIBS);
-    let dyld = "dyld[4242]: Library not loaded: @rpath/libMSupportGlobals.dylib\n  Referenced from: <ABC> /x/hello\n  Reason: tried: '/x/lib/libMSupportGlobals.dylib' (code signature in <DEF> '/x/lib/libMSupportGlobals.dylib' not valid for use in process: mapping process and mapped file (non-platform) have different Team IDs)\n";
-    let run = Program::ending(false, "", dyld);
-    let text = failed(check(
-        &Codesign::new(Signature::Adhoc),
-        &run,
-        &dir,
-        "hello",
-        Signature::Adhoc,
-    ));
-    assert_eq!(
-        text,
-        format!(
-            "{} --version fails: {}",
-            path(&dir, "hello"),
-            dyld.trim_end()
-        )
+    // Proves: a program that fails `--version` (a dyld refusal, say) is refused with its stderr
+    // exactly and its path.
+    // Catches: a refusal that hides what the loader said.
+    let dir = runnable("runnable-exit", "hello", &LIBS);
+    let run = Program::ending(
+        false,
+        "",
+        "dyld[1]: Library not loaded: @rpath/libKGENCompilerRTShared.dylib\n",
     );
-}
-
-#[test]
-fn a_version_that_does_not_name_the_program_is_refused_with_what_it_printed() {
-    // Proves: a program that exits 0 but prints another program's name (or nothing) is refused.
-    // Catches: a program that starts and exits 0 for any reason passing as itself.
-    let dir = runnable("runnable-name", "hostkeeper-bootstrap", &LIBS[..1]);
-    let text = failed(check(
-        &Codesign::new(Signature::Adhoc),
-        &Program::printing("hk 0.1.2\n"),
-        &dir,
-        "hostkeeper-bootstrap",
-        Signature::Adhoc,
-    ));
     assert_eq!(
-        text,
+        failed(check(&Codesign::new(), &run, &dir, "hello")),
         format!(
-            "{} --version printed \"hk 0.1.2\\n\", which does not name \"hostkeeper-bootstrap\"",
-            path(&dir, "hostkeeper-bootstrap")
+            "{} --version fails: dyld[1]: Library not loaded: @rpath/libKGENCompilerRTShared.dylib",
+            path(&dir, "hello")
         )
     );
 }
@@ -503,18 +267,17 @@ fn a_version_that_does_not_name_the_program_is_refused_with_what_it_printed() {
 #[test]
 fn a_refusal_of_codesign_to_sign_stops_the_run_with_its_text() {
     // Proves: when `codesign --sign` fails on a library, its text is the error and nothing after
-    // it is signed or run.
+    // it is signed, verified or run.
     // Catches: a signing failure ignored, leaving the checks to say something less exact.
     let dir = runnable("runnable-sign-fails", "hello", &LIBS);
-    let mut tools = Codesign::new(Signature::Adhoc);
+    let mut tools = Codesign::new();
     tools.sign.insert(
         LIBS[1].to_owned(),
         failing("libKGENCompilerRTShared.dylib: the codesign_allocate helper tool cannot be found or used\n"),
     );
     let run = Program::printing("hello\n");
-    let text = failed(check(&tools, &run, &dir, "hello", Signature::Adhoc));
     assert_eq!(
-        text,
+        failed(check(&tools, &run, &dir, "hello")),
         format!(
             "{}: codesign --sign - fails: libKGENCompilerRTShared.dylib: the codesign_allocate helper tool cannot be found or used",
             path(&dir, "lib/libKGENCompilerRTShared.dylib")
@@ -536,37 +299,25 @@ fn a_port_error_of_a_tool_or_of_the_program_is_passed_on() {
     // verb's error, not a refusal of the files.
     // Catches: a port error swallowed into a pass.
     let dir = runnable("runnable-port", "hello", &LIBS[..1]);
-    let mut tools = Codesign::new(Signature::Adhoc);
+    let mut tools = Codesign::new();
     tools.sign.insert(
         LIBS[0].to_owned(),
         Err(PortError::new("codesign --force", "no such file")),
     );
     assert_eq!(
-        check(
-            &tools,
-            &Program::printing("hello\n"),
-            &dir,
-            "hello",
-            Signature::Adhoc
-        ),
+        check(&tools, &Program::printing("hello\n"), &dir, "hello"),
         Err(Error::Port(PortError::new(
             "codesign --force",
             "no such file"
         )))
     );
-    let mut tools = Codesign::new(Signature::Adhoc);
+    let mut tools = Codesign::new();
     tools.verify.insert(
         LIBS[0].to_owned(),
         Err(PortError::new("codesign --verify", "gone")),
     );
     assert_eq!(
-        check(
-            &tools,
-            &Program::printing("hello\n"),
-            &dir,
-            "hello",
-            Signature::Adhoc
-        ),
+        check(&tools, &Program::printing("hello\n"), &dir, "hello"),
         Err(Error::Port(PortError::new("codesign --verify", "gone")))
     );
     let unstartable = Program {
@@ -574,13 +325,7 @@ fn a_port_error_of_a_tool_or_of_the_program_is_passed_on() {
         calls: RefCell::new(Vec::new()),
     };
     assert_eq!(
-        check(
-            &Codesign::new(Signature::Adhoc),
-            &unstartable,
-            &dir,
-            "hello",
-            Signature::Adhoc
-        ),
+        check(&Codesign::new(), &unstartable, &dir, "hello"),
         Err(Error::Port(PortError::new(
             "hello --version",
             "not startable"
@@ -593,12 +338,12 @@ fn a_directory_without_lib_or_with_a_file_that_is_not_a_mach_o_is_refused_before
     // Proves: a missing or empty lib/, a library or program that is not a Mach-O file, and a
     // subdirectory in lib/ are each named by path, and no tool runs.
     // Catches: a directory of the wrong shape reaching codesign, or a script signed as a library.
-    let tools = Codesign::new(Signature::Adhoc);
+    let tools = Codesign::new();
     let run = Program::printing("hello\n");
 
     let none = scratch("runnable-no-lib");
     std::fs::write(none.join("hello"), MACHO).expect("program");
-    let lines = refused(check(&tools, &run, &none, "hello", Signature::Adhoc));
+    let lines = refused(check(&tools, &run, &none, "hello"));
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
         lines[0].starts_with(&format!(
@@ -610,7 +355,7 @@ fn a_directory_without_lib_or_with_a_file_that_is_not_a_mach_o_is_refused_before
 
     let empty = runnable("runnable-empty-lib", "hello", &[]);
     assert_eq!(
-        refused(check(&tools, &run, &empty, "hello", Signature::Adhoc)),
+        refused(check(&tools, &run, &empty, "hello")),
         [format!("{}: holds no file", path(&empty, "lib"))]
     );
 
@@ -620,7 +365,7 @@ fn a_directory_without_lib_or_with_a_file_that_is_not_a_mach_o_is_refused_before
     std::fs::create_dir(mixed.join("lib/sub")).expect("a subdirectory");
     std::fs::write(mixed.join("hello"), "#!/bin/sh\n").expect("a script");
     assert_eq!(
-        refused(check(&tools, &run, &mixed, "hello", Signature::Adhoc)),
+        refused(check(&tools, &run, &mixed, "hello")),
         [
             format!("{}: is not a Mach-O file", path(&mixed, "lib/notes.txt")),
             format!("{}: is not a Mach-O file", path(&mixed, "lib/short")),
@@ -632,7 +377,7 @@ fn a_directory_without_lib_or_with_a_file_that_is_not_a_mach_o_is_refused_before
     let missing = runnable("runnable-no-program", "hello", &LIBS[..1]);
     std::fs::remove_file(missing.join("hello")).expect("remove");
     assert_eq!(
-        refused(check(&tools, &run, &missing, "hello", Signature::Adhoc)),
+        refused(check(&tools, &run, &missing, "hello")),
         [format!("{}: is not a Mach-O file", path(&missing, "hello"))]
     );
     assert!(tools.calls.borrow().is_empty());
@@ -668,15 +413,14 @@ fn every_magic_number_of_a_mach_o_file_is_accepted() {
 fn a_name_outside_the_table_is_refused_before_the_directory_is_read() {
     // Proves: an unknown --program is refused by name, with no tool run and no file read.
     // Catches: a directory of an unlisted program signed and run.
-    let tools = Codesign::new(Signature::Adhoc);
+    let tools = Codesign::new();
     let run = Program::printing("");
     assert_eq!(
         failed(check(
             &tools,
             &run,
             Path::new("/nonexistent/dir"),
-            "launchd_device",
-            Signature::Adhoc
+            "launchd_device"
         )),
         "--program \"launchd_device\" is not a program of the release's table"
     );
@@ -684,34 +428,18 @@ fn a_name_outside_the_table_is_refused_before_the_directory_is_read() {
 }
 
 #[test]
-fn the_verb_parses_its_flags_and_a_signature_outside_the_two_is_refused() {
-    // Proves: `check-runnable <dir> --program <name> --signature adhoc|developer-id` is the
-    // argv, and any other signature is a usage error.
-    // Catches: a flag renamed or a third signature accepted.
-    for (word, want) in [
-        ("adhoc", Signature::Adhoc),
-        ("developer-id", Signature::DeveloperId),
-    ] {
-        match verb(&[
-            "check-runnable",
-            "out/hello",
-            "--program",
-            "hello",
-            "--signature",
-            word,
-        ]) {
-            crate::release::Verb::CheckRunnable {
-                dir,
-                program,
-                signature,
-            } => {
-                assert_eq!(
-                    (dir, program.as_str(), signature),
-                    (PathBuf::from("out/hello"), "hello", want)
-                );
-            }
-            _ => panic!("another verb"),
+fn the_verb_parses_its_flags_and_takes_no_signature_flag() {
+    // Proves: `check-runnable <dir> --program <name>` is the whole argv; a missing directory or
+    // program, and a `--signature` flag, are usage errors.
+    // Catches: a mode flag (a developer-id or an ad hoc plus runtime path) creeping back in.
+    match verb(&["check-runnable", "out/hello", "--program", "hello"]) {
+        crate::release::Verb::CheckRunnable { dir, program } => {
+            assert_eq!(
+                (dir, program.as_str()),
+                (PathBuf::from("out/hello"), "hello")
+            );
         }
+        _ => panic!("another verb"),
     }
     for argv in [
         &[
@@ -720,37 +448,24 @@ fn the_verb_parses_its_flags_and_a_signature_outside_the_two_is_refused() {
             "--program",
             "hello",
             "--signature",
-            "none",
-        ][..],
-        &["check-runnable", "d", "--program", "hello"][..],
-        &[
-            "check-runnable",
-            "--program",
-            "hello",
-            "--signature",
             "adhoc",
         ][..],
+        &["check-runnable", "d"][..],
+        &["check-runnable", "--program", "hello"][..],
     ] {
         assert!(crate::release::tests::parse(argv).is_err(), "{argv:?}");
     }
 }
 
 #[test]
-fn the_codesign_adapter_signs_ad_hoc_with_the_runtime_in_place() {
-    // Proves: the adapter's argv is `codesign --force --sign - --options runtime <file>` and its
-    // answer is stdout then stderr; a codesign that cannot start is a port error with the argv.
-    // Catches: --options runtime dropped from the signing (the program then fails the runtime
-    // check), or --force dropped (a linker-signed file kept its signature).
+fn the_codesign_adapter_signs_ad_hoc_without_the_runtime_in_place() {
+    // Proves: the adapter's argv is exactly `codesign --force --sign - <file>` (no `--options`)
+    // and its answer is stdout then stderr; a codesign that cannot start is a port error with
+    // the argv.
+    // Catches: --options runtime added to the signing (the test would then prove Apple's rule,
+    // not ours), or --force dropped (a linker-signed file kept its signature).
     use crate::release::code_signature::CodesignCli;
-    let line = [
-        "codesign",
-        "--force",
-        "--sign",
-        "-",
-        "--options",
-        "runtime",
-        "/x/lib/a.dylib",
-    ];
+    let line = ["codesign", "--force", "--sign", "-", "/x/lib/a.dylib"];
     let cli = CodesignCli::new(FakeExec::default().on(&line, true, "out", "a.dylib: replacing\n"));
     assert_eq!(
         cli.sign_adhoc(Path::new("/x/lib/a.dylib")),
@@ -760,8 +475,8 @@ fn the_codesign_adapter_signs_ad_hoc_with_the_runtime_in_place() {
     assert_eq!(
         absent.sign_adhoc(Path::new("/x/lib/a.dylib")),
         Err(PortError::new(
-            "codesign --force --sign - --options runtime /x/lib/a.dylib",
-            "not scripted: codesign --force --sign - --options runtime /x/lib/a.dylib"
+            "codesign --force --sign - /x/lib/a.dylib",
+            "not scripted: codesign --force --sign - /x/lib/a.dylib"
         ))
     );
 }

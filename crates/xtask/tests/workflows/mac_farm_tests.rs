@@ -457,6 +457,18 @@ fn the_mojo_job_with_another_shape_rights_or_step_is_refused() {
         "          darwin-macos-hostz: ",
         &format!("{who} step 17 is `..."),
     );
+    // A Mac job that binds Unix sockets (`access = ["loopback"]`) needs the loopback properties
+    // from the organisation's variable; without them such a library fails analysis for macOS.
+    refused_among(
+        "          darwin-loopback-properties: ${{ vars.FARM_MACOS_LOOPBACK_PROPERTIES }}\n",
+        "",
+        &format!("{who} step 17 is `..."),
+    );
+    refused_among(
+        "          darwin-loopback-properties: ${{ vars.FARM_MACOS_LOOPBACK_PROPERTIES }}\n",
+        "          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_PROPERTIES }}\n",
+        &format!("{who} step 17 is `..."),
+    );
     refused_among(
         "args: build --target-platforms //platforms:darwin_arm64 //:mojo_macos",
         "args: build //:mojo_macos",

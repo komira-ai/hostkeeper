@@ -10,7 +10,9 @@ use super::lint::{entries, entry, lint};
 use super::privileged_tests::{job_shape_problems, macos_device_targets};
 use super::release::{RELEASE_IF, release_rules};
 use super::release_macos::{
-    CHECKOUT_REF, DEVICE_JOB, FILE, JOBS, RUNNER, TEST_JOB, crate_problems, problems,
+    BUILT_IF, CHECKOUT_REF, CHMOD_DEVICE, CHMOD_PROGRAMS, DEVICE_JOB, DEVICE_RUN, FILE, JOBS,
+    MOJO_ARTIFACT, MOJO_JOB, MOJO_PROGRAMS, NOT_BUILT_IF, NOT_BUILT_SAYS, RUNNER, TEST_JOB,
+    check_runnable, crate_problems, problems,
 };
 use super::yaml;
 use super::{with_in, workflows};
@@ -36,7 +38,9 @@ fn release_with(from: &str, to: &str) -> String {
 
 /// The head of the job `name` up to its runner, once in the file.
 fn head(name: &str) -> String {
-    format!("  {name}:\n    needs: [plan, newest]\n    if: {RELEASE_IF}\n    runs-on: {RUNNER}\n")
+    format!(
+        "  {name}:\n    needs: [plan, newest, mojo-macos]\n    if: {RELEASE_IF}\n    runs-on: {RUNNER}\n"
+    )
 }
 
 /// The directories of the workspace crates the manifest `manifest` of the crate in `dir` depends on,
@@ -214,13 +218,31 @@ fn macos_device_runs_the_macs_privileged_targets_with_one_sudo() {
             "install_macos_pkg".to_owned()
         ])
     );
-    let doc = yaml::load(&release()).expect("release.yml parses");
+    // The Mojo device program's own `sudo` (exactly [`DEVICE_RUN`], held by `problems`) is the
+    // job's second; the shape of what remains is the Rust device tests' single `sudo`.
+    let step = format!(
+        "      - name: Run the Mojo launchd device program as root, under launchd\n        if: {BUILT_IF}\n        run: {DEVICE_RUN}\n"
+    );
+    let doc = yaml::load(&release_with(&step, "")).expect("release.yml parses");
     let device = entry(&doc, "jobs")
         .and_then(|jobs| entry(jobs, DEVICE_JOB))
         .expect("the device job");
     assert_eq!(
         job_shape_problems(device, &targets, None),
         Vec::<String>::new()
+    );
+    // A second `sudo` beside the Mojo device program's is found by the same shape check.
+    let second = release_with(
+        &step,
+        &format!("{step}      - name: More root\n        run: sudo true\n"),
+    );
+    let doc = yaml::load(&second.replace(&step, "")).expect("release.yml parses");
+    let device = entry(&doc, "jobs")
+        .and_then(|jobs| entry(jobs, DEVICE_JOB))
+        .expect("the device job");
+    assert_eq!(
+        job_shape_problems(device, &targets, None),
+        ["sudo is named 2 times, not once".to_owned()]
     );
     let fewer = BTreeSet::from(["device_mac".to_owned()]);
     let found = job_shape_problems(device, &fewer, None);
@@ -256,8 +278,13 @@ fn a_stage_job_on_another_runner_or_under_another_condition_is_refused() {
         ),
         (
             device.clone(),
-            device.replace("[plan, newest]", "[plan, newest, testing-pkg-upload]"),
-            format!("release.yml: job {DEVICE_JOB} must need exactly [\"newest\", \"plan\"]"),
+            device.replace(
+                "[plan, newest, mojo-macos]",
+                "[plan, newest, mojo-macos, testing-pkg-upload]",
+            ),
+            format!(
+                "release.yml: job {DEVICE_JOB} must need exactly [\"mojo-macos\", \"newest\", \"plan\"]"
+            ),
         ),
         (
             test.clone(),
@@ -476,4 +503,207 @@ fn macos_test_must_test_exactly_the_macs_crates() {
     let renamed = release.replace("\n  macos-test:\n", "\n  macos-gone:\n");
     assert_eq!(crate_problems(&renamed, &crates).len(), 3);
     assert_eq!(crate_problems("on: [unclosed\n", &crates).len(), 1);
+}
+
+/// The step of the job whose name line is `name`, as release.yml writes it up to its `run:` line:
+/// the name, the `if:` and the run.
+fn mojo_step(name: &str, condition: &str, run: &str) -> String {
+    format!("      - name: {name}\n        if: {condition}\n        run: {run}\n")
+}
+
+#[test]
+fn the_mac_jobs_run_the_mojo_programs_only_as_the_stage_says_and_say_so_when_there_are_none() {
+    // Proves: the committed release.yml passes; macos-test checks each program of the release's
+    // table with `check-runnable <dir> --program <name>` and nothing else, macos-device runs the
+    // launchd device program with exactly one more `sudo`, and each says why when the farm built
+    // none.
+    // Catches: a Mojo step that runs where there is no artifact (a farm outage failing the Mac's
+    // installer), a check with a mode flag or for another directory, a program that is checked
+    // but never made executable, a root run of another program, and a Mac job that skips the
+    // Mojo programs without saying so.
+    assert_eq!(stage(&release()), Vec::<String>::new());
+    let check = |name: &str| {
+        mojo_step(
+            &format!(
+                "Sign the Mojo {name} ad hoc, without the hardened runtime, and run it under an empty environment"
+            ),
+            BUILT_IF,
+            &check_runnable(name),
+        )
+    };
+    for name in MOJO_PROGRAMS {
+        let line = format!("        run: {}\n", check_runnable(name));
+        let want = [format!(
+            "release.yml: job {TEST_JOB} must run `{}` once, under `if: {BUILT_IF}`",
+            check_runnable(name)
+        )];
+        let unconditioned = release_with(
+            &check(name),
+            &format!("      - run: {}\n", check_runnable(name)),
+        );
+        assert_eq!(stage(&unconditioned), want, "{name} unconditioned");
+        let farm_blind = release_with(&check(name), &check(name).replace(BUILT_IF, NOT_BUILT_IF));
+        assert_eq!(stage(&farm_blind), want, "{name} under the negation");
+        let gone = release_with(&check(name), "");
+        assert_eq!(stage(&gone), want, "{name} gone");
+        let flagged = release_with(
+            &line,
+            &format!("        run: {} --signature adhoc\n", check_runnable(name)),
+        );
+        let found = stage(&flagged);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found[0], want[0]);
+        assert_eq!(
+            found[1],
+            format!(
+                "release.yml: job {TEST_JOB} runs `{} --signature adhoc`, which is none of its Mojo steps",
+                check_runnable(name)
+            )
+        );
+    }
+    let chmod = mojo_step(
+        "Make the Mojo programs executable (an artifact does not keep a file's mode)",
+        BUILT_IF,
+        CHMOD_PROGRAMS,
+    );
+    assert_eq!(
+        stage(&release_with(&chmod, "")),
+        [format!(
+            "release.yml: job {TEST_JOB} must run `{CHMOD_PROGRAMS}` once, under `if: {BUILT_IF}`"
+        )]
+    );
+    let device = mojo_step(
+        "Run the Mojo launchd device program as root, under launchd",
+        BUILT_IF,
+        DEVICE_RUN,
+    );
+    let chmod_device = mojo_step(
+        "Make the Mojo device program executable (an artifact does not keep a file's mode)",
+        BUILT_IF,
+        CHMOD_DEVICE,
+    );
+    assert_eq!(
+        stage(&release_with(&chmod_device, "")),
+        [format!(
+            "release.yml: job {DEVICE_JOB} must run `{CHMOD_DEVICE}` once, under `if: {BUILT_IF}`"
+        )]
+    );
+    let want_run = format!(
+        "release.yml: job {DEVICE_JOB} must run `{DEVICE_RUN}` once, under `if: {BUILT_IF}`"
+    );
+    assert_eq!(
+        stage(&release_with(&device, "")),
+        std::slice::from_ref(&want_run)
+    );
+    assert_eq!(
+        stage(&release_with(
+            &device,
+            &device.replace(BUILT_IF, "${{ true }}")
+        )),
+        [want_run]
+    );
+    let other = release_with(
+        &device,
+        &device.replace(DEVICE_RUN, "sudo mojo/hostkeeper/hostkeeper"),
+    );
+    assert_eq!(
+        stage(&other),
+        [
+            format!(
+                "release.yml: job {DEVICE_JOB} must run `{DEVICE_RUN}` once, under `if: {BUILT_IF}`"
+            ),
+            format!(
+                "release.yml: job {DEVICE_JOB} runs `sudo mojo/hostkeeper/hostkeeper`, which is none of its Mojo steps"
+            ),
+        ]
+    );
+    for job in [TEST_JOB, DEVICE_JOB] {
+        let says = mojo_step(
+            "Say why no Mojo program is run",
+            NOT_BUILT_IF,
+            NOT_BUILT_SAYS,
+        );
+        let want = [format!(
+            "release.yml: job {job} must say why no Mojo program is run, once, with `run: {NOT_BUILT_SAYS}` under `if: {NOT_BUILT_IF}`"
+        )];
+        // The step appears once in each of the two Mac jobs: take the job's own.
+        let text = release();
+        let at = text.find(&format!("\n  {job}:\n")).expect("the job");
+        let step_at = at + text[at..].find(&says).expect("its says step");
+        let mut changed = text.clone();
+        changed.replace_range(step_at..step_at + says.len(), "");
+        assert_eq!(stage(&changed), want, "{job}");
+    }
+    let download = format!(
+        "      - name: Download the Mojo programs the farm built\n        if: {BUILT_IF}\n        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1\n        with:\n          name: {MOJO_ARTIFACT}\n          path: mojo\n"
+    );
+    let text = release();
+    let at = text.find("\n  macos-test:\n").expect("the job");
+    let download_at = at + text[at..].find(&download).expect("its download");
+    let mut tokened = text.clone();
+    tokened.insert_str(
+        download_at + download.len(),
+        "          run-id: 1\n          github-token: x\n",
+    );
+    assert_eq!(
+        stage(&tokened),
+        [format!(
+            "release.yml: job {TEST_JOB} must download {MOJO_ARTIFACT} into mojo once, with no run id and no token, under `if: {BUILT_IF}`"
+        )]
+    );
+}
+
+#[test]
+fn the_mojo_job_that_feeds_the_mac_jobs_is_held_to_its_rights_steps_and_green_outage() {
+    // Proves: the Linux job that carries the farm's Mojo programs to the Mac jobs reads the
+    // repository and the run list alone, finds the commit's artifacts run, downloads from it with
+    // a step that may fail, says why when it did, and uploads for this run; its output says
+    // whether it had them.
+    // Catches: a download that fails the job on a farm outage (holding the Mac's installer), a
+    // job that gives the token a write scope, a missing upload, and an output that is not the
+    // download's outcome.
+    let who = format!("release.yml: job {MOJO_JOB}");
+    let cases: [(&str, &str, String); 6] = [
+        (
+            "      actions: read\n    outputs:\n      built:",
+            "      actions: read\n      id-token: write\n    outputs:\n      built:",
+            format!("{who} must hold `contents: read` and `actions: read` alone"),
+        ),
+        (
+            "        id: download\n        continue-on-error: true\n",
+            "        id: download\n",
+            format!(
+                "{who} must have one download of the artifact from the located run, `id: download` with `continue-on-error: true`"
+            ),
+        ),
+        (
+            "      built: ${{ steps.download.outcome == 'success' }}\n",
+            "      built: ${{ steps.locate.outcome == 'success' }}\n",
+            format!(
+                "{who} must have the one output `built: ${{{{ steps.download.outcome == 'success' }}}}`"
+            ),
+        ),
+        (
+            "        if: ${{ steps.download.outcome != 'success' }}\n",
+            "        if: ${{ always() }}\n",
+            format!(
+                "{who} must have one step that says why there is none, under `if: ${{{{ steps.download.outcome != 'success' }}}}`"
+            ),
+        ),
+        (
+            "          path: mojo\n          retention-days: 7\n",
+            "          path: mojo\n          retention-days: 90\n",
+            format!(
+                "{who} must have one upload of the artifact under `if: ${{{{ steps.download.outcome == 'success' }}}}`"
+            ),
+        ),
+        (
+            "      - name: Find the successful artifacts run of the commit\n        id: locate\n",
+            "      - name: Find the successful artifacts run of the commit\n        id: found\n",
+            format!("{who} must have one step `id: locate` that runs `cargo xtask release locate`"),
+        ),
+    ];
+    for (from, to, want) in cases {
+        assert_eq!(stage(&release_with(from, to)), [want], "{from:?} -> {to:?}");
+    }
 }

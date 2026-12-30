@@ -122,9 +122,10 @@ pub const MOJO_ENV: [(&str, &str); 4] = [
     ("ZIG_VERSION", "0.15.2"),
 ];
 
-/// The commit of komira's two actions and of the sources of its assert_remote tool, the one
-/// farm.yml pins them to.
-pub const KOMIRA_COMMIT: &str = "901015765e514feea45246b4c955a917180eff59";
+/// The commit of komira's two actions and of the sources of its assert_remote tool in
+/// [`MOJO_JOB`]: the first with farm-connect's `darwin-loopback-properties` (farm.yml's older pin
+/// has not that input, and farm.yml needs no Mac).
+pub const KOMIRA_COMMIT: &str = "c1ee3c51ce8e0ecb1563248725fe7d8d339be39b";
 
 /// The keys [`JOB`] may have.
 pub const JOB_KEYS: [&str; 7] = [
@@ -175,9 +176,9 @@ pub const MOJO_STEPS: [&str; 25] = [
     "run cargo xtask install-tool --download \"$RUNNER_TEMP/zig.tar.xz\" --sha256 \"$ZIG_SHA256\" --out \"$RUNNER_TEMP/zig-checked/zig.tar.xz\" id zig-check timeout-minutes 10",
     "uses actions/cache/save with key=${{ steps.zig-cache.outputs.cache-primary-key }} with path=${{ runner.temp }}/zig.tar.xz if ${{ !cancelled() && steps.zig-check.outcome == 'success' && steps.zig-cache.outputs.cache-hit != 'true' }} timeout-minutes 10",
     "run tar --extract --xz --file \"$RUNNER_TEMP/zig-checked/zig.tar.xz\" --directory \"$RUNNER_TEMP/zig-checked\" timeout-minutes 10",
-    "uses actions/checkout with filter=blob:none with path=buck-out/komira with persist-credentials=false with ref=901015765e514feea45246b4c955a917180eff59 with repository=komira-ai/komira with sparse-checkout=/tools/build/ci/assert_remote/*.zig with sparse-checkout-cone-mode=false timeout-minutes 10",
+    "uses actions/checkout with filter=blob:none with path=buck-out/komira with persist-credentials=false with ref=c1ee3c51ce8e0ecb1563248725fe7d8d339be39b with repository=komira-ai/komira with sparse-checkout=/tools/build/ci/assert_remote/*.zig with sparse-checkout-cone-mode=false timeout-minutes 10",
     "run \"$RUNNER_TEMP/zig-checked/zig-x86_64-linux-$ZIG_VERSION/zig\" build-exe -OReleaseSafe -target x86_64-linux-musl -fstrip --cache-dir \"$RUNNER_TEMP/zig-local-cache\" --global-cache-dir \"$RUNNER_TEMP/zig-global-cache\" -femit-bin=\"$RUNNER_TEMP/bin/assert_remote\" buck-out/komira/tools/build/ci/assert_remote/assert_remote.zig timeout-minutes 15",
-    "uses komira-ai/komira/.github/actions/farm-connect with darwin-macos-hosts=${{ vars.FARM_DARWIN_MACOS_HOSTS }} with darwin-properties=${{ vars.FARM_DARWIN_ARM64_PROPERTIES }} with farm-address=${{ vars.FARM_ADDRESS }} with farm-instance=${{ vars.FARM_INSTANCE }} with farm-properties=${{ vars.FARM_LINUX_X86_64_PROPERTIES }} with tls=${{ vars.FARM_TLS || 'false' }} with ts-audience=${{ vars.TS_AUDIENCE }} with ts-client-id=${{ vars.TS_CLIENT_ID }} timeout-minutes 30",
+    "uses komira-ai/komira/.github/actions/farm-connect with darwin-loopback-properties=${{ vars.FARM_MACOS_LOOPBACK_PROPERTIES }} with darwin-macos-hosts=${{ vars.FARM_DARWIN_MACOS_HOSTS }} with darwin-properties=${{ vars.FARM_DARWIN_ARM64_PROPERTIES }} with farm-address=${{ vars.FARM_ADDRESS }} with farm-instance=${{ vars.FARM_INSTANCE }} with farm-properties=${{ vars.FARM_LINUX_X86_64_PROPERTIES }} with tls=${{ vars.FARM_TLS || 'false' }} with ts-audience=${{ vars.TS_AUDIENCE }} with ts-client-id=${{ vars.TS_CLIENT_ID }} timeout-minutes 30",
     "uses komira-ai/komira/.github/actions/buck2-farm with args=build --target-platforms //platforms:darwin_arm64 //:mojo_macos with assert-remote=${{ runner.temp }}/bin/assert_remote with buck2=${{ runner.temp }}/bin/buck2 timeout-minutes 120",
     "uses komira-ai/komira/.github/actions/buck2-farm with args=build --target-platforms //platforms:darwin_arm64 //src/hostkeeper_daemon:hostkeeper[runnable] --out ${{ runner.temp }}/mojo-unsigned/hostkeeper with assert-remote=${{ runner.temp }}/bin/assert_remote with buck2=${{ runner.temp }}/bin/buck2 timeout-minutes 30",
     "uses komira-ai/komira/.github/actions/buck2-farm with args=build --target-platforms //platforms:darwin_arm64 //src/hostkeeper_hk:hk[runnable] --out ${{ runner.temp }}/mojo-unsigned/hk with assert-remote=${{ runner.temp }}/bin/assert_remote with buck2=${{ runner.temp }}/bin/buck2 timeout-minutes 30",

@@ -90,32 +90,6 @@ pub const MACHO_PATH: &str = "target/release/hostkeeper\ntarget/release/hk\ntarg
 /// The chmod of `build-macos`, after the downloads (an artifact does not keep a file's mode).
 pub const CHMOD: &str = "chmod 0755 target/release/hostkeeper target/release/hk target/release/hello target/release/hostkeeper-bootstrap";
 
-/// The `if:` of the steps of `build-macos` that read the signed Mojo programs: a signing run
-/// ([`MACOS_SIGN_IF`]) in which the farm built them ([`mac_farm::FARM_IF`]); a test holds it to
-/// the two.
-pub const MOJO_SIGN_IF: &str = "${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.sign && github.repository == 'komira-ai/hostkeeper' && startsWith(github.ref, 'refs/heads/'))) && (vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true') }}";
-
-/// The checks of the Mojo programs in `build-macos`, each under [`MOJO_SIGN_IF`]: the program's
-/// name, and the run.
-pub const CHECK_MOJO: [(&str, &str); 4] = [
-    (
-        "hostkeeper",
-        "cargo xtask release check-runnable mojo/hostkeeper --program hostkeeper --signature developer-id",
-    ),
-    (
-        "hk",
-        "cargo xtask release check-runnable mojo/hk --program hk --signature developer-id",
-    ),
-    (
-        "hello",
-        "cargo xtask release check-runnable mojo/hello --program hello --signature developer-id",
-    ),
-    (
-        "hostkeeper-bootstrap",
-        "cargo xtask release check-runnable mojo/hostkeeper-bootstrap --program hostkeeper-bootstrap --signature developer-id",
-    ),
-];
-
 /// The check of the packaged hostkeeper in `build-macos`.
 pub const CHECK_PACKAGED_HOSTKEEPER: &str = "cargo xtask release check-code-signature \"$RUNNER_TEMP/unpacked/hostkeeper\" --program hostkeeper";
 
@@ -248,6 +222,27 @@ pub const SIGN_MOJO_HELLO: &str = sign_mojo!("hello", "dev.hostkeeper.hello");
 pub const SIGN_MOJO_BOOTSTRAP: &str =
     sign_mojo!("hostkeeper-bootstrap", "dev.hostkeeper.bootstrap");
 
+/// The modes of the Mojo programs of [`SIGN_CODE_JOB`], set after the signing (an artifact does
+/// not keep a file's mode), so that the runs below can start them.
+pub const CHMOD_MOJO: &str = "chmod 0755 mojo-unsigned/hostkeeper/hostkeeper mojo-unsigned/hk/hk mojo-unsigned/hello/hello mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap";
+
+/// The runs of the signed Mojo programs in [`SIGN_CODE_JOB`], one for each program of
+/// [`PROGRAMS`], before anything is uploaded or packaged: each runs `--version` under an empty
+/// environment (`env -i`) on the runner, so that a refusal of the dynamic loader (a library of
+/// another team under the hardened runtime) fails the release here, in the words of the loader.
+pub const RUN_MOJO: [(&str, &str); 4] = [
+    (
+        "hostkeeper",
+        "env -i mojo-unsigned/hostkeeper/hostkeeper --version",
+    ),
+    ("hk", "env -i mojo-unsigned/hk/hk --version"),
+    ("hello", "env -i mojo-unsigned/hello/hello --version"),
+    (
+        "hostkeeper-bootstrap",
+        "env -i mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap --version",
+    ),
+];
+
 /// What the job says when the farm built no Mojo program, so none is signed: the log says why, so
 /// the release goes on without them as it did before they existed.
 pub const MOJO_NOT_SIGNED: &str = "echo \"The Mojo programs are not signed because the farm did not build them in this run (the variable FARM_ADDRESS of the organisation is not set, the repository is not komira-ai/hostkeeper, or RELEASE_FARM_DOWN is true), as docs/farm.md says of a farm outage.\"";
@@ -308,7 +303,7 @@ const fn always(run: &'static str) -> Step {
 }
 
 /// The steps of [`SIGN_CODE_JOB`], exactly and in this order.
-pub const SIGN_CODE_STEPS: [Step; 34] = [
+pub const SIGN_CODE_STEPS: [Step; 39] = [
     Step::Download(UNSIGNED_MACHO, "unsigned"),
     with_p12(NOT_SET_P12),
     with_password(NOT_SET_PASSWORD),
@@ -349,6 +344,11 @@ pub const SIGN_CODE_STEPS: [Step; 34] = [
     when(SIGN_MOJO_HK, mac_farm::FARM_IF),
     when(SIGN_MOJO_HELLO, mac_farm::FARM_IF),
     when(SIGN_MOJO_BOOTSTRAP, mac_farm::FARM_IF),
+    when(CHMOD_MOJO, mac_farm::FARM_IF),
+    when(RUN_MOJO[0].1, mac_farm::FARM_IF),
+    when(RUN_MOJO[1].1, mac_farm::FARM_IF),
+    when(RUN_MOJO[2].1, mac_farm::FARM_IF),
+    when(RUN_MOJO[3].1, mac_farm::FARM_IF),
     when(MOJO_NOT_SIGNED, mac_farm::HOSTED_IF),
     Step::UploadWhen(SIGNED_MOJO, MOJO_PATH, mac_farm::FARM_IF),
     always(DELETE_CODE_KEYCHAIN),
@@ -455,6 +455,21 @@ fn sign_code_problems(doc: &Node) -> Vec<String> {
                 "artifacts.yml: job {SIGN_CODE_JOB} does not sign the Mojo {name} with `{mojo}`"
             ));
         }
+        let run = format!("env -i {MOJO_DIR}/{name}/{name} --version");
+        let sign_at = steps(j)
+            .iter()
+            .position(|s| text_of(Some(s), "run").is_some_and(|r| r.ends_with(&mojo)));
+        let run_at = steps(j)
+            .iter()
+            .position(|s| text_of(Some(s), "run") == Some(run.as_str()));
+        let upload_at = steps(j).iter().position(|s| {
+            uses_of(s).starts_with("actions/upload-artifact@") && artifact(s).0 == Some(SIGNED_MOJO)
+        });
+        if !matches!((sign_at, run_at, upload_at), (Some(s), Some(r), Some(u)) if s < r && r < u) {
+            problems.push(format!(
+                "artifacts.yml: job {SIGN_CODE_JOB} does not run the signed Mojo {name} with `{run}` after signing it and before uploading {SIGNED_MOJO}"
+            ));
+        }
     }
     problems
 }
@@ -519,26 +534,6 @@ fn build_problems(doc: &Node) -> Vec<String> {
         problems.push(format!(
             "artifacts.yml: job {BUILD_JOB} must download {UNSIGNED_MACHO}, then {SIGNED_MACHO}, then set the modes"
         ));
-    }
-    let mojo_downloaded = all.iter().any(|s| {
-        uses_of(s).starts_with("actions/download-artifact@")
-            && artifact(s) == (Some(SIGNED_MOJO), Some("mojo"))
-            && text_of(Some(s), "if") == Some(MOJO_SIGN_IF)
-    });
-    if !mojo_downloaded {
-        problems.push(format!(
-            "artifacts.yml: job {BUILD_JOB} does not download {SIGNED_MOJO} into mojo under the exact `if: {MOJO_SIGN_IF}`"
-        ));
-    }
-    for (_, command) in CHECK_MOJO {
-        let checked = all.iter().any(|s| {
-            text_of(Some(s), "run") == Some(command) && text_of(Some(s), "if") == Some(MOJO_SIGN_IF)
-        });
-        if !checked {
-            problems.push(format!(
-                "artifacts.yml: job {BUILD_JOB} does not run `{command}` under the exact `if: {MOJO_SIGN_IF}`"
-            ));
-        }
     }
     for command in [CHECK_PACKAGED_HOSTKEEPER, CHECK_PACKAGED_HK] {
         let checked = all.iter().any(|s| {
