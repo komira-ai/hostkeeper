@@ -132,7 +132,7 @@ def _above_0(key: String, secs: UInt64) raises ManifestRefusal -> UInt64:
         raise ManifestRefusal.invalid("hook.timeout_secs." + key, "is 0")
     return secs
 
-
+    """`keys` in byte order (an insertion sort: `MAX_PARAMS`, 64, bounds a checked manifest, as the `_sorted` of verbs_prepare says)."""
 def _sorted(keys: List[String]) -> List[String]:
     """`keys` in byte order (insertion sort: a manifest holds at most 64 params)."""
     var out = List[String]()

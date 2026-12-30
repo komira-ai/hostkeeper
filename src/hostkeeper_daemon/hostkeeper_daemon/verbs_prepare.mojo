@@ -262,7 +262,9 @@ def scalar_as(key: String, kind: TomlKind, value: TomlValue) raises Reply -> Sca
 
 
 def _sorted(keys: List[String]) -> List[String]:
-    """`keys` in byte order, the order a Rust `BTreeMap` walks them in (insertion sort: a manifest holds at most 64 params)."""
+    """`keys` in byte order, the order a Rust `BTreeMap` walks them in. An insertion sort: the receipt check of the entry (`check_entry`
+    before `declared_params`) applies `check_manifest`, whose `_counts` (hostkeeper_release/manifest.mojo) refuses a manifest of more
+    than `MAX_PARAMS` (64) params, as the Rust `MAX_PARAMS` of crates/hostkeeper-release/src/lib.rs does."""
     var out = List[String]()
     for i in range(len(keys)):
         out.append(keys[i].copy())

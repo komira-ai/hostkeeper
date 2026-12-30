@@ -2,7 +2,7 @@
 # host_files.mojo -- the files outside the daemon's own directories that the host's ports and loops read.
 # =============================================================================
 #
-# The port of `HostFiles`, `ConsoleFiles` and `tls_roots` of crates/hostkeeper-daemon/src/cli.rs (lines 700 to 830): the stores
+# The port of `HostFiles` and `ConsoleFiles` of crates/hostkeeper-daemon/src/cli.rs (lines 700 to 830): the stores
 # file, the pki directory, the console's issue file and agetty, the directory of repository entries, and the root the host's
 # `os-release` is read under. `HostFiles.for_platform` says where a host of each platform keeps them.
 #
@@ -13,14 +13,10 @@
 #     reads any of it: `StartError.no_adapters`).
 #   * `ENROLLMENT_ISSUE` and `AGETTY` (console.rs, where they stay until the console's step H18) are declared here, the one
 #     place this build reads them.
-#   * `tls_roots` has no caller until the Mac's start (H29); it is kept for its tests. It reads the `CERTIFICATE` sections of the
-#     PEM bundle (`rustls-pki-types`'s `pem_file_iter` reads the same) and skips a section whose base64 is not sound.
+#   * `tls_roots` (its one caller is the Mac's start) comes with the Mac (step H29).
 # =============================================================================
 
-from encoding import base64_decode
-
 from hostkeeper_install.repository_config import REPOSITORIES_DIR
-from hostkeeper_steps._sys import read_text
 
 from hostkeeper_daemon.defaults import PKI_DIR, STORES_FILE
 from hostkeeper_daemon.platform import HostPlatform, PlatformKind
@@ -30,9 +26,6 @@ comptime ENROLLMENT_ISSUE = "/run/hostkeeper/enrollment.issue"
 
 comptime AGETTY = "/sbin/agetty"
 """The agetty the daemon asks to redraw, on a Linux host: `/sbin`, which is `/usr/sbin` on a system with a merged `/usr`."""
-
-comptime _BEGIN = "-----BEGIN CERTIFICATE-----"
-comptime _END = "-----END CERTIFICATE-----"
 
 
 struct ConsoleFiles(Copyable, Equatable, Movable):
@@ -114,38 +107,3 @@ struct HostFiles(Copyable, Equatable, Movable):
 
     def __ne__(self, other: Self) -> Bool:
         return not (self == other)
-
-
-def _read(path: String) -> Optional[String]:
-    """The text of the file at `path`, or nothing when it cannot be read."""
-    try:
-        return Optional[String](read_text(path))
-    except:
-        return None
-
-
-def tls_roots(path: String) -> List[List[UInt8]]:
-    """The DER certificates of the PEM bundle at `path`. A bundle that cannot be opened has none, and a section that cannot be
-    read is skipped: a fetch with no root to trust ends `fetch_failed`, and the daemon still starts."""
-    var roots = List[List[UInt8]]()
-    var found = _read(path)
-    if not found:
-        return roots^
-    var text = found.value().copy()
-    var inside = False
-    var body = String()
-    for part in text.split("\n"):
-        var line = String(String(part).strip())
-        if line == _BEGIN:
-            inside = True
-            body = String()
-        elif line == _END:
-            if inside:
-                try:
-                    roots.append(base64_decode(body))
-                except:
-                    pass
-            inside = False
-        elif inside:
-            body += line
-    return roots^

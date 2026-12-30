@@ -187,7 +187,9 @@ def start_retry_thread[P: DaemonPorts](ctx: Ctx[P], thread_name: String):
     thread that cannot start is a line in the log (the Rust `thread::spawn` has no such case), and the start goes on."""
     try:
         var thread = NamedThread[_RetryOwnActivate[P]](thread_name, _RetryOwnActivate[P](ctx.copy()))
-        # Detached: it ends once the `activate` ended, or at its next try after the daemon is gone.
+        # Detached: komira's `NamedThread.__del__` (async_rt/runtime/named_thread.mojo) detaches a thread not joined and does not
+        # wait for it, so the start does not wait on its first `DEFER_SECS` sleep. It ends once the `activate` ended, or at its
+        # next try after the daemon is gone.
         _ = thread^
     except error:
         ctx.log("the retry of the activate of hostkeeper's own package could not start: " + String(error))
