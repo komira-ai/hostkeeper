@@ -61,7 +61,7 @@ def test_an_unknown_kind_has_no_name() raises:
 
 
 def test_kind_states_compare_by_tag_and_boot() raises:
-    var a = BootId.uuid("the test's boot id", "11111111-1111-1111-1111-111111111111")
+    var a = BootId.uuid("the test's boot id", "aaaaaaaa-1111-1111-1111-111111111111")
     var b = BootId.uuid("the test's boot id", "22222222-2222-2222-2222-222222222222")
     assert_true(KindState.pending() != KindState.applied())
     assert_true(KindState.reboot_under_way(a.copy()) != KindState.reboot_under_way(b^))
