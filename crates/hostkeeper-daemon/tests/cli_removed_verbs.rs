@@ -123,3 +123,54 @@ fn the_help_lists_only_the_daemon() {
     assert!(!daemon.to_string().contains("admin-socket"), "{daemon}");
     assert!(!daemon.to_string().contains("macos-major"), "{daemon}");
 }
+
+/// The help texts both builds of the daemon print, each held to its golden file
+/// `tests/fixtures/shared/cli/help_<name>.txt`, which the Mojo daemon's test
+/// `test_cli_help_text_goldens.mojo` reads too: the file's name and the words that print it.
+const HELP_GOLDENS: &[(&str, &[&str])] = &[
+    ("top_long", &["--help"]),
+    ("top_short", &["-h"]),
+    ("daemon_long", &["daemon", "--help"]),
+    ("daemon_short", &["daemon", "-h"]),
+    ("maintenance_hook_long", &["maintenance-hook", "--help"]),
+    ("maintenance_hook_short", &["maintenance-hook", "-h"]),
+    ("activate_long", &["activate", "--help"]),
+    ("activate_short", &["activate", "-h"]),
+    ("pin_long", &["pin", "--help"]),
+    ("pin_short", &["pin", "-h"]),
+    ("unpin_long", &["unpin", "--help"]),
+    ("unpin_short", &["unpin", "-h"]),
+    ("renew_long", &["renew", "--help"]),
+    ("renew_short", &["renew", "-h"]),
+];
+
+/// Proves: each help `hostkeeper` prints, `--help` and `-h` of the program and of each command,
+/// is byte for byte its golden file under `tests/fixtures/shared/cli`, the files the Mojo
+/// daemon's help texts are held to as well. Writes nothing: on a difference the text clap
+/// rendered is printed between two marker lines, to be copied into the golden by hand.
+///
+/// Catches: a help text of either build that drifts from the other's, or a golden that no
+/// longer shows what the program prints.
+#[test]
+fn each_help_text_equals_its_shared_golden() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/shared/cli");
+    let mut differ = Vec::new();
+    for (name, words) in HELP_GOLDENS {
+        let line: Vec<&str> = std::iter::once("hostkeeper")
+            .chain(words.iter().copied())
+            .collect();
+        let help = Cli::try_parse_from(&line).expect_err("help is not a command");
+        assert_eq!(help.kind(), ErrorKind::DisplayHelp, "{line:?}");
+        let text = help.render().to_string();
+        let golden =
+            std::fs::read_to_string(dir.join(format!("help_{name}.txt"))).unwrap_or_default();
+        if text != golden {
+            eprintln!("----- help_{name}.txt begin -----\n{text}----- help_{name}.txt end -----");
+            differ.push(name);
+        }
+    }
+    assert!(
+        differ.is_empty(),
+        "the help texts differ from their goldens: {differ:?}"
+    );
+}

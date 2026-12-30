@@ -5,15 +5,18 @@
 # The texts clap 4.6.7 renders for the program and for each command (`render_long_help()` for `--help`, `render_help()` for
 # `-h`), with no colour and no wrapping (the Rust build has clap's `derive` feature alone: no `wrap_help`, so the terminal
 # width is the fixed 100 clap uses when it has none, and no line is broken). They are constants here, held to the golden files
-# `crates/hostkeeper-daemon/tests/fixtures/shared/cli/help_<name>.txt` by a Rust test and by a Mojo test, the way
+# `crates/hostkeeper-daemon/tests/fixtures/shared/cli/help_<name>.txt` by the Rust test `each_help_text_equals_its_shared_golden`
+# (tests/cli_removed_verbs.rs) and by the Mojo test test_cli_help_text_goldens.mojo, the way
 # `hostkeeper_hk`'s help is held to `crates/hostkeeper-hk/tests/golden/*.txt`.
 #
 # Deviations from the Rust:
 #   * There is no clap to run: the texts were laid out by hand from clap_builder 4.6.7's `help_template.rs` (the doc comments of
 #     cli.rs, local.rs and maintenance_hook.rs, one paragraph each, joined with a space and the final `.` dropped; the order
-#     of the flags; a long help puts every flag's text on the next line with a blank line between flags, and a line of ten
-#     spaces before `[default: ...]`; a short help puts a flag's text on the next line only when it would not fit the aligned
-#     column). Until the goldens are captured from a run of clap the equality test is the one that can find a slip.
+#     of the flags; the long help of a command one of whose flags has a long help of its own (`daemon`, `maintenance-hook`)
+#     puts every flag's text on the next line with a blank line between flags, and a line of ten spaces before
+#     `[default: ...]`; every other help puts a flag's text in the aligned column, on the next line only when it would not fit,
+#     so the long and short help of the program, `activate`, `pin`, `unpin` and `renew` are the same text). The goldens are
+#     clap's own output, so a slip in the layout fails the Mojo golden test.
 #   * `ci`, `ctl`, `admin` and the other removed verbs are not listed: the Rust program lists none either.
 #   * `version_line` is the text of clap's `DisplayVersion` (`hostkeeper <version>`), whose version is `stamp.version()`.
 # =============================================================================
@@ -36,11 +39,8 @@ comptime HELP_TOP_LONG = (
     "  help              Print this message or the help of the given subcommand(s)\n"
     "\n"
     "Options:\n"
-    "  -h, --help\n"
-    "          Print help\n"
-    "\n"
-    "  -V, --version\n"
-    "          Print version\n"
+    "  -h, --help     Print help\n"
+    "  -V, --version  Print version\n"
 )
 """The long help (`--help`, `help <command>`) of `hostkeeper`."""
 
@@ -215,32 +215,13 @@ comptime HELP_ACTIVATE_LONG = (
     "Usage: hostkeeper activate [OPTIONS] --service <SERVICE> --version <VERSION>\n"
     "\n"
     "Options:\n"
-    "      --config <CONFIG>\n"
-    "          The daemon config, as the daemon is given it: root-owned, not writable by group or others\n"
-    "          \n"
-    "          [default: /etc/hostkeeper/hostkeeper.toml]\n"
-    "\n"
-    "      --state-dir <STATE_DIR>\n"
-    "          The daemon's `--state-dir`: the step records and the lock. The pins are beside it\n"
-    "          \n"
-    "          [default: /var/lib/updater/state]\n"
-    "\n"
-    "      --packages-dir <PACKAGES_DIR>\n"
-    "          The daemon's `--packages-dir`: the versions the host keeps\n"
-    "          \n"
-    "          [default: /var/lib/hostkeeper/packages]\n"
-    "\n"
-    "      --service <SERVICE>\n"
-    "          The service to switch\n"
-    "\n"
-    "      --version <VERSION>\n"
-    "          The version to switch it to: one the host keeps whole\n"
-    "\n"
-    "      --pin\n"
-    "          Pin the service at the version first, so the daemon holds the coordinator's orders for it\n"
-    "\n"
-    "  -h, --help\n"
-    "          Print help\n"
+    "      --config <CONFIG>              The daemon config, as the daemon is given it: root-owned, not writable by group or others [default: /etc/hostkeeper/hostkeeper.toml]\n"
+    "      --state-dir <STATE_DIR>        The daemon's `--state-dir`: the step records and the lock. The pins are beside it [default: /var/lib/updater/state]\n"
+    "      --packages-dir <PACKAGES_DIR>  The daemon's `--packages-dir`: the versions the host keeps [default: /var/lib/hostkeeper/packages]\n"
+    "      --service <SERVICE>            The service to switch\n"
+    "      --version <VERSION>            The version to switch it to: one the host keeps whole\n"
+    "      --pin                          Pin the service at the version first, so the daemon holds the coordinator's orders for it\n"
+    "  -h, --help                         Print help\n"
 )
 """The long help (`--help`, `help <command>`) of `hostkeeper activate`."""
 
@@ -266,24 +247,11 @@ comptime HELP_PIN_LONG = (
     "Usage: hostkeeper pin [OPTIONS] --service <SERVICE> --version <VERSION>\n"
     "\n"
     "Options:\n"
-    "      --state-dir <STATE_DIR>\n"
-    "          The daemon's `--state-dir`. The pins are beside it\n"
-    "          \n"
-    "          [default: /var/lib/updater/state]\n"
-    "\n"
-    "      --packages-dir <PACKAGES_DIR>\n"
-    "          The daemon's `--packages-dir`: the versions the host keeps\n"
-    "          \n"
-    "          [default: /var/lib/hostkeeper/packages]\n"
-    "\n"
-    "      --service <SERVICE>\n"
-    "          The service to pin\n"
-    "\n"
-    "      --version <VERSION>\n"
-    "          The version to pin it at: one the host keeps whole\n"
-    "\n"
-    "  -h, --help\n"
-    "          Print help\n"
+    "      --state-dir <STATE_DIR>        The daemon's `--state-dir`. The pins are beside it [default: /var/lib/updater/state]\n"
+    "      --packages-dir <PACKAGES_DIR>  The daemon's `--packages-dir`: the versions the host keeps [default: /var/lib/hostkeeper/packages]\n"
+    "      --service <SERVICE>            The service to pin\n"
+    "      --version <VERSION>            The version to pin it at: one the host keeps whole\n"
+    "  -h, --help                         Print help\n"
 )
 """The long help (`--help`, `help <command>`) of `hostkeeper pin`."""
 
@@ -307,16 +275,9 @@ comptime HELP_UNPIN_LONG = (
     "Usage: hostkeeper unpin [OPTIONS] --service <SERVICE>\n"
     "\n"
     "Options:\n"
-    "      --state-dir <STATE_DIR>\n"
-    "          The daemon's `--state-dir`. The pins are beside it\n"
-    "          \n"
-    "          [default: /var/lib/updater/state]\n"
-    "\n"
-    "      --service <SERVICE>\n"
-    "          The service to unpin\n"
-    "\n"
-    "  -h, --help\n"
-    "          Print help\n"
+    "      --state-dir <STATE_DIR>  The daemon's `--state-dir`. The pins are beside it [default: /var/lib/updater/state]\n"
+    "      --service <SERVICE>      The service to unpin\n"
+    "  -h, --help                   Print help\n"
 )
 """The long help (`--help`, `help <command>`) of `hostkeeper unpin`."""
 
@@ -338,13 +299,8 @@ comptime HELP_RENEW_LONG = (
     "Usage: hostkeeper renew [OPTIONS]\n"
     "\n"
     "Options:\n"
-    "      --pki-dir <PKI_DIR>\n"
-    "          The daemon's pki directory: the host's key and certificate generations\n"
-    "          \n"
-    "          [default: /etc/updater/pki]\n"
-    "\n"
-    "  -h, --help\n"
-    "          Print help\n"
+    "      --pki-dir <PKI_DIR>  The daemon's pki directory: the host's key and certificate generations [default: /etc/updater/pki]\n"
+    "  -h, --help               Print help\n"
 )
 """The long help (`--help`, `help <command>`) of `hostkeeper renew`."""
 

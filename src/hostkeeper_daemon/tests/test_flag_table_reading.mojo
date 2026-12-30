@@ -194,10 +194,10 @@ def test_help_flags_raise_the_help() raises:
     assert_equal(short.kind, UsageError.DISPLAY_HELP)
     assert_equal(String(short), help_of(_path("renew"), False))
     assert_equal(Int(short.exit_code()), 0)
-    var long = _refused(_words("--help"), _numbers(), _path("pin"))
+    var long = _refused(_words("--help"), _numbers(), _path("daemon"))
     assert_equal(long.kind, UsageError.DISPLAY_HELP)
-    assert_equal(String(long), help_of(_path("pin"), True))
-    assert_false(String(long) == help_of(_path("pin"), False))
+    assert_equal(String(long), help_of(_path("daemon"), True))
+    assert_false(String(long) == help_of(_path("daemon"), False))
 
 
 # Proves a bare word, a lone dash, a double dash, a short flag, `-V`, an unknown flag and an unknown flag with a value are each an

@@ -117,6 +117,7 @@ mojo_library(
         "tests/test_checks.mojo",
         "tests/test_clear_halt.mojo",
         "tests/test_clear_record.mojo",
+        "tests/test_cli_help_text_goldens.mojo",
         "tests/test_cli_help_text_paths.mojo",
         "tests/test_cli_notify_ready.mojo",
         "tests/test_cli_parse_hook.mojo",
@@ -315,6 +316,9 @@ mojo_library(
     test_data = {
         "tests/test_clear_record.mojo": {
             "golden/kbf-v0.0.64": "//crates/hostkeeper-steps:tests/fixtures/kbf-v0.0.64",
+        },
+        "tests/test_cli_help_text_goldens.mojo": {
+            "fixtures/shared": "//crates/hostkeeper-daemon:tests/fixtures/shared",
         },
         "tests/test_facts_changed.mojo": {
             "fixtures/shared": "//crates/hostkeeper-daemon:tests/fixtures/shared",
