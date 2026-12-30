@@ -161,10 +161,22 @@ struct _GateState(Movable):
     var stops: List[CrashPoint]
     var seen: List[CrashPoint]
     var files: List[List[UInt8]]
+    var across: Optional[CrashPoint]
+    var before_seen: UInt64
+    var after_seen: UInt64
+    var text_path: String
+    var needle: Optional[String]
+    var dead: Bool
 
     def __init__(out self, always: Bool, var stops: List[CrashPoint]):
         self.always = always
         self.stops = stops^
+        self.across = None
+        self.before_seen = 0
+        self.after_seen = 0
+        self.text_path = String("")
+        self.needle = None
+        self.dead = False
         self.seen = List[CrashPoint]()
         self.files = List[List[UInt8]]()
 
@@ -195,6 +207,24 @@ struct CrashGate(Copyable, Movable):
         """A gate that stops nowhere: it counts and keeps what the disk held."""
         return Self(False, List[CrashPoint]())
 
+    @staticmethod
+    def across(at: CrashPoint) -> Self:
+        """A gate that counts the writes of every store it is given to, not of each store alone, and stops at the `at.n`-th
+        before-write (or after-write, by `at.kind`) of them all. Once it has stopped it stays dead: every later call of any store
+        stops too, before the write touches the disk."""
+        var gate = Self(False, List[CrashPoint]())
+        gate._state[].across = Optional[CrashPoint](at)
+        return gate^
+
+    @staticmethod
+    def after_text(record_path: String, needle: String) -> Self:
+        """A gate that stops after a write of the record file `record_path` whose bytes hold `needle`, the write durable, and
+        stays dead from then on. A write of another file is never stopped."""
+        var gate = Self(False, List[CrashPoint]())
+        gate._state[].text_path = record_path.copy()
+        gate._state[].needle = Optional[String](needle.copy())
+        return gate^
+
     def cross(self, point: CrashPoint, record_path: String) -> Bool:
         """The store is at `point`, its record at `record_path`: whether the updater dies here. The call is counted, and the bytes
         of the record file (none when it is not there) are kept."""
@@ -205,8 +235,26 @@ struct CrashGate(Copyable, Movable):
             pass
         self._state[].seen.append(point)
         self._state[].files.append(bytes^)
-        if self._state[].always:
+        if self._state[].always or self._state[].dead:
             return True
+        if self._state[].across:
+            if point.kind == CrashPoint.BEFORE_WRITE:
+                self._state[].before_seen += 1
+            else:
+                self._state[].after_seen += 1
+            var target = self._state[].across.value()
+            var counted = self._state[].before_seen if point.kind == CrashPoint.BEFORE_WRITE else self._state[].after_seen
+            if point.kind == target.kind and counted == target.n:
+                self._state[].dead = True
+                return True
+            return False
+        if self._state[].needle and point.kind == CrashPoint.AFTER_WRITE and record_path == self._state[].text_path:
+            if is_utf8(Span(self._state[].files[len(self._state[].files) - 1])):
+                var text = String(unsafe_from_utf8=Span(self._state[].files[len(self._state[].files) - 1]))
+                if text.find(self._state[].needle.value()) >= 0:
+                    self._state[].dead = True
+                    return True
+            return False
         for i in range(len(self._state[].stops)):
             if self._state[].stops[i] == point:
                 return True

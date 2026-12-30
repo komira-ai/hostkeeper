@@ -80,6 +80,7 @@ mojo_library(
         "tests/test_ceiling.mojo",
         "tests/test_clock.mojo",
         "tests/test_crash.mojo",
+        "tests/test_crash_gate_across.mojo",
         "tests/test_deadman.mojo",
         "tests/test_digest_change.mojo",
         "tests/test_fakes.mojo",

@@ -24,3 +24,12 @@ cargo_package(
         "//examples/hello:package",
     ],
 )
+
+# The files both builds of the daemon are held to (docs/design/mojo-hostkeeper.md, section 5.1), which the Mojo package
+# src/hostkeeper_daemon reads in its tests (its `test_data`); exported by reference, so each stays at its path.
+export_file(
+    name = "tests/fixtures/shared",
+    src = "tests/fixtures/shared",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
