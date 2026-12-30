@@ -9,10 +9,12 @@ load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_library", "proto_srcs")
 #   from hostkeeper_proto.agent import HeartbeatRequest, HeartbeatResponse
 #   from hostkeeper_proto.release import Target
 #
-# The generated files are committed in generated/hostkeeper_proto/; `:hostkeeper_proto_fresh` holds them to the
-# generator byte for byte and fails with the command that regenerates them:
-#   buck2 run komira//tools/build/gen:regen -- hostkeeper//src/hostkeeper_proto:hostkeeper_proto
-# The messages conform to komira's `proto_codec` (`encode_proto`, `decode_proto`, and the proto3 JSON forms).
+# Nothing generated is committed: `:hostkeeper_proto_gen` runs protoc and the plugin in the build, on the `.proto`
+# files below and the options they import, and the package is built from what it writes, so a change to a `.proto`
+# file, to this call or to the pinned komira regenerates it. The package must have no generated/ directory: komira's
+# rules would build it from that directory instead (its tools/build/gen/defs.bzl, `library_form`), and the hygiene
+# test (crates/xtask/tests/hygiene/generated.rs) fails on a tracked file under one. The messages conform to komira's
+# `proto_codec` (`encode_proto`, `decode_proto`, and the proto3 JSON forms).
 #
 # `buck2 build //src/hostkeeper_proto:hostkeeper_proto` runs every test of `test_srcs` and the examples of README.md,
 # and makes the package only once they all pass.

@@ -80,14 +80,11 @@ field-number order: `HeartbeatRequest` declares `ssh`, field 13, after fields 14
 
 `BUCK` declares the package with komira's `mojo_proto_library` (`messages_only = True`), whose `srcs` are labels of
 `crates/hostkeeper-proto`'s `.proto` files with `strip_import_prefix = "proto"`; the two files of options they import
-are staged for protoc by the `proto_srcs` `:options`, not generated. The generated files are committed in
-`generated/hostkeeper_proto/`; `:hostkeeper_proto_fresh` holds them to the generator byte for byte, and the package is
-not built while they differ. After a change to a `.proto` file, regenerate them with
-
-    buck2 run komira//tools/build/gen:regen -- hostkeeper//src/hostkeeper_proto:hostkeeper_proto
-
-(the check's message, komira's, spells the command `./buck2`, komira's own launcher; here it is the `buck2` of
-`docs/farm.md`).
+are staged for protoc by the `proto_srcs` `:options`, not generated. Nothing generated is committed:
+`:hostkeeper_proto_gen` runs protoc and the plugin in the build, and the package is compiled from what it writes, so a
+change to a `.proto` file is in the package at the next build, with nothing to regenerate by hand. To read the
+generated sources, build `//src/hostkeeper_proto:hostkeeper_proto_gen` and look in its output. The package has no
+`generated/` directory, and must not get one: komira's rules would build the package from it instead.
 
 `buck2 build //src/hostkeeper_proto:hostkeeper_proto` runs every test of `tests/` and the examples above, and makes
 the package only when they all pass; the farm lane builds it as part of `//:mojo` (`docs/farm.md`). Every source of
