@@ -9,7 +9,7 @@
 # Deviations from the Rust:
 #   * The Rust holds the program inside each `Launchctl` port; `ToolRunner` here takes the program with every call, so the
 #     programs are constants the callers pass (`LAUNCHCTL`, `DSCL`, `DSEDITGROUP`).
-#   * The deadlines are seconds (`UInt64`), the unit of `ToolRunner.run`, where Rust holds a `Duration`.
+#   * The deadlines are seconds (`UInt64`), the unit of `run` of `ToolRunner`, where Rust holds a `Duration`.
 # =============================================================================
 
 comptime DSCL = "/usr/bin/dscl"

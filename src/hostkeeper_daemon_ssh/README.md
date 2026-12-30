@@ -29,6 +29,46 @@ The shared fixtures `crates/hostkeeper-daemon/tests/fixtures/shared/authorized_k
 The Rust test `tests/authorized_keys_shared.rs` holds the Rust writer to them, and `tests/test_authorized_keys_shared.mojo`
 holds this one.
 
+`put` writes the block of a set into the account's own file, and does nothing when the file already holds it. `held` says
+whether the file holds the set with a digest, as the report needs. The account below is a scratch home owned by the test's user:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from hostkeeper_daemon_ssh.authorized_keys import Put, held, put
+from hostkeeper_daemon_ssh.testing_account import keys, scratch_account
+from hostkeeper_wire.operator_keys import digest
+
+var account = scratch_account("readme-put")
+var set = keys([1, 2])
+assert_false(held(account, digest(set)))
+assert_equal(put(account, set), Put.WRITTEN)
+assert_equal(put(account, set), Put.UNCHANGED)
+assert_true(held(account, digest(set)))
+```
+
+The two sinks start with nothing in force. `at_host` makes the operator keys sink of a kind of host, and only a Mac's sink holds
+the Mac's steps. `SshSetup` reports nothing until it has taken up a record. The `Rig` of `testing_host` runs it over a fake host
+and a scratch directory:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from hostkeeper_daemon.alerts import AlertSink
+from hostkeeper_steps.fakes import Notes
+from hostkeeper_daemon.platform import PlatformKind
+from hostkeeper_daemon_ssh.operator_keys import at_host
+from hostkeeper_daemon_ssh.testing_host import Rig, access
+
+var keys_sink = at_host(PlatformKind.LINUX, AlertSink.into(Notes()))
+assert_equal(keys_sink.report().digest, "")
+assert_false(Bool(keys_sink.mac))
+
+var rig = Rig("readme-ssh")
+assert_false(Bool(rig.setup.report()))
+var report = rig.apply(access(1))
+assert_equal(report.applied_generation, UInt64(1))
+assert_equal(report.state, "applied")
+```
+
 ## Where the port differs from the Rust
 
 Each module's header lists its own differences. The ones a reader of the whole package should know:

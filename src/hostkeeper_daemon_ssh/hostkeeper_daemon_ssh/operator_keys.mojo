@@ -25,7 +25,8 @@
 #   * The Rust sink holds its state behind a `Mutex` and takes `&self` in `apply`; here `apply` takes `mut self` and the state is
 #     plain fields, so there is no lock to poison.
 #   * `Box<dyn AccountSource>` and `Arc<dyn Log>` are the type parameters `A` and `L`, and the Mac's `Box<dyn Launchctl>` is
-#     `T: ToolRunner`; `at_host` picks the account source with `HostAccounts`, a struct that holds either of the two sources.
+#     `T: ToolRunner`; `at_host` picks the account source with `HostAccounts[T]`, which holds either of the two sources over
+#     any tool runner.
 #   * `Ended` is a struct with a `kind` and `comptime` constants; the home of an account is a `String` (no lossy conversion).
 #   * `clip` cuts at a UTF-8 boundary found by looking at the continuation bytes (`10xxxxxx`) of the bytes of the reason.
 # =============================================================================
@@ -78,25 +79,26 @@ struct _Done(Movable):
         self.put = put
 
 
-struct HostAccounts(AccountSource, Copyable, Movable):
+struct HostAccounts[T: ToolRunner](AccountSource, Copyable, Movable):
     """The account source of a host: `root` of the passwd file on Linux, the one local administrator on a Mac."""
 
     var _linux: Optional[LinuxRoot]
-    var _mac: Optional[MacAdmin[ProcessToolRunner]]
+    var _mac: Optional[MacAdmin[Self.T]]
 
-    def __init__(out self, linux: Optional[LinuxRoot], mac: Optional[MacAdmin[ProcessToolRunner]]):
+    def __init__(out self, linux: Optional[LinuxRoot], mac: Optional[MacAdmin[Self.T]]):
+        """The source that asks `linux` when it is there, else `mac`; with neither, every read fails."""
         self._linux = linux.copy()
         self._mac = mac.copy()
 
     @staticmethod
     def linux(root: LinuxRoot) -> Self:
         """The source of a Linux host."""
-        return Self(Optional[LinuxRoot](root.copy()), Optional[MacAdmin[ProcessToolRunner]]())
+        return Self(Optional[LinuxRoot](root.copy()), Optional[MacAdmin[Self.T]]())
 
     @staticmethod
-    def macos(admin: MacAdmin[ProcessToolRunner]) -> Self:
+    def macos(admin: MacAdmin[Self.T]) -> Self:
         """The source of a Mac."""
-        return Self(Optional[LinuxRoot](), Optional[MacAdmin[ProcessToolRunner]](admin.copy()))
+        return Self(Optional[LinuxRoot](), Optional[MacAdmin[Self.T]](admin.copy()))
 
     def login_account(self) raises AccountError -> Account:
         if self._linux:
@@ -208,19 +210,19 @@ struct OperatorKeys[A: AccountSource, T: ToolRunner, L: Log](OperatorKeysSink, M
                 self.failed = reason
 
 
-def at_host[L: Log](kind: PlatformKind, var log: L) -> OperatorKeys[HostAccounts, ProcessToolRunner, L]:
+def at_host[L: Log](kind: PlatformKind, var log: L) -> OperatorKeys[HostAccounts[ProcessToolRunner], ProcessToolRunner, L]:
     """The sink of a host of `kind`: on Linux, under systemd or OpenRC, `root` of the host's passwd file; on a Mac, its one local
     administrator, with the Mac's steps, over the host's programs each bounded by `STEP_DEADLINE_SECS`."""
     if kind == PlatformKind.MACOS:
-        return OperatorKeys[HostAccounts, ProcessToolRunner, L](
-            HostAccounts.macos(MacAdmin(ProcessToolRunner(), STEP_DEADLINE_SECS)),
+        return OperatorKeys[HostAccounts[ProcessToolRunner], ProcessToolRunner, L](
+            HostAccounts[ProcessToolRunner].macos(MacAdmin(ProcessToolRunner(), STEP_DEADLINE_SECS)),
             Optional[MacSsh[ProcessToolRunner]](
                 MacSsh(ProcessToolRunner(), ProcessToolRunner(), ProcessToolRunner(), STEP_DEADLINE_SECS)
             ),
             log^,
         )
-    return OperatorKeys[HostAccounts, ProcessToolRunner, L](
-        HostAccounts.linux(LinuxRoot.host()), Optional[MacSsh[ProcessToolRunner]](), log^
+    return OperatorKeys[HostAccounts[ProcessToolRunner], ProcessToolRunner, L](
+        HostAccounts[ProcessToolRunner].linux(LinuxRoot.host()), Optional[MacSsh[ProcessToolRunner]](), log^
     )
 
 

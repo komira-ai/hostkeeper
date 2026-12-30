@@ -10,7 +10,7 @@
 # Deviations from the Rust:
 #   * `AccountError` is a struct with a `kind` (`REFUSED`, `FAILED`) and a `reason`, the shape the other enums here have; it
 #     writes the reason alone, as the Rust `Display` does.
-#   * `Account.home` is a `String`, the Rust `PathBuf`.
+#   * the `home` of `Account` is a `String`, the Rust `PathBuf`.
 #   * `MacAdmin` takes the program's runner and the deadline in seconds, and passes the program `DSCL` with every call, where the
 #     Rust `Launchctl` port holds the program and the deadline; it is generic over its runner, not a `Box<dyn Launchctl>`.
 #   * The numbers of a passwd line and of a `dscl` list are read by `_parse_u32`, which is `u32::from_str`: decimal digits with an

@@ -12,7 +12,7 @@
 #     the setup owns another; the Rust shares an `Arc<FakeHost>`. The knobs of the Rust `Fake` struct are methods here (`set_*`),
 #     as Mojo has no guard to reach into the state with.
 #   * The `Rig` owns the setup and the scratch directory in one value; the log is a `hostkeeper_steps.fakes.Notes` behind an
-#     `AlertSink` (the Rust `RecordingLog`), and the paths are below the scratch directory of `Scratch.new(name)`.
+#     `AlertSink` (the Rust `RecordingLog`), and the paths are below the scratch directory that `new` of `Scratch` makes.
 #   * The Rust `check_config` asserts that the candidate holds `TrustedUserCAKeys`; here a candidate that does not is refused
 #     with a reason and recorded in `problems()`, which a test holds empty.
 #   * The files are read and written by the same `hostkeeper_steps._sys` calls the package uses; a read that fails is an empty text,

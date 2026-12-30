@@ -88,6 +88,7 @@ mojo_library(
         "tests/test_login_account_mac.mojo",
         "tests/test_mac_ssh_access.mojo",
         "tests/test_mac_ssh_remote_login.mojo",
+        "tests/test_operator_keys_accounts.mojo",
         "tests/test_operator_keys_mac.mojo",
         "tests/test_operator_keys_sets.mojo",
         "tests/test_ssh_effective_cert.mojo",

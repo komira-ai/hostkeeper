@@ -24,7 +24,7 @@
 #   history of the replaced runner starts again, so the restart test counts the four calls of its second run (print, enable,
 #   bootstrap, print) instead of the difference of two lengths, and the modification times are compared by inode and nanoseconds.
 # - The Rust `Runner` answers `sshd -T` for any user; `ArgvRunner` knows `alice` and `root` (the two users the setup asks for).
-# - `MacHost` is not shared (no `Arc`): `Mac.host()` builds one over the same runner handles each time.
+# - `MacHost` is not shared (no `Arc`): the `host` method of `Mac` builds one over the same runner handles each time.
 # =============================================================================
 
 from async_rt.reactor.socket_io import try_io_write

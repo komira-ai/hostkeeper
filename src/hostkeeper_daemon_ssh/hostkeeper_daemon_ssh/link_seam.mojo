@@ -10,7 +10,7 @@
 # Deviations from the Rust:
 #   * The sinks are traits whose `report` and `apply` are the Rust's methods, with `apply` taking `mut self`; the Rust traits are
 #     `Send + Sync` and take `&self` over interior mutability, which a handle-less Mojo value does not need.
-#   * `SshSink.report` is `Optional[SshReport]` for the Rust `Option<SshReport>`.
+#   * the `report` of `SshSink` is `Optional[SshReport]` for the Rust `Option<SshReport>`.
 #   * The Rust `Default` of each value is not ported: nothing constructs one by default.
 #   * `with_login_user` is new: a copy of a `PushedSsh` with another login user (the Rust tests write `PushedSsh { login_user, ..x }`).
 # =============================================================================
