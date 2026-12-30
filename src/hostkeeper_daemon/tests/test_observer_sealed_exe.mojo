@@ -23,7 +23,7 @@ from hostkeeper_daemon.observer import SealedExe, exec_start, is_plain
 from hostkeeper_daemon.repository_ports import parent_path
 from hostkeeper_daemon.testing_manifest import manifest_text
 from hostkeeper_daemon.testing_orders import own_version
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_daemon.testing_versions import Versions, entry_of
 
 comptime UNITS = "usr/lib/systemd/system"

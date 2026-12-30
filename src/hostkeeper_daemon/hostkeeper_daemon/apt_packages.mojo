@@ -29,7 +29,7 @@ from hostkeeper_install.lock import Held, InstallerLock
 from hostkeeper_install._text import lines, trim
 from hostkeeper_install._sys import is_file as _is_file
 
-from hostkeeper_daemon.tool_runner import ProcessToolRunner, ToolOutput, ToolRunner, exit_failure, run_tool
+from hostkeeper_daemon_maintenance.tool_runner import ProcessToolRunner, ToolOutput, ToolRunner, exit_failure, run_tool
 
 comptime DPKG_QUERY = "/usr/bin/dpkg-query"
 """The tool that reads the installed packages."""

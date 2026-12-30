@@ -17,6 +17,7 @@
 # daemon accepted; the Rust's finer checks of the reserved keys' values, which read the text
 # of a params file, have no counterpart for a table that holds no reserved key.)
 # Path components are judged by the same rule as `Path::components`.
+# `declared` is public: the maintenance launch reads a manifest's `[params]` the same way (`Params::parse_declared`).
 # =============================================================================
 
 from hostkeeper_config.debug_text import debug_str
@@ -113,7 +114,7 @@ def _scalars(table: TomlValue, keys: List[String]) raises TomlError -> List[Opti
     return out^
 
 
-def _declared(table: TomlValue) raises BootText -> Params:
+def declared(table: TomlValue) raises BootText -> Params:
     """The manifest's own `[params]` table as `Params`: scalars only, no `updater.*` key (`Params::parse_declared`)."""
     var keys = List[String]()
     var scalars = List[Optional[Scalar]]()
@@ -148,7 +149,7 @@ def _declared(table: TomlValue) raises BootText -> Params:
 def boot_params(manifest: Manifest, dir: String, version: Version) raises BootText -> Params:
     """The params of a `boot` step: the manifest's `[params]` and the release it runs from (`dir`, the package directory) and
     the version it is."""
-    var params = _declared(manifest.params)
+    var params = declared(manifest.params)
     params.insert(STAGED_RELEASE_KEY, Scalar.text(dir.copy()))
     params.insert(TARGET_VERSION_KEY, Scalar.text(version.as_str()))
     return params^

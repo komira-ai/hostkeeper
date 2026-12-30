@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "run_id": "run-7",
+  "order_id": "order-12",
+  "order_try": 2,
+  "kinds": [
+    { "kind": "linux", "applied": true },
+    { "kind": "reboot", "applied": false }
+  ],
+  "services": ["a", "b"],
+  "drained": ["a"],
+  "step": "check",
+  "running": false,
+  "extra": 1
+}

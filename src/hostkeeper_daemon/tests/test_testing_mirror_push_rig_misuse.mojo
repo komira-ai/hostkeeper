@@ -18,7 +18,7 @@ from hostkeeper_steps.fakes import Notes
 
 from hostkeeper_daemon.repository_ports import RepositoryPorts
 from hostkeeper_daemon.testing_mirror_push_rig import key_of, keyring, sink_over
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Proves a keyring that holds no key is an error of the test that starts "a keyring: ", and a good one gives its key back with a

@@ -30,7 +30,7 @@ from hostkeeper_daemon.exec import RealExec
 from hostkeeper_daemon.packaged import packaged_binaries
 from hostkeeper_daemon.program import host_exe, host_main, image_of, process_args, systemd_vars
 from hostkeeper_daemon.streams import Streams
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Both variables not set.

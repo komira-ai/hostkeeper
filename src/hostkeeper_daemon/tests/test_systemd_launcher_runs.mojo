@@ -40,7 +40,7 @@ from hostkeeper_steps.step_log import Captured, NoLog, StepLog
 
 from hostkeeper_daemon.systemd_command import Program, Spawner
 from hostkeeper_daemon.systemd_launcher import Stops, SystemdLauncher, ended, spawned, stopped
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 comptime UNIT = "updater-web-cutover-7"
 """The unit of the runs the tests make."""

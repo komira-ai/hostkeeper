@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "run_id": "run-1",
+  "order_id": "order-1",
+  "order_try": 7,
+  "kinds": [
+    {
+      "kind": "linux",
+      "applied": true,
+      "reboot_under_way": "boot-1"
+    },
+    {
+      "kind": "reboot",
+      "applied": false
+    }
+  ],
+  "services": [
+    "a",
+    "b",
+    "c"
+  ],
+  "drained": [
+    "a",
+    "b"
+  ],
+  "step": "apply",
+  "running": true,
+  "deferred": "d",
+  "halted": "h",
+  "put_back": "p"
+}

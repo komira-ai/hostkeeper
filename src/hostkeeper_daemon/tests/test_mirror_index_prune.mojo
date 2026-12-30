@@ -21,7 +21,7 @@ from hostkeeper_steps._sys import IoError, join, list_names, read_text, readlink
 
 from hostkeeper_daemon.mirror_index import prune
 from hostkeeper_daemon.testing_mirror_push import assert_strs, exists, put_file, strs
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # A private entry of the pushed set, no credential (the host is never sent one).

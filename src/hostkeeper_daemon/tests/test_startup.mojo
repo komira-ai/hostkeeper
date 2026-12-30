@@ -23,6 +23,9 @@
 #     `_UnwiredPorts`: the ports of the apt host with the launcher swapped (a `TestPorts` holds a `ScriptedLauncher` alone).
 #   * `drop(first)` is `first^.end()`; the rig is kept to the end of each test that holds a started daemon (`_ = rig^`), so that the
 #     scratch directory outlives it.
+#   * a started daemon resumes an unfinished maintenance turn on a thread of its own (step H22); each test joins it
+#     (`join_maintenance`) before the daemon ends, so no thread outlives the rig. None of these hosts holds a run record, so
+#     the join gives none.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -35,7 +38,8 @@ from hostkeeper_steps.launcher import AdditiveCall, LaunchError, StepCall, StepE
 
 from hostkeeper_daemon.cli import run
 from hostkeeper_daemon.cli_parse import Command, parse
-from hostkeeper_daemon.daemon_flags import DaemonFlags, LinuxScope
+from hostkeeper_daemon.daemon_flags import DaemonFlags
+from hostkeeper_daemon_maintenance.linux_scope import LinuxScope
 from hostkeeper_daemon.defaults import (
     DEFAULT_CONFIG,
     DEFAULT_FACTS_FILE,
@@ -96,6 +100,7 @@ def _refused(rig: PlainRig) raises -> StartError:
     """The error the start of the rig's daemon is refused with; the test fails when it starts."""
     try:
         var started = startup(rig.settings(), rig.ports(), own_version())
+        _ = started.join_maintenance()
         started^.end()
     except e:
         return e^
@@ -154,6 +159,7 @@ def test_a_config_that_fails_to_load_stops_the_daemon_naming_the_key_and_changes
     assert_false(Bool(lstat(rig.state)))
     assert_false(Bool(lstat(rig.run_dir)))
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the lock holds between two daemons and the second does not break it: a second start on the same state directory is `Locked`
@@ -169,8 +175,10 @@ def test_a_second_daemon_on_the_same_state_dir_exits_locked() raises:
     assert_true(LOCK_FILE in String(error), String(error))
     assert_equal(lstat(rig.state + "/" + LOCK_FILE).value().inode, lock, "the lock file is still there")
     _ = first.daemon.status()
+    _ = first.join_maintenance()
     first^.end()
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the lock is released when the first daemon ends: a third daemon starts on the same state directory, and the lock file is as
@@ -178,11 +186,14 @@ def test_a_second_daemon_on_the_same_state_dir_exits_locked() raises:
 def test_the_lock_is_released_when_the_first_daemon_ends() raises:
     var rig = PlainRig.new("released", NoHook())
     var first = _start(rig)
+    _ = first.join_maintenance()
     first^.end()
     var third = _start(rig)
     assert_equal(_mode(rig.state + "/" + LOCK_FILE), 0o600)
+    _ = third.join_maintenance()
     third^.end()
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the state directory and its lock are private: the state directory is 0700 and the lock file 0600, and a state directory of
@@ -194,8 +205,10 @@ def test_the_state_dir_is_0700_and_the_lock_0600() raises:
     var started = _start(rig)
     assert_equal(_mode(rig.state), 0o700)
     assert_equal(_mode(rig.state + "/" + LOCK_FILE), 0o600)
+    _ = started.join_maintenance()
     started^.end()
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves `hostkeeper daemon` with a config that is not there exits with the config error's status, and makes no state directory.
@@ -210,6 +223,7 @@ def test_the_command_line_exits_with_the_config_errors_status() raises:
     assert_equal(Int(code), Int(EXIT_CONFIG))
     assert_false(Bool(lstat(rig.state)))
     _ = rig^
+    _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves `hostkeeper daemon` alone has the five defaults and no readiness notice, the daemon config is trusted when root owns it, and
@@ -468,6 +482,7 @@ def test_the_unwired_ports_refuse_everything() raises:
     assert_true(reply.kind == Reply.FINISHED, String(reply))
     assert_equal(len(rig.launcher.runs()), 0)
     _ = rig^
+    _ = rig.rig.state  # the scratch directory goes with the last use: keep it until here
 
 
 # Proves the flag of the trusted root's report is no longer taken: the daemon checks no attestation, so `--trusted-root-max-age-days`

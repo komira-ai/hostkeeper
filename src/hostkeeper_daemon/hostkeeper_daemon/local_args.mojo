@@ -11,7 +11,7 @@
 #   * The two value parsers of local.rs (`service_name`, `version`) are judged by `read_flags` (kinds `SERVICE` and `VERSION`
 #     of `flag_table`); here they are applied once more to build the typed value, and a refusal is the same `UsageError`.
 #   * `HookArgs.step` is text (`prepare`, `cutover` or `verify`), set by `cli_parse` from the line's one positional word:
-#     `hook_args` leaves it empty. The hook's behaviour is step H22's.
+#     `hook_args` leaves it empty. The hook that reads it is `maintenance_hook_host.hook_main`.
 #   * The structs have explicit constructors, their fields in the order of the Rust structs.
 # =============================================================================
 
@@ -159,7 +159,7 @@ struct RenewArgs(Copyable, Equatable, Movable):
 
 
 struct HookArgs(Copyable, Equatable, Movable):
-    """The arguments of `hostkeeper maintenance-hook` (the behaviour is step H22's)."""
+    """The arguments of `hostkeeper maintenance-hook`; `step` is mapped to a `HookStep` by `maintenance_hook_host`."""
 
     var step: String
     """The step to run: `prepare`, `cutover` or `verify`."""

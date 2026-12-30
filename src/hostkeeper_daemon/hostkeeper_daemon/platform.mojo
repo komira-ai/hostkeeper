@@ -13,10 +13,13 @@
 #   * `Platform` is `HostPlatform` (a name of its own: `hostkeeper_steps` and the link seam have other platform types).
 #   * `detect` takes the three answers (`macos`, whether each marker is a directory) where Rust takes a closure.
 #   * No `label_prefix`: a Mac job label is step H29's. `macos()` exists so the adapters can refuse it by name.
-#   * `PlatformKind.write_to` prints Rust's Debug text (`Linux`, `Openrc`, `Macos`).
+#   * `PlatformKind` is in `hostkeeper_daemon_health.platform_kind`, the package below this one that reads the host's health
+#     by it too; this module imports it, so `from hostkeeper_daemon.platform import PlatformKind` still names it.
 # =============================================================================
 
 from libc.path_calls import FileKind
+
+from hostkeeper_daemon_health.platform_kind import PlatformKind
 
 from hostkeeper_daemon._sys import stat_follow
 from hostkeeper_daemon.start_error import StartError
@@ -26,37 +29,6 @@ comptime SYSTEMD_MARKER = "/run/systemd/system"
 
 comptime OPENRC_MARKER = "/run/openrc"
 """The directory OpenRC makes when it starts its first runlevel: its state of the services."""
-
-
-struct PlatformKind(Equatable, ImplicitlyCopyable, Movable, Writable):
-    """Which service manager the host runs."""
-
-    comptime LINUX = PlatformKind(0)
-    """Linux under systemd."""
-    comptime OPENRC = PlatformKind(1)
-    """Linux under OpenRC (Alpine)."""
-    comptime MACOS = PlatformKind(2)
-    """A Mac under launchd."""
-
-    var kind: Int
-
-    def __init__(out self, kind: Int):
-        self.kind = kind
-
-    def __eq__(self, other: Self) -> Bool:
-        return self.kind == other.kind
-
-    def __ne__(self, other: Self) -> Bool:
-        return self.kind != other.kind
-
-    def write_to(self, mut writer: Some[Writer]):
-        """Rust's Debug text: `Linux`, `Openrc` or `Macos`."""
-        if self.kind == 0:
-            writer.write("Linux")
-        elif self.kind == 1:
-            writer.write("Openrc")
-        else:
-            writer.write("Macos")
 
 
 struct HostPlatform(Copyable, Equatable, Movable, Writable):

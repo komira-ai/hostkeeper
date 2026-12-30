@@ -42,7 +42,7 @@ from hostkeeper_daemon.testing_mirror_push import (
     sha256_hex,
     text_of,
 )
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 comptime PACKAGES_PATH = "/repositories/acme/dists/web/main/binary-amd64/Packages"
 """The request of the index file of the host's architecture."""
