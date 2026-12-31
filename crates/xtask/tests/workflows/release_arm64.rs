@@ -20,8 +20,9 @@
 //! - the jobs of [`GATED`], the first job of each chain that writes the release's packages into
 //!   the suite `testing` (and from there into `stable`), wait for it, under an `if:` with no
 //!   status function, so they run only when it succeeded (their rows in `packages.rs` hold the
-//!   exact `if:`), and no other job of the file names it as a dependency: the Mac's stage and
-//!   installers, and the release's files and image, do not wait for arm64.
+//!   exact `if:`), and no other job of the file names it as a dependency: the release's files and
+//!   image, the Mac's stage and its installers' upload into `testing` do not wait for arm64 (the
+//!   promotions to stable wait for it through the writes into `testing`, as they wait for those).
 //!
 //! [`ci_problems`] holds its cargo-nextest version and its Postgres image to those of ci.yml's job
 //! `test-shard`, so the two platforms run the suite with the same runner against the same server.

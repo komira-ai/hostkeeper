@@ -2469,8 +2469,9 @@ jobs:
   # suite, so the first job of each `testing` chain (testing-apt-read, testing-rpm-read and
   # testing-fail-apt-read) waits for it and runs only when it succeeded. A red arm64 test publishes
   # no package of either architecture, and so holds the deploy that waits for the suite `testing`
-  # (set-desired); the release's files and image are published, and the Mac's stage and installers
-  # go on, as before. It is a job of the deploy (DEPLOY_JOBS), so the next run tries the release
+  # (set-desired) and, through promote-check, every promotion to stable, as a failed write into
+  # `testing` does; the release's files and image are published, and the Mac's stage, its
+  # installers' upload into `testing` and their check go on, as before. It is a job of the deploy (DEPLOY_JOBS), so the next run tries the release
   # again; a failing test is fixed forward like any red test. The workflow lint
   # (crates/xtask/tests/workflows/release_arm64.rs) holds the job and the jobs that wait for it to
   # this shape. The time limit bounds each shard, against a test that hangs; no test depends on

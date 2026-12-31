@@ -325,8 +325,9 @@ coverage, which `ci.yml` measures). A release is one version for every architect
 index of each suite, so the first job of each `testing` chain of the package channels
 (`testing-apt-read`, `testing-rpm-read`, `testing-fail-apt-read`) needs it and runs only when it
 succeeded: a red arm64 test publishes no deb or rpm of either architecture, and so holds the
-desired version too, while the release's files and image are published and the Mac's stage goes
-on. It is a job of the deploy, so the next release run tries the release again; fix a failing test
+desired version and, through `promote-check`, every promotion to stable (the macOS installer's
+too), as a failed write into `testing` does; the release's files and image are published, and the
+Mac's stage and its installers' upload into `testing` go on. It is a job of the deploy, so the next release run tries the release again; fix a failing test
 forward like any red test. After the publish, `check-apt` and `check-rpm` install the arm64
 packages on `ubuntu-24.04-arm` too. No pull request runs either.
 
