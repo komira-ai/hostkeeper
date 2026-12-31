@@ -18,11 +18,12 @@
 //!   step [`CLIENT_STEP`] has an `if:`, or a step of [`CHECKED`] a `continue-on-error` (either
 //!   would let the job run on past a failed check);
 //! - the set step, the first that requests an OIDC token, comes before a check of
-//!   [`VERIFY_STEPS`] or before the `ca` and `request` steps it reads; the wait step
-//!   [`WAIT_STEP`] comes before the set step; the outputs step [`OUTPUTS_STEP`] is not the last;
-//! - `continue-on-error` is not `true` on both call steps ([`CALL_STEPS`]), whose failures the
-//!   outputs step reads, or is on any other step; the wait step's `if:` is not [`WAIT_IF`], or the
-//!   outputs step's not [`ALWAYS_IF`];
+//!   [`VERIFY_STEPS`] or before the `ca` and `request` steps it reads; the confirm step
+//!   [`CONFIRM_STEP`] comes before the set step; the wait step [`WAIT_STEP`] comes before the set
+//!   step or before the confirm step; the outputs step [`OUTPUTS_STEP`] is not the last;
+//! - `continue-on-error` is not `true` on each of the three call steps ([`CALL_STEPS`]), whose
+//!   failures the outputs step reads, or is on any other step; the confirm step's `if:` is not
+//!   [`CONFIRM_IF`], the wait step's not [`WAIT_IF`], or the outputs step's not [`ALWAYS_IF`];
 //! - any step up to the last provenance check of [`PROVENANCE_STEPS`] uses an action (any action
 //!   can read the token request variables once the job holds `id-token: write`), names the token
 //!   request ([`TOKEN_WORDS`]), runs `ctl` or runs hk ([`PROGRAM`]); or the `env`, `defaults`,
@@ -76,8 +77,11 @@ pub const VERIFY_STEPS: [&str; 4] = ["checksum", "attestation", "commit", "versi
 pub const CLIENT_STEP: &str = "set-desired";
 /// The wait step, the second call, with a token of its own.
 pub const WAIT_STEP: &str = "wait";
-/// The two steps that call the coordinator, each with `continue-on-error`.
-pub const CALL_STEPS: [&str; 2] = [CLIENT_STEP, WAIT_STEP];
+/// The confirm step, the call between the set and the wait: when the set got no answer, it reads
+/// the version the coordinator holds (`releases converge`).
+pub const CONFIRM_STEP: &str = "confirm";
+/// The three steps that call the coordinator, each with `continue-on-error`.
+pub const CALL_STEPS: [&str; 3] = [CLIENT_STEP, CONFIRM_STEP, WAIT_STEP];
 /// The last step, which writes the job's outputs whatever happened before it.
 pub const OUTPUTS_STEP: &str = "outputs";
 /// The steps before the calls that the job may not run on past: the tailnet tag's check, the
@@ -93,7 +97,7 @@ pub const CHECKED: [&str; 8] = [
     "request",
 ];
 /// The steps the job rests on, each there exactly once.
-pub const ORDERED: [&str; 11] = [
+pub const ORDERED: [&str; 12] = [
     TAG_STEP,
     "checksum",
     "attestation",
@@ -103,6 +107,7 @@ pub const ORDERED: [&str; 11] = [
     "ca",
     "request",
     CLIENT_STEP,
+    CONFIRM_STEP,
     WAIT_STEP,
     OUTPUTS_STEP,
 ];
@@ -137,8 +142,11 @@ pub const WIDENING: [&str; 4] = [
 ];
 /// The value of `HOSTKEEPER_COMMIT` in the attestation and commit steps.
 pub const COMMIT_INPUT: &str = "${{ inputs.hostkeeper_commit }}";
-/// The wait step's `if:`, exactly: only when the caller waits and the version was set.
-pub const WAIT_IF: &str = "${{ inputs.wait && steps.set-desired.outcome == 'success' }}";
+/// The confirm step's `if:`, exactly: only when the set did not succeed.
+pub const CONFIRM_IF: &str = "${{ steps.set-desired.outcome == 'failure' }}";
+/// The wait step's `if:`, exactly: only when the caller waits and the version was set, or the
+/// set got no answer and the confirm step answered (the outputs step decides whether it is set).
+pub const WAIT_IF: &str = "${{ inputs.wait && (steps.set-desired.outcome == 'success' || steps.confirm.outcome == 'success') }}";
 /// The outputs step's `if:`, exactly: it runs whatever happened before it.
 pub const ALWAYS_IF: &str = "${{ always() }}";
 /// The input that turns the join step on; off unless the caller sets it.
@@ -529,7 +537,11 @@ fn guard_problems(steps: &[Node], index: &dyn Fn(&str) -> Option<usize>) -> Vec<
             ));
         }
     }
-    for (id, want) in [(WAIT_STEP, WAIT_IF), (OUTPUTS_STEP, ALWAYS_IF)] {
+    for (id, want) in [
+        (CONFIRM_STEP, CONFIRM_IF),
+        (WAIT_STEP, WAIT_IF),
+        (OUTPUTS_STEP, ALWAYS_IF),
+    ] {
         if let Some(i) = index(id)
             && text(&steps[i], "if") != Some(want)
         {
@@ -572,6 +584,22 @@ fn order_problems(count: usize, index: &dyn Fn(&str) -> Option<usize>) -> Vec<St
                 client + 1
             ));
         }
+        if let Some(confirm) = index(CONFIRM_STEP).filter(|&c| c < client) {
+            problems.push(format!(
+                "the confirm step `{CONFIRM_STEP}` (step {}) comes before the set step `{CLIENT_STEP}` (step {})",
+                confirm + 1,
+                client + 1
+            ));
+        }
+    }
+    if let (Some(confirm), Some(wait)) = (index(CONFIRM_STEP), index(WAIT_STEP))
+        && wait < confirm
+    {
+        problems.push(format!(
+            "the wait step `{WAIT_STEP}` (step {}) comes before the confirm step `{CONFIRM_STEP}` (step {})",
+            wait + 1,
+            confirm + 1
+        ));
     }
     if let Some(last) = index(OUTPUTS_STEP).filter(|&o| o + 1 != count) {
         problems.push(format!(
