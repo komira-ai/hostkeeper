@@ -25,7 +25,6 @@ from http_client.client_tls import ClientIdentity, ClientTlsConnector, TlsTrust
 from http_client.url import Url
 from http_core.tls import tls_init
 from http_core.transport.grpc_emit import GRPC_KIND_SERVER_STREAM, GRPC_KIND_UNARY
-from http_core.transport.grpc_metadata import GrpcMetadata
 from http_core.transport.kernel_tcp import KernelTcpConnector
 from proto_codec import Serializable, decode_proto, encode_proto
 from runtime_paths import test_tmpdir
