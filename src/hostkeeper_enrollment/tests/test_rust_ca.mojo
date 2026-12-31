@@ -34,6 +34,7 @@ from crypto.cert import (
     x509_parse_certificate,
 )
 
+from hostkeeper_config.ip import IpAddr
 from hostkeeper_enrollment.bundle import CaBundle
 from hostkeeper_enrollment.issue import (
     Ca,
@@ -178,7 +179,7 @@ def test_a_ca_key_and_certificate_written_by_rust_load() raises:
 
     var names = List[String]()
     names.append("coordinator.example")
-    var server = ca.issue_server(key, names, SERVER_VALIDITY_CAP_SECS, 21)
+    var server = ca.issue_server(key, names, List[IpAddr](), SERVER_VALIDITY_CAP_SECS, 21)
     var chain = List[X509Certificate]()
     chain.append(_parse(server.der))
     var anchors = List[X509Certificate]()
@@ -220,7 +221,7 @@ def test_an_issued_server_certificate_has_the_rust_profile() raises:
     var names = List[String]()
     names.append("coordinator.example")
     names.append("hostkeeper.example")
-    var issued = ca.issue_server(_csr_key(), names, SERVER_VALIDITY_CAP_SECS, 8)
+    var issued = ca.issue_server(_csr_key(), names, List[IpAddr](), SERVER_VALIDITY_CAP_SECS, 8)
     assert_equal(issued.serial, UInt64(8))
     assert_equal(issued.not_after, NOW + SERVER_VALIDITY_CAP_SECS)
     var want = _parse(_fixture("server.cert"))
