@@ -304,7 +304,7 @@ def test_what_docker_loaded_must_be_the_verified_image() raises:
     var untagged = world(test_tmpdir(), "cu-not-tagged")
     untagged.engine.loads_nothing()
     assert_true(
-        untagged.refused().find("hostkeeper-coordinator:0.1.219 is not there, the tarball's manifest is") >= 0
+        untagged.refused().find("hostkeeper-coordinator:0.1.219 is not there, the tarball's manifest is").or_else(-1) >= 0
     )
 
     # The containerd store reports the manifest digest.

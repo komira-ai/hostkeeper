@@ -162,7 +162,7 @@ def def_of(
     group: GroupName, listed: HostGroup, file: Services, state: GroupState, package: String, place: Int
 ) -> ServiceDef:
     """The definition of `package` in `group`, listed at `place` in the group's list: the earlier in the list, the
-    higher its priority (the length of the list less `place`, at most `Int32.MAX`)."""
+    higher its priority (the length of the list less `place`, at most `Int32.max`)."""
     var base = file.get(package)
     var roles = List[String]()
     roles.append(group.as_str())
@@ -204,7 +204,7 @@ def leaving_def(
     """The definition of `package`, which the group lists no longer and a host has the uninstall intent of the
     generation `generation` for: it runs on no role, so no host is assigned it, and is offered after every package
     the group lists, the intent of the lowest generation first (its priority is minus the generation, the generation
-    counted as at most `Int32.MAX`)."""
+    counted as at most `Int32.max`)."""
     var base = file.get(package)
     var def_ = ServiceDef(package, List[String]())
     if base:

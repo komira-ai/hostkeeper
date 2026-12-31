@@ -280,7 +280,7 @@ def test_a_string_and_a_bool_read_only_their_own_kind() raises:
 # fraction truncated, a negative wrapped, or a string read as a number.
 def test_a_u64_is_digits_alone_and_at_most_the_type_holds() raises:
     assert_equal(read_u64(_doc("0")), UInt64(0))
-    assert_equal(read_u64(_doc("18446744073709551615")), UInt64.MAX)
+    assert_equal(read_u64(_doc("18446744073709551615")), UInt64.max)
     assert_equal(_refusal_of_u64("-1"), "invalid value: integer `-1`, expected u64")
     assert_equal(_refusal_of_u64("1.0"), "invalid type: floating point `1.0`, expected u64")
     assert_equal(_refusal_of_u64("1e3"), "invalid type: floating point `1e3`, expected u64")
@@ -292,7 +292,7 @@ def test_a_u64_is_digits_alone_and_at_most_the_type_holds() raises:
 # Proves a u32 is a u64 of at most 2^32-1 and its refusals say u32. Catches the limit of the wide type, or a refusal
 # that names u64.
 def test_a_u32_is_at_most_the_type_holds() raises:
-    assert_equal(read_u32(_doc("4294967295")), UInt32.MAX)
+    assert_equal(read_u32(_doc("4294967295")), UInt32.max)
     assert_equal(_refusal_of_u32("4294967296"), "invalid value: integer `4294967296`, expected u32")
     assert_equal(_refusal_of_u32("-1"), "invalid value: integer `-1`, expected u32")
     assert_equal(_refusal_of_u32("1.5"), "invalid type: floating point `1.5`, expected u32")
@@ -417,8 +417,8 @@ def test_the_skip_attributes() raises:
 def test_values_write_as_serde_json_writes_them() raises:
     assert_equal(write_text(json_string("a\"b\\c\nd\te\rf" + chr(8) + chr(12) + chr(1))), '"a\\"b\\\\c\\nd\\te\\rf\\b\\f\\u0001"')
     assert_equal(write_text(json_string(chr(0xE9))), String('"') + chr(0xE9) + '"')
-    assert_equal(write_text(json_u64(UInt64.MAX)), "18446744073709551615")
-    assert_equal(write_text(json_u32(UInt32.MAX)), "4294967295")
+    assert_equal(write_text(json_u64(UInt64.max)), "18446744073709551615")
+    assert_equal(write_text(json_u32(UInt32.max)), "4294967295")
     assert_equal(write_text(json_bool(False)), "false")
     var items = List[JsonValue]()
     items.append(json_u64(2))

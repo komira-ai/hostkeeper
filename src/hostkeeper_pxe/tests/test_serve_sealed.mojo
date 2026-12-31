@@ -75,7 +75,7 @@ def _slice(bytes: List[UInt8], start: Int, end: Int) -> List[UInt8]:
 def _write(dir: String, name: String, bytes: List[UInt8]) raises -> SealedFile:
     """Writes `bytes` as `name` under `dir`, and what the seal says of it."""
     var path = join(dir, name)
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     mkdir_p(String(path[byte=:cut]))
     write_bytes(path, bytes)
     return SealedFile(UInt64(len(bytes)), name, sha256_hex(bytes))
@@ -325,7 +325,7 @@ def test_a_seal_that_lacks_a_key_or_is_not_text_is_refused() raises:
     var dir = join(root, "boot")
     var seal = seal_dir(dir, _all())
     var text = seal.to_json()
-    var cut = text.find('"ubuntu"')
+    var cut = text.find('"ubuntu"').or_else(-1)
     var without = String(text[byte=:cut]) + String(text[byte = cut + ('"ubuntu":"26.04.1",').byte_length() :])
     write_bytes(join(dir, "seal.json"), bytes_of(without))
     assert_equal(_refusal(dir), "seal.json is not a seal: missing field `ubuntu`")

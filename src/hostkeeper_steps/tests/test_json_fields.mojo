@@ -169,7 +169,7 @@ def test_a_boolean_member_is_a_boolean() raises:
 def test_a_u64_member_is_a_whole_number_in_range() raises:
     var obj = parse('{"zero":0,"max":18446744073709551615}')
     assert_equal(req_u64(obj, "zero"), UInt64(0))
-    assert_equal(req_u64(obj, "max"), UInt64.MAX)
+    assert_equal(req_u64(obj, "max"), UInt64.max)
     assert_equal(_says("req_u64", '{"n":-1}', "n"), "invalid value: integer `-1`, expected u64")
     assert_equal(_says("req_u64", '{"n":1.5}', "n"), "invalid type: floating point `1.5`, expected u64")
     assert_equal(_says("req_u64", '{"n":1e3}', "n"), "invalid type: floating point `1e3`, expected u64")

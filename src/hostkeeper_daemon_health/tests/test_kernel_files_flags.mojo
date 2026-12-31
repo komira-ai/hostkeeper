@@ -61,7 +61,7 @@ def test_parse_tainted_gives_none_for_junk() raises:
 def test_taint_bits_keeps_only_the_hardware_flags() raises:
     assert_equal(taint_bits(0), UInt64(0))
     assert_equal(taint_bits(1 | bit(6) | bit(12)), UInt64(0))
-    assert_equal(taint_bits(UInt64.MAX), bit(4) | bit(5) | bit(7) | bit(14))
+    assert_equal(taint_bits(UInt64.max), bit(4) | bit(5) | bit(7) | bit(14))
     assert_equal(taint_bits(bit(4) | bit(6)), bit(4))
 
 

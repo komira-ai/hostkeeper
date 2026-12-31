@@ -157,7 +157,7 @@ def _order(base: String, builtin_steps: Bool) raises -> UpdateOrder:
         "bin/hostkeeper",
         List[String](),
         None,
-        Bounds(300, 300, 300, 300, 300, 600, UInt64.MAX, 3, 300),
+        Bounds(300, 300, 300, 300, 300, 600, UInt64.max, 3, 300),
         Params(),
         None,
         Optional[UInt64](4),

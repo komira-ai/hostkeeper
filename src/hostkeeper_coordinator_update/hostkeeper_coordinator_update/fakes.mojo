@@ -107,7 +107,7 @@ def digest_of(bytes: List[UInt8]) -> String:
 
 def name_of(path: String) -> String:
     """The last component of `path`."""
-    return String(path[byte = path.rfind("/") + 1 :])
+    return String(path[byte = path.rfind("/").or_else(-1) + 1 :])
 
 
 def nth_commit(n: UInt64) -> Commit:

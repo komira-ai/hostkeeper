@@ -433,7 +433,7 @@ def test_the_real_runner_gives_its_child_none_of_the_service_managers_variables(
     var text = utf8_lossy(Span(out.stdout))
     for piece in text.split("\n"):
         var line = String(piece)
-        var cut = line.find("=")
+        var cut = line.find("=").or_else(-1)
         if cut < 0:
             continue
         var name = String(line[byte=:cut])
@@ -463,7 +463,7 @@ def test_the_real_runner_reports_what_it_cannot_run() raises:
     assert_equal(failed[1], missing)
     assert_true(failed[2].startswith("cannot run " + missing + ": "), failed[2])
     assert_true(
-        failed[2].find("No such file or directory") >= 0 or failed[2].find("ENOENT") >= 0, failed[2]
+        failed[2].find("No such file or directory").or_else(-1) >= 0 or failed[2].find("ENOENT").or_else(-1) >= 0, failed[2]
     )
 
 

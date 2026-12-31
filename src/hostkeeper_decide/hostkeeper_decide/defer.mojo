@@ -62,9 +62,9 @@ struct Defer(Copyable, Movable):
 
 
 def _secs(value: UInt64) -> Int:
-    """A number of seconds a host asked for, as an `Int`: one past `Int.MAX` is `Int.MAX`."""
-    if value > UInt64(Int.MAX):
-        return Int.MAX
+    """A number of seconds a host asked for, as an `Int`: one past `Int.max` is `Int.max`."""
+    if value > UInt64(Int.max):
+        return Int.max
     return Int(value)
 
 

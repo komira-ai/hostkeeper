@@ -65,7 +65,8 @@ def dec_pad(value: UInt64, width: Int) -> String:
     """`value` in decimal, at least `width` digits wide, filled with zeros: Rust's `{:0width$}`."""
     var text = String(value)
     while text.byte_length() < width:
-        text = "0" + text
+        var padded = "0" + text
+        text = padded^
     return text^
 
 
@@ -155,7 +156,7 @@ struct SelTime(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
     @staticmethod
     def of(raw: UInt32) -> Self:
         """The time of the timestamp `raw`."""
-        if raw == UInt32.MAX:
+        if raw == UInt32.max:
             return Self(Self.UNSPECIFIED)
         if raw <= PRE_INIT_MAX:
             return Self(Self.PRE_INIT, raw)

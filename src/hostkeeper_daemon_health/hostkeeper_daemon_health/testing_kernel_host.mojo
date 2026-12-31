@@ -119,7 +119,8 @@ def meminfo(kib: UInt64) -> String:
     """A `/proc/meminfo` whose `HardwareCorrupted` is `kib`."""
     var padded = String(kib)
     while padded.byte_length() < 8:
-        padded = " " + padded
+        var widened = " " + padded
+        padded = widened^
     return "MemTotal:  16384 kB\nHardwareCorrupted: " + padded + " kB\n"
 
 

@@ -222,7 +222,7 @@ def test_a_staged_version_whose_path_is_not_plain_is_release_unreadable() raises
     var daemon = farm.daemon()
     var parts = daemon.ctx.repository().parts.copy()
     var root = farm.packages_dir
-    var alias = root + "/../" + String(root[byte = root.rfind("/") + 1 :])
+    var alias = root + "/../" + String(root[byte = root.rfind("/").or_else(-1) + 1 :])
     parts.ports.packages_dir = alias
     var reply = _error(parts, farm.entry("web", "1.0.0"), Scripted(Scripted.NOTHING))
     var dir = join(join(alias, "web"), "1.0.0")

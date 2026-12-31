@@ -30,7 +30,7 @@
 #   * `Result<X, Refused>` is `raises Refused -> X`; `map_or_else(Reply::from, ok)` is a `try/except` (`Reply.of_refused`).
 #   * `Heard` is a struct with a `kind` and comptime constants; it writes Rust's `Debug` name (`Unchanged`, `Held`, ...).
 #   * Rust's `clear_record` of this module is `clear_halt_record` here: `verbs_clear_record` has a `clear_record` of its own.
-#   * Mojo ends a value after its last use: the lock guards are ended explicitly (`guard^.release()`) on the success paths; an
+#   * Mojo ends a value after its last use: the lock guards are ended explicitly (`hold^.release()`) on the success paths; an
 #     error leaves through a raise, which ends the guard through its destructor.
 # =============================================================================
 
@@ -122,9 +122,9 @@ def _busy(service: ServiceName, held: Holder) -> Refused:
 
 def clear_halt[P: DaemonPorts](ctx: Ctx[P], service: ServiceName, generation: UInt64) raises Refused -> Lifted:
     """Lifts the halt of `service` for `generation`."""
-    var guard: ServiceGuard
+    var hold: ServiceGuard
     try:
-        guard = ctx.locks.take_for(service, Holder.clear_halt())
+        hold = ctx.locks.take_for(service, Holder.clear_halt())
     except held:
         raise _busy(service, held.holder)
     var held_generation: UInt64
@@ -143,7 +143,7 @@ def clear_halt[P: DaemonPorts](ctx: Ctx[P], service: ServiceName, generation: UI
             + " does not lift it",
         )
     var cleared = lift(ctx, service)
-    guard^.release()
+    hold^.release()
     return Lifted(generation, cleared)
 
 
@@ -153,9 +153,9 @@ def heard[
     """A heartbeat reply named `generation` as the halt generation of `service`, and the reply before it `before` (`None` for the
     first reply since the daemon started): the halt it holds is held, or lifted, and a file of no halt is removed (the module's
     list)."""
-    var guard: ServiceGuard
+    var hold: ServiceGuard
     try:
-        guard = ctx.locks.take_for(service, Holder.clear_halt())
+        hold = ctx.locks.take_for(service, Holder.clear_halt())
     except busy:
         return Heard.BUSY
     var judged = judge(ctx, service, before, generation)
@@ -174,7 +174,7 @@ def heard[
             ctx.halts.remove(service)
         except e:
             raise Refused(Refusal.STORE_FAILED, String(e))
-    guard^.release()
+    hold^.release()
     return judged
 
 

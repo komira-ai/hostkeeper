@@ -662,14 +662,14 @@ def test_a_load_in_the_open_snapshot_reads_the_same_state(server: TestServer) ra
 
     var huge = String()
     try:
-        _ = load(session, UInt64.MAX)
+        _ = load(session, UInt64.max)
     except e:
         huge = String(e)
         assert_true(e.kind == BackendError.DESIRED)
     assert_equal(huge, "database:counter: 18446744073709551615 is above the largest counter the database keeps")
     var huge_here = String()
     try:
-        _ = load_here(session, UInt64.MAX)
+        _ = load_here(session, UInt64.max)
     except e:
         huge_here = String(e)
     assert_equal(huge_here, huge)

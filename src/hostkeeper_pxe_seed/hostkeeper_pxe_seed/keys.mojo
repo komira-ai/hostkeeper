@@ -76,7 +76,7 @@ struct KeysError(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
 def _is_private(line: String) -> Bool:
     """Whether `line` belongs to a private key: the armour line of a PEM or OpenSSH private key, or the header of a
     PuTTY key file."""
-    return line.find("PRIVATE KEY") >= 0 or line.startswith("PuTTY-User-Key-File-")
+    return line.find("PRIVATE KEY").or_else(-1) >= 0 or line.startswith("PuTTY-User-Key-File-")
 
 
 struct AuthorizedKeys(Copyable, Equatable, Movable):

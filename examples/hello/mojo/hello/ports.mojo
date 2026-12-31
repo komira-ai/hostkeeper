@@ -11,7 +11,7 @@
 # sockets `async_rt`'s.
 # =============================================================================
 
-from std.io.file_descriptor import FileDescriptor
+from std.sys import stderr
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.socket_setup import wait_readable
@@ -78,7 +78,7 @@ struct ProcessRunner(Movable, Runner):
         var printed = child.drain_both(child.stdout_fd(), child.stderr_fd())
         var info = child.wait_exit()
         child.close()
-        print(printed[0], printed[1], sep="", end="", file=FileDescriptor(2))
+        print(printed[0], printed[1], sep="", end="", file=stderr)
         if info.signal != -1:
             raise Error(
                 argv[0] + " ended without an exit code: signal " + String(Int(info.signal))
@@ -89,13 +89,13 @@ struct ProcessRunner(Movable, Runner):
 def parse_answer(answer: List[UInt8]) raises -> Answer:
     """The status and the body of an HTTP response."""
     var text = String(from_utf8_lossy=Span(answer))
-    var end = text.find("\r\n\r\n")
+    var end = text.find("\r\n\r\n").or_else(-1)
     if end < 0:
         raise Error("the answer has no end of head")
     var head = String(text[byte=:end])
     var body = String(text[byte = end + 4 :])
     var line = head
-    var cut = head.find("\n")
+    var cut = head.find("\n").or_else(-1)
     if cut >= 0:
         line = String(head[byte=:cut])
     if line.endswith("\r"):
@@ -104,11 +104,11 @@ def parse_answer(answer: List[UInt8]) raises -> Answer:
     var refused = Error('the answer has no status: "' + line + '"')
     if not line.startswith("HTTP/1."):
         raise refused^
-    var first = line.find(" ")
+    var first = line.find(" ").or_else(-1)
     if first < 0:
         raise refused^
     var rest = String(line[byte = first + 1 :])
-    var second = rest.find(" ")
+    var second = rest.find(" ").or_else(-1)
     var code = rest
     if second >= 0:
         code = String(rest[byte=:second])

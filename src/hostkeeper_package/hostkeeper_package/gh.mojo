@@ -414,7 +414,7 @@ struct OwnedBy(FileTrust, Copyable, Equatable, Movable, Writable):
         try:
             var whole = absolute(path)
             # The parent of a path that opened as a file is a directory.
-            var slash = whole.rfind("/")
+            var slash = whole.rfind("/").or_else(-1)
             var directory = whole.copy()
             if slash > 0:
                 directory = String(whole[byte=0:slash])

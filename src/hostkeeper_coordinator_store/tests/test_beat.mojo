@@ -116,9 +116,9 @@ def test_a_beat_counts_and_runs_by_its_health_and_its_clock_is_kept_whole() rais
     var top = _beat("1.0")
     top.health = Health.UNHEALTHY
     top.updating = Optional[Version](_version("1.1"))
-    top.sent_unix = Optional[UInt64](UInt64.MAX)
+    top.sent_unix = Optional[UInt64](UInt64.max)
     var topped = HostBeat.of(_who(), top, Optional[String]("legacy"))
-    assert_equal(topped.sent_unix, Int64.MAX)
+    assert_equal(topped.sent_unix, Int64.max)
     var only = List[ServiceSaid]()
     only.append(_said("legacy", "1.0", False, True))
     assert_true(topped.services == only)

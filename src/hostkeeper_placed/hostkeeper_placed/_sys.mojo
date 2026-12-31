@@ -159,7 +159,7 @@ def join(dir: String, name: String) -> String:
 
 def _split(path: String) -> Tuple[String, String]:
     """The directory of `path` (`.` when it names none) and its last part."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut < 0:
         return (String("."), path)
     if cut == 0:

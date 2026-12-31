@@ -350,25 +350,25 @@ def test_saturating_arithmetic_stops_at_the_top_and_the_bottom() raises:
     """Proves: the span arithmetic is the saturating arithmetic of `Duration` and `u64` that defer.rs's `wait` uses
     (defer.rs:78-81): a difference stops at 0, a sum and a product at the largest `Int`, and a power does as
     `saturating_pow` does: 0 to the 0 is 1, 0 and 1 to a power are themselves, and 2 to the 100th stops at the top.
-    The top is `Int.MAX` where Rust's is `u64::MAX`, as consts.mojo says. Catches: an overflow that wraps a long wait
+    The top is `Int.max` where Rust's is `u64::MAX`, as consts.mojo says. Catches: an overflow that wraps a long wait
     into a short one."""
     assert_equal(sat_sub(5, 3), 2)
     assert_equal(sat_sub(3, 5), 0)
     assert_equal(sat_add(5, 3), 8)
-    assert_equal(sat_add(Int.MAX, 1), Int.MAX)
+    assert_equal(sat_add(Int.max, 1), Int.max)
     assert_equal(sat_mul(0, 7), 0)
     assert_equal(sat_mul(7, 0), 0)
     assert_equal(sat_mul(6, 7), 42)
-    assert_equal(sat_mul(Int.MAX, 2), Int.MAX)
+    assert_equal(sat_mul(Int.max, 2), Int.max)
     assert_equal(sat_pow(0, 0), 1)
     assert_equal(sat_pow(5, 0), 1)
     assert_equal(sat_pow(0, 3), 0)
     assert_equal(sat_pow(1, 5), 1)
     assert_equal(sat_pow(2, 10), 1024)
     assert_equal(sat_pow(2, 62), 4611686018427387904)
-    assert_equal(sat_pow(2, 63), Int.MAX)
-    assert_equal(sat_pow(2, 100), Int.MAX)
-    assert_equal(sat_pow(16, 1000), Int.MAX)
+    assert_equal(sat_pow(2, 63), Int.max)
+    assert_equal(sat_pow(2, 100), Int.max)
+    assert_equal(sat_pow(16, 1000), Int.max)
 
 
 def test_a_short_name_is_one_to_the_most_bytes_of_lower_case_digits_and_dashes() raises:

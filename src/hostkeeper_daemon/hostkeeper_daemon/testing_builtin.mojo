@@ -383,7 +383,7 @@ struct BuiltinRig(Movable):
             "bin/hook",
             List[String](),
             None,
-            Bounds(60, 60, 60, 60, 60, 300, UInt64.MAX, 3, 60),
+            Bounds(60, 60, 60, 60, 60, 300, UInt64.max, 3, 60),
             Params(),
             None,
             None,

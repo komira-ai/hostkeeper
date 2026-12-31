@@ -228,11 +228,11 @@ def test_a_halt_held_under_zero_is_lifted_by_generation_one() raises:
 def test_a_generation_heard_while_the_service_is_locked_is_judged_at_the_next_reply() raises:
     var farm = StdHost.new("heard-busy")
     var daemon = _halted(farm)
-    var guard = daemon.ctx.locks.take_for(name("web"), Holder.clear_record())
+    var hold = daemon.ctx.locks.take_for(name("web"), Holder.clear_record())
     assert_equal(daemon.heard_halt(name("web"), _nothing_before(), 4), Heard.BUSY)
     assert_equal(daemon.heard_halt(name("web"), _nothing_before(), 4), Heard.BUSY, "busy is no error")
     assert_true(_no_file(farm, "web"))
-    guard^.release()
+    hold^.release()
     assert_equal(daemon.heard_halt(name("web"), _nothing_before(), 4), Heard.HELD)
     assert_true(_file_is(farm, "web", "4\n"))
 

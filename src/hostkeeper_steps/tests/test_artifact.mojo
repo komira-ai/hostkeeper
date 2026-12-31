@@ -167,7 +167,7 @@ def _check_as_err[
 
 
 def _has(text: String, part: String) -> Bool:
-    return text.find(part) >= 0
+    return text.find(part).or_else(-1) >= 0
 
 
 def _moved(p: String, mut seen: List[String]) raises:

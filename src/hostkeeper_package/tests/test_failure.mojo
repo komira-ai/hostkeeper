@@ -80,7 +80,7 @@ def _documented_tokens(readme: String) -> List[String]:
         if not in_section or not text.startswith("| `"):
             continue
         var rest = String(text[byte=3:])
-        var end = rest.find("`")
+        var end = rest.find("`").or_else(-1)
         if end < 0:
             continue
         out.append(String(rest[byte=0:end]))

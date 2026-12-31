@@ -89,7 +89,7 @@ def _exists(path: String) raises -> Bool:
 
 def _parent(path: String) -> String:
     """The directory `path` is in."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     return String(path[byte=:cut])
 
 

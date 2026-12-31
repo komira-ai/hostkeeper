@@ -199,7 +199,7 @@ def _split_step(args: List[String], table: List[FlagSpec], usage: String) raises
             rest.append(word^)
             wants_value = False
         elif word.startswith("-") and word.byte_length() > 1:
-            if word.find("=") < 0 and _takes_value(word, table):
+            if word.find("=").or_else(-1) < 0 and _takes_value(word, table):
                 wants_value = True
             rest.append(word^)
         elif step:

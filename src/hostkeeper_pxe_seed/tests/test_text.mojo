@@ -132,7 +132,7 @@ def test_parse_u64_reads_digits_and_refuses_the_rest() raises:
     """Proves `parse_u64` reads digits up to the largest 64-bit number and gives nothing for an empty text, a sign, a space, a letter or a number past 64 bits. Catches an overflow that wraps, and a sign or a space taken for part of a number."""
     assert_true(parse_u64("0").value() == 0)
     assert_true(parse_u64("007").value() == 7)
-    assert_true(parse_u64("18446744073709551615").value() == UInt64.MAX)
+    assert_true(parse_u64("18446744073709551615").value() == UInt64.max)
     assert_false(Bool(parse_u64("18446744073709551616")))
     assert_false(Bool(parse_u64("99999999999999999999")))
     assert_false(Bool(parse_u64("")))

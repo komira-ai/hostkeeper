@@ -91,7 +91,7 @@ def test_the_next_id_is_the_first_two_bytes() raises:
 def test_a_sel_time_is_a_date_pre_init_or_unspecified() raises:
     assert_true(SelTime.of(PRE_INIT_MAX) == SelTime(SelTime.PRE_INIT, PRE_INIT_MAX))
     assert_true(SelTime.of(PRE_INIT_MAX + 1) == SelTime(SelTime.AT, PRE_INIT_MAX + 1))
-    assert_true(SelTime.of(UInt32.MAX) == SelTime(SelTime.UNSPECIFIED))
+    assert_true(SelTime.of(UInt32.max) == SelTime(SelTime.UNSPECIFIED))
     assert_true(SelTime.of(0) == SelTime(SelTime.PRE_INIT, 0))
     assert_true(SelTime.of(0) != SelTime(SelTime.UNSPECIFIED))
     assert_equal(SelTime(SelTime.AT, 1_795_662_012).unix(), UInt64(1_795_662_012))

@@ -65,13 +65,13 @@ def test_a_manual_clock_reads_what_it_was_made_at_until_it_is_moved() raises:
 
 # Proves advancing a manual clock past the largest time leaves it at the largest time. Catches a wrap to a small time.
 def test_advance_saturates_at_the_largest_time() raises:
-    var clock = UnixSource.manual(UInt64.MAX - 5)
+    var clock = UnixSource.manual(UInt64.max - 5)
     clock.advance(3)
-    assert_equal(clock.unix_secs(), UInt64.MAX - 2)
+    assert_equal(clock.unix_secs(), UInt64.max - 2)
     clock.advance(10)
-    assert_equal(clock.unix_secs(), UInt64.MAX)
-    clock.advance(UInt64.MAX)
-    assert_equal(clock.unix_secs(), UInt64.MAX)
+    assert_equal(clock.unix_secs(), UInt64.max)
+    clock.advance(UInt64.max)
+    assert_equal(clock.unix_secs(), UInt64.max)
 
 
 # Proves the copies of a manual clock share one reading: moving the copy moves the original, and the other way. Catches a copy with a

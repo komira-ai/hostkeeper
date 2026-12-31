@@ -218,7 +218,7 @@ def test_name_is_apk() raises:
 
 
 def test_at_host_builds_with_the_largest_lock_wait() raises:
-    assert_equal(apk_at_host(UInt64.MAX).name(), "apk")
+    assert_equal(apk_at_host(UInt64.max).name(), "apk")
     assert_equal(apk_at_host(300).name(), "apk")
 
 

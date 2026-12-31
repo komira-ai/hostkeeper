@@ -289,15 +289,15 @@ def test_a_time_above_the_largest_the_database_keeps_is_refused_when_written() r
     Catches: a time wrapped to a negative number in the database."""
     var want = "database:counter: 18446744073709551615 is above the largest counter the database keeps"
     var run = _bare("run-a")
-    run.scheduled_unix = UInt64.MAX
+    run.scheduled_unix = UInt64.max
     var host_run = _bare("run-a")
-    host_run.hosts[0].since_unix = UInt64.MAX
+    host_run.hosts[0].since_unix = UInt64.max
     var tried = _bare("run-a")
-    tried.hosts[0].order_try = UInt64.MAX
+    tried.hosts[0].order_try = UInt64.max
     var window = _bare("run-a")
-    window.window_end_unix = UInt64.MAX
+    window.window_end_unix = UInt64.max
     var cancelled = _bare("run-a")
-    cancelled.cancelled_unix = Optional[UInt64](UInt64.MAX)
+    cancelled.cancelled_unix = Optional[UInt64](UInt64.max)
     var cases = [run^, host_run^, tried^, window^, cancelled^]
     for i in range(len(cases)):
         var refused = False
@@ -339,7 +339,7 @@ def test_a_run_row_this_build_cannot_read_is_refused_naming_the_run_and_the_reas
     _set_run(t, 4, _s("later"))
     assert_equal(_refused(t), at + "a counter is not a number")
     t = _two()
-    _set_run(t, 5, Val.integer(Int64(UInt32.MAX) + 1))
+    _set_run(t, 5, Val.integer(Int64(UInt32.max) + 1))
     assert_equal(_refused(t), at + "the batch is too large")
     t = _two()
     _set_run(t, 6, Val.integer(-5))
@@ -373,12 +373,12 @@ def test_a_run_row_this_build_cannot_read_is_refused_naming_the_run_and_the_reas
     assert_equal(_refused(t), at_host + "a counter is not a number")
     var ok = _rows_of([_full("run-a")])
     _set_host(ok, 10, _s("retry"))
-    _set_host(ok, 11, Val.integer(Int64.MAX))
+    _set_host(ok, 11, Val.integer(Int64.max))
     var queued = runs_of(ok)[0].hosts[0].copy()
     assert_true(queued.queued.value() == Act.RETRY)
-    assert_equal(queued.order_try, UInt64(Int64.MAX))
-    _set_run(ok, 5, Val.integer(Int64(UInt32.MAX)))
-    assert_equal(runs_of(ok)[0].batch.value(), UInt32.MAX)
+    assert_equal(queued.order_try, UInt64(Int64.max))
+    _set_run(ok, 5, Val.integer(Int64(UInt32.max)))
+    assert_equal(runs_of(ok)[0].batch.value(), UInt32.max)
 
 
 def test_a_host_row_this_build_cannot_read_is_refused_naming_the_run_the_host_and_the_reason() raises:
@@ -412,17 +412,17 @@ def test_a_host_row_this_build_cannot_read_is_refused_naming_the_run_the_host_an
     assert_equal(_refused(t), at + "a position is not a number")
     for column in range(8, 10):
         t = _two()
-        _set_host(t, column, Val.integer(Int64(UInt32.MAX) + 1))
+        _set_host(t, column, Val.integer(Int64(UInt32.max) + 1))
         assert_equal(_refused(t), at + "a count is above what a host's turn keeps")
         t = _two()
         _set_host(t, column, Val.integer(-1))
         assert_equal(_refused(t), at + "a counter is negative")
     var ok = _rows_of([_full("run-a")])
-    _set_host(ok, 8, Val.integer(Int64(UInt32.MAX)))
-    _set_host(ok, 9, Val.integer(Int64(UInt32.MAX)))
+    _set_host(ok, 8, Val.integer(Int64(UInt32.max)))
+    _set_host(ok, 9, Val.integer(Int64(UInt32.max)))
     var largest = runs_of(ok)[0].hosts[0].copy()
-    assert_equal(largest.offered_again, UInt32.MAX)
-    assert_equal(largest.baked_beats, UInt32.MAX)
+    assert_equal(largest.offered_again, UInt32.max)
+    assert_equal(largest.baked_beats, UInt32.max)
     t = _two()
     var runs = rows_in(t, "maintenance_runs")
     _ = runs.remove(_key("run-a"))

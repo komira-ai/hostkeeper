@@ -89,7 +89,7 @@ def lock_held(code: Optional[Int], text: String) -> Bool:
         return False
     var needles = BUSY()
     for i in range(len(needles)):
-        if text.find(needles[i]) >= 0:
+        if text.find(needles[i]).or_else(-1) >= 0:
             return True
     return False
 

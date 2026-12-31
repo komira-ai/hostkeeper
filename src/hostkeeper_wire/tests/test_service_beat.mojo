@@ -216,7 +216,7 @@ def test_a_services_record_try_is_read_leniently() raises:
             assert_equal(one.as_heartbeat(Platform.LINUX_X86_64).record_try.value(), wants[i].value())
             assert_true(written.endswith(',"record_try":4}'))
         else:
-            assert_equal(written.find("record_try"), -1)
+            assert_equal(written.find("record_try").or_else(-1), -1)
         assert_true(ServiceBeat.from_json(parse_json_value(written)) == one)
 
 

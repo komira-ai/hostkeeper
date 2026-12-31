@@ -94,7 +94,7 @@ def install_failed(detail: String) -> KindError:
 
 def without_arch(package: String) -> String:
     """The name of `package` without an architecture suffix (`libc6:amd64` is `libc6`): the text up to the first colon."""
-    var colon = package.find(":")
+    var colon = package.find(":").or_else(-1)
     if colon >= 0:
         return String(package[byte=:colon])
     return package.copy()

@@ -236,7 +236,7 @@ def test_a_heartbeat_carries_its_services_and_only_when_it_has_them() raises:
     )
     var old = Heartbeat.parse_json(PLAIN)
     assert_false(Bool(old.services))
-    assert_equal(old.write().find("services"), -1)
+    assert_equal(old.write().find("services").or_else(-1), -1)
     var empty = Heartbeat.parse_json(_doc('"linux-x86_64"', '"1.0"', '"healthy"', ',"services":[]'))
     assert_true(Bool(empty.services))
     assert_equal(len(empty.services.value()), 0)

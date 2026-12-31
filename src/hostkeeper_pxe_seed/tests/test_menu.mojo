@@ -122,7 +122,7 @@ def _menu_path(platform: LinuxPlatform) -> String:
 def test_grub_cfg_is_the_golden() raises:
     """Proves `GRUB_CFG` is the golden and its one command loads the menu of GRUB's CPU and MAC from the menu directory. Catches a `grub.cfg` that differs between machines or loads anything but the menu of GRUB's CPU and MAC from the menu directory."""
     assert_equal(String(GRUB_CFG), _golden("grub.cfg"))
-    assert_true(String(GRUB_CFG).find(String("/", MENU_DIR, "/${grub_cpu}/${net_default_mac}")) >= 0)
+    assert_true(String(GRUB_CFG).find(String("/", MENU_DIR, "/${grub_cpu}/${net_default_mac}")).or_else(-1) >= 0)
 
 
 def test_the_install_menu_of_each_platform_is_its_golden() raises:
@@ -138,7 +138,7 @@ def test_the_install_menu_of_each_platform_is_its_golden() raises:
             String(platforms[i]),
         )
     var x86 = install_menu(server(), LinuxPlatform.X86_64, iso(LinuxPlatform.X86_64), _mac())
-    assert_true(x86.find("ds=nocloud\\;s=") >= 0)
+    assert_true(x86.find("ds=nocloud\\;s=").or_else(-1) >= 0)
 
 
 def test_a_port_other_than_80_is_in_every_url_of_the_menu() raises:
@@ -146,7 +146,7 @@ def test_a_port_other_than_80_is_in_every_url_of_the_menu() raises:
     var menu = install_menu(server_on(8080), LinuxPlatform.X86_64, iso(LinuxPlatform.X86_64), _mac())
     assert_equal(menu, _golden("install-x86_64-port-8080.cfg"))
     var plain = install_menu(server(), LinuxPlatform.X86_64, iso(LinuxPlatform.X86_64), _mac())
-    assert_equal(plain.find(":80"), -1)
+    assert_equal(plain.find(":80").or_else(-1), -1)
 
 
 def test_the_local_disk_menu_is_the_golden() raises:
@@ -268,7 +268,7 @@ def test_every_spelling_of_a_mac_is_the_one_mac() raises:
         var choice = request.value().choose(Mode.ROUTER, answers)
         _assert_install(choice, expected, node, LinuxPlatform.X86_64)
         var menu = choice.install.value().menu(server(), iso(LinuxPlatform.X86_64))
-        assert_true(menu.find(String("/seed/", expected, "/")) >= 0, spellings[i])
+        assert_true(menu.find(String("/seed/", expected, "/")).or_else(-1) >= 0, spellings[i])
 
 
 def test_only_a_path_ending_in_the_menu_directory_cpu_and_mac_is_a_menu_request() raises:

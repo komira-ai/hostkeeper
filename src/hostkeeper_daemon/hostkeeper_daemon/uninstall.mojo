@@ -153,14 +153,14 @@ def _exists(path: String) -> Bool:
 
 def _locked[P: DaemonPorts](ctx: Ctx[P], service: ServiceName) -> Reply:
     """The uninstall of `service` under its lock for the start's resume (order try 0): the body of `verbs_uninstall.locked`."""
-    var guard: ServiceGuard
+    var hold: ServiceGuard
     try:
-        guard = ctx.locks.take_for(service, Holder.uninstall())
+        hold = ctx.locks.take_for(service, Holder.uninstall())
     except held:
         return while_held(service, held, Holder.uninstall())
     var reply = uninstall(ctx, service)
     ctx.record_uninstall(service, reply, 0)
-    return settle_guard(guard^, reply^)
+    return settle_guard(hold^, reply^)
 
 
 def resume_all[P: DaemonPorts](ctx: Ctx[P]) -> List[ServiceReply]:

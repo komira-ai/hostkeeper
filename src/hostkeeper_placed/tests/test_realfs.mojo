@@ -300,11 +300,11 @@ def test_create_dirs_makes_0755_whatever_the_mask_and_leaves_existing_directorie
     mkdir(world.host("/old"))
     chmod(world.host("/old"), 0o700)
 
-    var guard = _UmaskGuard(0o077)
+    var hold = _UmaskGuard(0o077)
     real.create_dirs("/old/new/deeper")
     real.create_dirs("/fresh/a/b")
     real.create_dirs("/old/new/deeper")
-    _ = guard^
+    _ = hold^
 
     assert_equal(_mode_of(world, "/old"), 0o700)
     for made in lines("/old/new", "/old/new/deeper", "/fresh", "/fresh/a", "/fresh/a/b"):

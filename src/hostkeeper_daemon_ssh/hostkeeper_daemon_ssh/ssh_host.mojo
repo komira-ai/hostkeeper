@@ -287,7 +287,7 @@ struct _Ran(Copyable, Movable):
 
 def _file_name(path: String) -> String:
     """The last part of `path`: `Path::file_name`, empty for a path that has none."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut < 0:
         return path.copy()
     return String(path[byte = cut + 1 :])
@@ -542,7 +542,7 @@ struct SystemHost[R: CommandRunner](Copyable, Movable, SshHost):
 def property(text: String, key: String) -> String:
     """The value of `key` in what `systemctl show` printed; empty when it printed none."""
     for line in lines(text):
-        var cut = line.find("=")
+        var cut = line.find("=").or_else(-1)
         if cut < 0:
             continue
         if String(line[byte=:cut]) == key:
@@ -561,11 +561,11 @@ def usable_hash(shadow: Optional[String], name: String) -> Bool:
     if not shadow:
         return True
     for line in lines(shadow.value()):
-        var cut = line.find(":")
+        var cut = line.find(":").or_else(-1)
         if cut < 0 or String(line[byte=:cut]) != name:
             continue
         var rest = String(line[byte = cut + 1 :])
-        var end = rest.find(":")
+        var end = rest.find(":").or_else(-1)
         var hash = String(rest[byte=:end]) if end >= 0 else rest.copy()
         if not (hash.byte_length() == 0 or hash.startswith("!") or hash.startswith("*")):
             return True

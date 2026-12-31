@@ -289,7 +289,7 @@ def _refused(text: String) raises -> String:
 
 
 # Proves `--heartbeat-secs` is read as Rust reads a `NonZeroU64`: whole seconds, an optional `+`, leading zeros, up to
-# `UInt64.MAX`; and that zero, an empty value, a sign alone, a minus, a fraction, a space and a value past `UInt64.MAX` are
+# `UInt64.max`; and that zero, an empty value, a sign alone, a minus, a fraction, a space and a value past `UInt64.max` are
 # refused with the flag's text. Catches a parser that takes zero (a loop that never waits), wraps past the maximum, or refuses
 # a value the Rust daemon accepts.
 def test_heartbeat_secs_is_read_as_rust_reads_a_nonzero_u64() raises:
@@ -298,7 +298,7 @@ def test_heartbeat_secs_is_read_as_rust_reads_a_nonzero_u64() raises:
     assert_equal(LoopFlags.parse_secs("30").heartbeat_secs, UInt64(30))
     assert_equal(LoopFlags.parse_secs("+15").heartbeat_secs, UInt64(15))
     assert_equal(LoopFlags.parse_secs("007").heartbeat_secs, UInt64(7))
-    assert_equal(LoopFlags.parse_secs("18446744073709551615").heartbeat_secs, UInt64.MAX)
+    assert_equal(LoopFlags.parse_secs("18446744073709551615").heartbeat_secs, UInt64.max)
     assert_true(LoopFlags.parse_secs("5") == LoopFlags(5))
     assert_true(LoopFlags.parse_secs("5") != LoopFlags(6))
     assert_equal(_refused("0"), "--heartbeat-secs \"0\" is not a whole number of seconds, at least 1")

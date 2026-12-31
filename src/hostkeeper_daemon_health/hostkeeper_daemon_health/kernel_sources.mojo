@@ -186,8 +186,8 @@ struct KernelLog[K: Kmsg, J: Journal](HardwareSource, Movable):
                     fresh.append(records[i].copy())
             if len(fresh) > 0:
                 var last = fresh[len(fresh) - 1].copy()
-                mark.next_seq = UInt64.MAX
-                if last.seq < UInt64.MAX:
+                mark.next_seq = UInt64.max
+                if last.seq < UInt64.max:
                     mark.next_seq = last.seq + 1
                 mark.usec = last.usec
             var lines = List[KernelLine]()

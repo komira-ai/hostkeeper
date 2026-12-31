@@ -97,7 +97,7 @@ def _names(path: String) -> List[String]:
 
 def _parent(at: String) -> String:
     """`at` without its last component (`PathBuf::pop`); nothing is above the root."""
-    var cut = at.rfind("/")
+    var cut = at.rfind("/").or_else(-1)
     if cut < 0:
         return String()
     return String(at[byte=:cut])

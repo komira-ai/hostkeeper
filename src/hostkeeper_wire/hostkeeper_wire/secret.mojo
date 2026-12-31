@@ -25,13 +25,13 @@
 #
 # A regular file is read up to the size the fstat of its descriptor gives, never
 # past it (Rust reads to the end of the file; the two differ only for a file
-# that grows while it is read). A read error after the open has no errno in
-# Mojo's `FileDescriptor.read_bytes` (it raises a text): it is said as
+# that grows while it is read). A read error after the open, which Mojo's
+# `RawFileDescriptor.read_bytes` raises as an `IOError`, is said as
 # `uncategorized error`, the kind Rust gives an errno it does not map (an I/O
 # error, EIO, is one of them).
 # =============================================================================
 
-from std.io import FileDescriptor
+from std.io import RawFileDescriptor
 from std.sys.info import CompilationTarget
 
 from libc.file_calls import fstat
@@ -251,7 +251,7 @@ def read_fd_limited(fd: Int, flag: String, limit: UInt64) raises SecretError -> 
     if facts.kind == FileKind.REGULAR and UInt64(facts.size) < want:
         want = UInt64(facts.size)
     var out = List[UInt8]()
-    var source = FileDescriptor(fd)
+    var source = RawFileDescriptor(Int32(fd))
     while UInt64(len(out)) < want:
         var room = want - UInt64(len(out))
         var ask = _CHUNK

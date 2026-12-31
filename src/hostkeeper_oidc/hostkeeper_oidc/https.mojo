@@ -76,7 +76,7 @@ trait DocumentGetter(Movable, Deinitable):
 
 def _origin_end(url: String) -> Int:
     """The byte where the authority of `url` ends (at its first `/`, `?` or `#`, or the end), or -1 with no authority."""
-    var at = url.find("://")
+    var at = url.find("://").or_else(-1)
     if at < 0:
         return -1
     var bytes = url.as_bytes()
@@ -90,7 +90,7 @@ def _origin_end(url: String) -> Int:
 
 def _origin(url: String) -> Optional[String]:
     """The scheme and authority of `url`, if it has both."""
-    var at = url.find("://")
+    var at = url.find("://").or_else(-1)
     var end = _origin_end(url)
     if at <= 0 or end < 0:
         return None
@@ -150,7 +150,7 @@ struct HttpsKeys[G: DocumentGetter](KeySource, Movable, Deinitable):
 
     def _get(mut self, url: String) raises FetchError -> List[UInt8]:
         """The body of `url`, never asked for unless it is `https://`."""
-        var scheme_end = url.find("://")
+        var scheme_end = url.find("://").or_else(-1)
         if scheme_end < 0 or String(url[byte=0:scheme_end]).lower() != "https":
             raise FetchError.failed(url, FetchCause(FetchCause.NOT_HTTPS))
         try:

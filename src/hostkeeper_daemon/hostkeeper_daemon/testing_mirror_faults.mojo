@@ -48,7 +48,7 @@ struct Tamper(Fetch, Copyable, Movable):
 
     def _act(self) raises:
         if self.kind == Self.PLANT:
-            mkdir_p(String(self.target[byte = 0 : self.target.rfind("/")]))
+            mkdir_p(String(self.target[byte = 0 : self.target.rfind("/").or_else(-1)]))
             write_private(self.target, "x".as_bytes())
         elif self.kind == Self.SWAP_FOR_DIRECTORY:
             rename(self.target, self.target + ".moved")

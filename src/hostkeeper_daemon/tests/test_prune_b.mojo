@@ -149,9 +149,9 @@ def _confirm_as(
 ) raises -> Optional[PruneReport]:
     """The confirmed switch of `service_text` to `switched_to` on `daemon`, under a lock held for an order of `verb` for `held_for`."""
     var service = name(service_text)
-    var guard = daemon.ctx.locks.take(service, _package(verb, held_for))
-    var report = confirmed_switch(daemon.ctx, guard, service, Version.parse(switched_to))
-    guard^.release()
+    var hold = daemon.ctx.locks.take(service, _package(verb, held_for))
+    var report = confirmed_switch(daemon.ctx, hold, service, Version.parse(switched_to))
+    hold^.release()
     return report^
 
 

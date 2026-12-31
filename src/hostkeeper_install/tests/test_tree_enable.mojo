@@ -46,7 +46,7 @@ comptime MDM_UNIT = "[Unit]\nDescription=mdm\n[Service]\nExecStart=/usr/bin/mdm\
 
 
 def _parent(path: String) -> String:
-    var at = path.rfind("/")
+    var at = path.rfind("/").or_else(-1)
     var out = String()
     var bytes = path.as_bytes()
     for i in range(at):

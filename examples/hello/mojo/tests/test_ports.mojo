@@ -54,8 +54,8 @@ struct _Server(Movable):
         for _ in range(_MAX_READS):
             var chunk = self.sup.read_blocking(self.sup.stderr_fd())
             said += chunk.text
-            var at = said.find(_SERVING)
-            var end = said.find("\n", at + 1) if at >= 0 else -1
+            var at = said.find(_SERVING).or_else(-1)
+            var end = said.find("\n", at + 1).or_else(-1) if at >= 0 else -1
             if at >= 0 and end >= 0:
                 var start = at + String(_SERVING).byte_length()
                 self.port = Int(atol(String(said[byte=start:end])))

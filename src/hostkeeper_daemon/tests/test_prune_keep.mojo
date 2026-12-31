@@ -164,9 +164,9 @@ def _staged(rig: PlainRig, n: Int) raises:
 def _confirm[P: DaemonPorts](daemon: Daemon[P], text: String) raises -> Optional[PruneReport]:
     var service = name(WEB)
     var held = Package(HookedVerb.UPDATE, _version(text), PackageDigest.new(d()).value().copy())
-    var guard = daemon.ctx.locks.take(service, held^)
-    var report = confirmed_switch(daemon.ctx, guard, service, _version(text))
-    guard^.release()
+    var hold = daemon.ctx.locks.take(service, held^)
+    var report = confirmed_switch(daemon.ctx, hold, service, _version(text))
+    hold^.release()
     return report^
 
 

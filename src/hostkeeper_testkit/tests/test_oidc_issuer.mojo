@@ -88,7 +88,7 @@ def test_a_jwk_publishes_the_key() raises:
     assert_equal(published.get("alg").as_string(), "RS256")
     assert_true(base64_url_decode_nopad(published.get("n").as_string()) == key.n)
     assert_equal(published.get("e").as_string(), "AQAB")
-    assert_false(published.get("n").as_string().find("=") >= 0)
+    assert_false(published.get("n").as_string().find("=").or_else(-1) >= 0)
 
 
 # Proves a JWKS lists the keys it is given, in order, under "keys", and an empty list is an empty array. Catches
@@ -122,7 +122,7 @@ def test_a_minted_token_verifies_under_the_key_it_names() raises:
     assert_equal(_json_of(parts[1]).serialize(), claims.serialize())
     assert_true(_signature_holds(keys[0].n, token))
     assert_false(_signature_holds(keys[1].n, token))
-    assert_false(token.find("=") >= 0)
+    assert_false(token.find("=").or_else(-1) >= 0)
 
 
 # Proves mint_with signs under the header it is given, whatever it says, and still with RS256: a header that claims
@@ -224,13 +224,13 @@ def test_with_member_and_without_member_edit_one_claim() raises:
 # every refusal test would then be refusing for the wrong reason.
 def test_config_text_names_the_issuer_and_what_good_claims_carries() raises:
     var text = config_text("https://i.example")
-    assert_true(text.find('issuer = "https://i.example"\n') >= 0)
-    assert_true(text.find('audience = "hostkeeper-test"\n') >= 0)
-    assert_true(text.find('repository_id = "4242"\n') >= 0)
-    assert_true(text.find('repository = "example-org/example-repo"\n') >= 0)
-    assert_true(text.find('job_workflow_ref = ["' + String(WORKFLOW) + '"]\n') >= 0)
-    assert_true(text.find('refs = ["refs/heads/main"]\n') >= 0)
-    assert_true(text.find('environments = ["canary"]\n') >= 0)
+    assert_true(text.find('issuer = "https://i.example"\n').or_else(-1) >= 0)
+    assert_true(text.find('audience = "hostkeeper-test"\n').or_else(-1) >= 0)
+    assert_true(text.find('repository_id = "4242"\n').or_else(-1) >= 0)
+    assert_true(text.find('repository = "example-org/example-repo"\n').or_else(-1) >= 0)
+    assert_true(text.find('job_workflow_ref = ["' + String(WORKFLOW) + '"]\n').or_else(-1) >= 0)
+    assert_true(text.find('refs = ["refs/heads/main"]\n').or_else(-1) >= 0)
+    assert_true(text.find('environments = ["canary"]\n').or_else(-1) >= 0)
     assert_true(text.startswith("\n[remote_operator]\n"))
 
 

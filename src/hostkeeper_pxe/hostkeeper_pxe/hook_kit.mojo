@@ -316,7 +316,7 @@ def content(platform: BootPlatform, part: String, length: Int) -> List[UInt8]:
 def _write(dir: String, name: String, bytes: List[UInt8]) raises -> SealedFile:
     """Writes `bytes` as `name` under `dir`, and what the seal says of it."""
     var path = join(dir, name)
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     mkdir_p(String(path[byte=:cut]))
     write_bytes(path, bytes)
     return SealedFile(UInt64(len(bytes)), name, sha256_hex(bytes))

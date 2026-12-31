@@ -364,7 +364,7 @@ struct Layout(Copyable, Movable):
         crash, is removed before the rename, and no other version is touched."""
         self._expect_kind(True)
         self._check_stageable(version)
-        var cut = tree.rfind("/")
+        var cut = tree.rfind("/").or_else(-1)
         var parent = String(".")
         var name = tree.copy()
         if cut >= 0:

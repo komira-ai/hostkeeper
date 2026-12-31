@@ -61,7 +61,7 @@ def _parts(version: String) -> Optional[_Parts]:
     upstream a digit first and of `[A-Za-z0-9.+~-]`, the revision of `[A-Za-z0-9.+~]`."""
     var epoch = UInt64(0)
     var rest = version.copy()
-    var colon = version.find(":")
+    var colon = version.find(":").or_else(-1)
     if colon >= 0:
         var digits = String(version[byte=:colon])
         rest = String(version[byte = colon + 1 :])
@@ -77,7 +77,7 @@ def _parts(version: String) -> Optional[_Parts]:
             epoch = epoch * 10 + digit
     var upstream = rest.copy()
     var revision = String()
-    var dash = rest.rfind("-")
+    var dash = rest.rfind("-").or_else(-1)
     if dash >= 0:
         upstream = String(rest[byte=:dash])
         revision = String(rest[byte = dash + 1 :])

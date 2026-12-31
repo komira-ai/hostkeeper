@@ -30,7 +30,7 @@ def parse_boot_time(text: String) -> UInt64:
                 if b < UInt8(ord("0")) or b > UInt8(ord("9")):
                     return 0
                 var digit = UInt64(b - UInt8(ord("0")))
-                if value > (UInt64.MAX - digit) // 10:
+                if value > (UInt64.max - digit) // 10:
                     return 0
                 value = value * 10 + digit
             return value

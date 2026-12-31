@@ -196,7 +196,7 @@ def test_parse_child_pid_takes_digits_and_one_line_feed() raises:
     assert_equal(parse_child_pid("123\n").value(), UInt32(123))
     assert_equal(parse_child_pid("1").value(), UInt32(1))
     assert_equal(parse_child_pid("007").value(), UInt32(7))
-    assert_equal(parse_child_pid("4294967295").value(), UInt32.MAX)
+    assert_equal(parse_child_pid("4294967295").value(), UInt32.max)
 
 
 # Proves a child pid file that is not digits and at most one line feed is no pid: empty, a bare line feed, zero in any

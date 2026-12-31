@@ -76,8 +76,8 @@ def _keep(host: StdHost) raises:
 def _locked_reply(daemon: TestDaemon, package: Package) -> Optional[Reply]:
     """What `locked` of `web` for `package` raises, none when it returns the lock."""
     try:
-        var guard = locked(daemon.ctx, name(WEB), package, Optional[ServiceGuard]())
-        guard^.release()
+        var hold = locked(daemon.ctx, name(WEB), package, Optional[ServiceGuard]())
+        hold^.release()
     except reply:
         return Optional[Reply](reply^)
     return None

@@ -638,7 +638,7 @@ def test_a_write_that_fails_names_the_file() raises:
     var got = _failure_of_bad_descriptor_call(1)
     assert_true(got.kind == IoError.OTHER)
     assert_equal(got.errno, 0)
-    assert_true(String(got).find("write /the/file") >= 0)
+    assert_true(String(got).find("write /the/file").or_else(-1) >= 0)
 
 
 # Proves removing a directory that is not there is NotFound (os error 2) and one that holds something is ENOTEMPTY (os error

@@ -98,7 +98,7 @@ def _output(code: Int32, text: String) -> CommandOutput:
 
 def _file_name(path: String) -> String:
     """The last name of `path`, which holds a slash (the baseline runs its programs by absolute path)."""
-    return String(path[byte = path.rfind("/") + 1 :])
+    return String(path[byte = path.rfind("/").or_else(-1) + 1 :])
 
 
 struct Sim(Copyable, Movable):

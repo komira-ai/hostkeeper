@@ -44,7 +44,7 @@ struct Look(Copyable, Movable):
         """Whether a Linux update of `package` is due under this look: never for a package of hostkeeper's own (by its name without
         an architecture suffix `:amd64`); under `Security`, when it is a security update or a kernel; under `All`, always."""
         var name = package
-        var colon = package.find(":")
+        var colon = package.find(":").or_else(-1)
         if colon >= 0:
             name = String(package[byte=:colon])
         if contains_name(self.own_packages, name):

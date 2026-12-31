@@ -215,7 +215,7 @@ def test_every_maintenance_key_is_checked_at_its_bounds() raises:
     m.return_secs = 86401
     assert_equal(_checked(m), "return_secs is not 0 or 60 to 86400")
     m = Maintenance()
-    m.drain_deadline_secs = UInt64.MAX
+    m.drain_deadline_secs = UInt64.max
     assert_equal(_checked(m), "ok")
 
 

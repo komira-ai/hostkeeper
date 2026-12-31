@@ -93,7 +93,7 @@ def _number(part: String) -> Optional[UInt64]:
         if not _is_digit(bytes[i]):
             return Optional[UInt64]()
         var digit = UInt64(bytes[i] - 48)
-        if value > (UInt64.MAX - digit) // 10:
+        if value > (UInt64.max - digit) // 10:
             return Optional[UInt64]()
         value = value * 10 + digit
     return Optional[UInt64](value)
@@ -235,7 +235,7 @@ struct Signer(Copyable, Movable):
     def exact_ref(self) -> Optional[String]:
         """The one ref the signing run must have run on, when the signer
         allows exactly one and it is not a glob."""
-        if len(self.signers.refs) == 1 and self.signers.refs[0].find("*") < 0:
+        if len(self.signers.refs) == 1 and self.signers.refs[0].find("*").or_else(-1) < 0:
             return Optional[String](self.signers.refs[0].copy())
         return Optional[String]()
 
@@ -273,7 +273,7 @@ struct SumsLine(Copyable, Movable):
 def sums_line(line: String) -> Optional[SumsLine]:
     """One line of `SHA256SUMS` as its digest and name, none when it is not
     `<64 lowercase hex>  <name>`."""
-    var cut = line.find("  ")
+    var cut = line.find("  ").or_else(-1)
     if cut < 0:
         return Optional[SumsLine]()
     var digest = String(line[byte=:cut])

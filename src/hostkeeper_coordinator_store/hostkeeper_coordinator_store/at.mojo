@@ -29,7 +29,7 @@ def int_of(n: UInt64) raises StoreError -> Int64:
     """A counter of the code as a `bigint` (`state::int`).
 
     Raises `StoreError`'s `IO`: it is above `i64::MAX`, which the store refuses at the write."""
-    if n > UInt64(Int64.MAX):
+    if n > UInt64(Int64.max):
         raise StoreError.io(
             place("counter"),
             IoError.other(String(n) + " is above the largest counter the database keeps"),

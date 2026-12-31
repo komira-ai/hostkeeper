@@ -232,13 +232,13 @@ def test_a_clear_record_order_is_refused_while_the_service_lock_is_held() raises
     var host = StdHost.new("clear_record_busy")
     var daemon = host.daemon()
     var dir = _with_record(host, _as_bytes("{"))
-    var guard = daemon.ctx.locks.take(name("web"), _update_lock())
+    var hold = daemon.ctx.locks.take(name("web"), _update_lock())
     var detail = "web is locked by an order to update it to 2.0.0"
     assert_equal(daemon.order(clear_record_order("web")), Reply.refused(Refusal.BUSY, detail))
     var in_place = _bytes(join(dir, String(RECORD_FILE)))
     assert_true(Bool(in_place), "in place")
     assert_true(in_place.value() == _as_bytes("{"))
-    guard^.release()
+    hold^.release()
     _ = host^
 
 

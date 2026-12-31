@@ -97,7 +97,7 @@ def _handshake(mut conn: TlsConnection) -> Bool:
 def _read_request_head(mut conn: TlsConnection) raises -> String:
     var got = String()
     for _ in range(_SPIN_CAP):
-        if got.find("\r\n\r\n") >= 0:
+        if got.find("\r\n\r\n").or_else(-1) >= 0:
             return got
         var buf = List[UInt8](capacity=4096)
         var r = conn.recv(buf, 4096)
@@ -125,8 +125,8 @@ def _send_all(mut conn: TlsConnection, data: Span[UInt8, _]) -> Bool:
 
 def _target_of(head: String) -> String:
     """The request target of the request line of `head`."""
-    var first = head.find(" ")
-    var second = head.find(" ", first + 1)
+    var first = head.find(" ").or_else(-1)
+    var second = head.find(" ", first + 1).or_else(-1)
     return String(head[byte = first + 1 : second])
 
 
@@ -151,7 +151,7 @@ def _reply(port: Int, path: String, lowered: String) -> String:
         status = "302 Found\r\nLocation: https://127.0.0.1:" + String(path[byte=9:]) + "/pkg/1.tar"
     elif path == "/challenge":
         status = '401 Unauthorized\r\nWWW-Authenticate: Bearer realm="https://r.example/t"'
-    elif path == "/protected" and lowered.find("\r\nauthorization: bearer tok\r\n") < 0:
+    elif path == "/protected" and lowered.find("\r\nauthorization: bearer tok\r\n").or_else(-1) < 0:
         status = (
             '401 Unauthorized\r\nWWW-Authenticate: Bearer realm="'
             + here
@@ -258,7 +258,7 @@ def _header(head: String, name: String) -> Optional[String]:
     var lines = head.split("\r\n")
     for i in range(1, len(lines)):
         var line = String(lines[i])
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if colon > 0 and String(line[byte=:colon]).lower() == name:
             return Optional[String](String(String(line[byte = colon + 1 :]).strip()))
     return None
@@ -270,7 +270,7 @@ def _names(head: String) -> List[String]:
     var lines = head.split("\r\n")
     for i in range(1, len(lines)):
         var line = String(lines[i])
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if colon > 0:
             out.append(String(line[byte=:colon]).lower())
     return out^
@@ -284,7 +284,7 @@ def _has(names: List[String], name: String) -> Bool:
 
 
 def _request_line(head: String) -> String:
-    var end = head.find("\r\n")
+    var end = head.find("\r\n").or_else(-1)
     return String(head[byte=:end])
 
 

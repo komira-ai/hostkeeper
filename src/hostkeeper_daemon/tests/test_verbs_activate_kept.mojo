@@ -97,12 +97,12 @@ def test_a_seal_with_no_version_directory_is_not_kept() raises:
 def test_an_activate_while_another_force_holds_the_lock_is_busy() raises:
     var rig = _two_kept("activate-locked")
     var daemon = rig.daemon()
-    var guard = _held_by_a_force(daemon, "9.0.0")
+    var hold = _held_by_a_force(daemon, "9.0.0")
     var other = Package(HookedVerb.FORCE, Version.parse("9.0.0"), PackageDigest.new(d()).value().copy())
     var reply = activate(daemon.ctx, name(WEB), Version.parse("1.0.0"), False)
     assert_equal(reply, Reply.refused(Refusal.BUSY, "web is locked by " + String(Holder.of_package(other))))
     assert_equal(link_of(rig, WEB, "current"), Optional[String]("2.0.0"))
-    guard^.release()
+    hold^.release()
     assert_false(Bool(daemon.ctx.locks.holder(name(WEB))))
     _ = rig^
 

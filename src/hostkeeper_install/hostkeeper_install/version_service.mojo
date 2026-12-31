@@ -39,13 +39,13 @@ def begin[F: PackageFs](service: String, fs: F) raises UnpackError -> ServiceLoc
         fs.create_service(service)
     except e:
         raise UnpackError.of_io("cannot create the service directory", e)
-    var guard = _lock(service, fs)
+    var hold = _lock(service, fs)
     try:
         remove_orphans_locked(service, fs)
     except e:
-        _ = guard^
+        _ = hold^
         raise e^
-    return guard^
+    return hold^
 
 
 def clean_up[F: PackageFs](fs: F, service: String, version: String, stage: String):
@@ -88,13 +88,13 @@ def remove_orphans[F: PackageFs](service: ServiceName, fs: F) raises UnpackError
         raise UnpackError.of_io("cannot look at the package directory", e)
     if not present:
         return
-    var guard = _lock(dir, fs)
+    var hold = _lock(dir, fs)
     try:
         remove_orphans_locked(dir, fs)
     except e:
-        _ = guard^
+        _ = hold^
         raise e^
-    _ = guard^
+    _ = hold^
 
 
 def remove_orphans_locked[F: PackageFs](dir: String, fs: F) raises UnpackError:
