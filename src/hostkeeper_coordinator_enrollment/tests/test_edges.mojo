@@ -14,6 +14,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from encoding import pem_encode
 
+from hostkeeper_config.ip import IpAddr
 from hostkeeper_config.platform import Platform
 from hostkeeper_coordinator_store.host_groups import GroupDesired, HostGroup, HostGroups
 from hostkeeper_coordinator_store.inventory import InventoryRecord, RecordUse
@@ -432,22 +433,34 @@ def test_an_unreadable_retiring_mark_admits_a_host_not_denied_and_refuses_a_deni
     assert_equal(_kind(rig, issued.certificate_der), Int(Admission.UNKNOWN))
 
 
-# Proves: a server certificate file cannot be made for no name, or for a name that is no DNS name: `internal`; a file whose first
-# certificate is a host's (it names a URI, not the coordinator's DNS name) is made again, not kept.
-# Catches: a certificate with no name served as the coordinator's, and a file of another certificate kept because its validity is far.
+# Proves: a server certificate file cannot be made for no name, for an IP address with no DNS name, or for a name that is no DNS
+# name: `internal`; a file whose first certificate is a host's (it names a URI, not the coordinator's DNS name) is made again, not
+# kept.
+# Catches: a certificate with no name, or with an address alone, served as the coordinator's, and a file of another certificate kept
+# because its validity is far.
 def test_a_server_file_is_not_made_for_no_name_and_a_host_certificate_is_not_kept() raises:
     var rig = Rig[MemoryRecords].memory()
     var none = Optional[List[UInt8]]()
+    var no_ips = List[IpAddr]()
     var refused = Optional[RpcError]()
     try:
-        _ = ServerFile.keep(none.copy(), List[String](), rig.enrollment.ca, rig.enrollment.store, NOW)
+        _ = ServerFile.keep(none.copy(), List[String](), no_ips, rig.enrollment.ca, rig.enrollment.store, NOW)
+    except e:
+        refused = Optional[RpcError](e)
+    assert_true(Bool(refused))
+    assert_equal(refused.value(), RpcError.internal())
+    var lan = List[IpAddr]()
+    lan.append(IpAddr.v4(192, 0, 2, 7))
+    refused = Optional[RpcError]()
+    try:
+        _ = ServerFile.keep(none.copy(), List[String](), lan, rig.enrollment.ca, rig.enrollment.store, NOW)
     except e:
         refused = Optional[RpcError](e)
     assert_true(Bool(refused))
     assert_equal(refused.value(), RpcError.internal())
     refused = Optional[RpcError]()
     try:
-        _ = ServerFile.keep(none.copy(), _strings("not a name"), rig.enrollment.ca, rig.enrollment.store, NOW)
+        _ = ServerFile.keep(none.copy(), _strings("not a name"), no_ips, rig.enrollment.ca, rig.enrollment.store, NOW)
     except e:
         refused = Optional[RpcError](e)
     assert_true(Bool(refused))
@@ -460,7 +473,7 @@ def test_a_server_file_is_not_made_for_no_name_and_a_host_certificate_is_not_kep
     for b in text.as_bytes():
         bytes.append(b)
     var made = ServerFile.keep(
-        Optional[List[UInt8]](bytes^), _strings(SERVER_NAME), rig.enrollment.ca, rig.enrollment.store, NOW
+        Optional[List[UInt8]](bytes^), _strings(SERVER_NAME), no_ips, rig.enrollment.ca, rig.enrollment.store, NOW
     )
     assert_true(made.renewed)
 
