@@ -1,0 +1,1 @@
+{"runId":"run-7","action":"MAINTAIN_ACTION_RUN","kinds":["MAINTENANCE_KIND_LINUX","MAINTENANCE_KIND_REBOOT"],"linuxScope":"LINUX_SCOPE_ALL","drainDeadlineSecs":"600","returnSecs":"900","macosMajor":true}

@@ -17,11 +17,26 @@ cargo_package(
         name = path,
         src = path,
         mode = "reference",
-        visibility = ["//src/hostkeeper_enrollment:"],
+        visibility = [
+            "//crates/hostkeeper-coordinator:",
+            "//src/hostkeeper_coordinator_enrollment:",
+            "//src/hostkeeper_enrollment:",
+            "//src/hostkeeper_testkit:",
+        ],
     )
     for path in [
         "tests/fixtures/ca",
         "tests/fixtures/rsa2048-csr.der",
+        "tests/fixtures/v1",
         "tests/fixtures/v1/p256-csr.der",
     ]
 ]
+
+# The schema of the enrollment store's records, which the Mojo package src/hostkeeper_enrollment_store generates its
+# messages from: one copy is the schema of both languages. Exported by reference, so it stays at its path.
+export_file(
+    name = "proto/hostkeeper/enrollment/store/v1/store.proto",
+    src = "proto/hostkeeper/enrollment/store/v1/store.proto",
+    mode = "reference",
+    visibility = ["//src/hostkeeper_enrollment_store:"],
+)

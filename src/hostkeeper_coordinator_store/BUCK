@@ -2,7 +2,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # The coordinator's store (docs/design/mojo-hostkeeper.md, step H8): the port of crates/hostkeeper-coordinator's
 # `store` module (the Backend, the fake and the Postgres store with its migrations, its shared fence lock and the row
-# protocols of docs/design/coordinator-multi-instance.md), and of the records it holds: the desired state, the
+# protocols of docs/design/coordinator-multi-instance.md), the enrollment store's records on its tables (`PgRecords`,
+# step H10: the port of store/postgres/records.rs), and of the records it holds: the desired state, the
 # operations state, the verdicts, the accounts, the layout and the audit lines. The files backend is not ported
 # (Decision D5).
 #
@@ -72,6 +73,7 @@ mojo_library(
         "//src/hostkeeper_config:hostkeeper_config",
         "//src/hostkeeper_decide:hostkeeper_decide",
         "//src/hostkeeper_enrollment:hostkeeper_enrollment",
+        "//src/hostkeeper_enrollment_store:hostkeeper_enrollment_store",
         "//src/hostkeeper_oidc:hostkeeper_oidc",
         "//src/hostkeeper_proto:hostkeeper_proto",
         "//src/hostkeeper_release:hostkeeper_release",
@@ -102,10 +104,14 @@ mojo_library(
         "tests/test_pg_parts.mojo": _POSTGRES,
         "tests/test_pg_pool.mojo": _POSTGRES,
         "tests/test_pg_queue_seq.mojo": _POSTGRES,
+        "tests/test_pg_races.mojo": _POSTGRES,
         "tests/test_pg_reads.mojo": _POSTGRES,
+        "tests/test_pg_records.mojo": _POSTGRES,
+        "tests/test_pg_records_errors.mojo": _POSTGRES,
         "tests/test_pg_releases.mojo": _POSTGRES,
         "tests/test_pg_rows.mojo": _POSTGRES,
         "tests/test_pg_rows_desired.mojo": _POSTGRES,
+        "tests/test_pg_running.mojo": _POSTGRES,
         "tests/test_pg_schema.mojo": _POSTGRES,
         "tests/test_pg_session.mojo": _POSTGRES,
         "tests/test_pg_start.mojo": _POSTGRES,
@@ -160,10 +166,14 @@ mojo_library(
         "tests/test_pg_parts.mojo",
         "tests/test_pg_pool.mojo",
         "tests/test_pg_queue_seq.mojo",
+        "tests/test_pg_races.mojo",
         "tests/test_pg_reads.mojo",
+        "tests/test_pg_records.mojo",
+        "tests/test_pg_records_errors.mojo",
         "tests/test_pg_releases.mojo",
         "tests/test_pg_rows.mojo",
         "tests/test_pg_rows_desired.mojo",
+        "tests/test_pg_running.mojo",
         "tests/test_pg_schema.mojo",
         "tests/test_pg_session.mojo",
         "tests/test_pg_start.mojo",

@@ -1,6 +1,6 @@
 """`hostkeeper_enrollment`: the names enrollment deals in, certificate validity and the certificate authority, in Mojo
-(docs/design/mojo-hostkeeper.md, step H7). The port of the `names`, `validity` and `ca` modules of the Rust crate
-`hostkeeper-enrollment`, module by module:
+(docs/design/mojo-hostkeeper.md, steps H7 and H10), and the enrollment store. The port of the `names`, `validity`, `ca` and
+`enroll` modules of the Rust crate `hostkeeper-enrollment`, module by module:
 
 - `names`: `HostId`, `Role`, `ServiceName`, `KeyHash`, `MacAddress` and `BadName`.
 - `validity`: `UnixClock`, `SystemClock` and `Window`.
@@ -10,9 +10,15 @@
 - `key`: the CA's two files as far as this package names them: `CaFiles` and `CaError`.
 - `bundle`: the CA certificate with its SHA-256, and a host certificate read back: `CaBundle`, `HostCertificate`,
   `PollBundle`.
+- `records`, `record_key`, `memory_records`: the `Records` port of the store, its keys and records, and the records in memory.
+- `conformance`, `conformance_flawed`: the suite every `Records` implementation runs, and the fake wrong in one way each.
+- `rows`, `running_report`: the store's checked rows and views, and what a host's daemon said it runs.
+- `store_core`, `store_errors`: the store, its decision loop and readers, and its errors.
+- `store_post`, `store_approve`, `store_issue`, `store_nonce`, `store_reject`, `store_running`: the store's operations.
+- `testing`: what the tests of the store and of the packages over it share.
 
 The package reads no file: the caller reads the CA's two files (the owner and mode check of the key file comes with
-komira's trusted open, step K57) and writes what `Ca.make` returns. The enrollment store (`enroll`, `fs`) is step H10.
+komira's trusted open, step K57) and writes what `Ca.make` returns. The file records (`fs`) are not ported (Decision D5).
 """
 
 from hostkeeper_enrollment.names import BadName, HostId, KeyHash, MacAddress, Role, ServiceName

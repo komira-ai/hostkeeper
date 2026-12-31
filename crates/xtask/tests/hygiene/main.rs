@@ -17,6 +17,7 @@
 //! each a package's version and path as Canonical's signed index spells them. Test sources that need a text a
 //! rule refuses build it from pieces at run time, so that this directory passes its own lint.
 
+mod generated;
 mod links;
 mod mojo_text;
 mod retired;

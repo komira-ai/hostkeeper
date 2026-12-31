@@ -38,7 +38,7 @@ from crypto.cert import (
     x509_parse_certificate,
 )
 
-from hostkeeper_enrollment._debug import debug_str
+from hostkeeper_config.debug_text import debug_str
 from hostkeeper_enrollment._der import certificate_spki
 from hostkeeper_enrollment.bundle import CaBundle
 from hostkeeper_enrollment.key import CaError, CaFiles

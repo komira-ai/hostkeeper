@@ -1,0 +1,8 @@
+Remove a service's pin: the daemon follows the coordinator again
+
+Usage: hostkeeper unpin [OPTIONS] --service <SERVICE>
+
+Options:
+      --state-dir <STATE_DIR>  The daemon's `--state-dir`. The pins are beside it [default: /var/lib/updater/state]
+      --service <SERVICE>      The service to unpin
+  -h, --help                   Print help

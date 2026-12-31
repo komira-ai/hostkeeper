@@ -1,0 +1,16 @@
+hostkeeper: keeps a host's services on the versions its coordinator orders
+
+Usage: hostkeeper <COMMAND>
+
+Commands:
+  daemon            Run the daemon: the one root process of the host
+  maintenance-hook  Run a step of the maintenance hook: the OS work of a maintenance run, which the daemon runs as it runs a hook's step
+  activate          Switch a service to a version the host keeps, with no fetch and no network: root's rollback with the coordinator down. Stop the daemon first
+  pin               Pin a service at a version the host keeps: the daemon holds the coordinator's orders for it until `unpin`, or a coordinator force to that version
+  unpin             Remove a service's pin: the daemon follows the coordinator again
+  renew             Ask the daemon to renew the host's certificate now, for the key it holds, as it does at the middle of the certificate's validity: no new key and no approval
+  help              Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version

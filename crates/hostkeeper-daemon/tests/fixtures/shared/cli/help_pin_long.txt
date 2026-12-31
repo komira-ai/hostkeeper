@@ -1,0 +1,10 @@
+Pin a service at a version the host keeps: the daemon holds the coordinator's orders for it until `unpin`, or a coordinator force to that version
+
+Usage: hostkeeper pin [OPTIONS] --service <SERVICE> --version <VERSION>
+
+Options:
+      --state-dir <STATE_DIR>        The daemon's `--state-dir`. The pins are beside it [default: /var/lib/updater/state]
+      --packages-dir <PACKAGES_DIR>  The daemon's `--packages-dir`: the versions the host keeps [default: /var/lib/hostkeeper/packages]
+      --service <SERVICE>            The service to pin
+      --version <VERSION>            The version to pin it at: one the host keeps whole
+  -h, --help                         Print help

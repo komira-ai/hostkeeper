@@ -1,0 +1,7 @@
+Ask the daemon to renew the host's certificate now, for the key it holds, as it does at the middle of the certificate's validity: no new key and no approval
+
+Usage: hostkeeper renew [OPTIONS]
+
+Options:
+      --pki-dir <PKI_DIR>  The daemon's pki directory: the host's key and certificate generations [default: /etc/updater/pki]
+  -h, --help               Print help
