@@ -43,6 +43,7 @@ from http_core.transport.grpc_emit import (
     GrpcStreamDispatch,
     GrpcStreamResponse,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 from http_server.routing import Router
 from http_server.server import HttpServer, HttpServerConfig
 from proto_codec import Serializable, decode_proto, encode_proto
@@ -195,6 +196,7 @@ struct StandInGrpc(GrpcDispatch, GrpcStreamDispatch, Movable):
         mut self,
         path: String,
         content_type: String,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcResponse:
         if codec_id_for_content_type(content_type) != CODEC_ID_GRPC:
@@ -226,11 +228,12 @@ struct StandInGrpc(GrpcDispatch, GrpcStreamDispatch, Movable):
         path: String,
         content_type: String,
         kind: UInt8,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcStreamResponse:
         if not self.chunked or path != HEARTBEAT_PATH:
             return GrpcStreamResponse.unimplemented()
-        var answer = self.dispatch_grpc(path, content_type, request_body.copy())
+        var answer = self.dispatch_grpc(path, content_type, metadata, request_body.copy())
         var messages = List[List[UInt8]]()
         var at = 0
         while at < len(answer.body):

@@ -9,9 +9,10 @@
 # a `SharedClock` that starts at the real time, because s2n checks a certificate against the real clock; a test that
 # moves the clock far from it must not use that CA's certificates in a handshake.
 #
-# Differences from the Rust, all forced by `hostkeeper_enrollment`: a server certificate names DNS names only (komira's
-# certificate template has no IP address), so a test dials `localhost` or a name of example.com, never an address; and
-# a host certificate carries the host-role URI and the host id as its DNS name, nothing else.
+# Differences from the Rust: a server certificate of the stand-ins names DNS names only (`server_identity` asks
+# `hostkeeper_enrollment` for no IP address), so a test dials `localhost` or a name of example.com, never an address;
+# and a host certificate carries the host-role URI and the host id as its DNS name, nothing else (forced by
+# `hostkeeper_enrollment`).
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -24,6 +25,7 @@ from libc.fd_write_all import write_all_fd
 from libc.file_calls import fchmod
 from libc.owned_fd import OwnedFd
 
+from hostkeeper_config.ip import IpAddr
 from hostkeeper_enrollment import (
     Ca,
     HOST_VALIDITY_SECS,
@@ -138,7 +140,7 @@ struct TestPki(Movable):
         var key = P256PrivateKey.generate()
         var spki = key.public_key_der()
         var cert = self.ca.issue_server(
-            P256Key.from_spki(Span(spki)), dns, SERVER_VALIDITY_CAP_SECS, self.issue_serial()
+            P256Key.from_spki(Span(spki)), dns, List[IpAddr](), SERVER_VALIDITY_CAP_SECS, self.issue_serial()
         )
         return ServerIdentity(pem_encode("CERTIFICATE", Span(cert.der)), key.pkcs8_pem(), cert.der.copy())
 
