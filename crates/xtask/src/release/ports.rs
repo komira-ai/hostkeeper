@@ -196,9 +196,6 @@ pub(crate) struct Said {
 /// Runs a binary with `--version`.
 pub(crate) trait RunVersion {
     fn version_of(&self, binary: &Path) -> Result<Said, PortError>;
-    /// Runs `binary --version` with an empty environment, in the binary's own directory (what
-    /// `check-runnable` needs to see a signed program load its libraries as a bare process does).
-    fn version_sealed(&self, binary: &Path) -> Result<Said, PortError>;
 }
 
 /// Checks the dependencies in `Cargo.lock` against the advisory database
@@ -255,8 +252,6 @@ pub(crate) trait CodeSign {
     fn display(&self, binary: &Path) -> Result<Codesigned, PortError>;
     /// `codesign --display --requirements - <binary>`.
     fn requirements(&self, binary: &Path) -> Result<Codesigned, PortError>;
-    /// `codesign --force --sign - <file>`: signs `file` ad hoc, with no hardened runtime, in place.
-    fn sign_adhoc(&self, file: &Path) -> Result<Codesigned, PortError>;
 }
 
 /// The registry the coordinator's image is pushed to (`skopeo`, read by `image_push`).

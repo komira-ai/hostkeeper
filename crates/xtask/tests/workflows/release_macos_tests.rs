@@ -12,7 +12,7 @@ use super::release::{RELEASE_IF, release_rules};
 use super::release_macos::{
     BUILT_IF, CHECKOUT_REF, CHMOD_DEVICE, CHMOD_PROGRAMS, DEVICE_JOB, DEVICE_RUN, FILE, JOBS,
     MOJO_ARTIFACT, MOJO_JOB, MOJO_PROGRAMS, NOT_BUILT_IF, NOT_BUILT_SAYS, RUNNER, TEST_JOB,
-    check_runnable, crate_problems, problems,
+    crate_problems, problems, run_empty, sign_adhoc, verify_signed,
 };
 use super::yaml;
 use super::{with_in, workflows};
@@ -511,55 +511,56 @@ fn mojo_step(name: &str, condition: &str, run: &str) -> String {
     format!("      - name: {name}\n        if: {condition}\n        run: {run}\n")
 }
 
+/// A Mojo step's command for a program name.
+type Command = fn(&str) -> String;
+
 #[test]
 fn the_mac_jobs_run_the_mojo_programs_only_as_the_stage_says_and_say_so_when_there_are_none() {
-    // Proves: the committed release.yml passes; macos-test checks each program of the release's
-    // table with `check-runnable <dir> --program <name>` and nothing else, macos-device runs the
-    // launchd device program with exactly one more `sudo`, and each says why when the farm built
-    // none.
+    // Proves: the committed release.yml passes; macos-test, for each program of the release's
+    // table, signs its dylibs and itself ad hoc without the hardened runtime, verifies the
+    // signatures and runs it with `--version` under an empty environment, each as a one-line step
+    // under the Mojo condition and calling no `cargo xtask` verb, macos-device runs the launchd
+    // device program with exactly one more `sudo`, and each says why when the farm built none.
     // Catches: a Mojo step that runs where there is no artifact (a farm outage failing the Mac's
-    // installer), a check with a mode flag or for another directory, a program that is checked
-    // but never made executable, a root run of another program, and a Mac job that skips the
-    // Mojo programs without saying so.
+    // installer), a signing with the hardened runtime or for another directory, a step that
+    // signs but never verifies or runs, a program that is checked but never made executable, a
+    // root run of another program, and a Mac job that skips the Mojo programs without saying so.
     assert_eq!(stage(&release()), Vec::<String>::new());
-    let check = |name: &str| {
-        mojo_step(
-            &format!(
-                "Sign the Mojo {name} ad hoc, without the hardened runtime, and run it under an empty environment"
-            ),
-            BUILT_IF,
-            &check_runnable(name),
-        )
-    };
+    let steps: [(&str, Command); 3] = [
+        (
+            "Sign the Mojo {} ad hoc, without the hardened runtime",
+            sign_adhoc,
+        ),
+        ("Verify the signature of the Mojo {}", verify_signed),
+        ("Run the Mojo {} under an empty environment", run_empty),
+    ];
     for name in MOJO_PROGRAMS {
-        let line = format!("        run: {}\n", check_runnable(name));
-        let want = [format!(
-            "release.yml: job {TEST_JOB} must run `{}` once, under `if: {BUILT_IF}`",
-            check_runnable(name)
-        )];
-        let unconditioned = release_with(
-            &check(name),
-            &format!("      - run: {}\n", check_runnable(name)),
-        );
-        assert_eq!(stage(&unconditioned), want, "{name} unconditioned");
-        let farm_blind = release_with(&check(name), &check(name).replace(BUILT_IF, NOT_BUILT_IF));
-        assert_eq!(stage(&farm_blind), want, "{name} under the negation");
-        let gone = release_with(&check(name), "");
-        assert_eq!(stage(&gone), want, "{name} gone");
-        let flagged = release_with(
-            &line,
-            &format!("        run: {} --signature adhoc\n", check_runnable(name)),
-        );
-        let found = stage(&flagged);
-        assert_eq!(found.len(), 2, "{found:?}");
-        assert_eq!(found[0], want[0]);
-        assert_eq!(
-            found[1],
-            format!(
-                "release.yml: job {TEST_JOB} runs `{} --signature adhoc`, which is none of its Mojo steps",
-                check_runnable(name)
-            )
-        );
+        for (title, command) in steps {
+            let run = command(name);
+            let check = mojo_step(&title.replace("{}", name), BUILT_IF, &run);
+            let line = format!("        run: {run}\n");
+            let want = [format!(
+                "release.yml: job {TEST_JOB} must run `{run}` once, under `if: {BUILT_IF}`"
+            )];
+            let unconditioned = release_with(&check, &format!("      - run: {run}\n"));
+            assert_eq!(stage(&unconditioned), want, "{run} unconditioned");
+            let farm_blind = release_with(&check, &check.replace(BUILT_IF, NOT_BUILT_IF));
+            assert_eq!(stage(&farm_blind), want, "{run} under the negation");
+            let gone = release_with(&check, "");
+            assert_eq!(stage(&gone), want, "{run} gone");
+            let changed = format!("{run} --options runtime");
+            let found = stage(&release_with(&line, &format!("        run: {changed}\n")));
+            assert_eq!(
+                found,
+                [
+                    want[0].clone(),
+                    format!(
+                        "release.yml: job {TEST_JOB} runs `{changed}`, which is none of its Mojo steps"
+                    ),
+                ],
+                "{run} with another flag"
+            );
+        }
     }
     let chmod = mojo_step(
         "Make the Mojo programs executable (an artifact does not keep a file's mode)",

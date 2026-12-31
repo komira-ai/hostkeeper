@@ -6,7 +6,9 @@
 //! - [`TEST_JOB`]: the tests of the crates the `hostkeeper` and `hello` binaries are built from,
 //!   as the runner's user ([`crate_problems`] holds the crate list to the binaries' path
 //!   dependencies), and, where the farm built the Mojo programs, each program's runnable directory
-//!   signed ad hoc and run under an empty environment ([`CHECK_RUNNABLE`]);
+//!   signed ad hoc, verified and run under an empty environment, each by a one-line step of its own
+//!   ([`sign_adhoc`], [`verify_signed`], [`run_empty`]: the xtask this job runs is the release's
+//!   own, which may be as old as the floor, so no `cargo xtask` verb is called);
 //! - [`DEVICE_JOB`]: the device tests under launchd as root, the one job of the file that runs as
 //!   root ([`root_allowed`]); the workflow lint holds its test targets to the files of
 //!   `crates/hostkeeper-privileged/tests` that start with the macOS attribute, its single `sudo`
@@ -66,9 +68,20 @@ pub const CHMOD_DEVICE: &str = "chmod 0755 mojo/launchd_device/launchd_device";
 /// through the real launchctl, boots it out, probes its own process and reads the boot id.
 pub const DEVICE_RUN: &str = "sudo mojo/launchd_device/launchd_device";
 
-/// The check of the Mojo program `name` in [`TEST_JOB`]: no mode, no `--signature`, nothing else.
-pub fn check_runnable(name: &str) -> String {
-    format!("cargo xtask release check-runnable {MOJO_DIR}/{name} --program {name}")
+/// The ad hoc signing of the Mojo program `name` in [`TEST_JOB`]: every dylib of its `lib/`, then
+/// the program, with no `--options runtime` and no entitlement.
+pub fn sign_adhoc(name: &str) -> String {
+    format!("codesign --force --sign - {MOJO_DIR}/{name}/lib/*.dylib {MOJO_DIR}/{name}/{name}")
+}
+
+/// The verification of what [`sign_adhoc`] signed.
+pub fn verify_signed(name: &str) -> String {
+    format!("codesign --verify --strict {MOJO_DIR}/{name}/lib/*.dylib {MOJO_DIR}/{name}/{name}")
+}
+
+/// The run of the Mojo program `name` under an empty environment.
+pub fn run_empty(name: &str) -> String {
+    format!("env -i {MOJO_DIR}/{name}/{name} --version")
 }
 
 /// What the Mojo job and the Mac jobs say when the farm built none.
@@ -168,14 +181,19 @@ fn with_pairs(step: &Node) -> Vec<String> {
 }
 
 /// Whether `step` is the action `action` (by its name before the pin) with exactly the `with:`
-/// pairs `with` (sorted) and the `if:` `condition`.
+/// pairs `with` (sorted) and the `if:` `condition`, and says nothing of `continue-on-error`.
 fn action_is(step: &Node, action: &str, with: &[&str], condition: Option<&str>) -> bool {
+    action_matches(step, action, with, condition) && entry(step, "continue-on-error").is_none()
+}
+
+/// [`action_is`] without its `continue-on-error` clause: for the one step that must have it
+/// (the download of [`MOJO_JOB`], which a farm outage may fail), whose own clause is checked beside.
+fn action_matches(step: &Node, action: &str, with: &[&str], condition: Option<&str>) -> bool {
     text_of(Some(step), "uses")
         .and_then(|u| u.split('@').next())
         .is_some_and(|u| u == action)
         && with_pairs(step) == with
         && text_of(Some(step), "if") == condition
-        && entry(step, "continue-on-error").is_none()
 }
 
 /// What is wrong with the Mojo steps of the Mac job `name` (`j`): the download of the artifact
@@ -220,7 +238,11 @@ fn mac_mojo_problems(name: &str, j: &Node) -> Vec<String> {
     }
     let wanted: Vec<String> = if name == TEST_JOB {
         std::iter::once(CHMOD_PROGRAMS.to_owned())
-            .chain(MOJO_PROGRAMS.iter().map(|p| check_runnable(p)))
+            .chain(
+                MOJO_PROGRAMS
+                    .iter()
+                    .flat_map(|p| [sign_adhoc(p), verify_signed(p), run_empty(p)]),
+            )
             .collect()
     } else {
         vec![CHMOD_DEVICE.to_owned(), DEVICE_RUN.to_owned()]
@@ -232,10 +254,10 @@ fn mac_mojo_problems(name: &str, j: &Node) -> Vec<String> {
             )));
         }
     }
-    // The only Mojo runs: another `check-runnable` (a mode flag, another directory), or a root
-    // run of a program, is not this job's step.
+    // The only Mojo runs: a signing with another flag, a run of another directory, or a root run
+    // of a program, is not this job's step.
     for run in all.iter().filter_map(|s| text_of(Some(s), "run")) {
-        let mojo = run.contains("check-runnable") || run.contains(MOJO_DIR);
+        let mojo = run.contains(MOJO_DIR);
         if mojo && !wanted.iter().any(|w| w == run) && run != NOT_BUILT_SAYS {
             problems.push(say(&format!(
                 "runs `{run}`, which is none of its Mojo steps"
@@ -301,7 +323,7 @@ fn mojo_problems(doc: &Node) -> Vec<String> {
         .filter(|s| {
             text_of(Some(s), "id") == Some("download")
                 && text_of(Some(s), "continue-on-error") == Some("true")
-                && action_is(
+                && action_matches(
                     s,
                     "actions/download-artifact",
                     &[

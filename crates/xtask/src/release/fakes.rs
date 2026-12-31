@@ -525,10 +525,6 @@ impl RunVersion for FakeRunVersion {
     fn version_of(&self, _binary: &Path) -> Result<Said, PortError> {
         Ok(self.said.clone())
     }
-
-    fn version_sealed(&self, _binary: &Path) -> Result<Said, PortError> {
-        Ok(self.said.clone())
-    }
 }
 
 /// An advisory check that prints `said`.
@@ -674,8 +670,6 @@ impl BuildPkg for FakePkgbuild {
 pub(crate) struct FakeExec {
     script: Vec<(Vec<String>, Ran)>,
     pub(crate) calls: RefCell<Vec<Vec<String>>>,
-    /// Every sealed run, as it was asked for.
-    pub(crate) sealed: RefCell<Vec<super::ports::Sealed>>,
 }
 
 impl FakeExec {
@@ -699,16 +693,6 @@ impl FakeExec {
     }
 }
 
-impl super::ports::ExecSealed for FakeExec {
-    /// Answers as [`Exec::spawn`] does for the program (its path as text) and arguments, and
-    /// records the run.
-    fn spawn_sealed(&self, run: &super::ports::Sealed) -> std::io::Result<Ran> {
-        self.sealed.borrow_mut().push(run.clone());
-        let program = run.program.to_str().expect("a UTF-8 path");
-        self.spawn(program, &run.args)
-    }
-}
-
 impl Exec for FakeExec {
     fn spawn(&self, program: &str, args: &[String]) -> std::io::Result<Ran> {
         let mut line = vec![program.to_owned()];
@@ -729,7 +713,6 @@ pub(crate) struct FakeCodeSign {
     pub(crate) verify: Option<Result<super::ports::Codesigned, PortError>>,
     pub(crate) display: Option<Result<super::ports::Codesigned, PortError>>,
     pub(crate) requirements: Option<Result<super::ports::Codesigned, PortError>>,
-    pub(crate) sign: Option<Result<super::ports::Codesigned, PortError>>,
     pub(crate) calls: RefCell<Vec<String>>,
 }
 
@@ -759,10 +742,6 @@ impl super::ports::CodeSign for FakeCodeSign {
 
     fn requirements(&self, binary: &Path) -> Result<super::ports::Codesigned, PortError> {
         self.answer("requirements", binary, &self.requirements)
-    }
-
-    fn sign_adhoc(&self, file: &Path) -> Result<super::ports::Codesigned, PortError> {
-        self.answer("sign", file, &self.sign)
     }
 }
 

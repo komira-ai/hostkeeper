@@ -150,10 +150,6 @@ fn a_binary_that_is_not_shipped_is_refused_before_it_runs() {
         fn version_of(&self, binary: &Path) -> Result<Said, PortError> {
             panic!("{} was run", binary.display())
         }
-
-        fn version_sealed(&self, binary: &Path) -> Result<Said, PortError> {
-            self.version_of(binary)
-        }
     }
     let refused = |path: &Path| -> Result<Vec<String>, Error> {
         Err(Error::Failed(format!(
@@ -229,10 +225,6 @@ fn a_port_error_is_passed_on() {
     impl RunVersion for Broken {
         fn version_of(&self, _binary: &Path) -> Result<Said, PortError> {
             Err(PortError::new("run", "no such file"))
-        }
-
-        fn version_sealed(&self, binary: &Path) -> Result<Said, PortError> {
-            self.version_of(binary)
         }
     }
     assert_eq!(

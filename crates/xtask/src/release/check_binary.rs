@@ -9,7 +9,7 @@ use std::path::Path;
 
 use super::Error;
 use super::contract::{Commit, STAMPED, Version, stamp_of};
-use super::ports::{Exec, ExecSealed, PortError, RunVersion, Said, Sealed};
+use super::ports::{Exec, PortError, RunVersion, Said};
 
 /// Runs a binary with `--version` through an [`Exec`].
 pub(crate) struct VersionOf<E> {
@@ -23,7 +23,7 @@ impl<E> VersionOf<E> {
     }
 }
 
-impl<E: Exec + ExecSealed> RunVersion for VersionOf<E> {
+impl<E: Exec> RunVersion for VersionOf<E> {
     fn version_of(&self, binary: &Path) -> Result<Said, PortError> {
         let program = binary.to_str().ok_or_else(|| {
             PortError::new(
@@ -35,36 +35,11 @@ impl<E: Exec + ExecSealed> RunVersion for VersionOf<E> {
             .exec
             .spawn(program, &["--version".to_owned()])
             .map_err(|e| PortError::new(format!("{program} --version"), e.to_string()))?;
-        Ok(said(&ran))
-    }
-
-    fn version_sealed(&self, binary: &Path) -> Result<Said, PortError> {
-        let what = format!("{} --version (empty environment)", binary.display());
-        let program =
-            std::path::absolute(binary).map_err(|e| PortError::new(what.clone(), e.to_string()))?;
-        let cwd = program
-            .parent()
-            .map(Path::to_path_buf)
-            .ok_or_else(|| PortError::new(what.clone(), "the path has no directory"))?;
-        let ran = self
-            .exec
-            .spawn_sealed(&Sealed {
-                program,
-                args: vec!["--version".to_owned()],
-                env: Vec::new(),
-                cwd,
-            })
-            .map_err(|e| PortError::new(what, e.to_string()))?;
-        Ok(said(&ran))
-    }
-}
-
-/// What a finished process printed, as text.
-fn said(ran: &super::ports::Ran) -> Said {
-    Said {
-        success: ran.success,
-        stdout: String::from_utf8_lossy(&ran.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&ran.stderr).into_owned(),
+        Ok(Said {
+            success: ran.success,
+            stdout: String::from_utf8_lossy(&ran.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&ran.stderr).into_owned(),
+        })
     }
 }
 

@@ -36,9 +36,6 @@
 //!   ID Application identity under its stable identifier, with the hardened runtime and a trusted
 //!   timestamp, and has the designated requirement of [`mac_programs`]'s table, read back from
 //!   `codesign`.
-//! - `check-runnable` ([`check_runnable`]): a Mojo program's runnable directory (the program and its
-//!   `lib/`) is signed ad hoc, without the hardened runtime, and the program runs `--version` under
-//!   an empty environment.
 //! - `compare-images` ([`compare_images`]): two OCI image tarballs are byte for byte equal.
 //! - `image-index`, `image-layout` ([`image_index`]): the coordinator's multi-platform image
 //!   index, made of the two image tarballs, and the OCI layout a registry push copies from.
@@ -73,7 +70,6 @@
 pub(crate) mod check;
 mod check_binary;
 mod check_image_ui;
-mod check_runnable;
 mod code_signature;
 pub(crate) mod compare_images;
 pub(crate) mod contract;
@@ -431,17 +427,6 @@ pub(crate) enum Verb {
         #[arg(long)]
         program: String,
     },
-    /// Sign every Mach-O of a Mojo program's runnable directory (the program and its `lib/` of
-    /// dylibs) ad hoc, with no hardened runtime and no entitlement, verify each, and refuse unless
-    /// the program runs `--version` with an empty environment and exits 0 (the macOS test job). A
-    /// refusal prints the exact words of `codesign` or of the program.
-    CheckRunnable {
-        /// The runnable directory: the program, and `lib/` beside it.
-        dir: PathBuf,
-        /// The program's name in the table: hostkeeper, hk, hello or hostkeeper-bootstrap.
-        #[arg(long)]
-        program: String,
-    },
     /// Refuse two OCI image tarballs unless they are byte for byte equal.
     CompareImages { a: PathBuf, b: PathBuf },
     /// Write hostkeeper-coordinator-<version>.image.json into `dir`: the OCI image index
@@ -730,9 +715,6 @@ fn run_with(verb: Verb, ports: &Ports<'_>) -> Result<Vec<String>, Error> {
         }
         Verb::CheckCodeSignature { binary, program } => {
             code_signature::check(ports.codesign, &binary, &program)
-        }
-        Verb::CheckRunnable { dir, program } => {
-            check_runnable::check(ports.codesign, ports.run_version, &dir, &program)
         }
         Verb::MacosPkg {
             service,

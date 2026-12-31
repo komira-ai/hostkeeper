@@ -2350,8 +2350,9 @@ jobs:
   #
   # Each also takes the Mojo programs the farm built for the Mac (docs/design/mojo-hostkeeper.md,
   # step H29) from `mojo-macos`, whose `built` output says whether the artifacts run had them: macos-test
-  # signs each program's runnable directory ad hoc, with no hardened runtime and no entitlement, and
-  # runs it with an empty environment (`cargo xtask release check-runnable`); macos-device runs the
+  # signs each program's runnable directory ad hoc, with no hardened runtime and no entitlement,
+  # verifies it and runs it with an empty environment (one-line steps, since this job's xtask is
+  # the release's own, which may be as old as the floor and have no verb for it); macos-device runs the
   # launchd device program as root, under launchd. Where the farm built none, each says so in its log
   # and skips those steps.
   #
@@ -2412,18 +2413,42 @@ jobs:
       - name: Make the Mojo programs executable (an artifact does not keep a file's mode)
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
         run: chmod 0755 mojo/hostkeeper/hostkeeper mojo/hk/hk mojo/hello/hello mojo/hostkeeper-bootstrap/hostkeeper-bootstrap
-      - name: Sign the Mojo hostkeeper ad hoc, without the hardened runtime, and run it under an empty environment
+      - name: Sign the Mojo hostkeeper ad hoc, without the hardened runtime
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
-        run: cargo xtask release check-runnable mojo/hostkeeper --program hostkeeper
-      - name: Sign the Mojo hk ad hoc, without the hardened runtime, and run it under an empty environment
+        run: codesign --force --sign - mojo/hostkeeper/lib/*.dylib mojo/hostkeeper/hostkeeper
+      - name: Verify the signature of the Mojo hostkeeper
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
-        run: cargo xtask release check-runnable mojo/hk --program hk
-      - name: Sign the Mojo hello ad hoc, without the hardened runtime, and run it under an empty environment
+        run: codesign --verify --strict mojo/hostkeeper/lib/*.dylib mojo/hostkeeper/hostkeeper
+      - name: Run the Mojo hostkeeper under an empty environment
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
-        run: cargo xtask release check-runnable mojo/hello --program hello
-      - name: Sign the Mojo hostkeeper-bootstrap ad hoc, without the hardened runtime, and run it under an empty environment
+        run: env -i mojo/hostkeeper/hostkeeper --version
+      - name: Sign the Mojo hk ad hoc, without the hardened runtime
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
-        run: cargo xtask release check-runnable mojo/hostkeeper-bootstrap --program hostkeeper-bootstrap
+        run: codesign --force --sign - mojo/hk/lib/*.dylib mojo/hk/hk
+      - name: Verify the signature of the Mojo hk
+        if: ${{ needs.mojo-macos.outputs.built == 'true' }}
+        run: codesign --verify --strict mojo/hk/lib/*.dylib mojo/hk/hk
+      - name: Run the Mojo hk under an empty environment
+        if: ${{ needs.mojo-macos.outputs.built == 'true' }}
+        run: env -i mojo/hk/hk --version
+      - name: Sign the Mojo hello ad hoc, without the hardened runtime
+        if: ${{ needs.mojo-macos.outputs.built == 'true' }}
+        run: codesign --force --sign - mojo/hello/lib/*.dylib mojo/hello/hello
+      - name: Verify the signature of the Mojo hello
+        if: ${{ needs.mojo-macos.outputs.built == 'true' }}
+        run: codesign --verify --strict mojo/hello/lib/*.dylib mojo/hello/hello
+      - name: Run the Mojo hello under an empty environment
+        if: ${{ needs.mojo-macos.outputs.built == 'true' }}
+        run: env -i mojo/hello/hello --version
+      - name: Sign the Mojo hostkeeper-bootstrap ad hoc, without the hardened runtime
+        if: ${{ needs.mojo-macos.outputs.built == 'true' }}
+        run: codesign --force --sign - mojo/hostkeeper-bootstrap/lib/*.dylib mojo/hostkeeper-bootstrap/hostkeeper-bootstrap
+      - name: Verify the signature of the Mojo hostkeeper-bootstrap
+        if: ${{ needs.mojo-macos.outputs.built == 'true' }}
+        run: codesign --verify --strict mojo/hostkeeper-bootstrap/lib/*.dylib mojo/hostkeeper-bootstrap/hostkeeper-bootstrap
+      - name: Run the Mojo hostkeeper-bootstrap under an empty environment
+        if: ${{ needs.mojo-macos.outputs.built == 'true' }}
+        run: env -i mojo/hostkeeper-bootstrap/hostkeeper-bootstrap --version
 
   # macos-device: the stage above, privileged.yml's job of that name as it ran after a merge to
   # main until this stage took it over. It saves the cargo cache (its key holds the hashes of

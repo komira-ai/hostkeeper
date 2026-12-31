@@ -1093,10 +1093,13 @@ which). No pull request runs a macOS job, and a failure of either job holds back
 installer's promotion alone.
 Both also take the Mojo programs the farm built for the Mac (the artifact `mojo-unsigned-macos-arm64`
 of the commit's artifacts run, which the Linux job `mojo-macos` of the same workflow brings to them,
-since a Mac job holds no token): `macos-test` runs
-`cargo xtask release check-runnable <dir> --program <name>` on the runnable directory of each of `hostkeeper`, `hk`, `hello` and `hostkeeper-bootstrap`,
-which signs every Mach-O of it ad hoc, with no hardened runtime and no entitlement, verifies it and
-runs `<name> --version` under an empty environment; `macos-device` runs the `launchd_device`
+since a Mac job holds no token): `macos-test`, for each of `hostkeeper`, `hk`, `hello` and `hostkeeper-bootstrap`,
+runs three one-line steps on its runnable directory (they call no `cargo xtask` verb, because the xtask of
+that job is the one of the release's own commit, which may be as old as the floor): `codesign --force --sign -`
+on every dylib of its `lib/` and on the program, which is ad hoc, with no hardened runtime and no entitlement;
+`codesign --verify --strict` on the same files; and `env -i <dir>/<name> --version`, which must exit 0, so that a
+refusal of the dynamic loader fails the job. The release's own signing run (`sign-code` in `artifacts.yml`) proves
+the Developer ID signature with the hardened runtime in the same way. `macos-device` runs the `launchd_device`
 program as root, which bootstraps a step job through the real `launchctl`, boots it out, probes its
 own process and reads the boot id, and exits 0 only when each held. Where the farm built none (a
 farm outage, a fork), each job says so in its log and skips those steps.

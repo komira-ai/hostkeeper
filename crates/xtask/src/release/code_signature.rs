@@ -191,10 +191,6 @@ impl<E: Exec> CodeSign for CodesignCli<E> {
     fn requirements(&self, binary: &Path) -> Result<Codesigned, PortError> {
         self.run(&["--display", "--requirements", "-"], binary)
     }
-
-    fn sign_adhoc(&self, file: &Path) -> Result<Codesigned, PortError> {
-        self.run(&["--force", "--sign", "-"], file)
-    }
 }
 
 #[cfg(test)]
