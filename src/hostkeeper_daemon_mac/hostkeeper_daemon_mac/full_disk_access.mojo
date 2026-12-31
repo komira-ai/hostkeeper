@@ -16,7 +16,7 @@
 # Deviations from the Rust:
 #   * `FullDiskAccess`, the `UnixClock` and the log are this module's own (`FullDiskAccess`, `UnixClock`, `Say`): hostkeeper_link,
 #     which holds the Rust's, is step H18 and is not on main, and the heartbeat that reads the source is H18's too.
-#   * `HostFullDiskAccess.new` takes `mac: Bool` where the Rust takes the platform kind.
+#   * `HostFullDiskAccess.new(...)` takes `mac: Bool` where the Rust takes the platform kind.
 #   * The real listing reads the names of the directory (`list_names`) where the Rust reads its first entry.
 # Not ported: `at_host` (the `Arc` of the host's source), which the heartbeat's wiring of step H18 makes.
 # =============================================================================

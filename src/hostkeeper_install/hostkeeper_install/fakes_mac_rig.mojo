@@ -5,7 +5,7 @@
 #
 # The port of crates/hostkeeper-install/tests/macos_pkg/support/mod.rs (the record store, `Rig`, `replaces`, `names`).
 #
-# Deviations from the Rust: `Rig.new` is `Rig(name)`, `Rig.with_ids` takes the offsets of the three accounts from the test
+# Deviations from the Rust: `Rig.new(...)` is `Rig(name)`, `Rig.with_ids` takes the offsets of the three accounts from the test
 # user's uid and gid; the signers of a rig are a field a test replaces; `snapshot` answers a text (every entry but `/var`, one
 # line each, with its kind, mode and content) that two snapshots compare whole.
 # =============================================================================

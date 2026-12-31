@@ -93,10 +93,10 @@ def test_the_order_that_removes_a_service_is_made_from_its_record() raises:
     var parts = host.repository.parts.copy()
     assert_false(Bool(removal_order(parts, name("web"), entry("macos-pkg"))))
     mkdir_p(join(host.root(), "placed"))
-    records_of(parts).save_pkg(name("web"), PkgRecord("dev.example.web", "1.2.3"))
+    records_of(parts).save_pkg(name("web"), PkgRecord("dev.example.webapp", "1.2.3"))
     var order = removal_order(parts, name("web"), entry("macos-pkg"))
     assert_true(Bool(order))
-    assert_equal(order.value().identifier, "dev.example.web")
+    assert_equal(order.value().identifier, "dev.example.webapp")
     assert_equal(order.value().version.as_str(), "1.2.3")
     assert_equal(order.value().bounds.stage, order.value().bounds.activate)
     assert_equal(order.value().bounds.activate, order.value().bounds.remove)
@@ -166,10 +166,10 @@ def test_the_stage_of_a_pkg_entry_fails_before_it_fetches() raises:
 comptime DIGEST = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 
-# A `macos-pkg` entry for the package `dev.example.web` with a manifest that runs no job and bounds each step.
+# A `macos-pkg` entry for the package `dev.example.webapp` with a manifest that runs no job and bounds each step.
 def _pkg_entry(run: List[String] = List[String]()) -> Target:
     var manifest = Manifest(
-        Optional[String]("dev.example.web"),
+        Optional[String]("dev.example.webapp"),
         None,
         run.copy(),
         Optional[String](),
@@ -207,16 +207,16 @@ def test_the_installers_records_are_the_installed_entries_of_placed_json() raise
     var records = _pkg_records(host.repository.parts)
     mkdir_p(join(host.root(), "placed"))
     assert_false(Bool(records.load(name("web"))))
-    var saved = PkgRecord("dev.example.web", "2.0.0")
+    var saved = PkgRecord("dev.example.webapp", "2.0.0")
     saved.pending = True
     records.save(name("web"), saved)
     var found = records.load(name("web"))
     assert_true(Bool(found))
-    assert_equal(found.value().identifier, "dev.example.web")
+    assert_equal(found.value().identifier, "dev.example.webapp")
     assert_equal(found.value().version, "2.0.0")
     assert_true(found.value().pending)
-    assert_false(Bool(records.holder("dev.example.web", name("web"))))
-    var holder = records.holder("dev.example.web", name("other"))
+    assert_false(Bool(records.holder("dev.example.webapp", name("web"))))
+    var holder = records.holder("dev.example.webapp", name("other"))
     assert_true(Bool(holder))
     assert_equal(holder.value().as_str(), "web")
     assert_false(Bool(records.holder("dev.other", name("other"))))
@@ -248,7 +248,7 @@ def test_a_pkg_removal_clears_the_record_only_when_the_installer_removed_it() ra
     host.repository.parts.ports = host.repository.parts.ports^.with_macos_pkg(_ports(host.root()))
     var parts = host.repository.parts.copy()
     mkdir_p(join(host.root(), "placed"))
-    records_of(parts).save_pkg(name("web"), PkgRecord("dev.example.web", "1.0.0"))
+    records_of(parts).save_pkg(name("web"), PkgRecord("dev.example.webapp", "1.0.0"))
     var failed = False
     try:
         remove_pkg(parts, name("web"), entry("macos-pkg"))
@@ -267,12 +267,12 @@ def test_a_pkg_drift_is_the_receipt_against_the_record() raises:
     var parts = host.repository.parts.copy()
     mkdir_p(join(host.root(), "placed"))
     assert_false(Bool(drift_pkg(parts, name("web"), _pkg_entry())))
-    records_of(parts).save_pkg(name("web"), PkgRecord("dev.example.web", "1.0.0"))
+    records_of(parts).save_pkg(name("web"), PkgRecord("dev.example.webapp", "1.0.0"))
     var drift = drift_pkg(parts, name("web"), _pkg_entry())
     assert_true(Bool(drift))
     assert_false(Bool(drift.value().found))
     assert_equal(drift.value().recorded.value(), "1.0.0")
-    var pending = PkgRecord("dev.example.web", "1.0.0")
+    var pending = PkgRecord("dev.example.webapp", "1.0.0")
     pending.pending = True
     records_of(parts).save_pkg(name("web"), pending)
     assert_false(Bool(drift_pkg(parts, name("web"), _pkg_entry())))
@@ -289,7 +289,7 @@ def test_the_current_version_of_a_pkg_service_is_kept_and_is_the_one_replaced() 
     var dir = version_path(parts, name("web"), "1.0.0")
     mkdir_p(dir)
     var jobs = List[String]()
-    jobs.append("dev.example.web")
+    jobs.append("dev.example.webapp")
     write_target(dir, _pkg_entry(jobs))
     assert_true(holds_pkg(dir))
     assert_true(placer_of(parts).switch_current(name("web"), Version.parse("1.0.0")))
@@ -300,7 +300,7 @@ def test_the_current_version_of_a_pkg_service_is_kept_and_is_the_one_replaced() 
     assert_true(Bool(replacing))
     assert_equal(replacing.value().dir, dir)
     assert_equal(len(replacing.value().run), 1)
-    assert_equal(replacing.value().run[0].as_str(), "dev.example.web")
+    assert_equal(replacing.value().run[0].as_str(), "dev.example.webapp")
     assert_false(Bool(replaced(parts, name("web"), Version.parse("1.0.0"))))
 
     var bad = version_path(parts, name("bad"), "1.0.0")
@@ -334,9 +334,9 @@ def test_a_removal_with_a_manifest_uses_the_entrys_order_and_a_pending_record_is
     var parts = host.repository.parts.copy()
     mkdir_p(join(host.root(), "placed"))
     var jobs = List[String]()
-    jobs.append("dev.example.web")
+    jobs.append("dev.example.webapp")
     var wanted = _pkg_entry(jobs)
-    records_of(parts).save_pkg(name("web"), PkgRecord("dev.example.web", "1.2.3"))
+    records_of(parts).save_pkg(name("web"), PkgRecord("dev.example.webapp", "1.2.3"))
     var order = removal_order(parts, name("web"), wanted)
     assert_true(Bool(order))
     assert_equal(order.value().bounds.stage, UInt64(60))
@@ -346,7 +346,7 @@ def test_a_removal_with_a_manifest_uses_the_entrys_order_and_a_pending_record_is
     var dir = version_path(parts, name("web"), "1.2.3")
     mkdir_p(dir)
     assert_true(placer_of(parts).switch_current(name("web"), Version.parse("1.2.3")))
-    var pending = PkgRecord("dev.example.web", "1.2.3")
+    var pending = PkgRecord("dev.example.webapp", "1.2.3")
     pending.pending = True
     records_of(parts).save_pkg(name("web"), pending)
     assert_false(Bool(drift_pkg(parts, name("web"), wanted)))

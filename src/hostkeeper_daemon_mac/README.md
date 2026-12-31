@@ -10,7 +10,7 @@ release ships; this package is built and tested beside it, and the switch is a l
 - `mac`: `HostMacVerify` (the quarantine attribute and `codesign --verify --strict`) and `HostIoreg` (`ioreg`).
 - `auto_install`, `keep_awake`: the two settings a Mac's start turns off or on (`defaults`, `pmset`).
 - `full_disk_access`: the heartbeat's full-disk-access state, from a listing of the TCC directory.
-- `update_account`: the reader of the file that names the account the Mac updates itself as (`UpdateAccount.read`).
+- `update_account`: the reader of the file that names the account the Mac updates itself as (`UpdateAccount.read(...)`).
 - `mac_config`, `mac_files`: the config, stores and signers files a Mac's managed preferences are rendered to.
 - `mac_render`, `mac_write`: the plist-to-TOML text, and the writing of a rendered file (a new file by hard link, a changed one by rename).
 - `tool_text`, `_numbers`, `testing`: how a tool's end is written down, numbers as Rust parses them, and the tests' rig.

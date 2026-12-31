@@ -79,7 +79,7 @@ def test_a_unit_name_gives_its_step_label_for_every_step() raises:
     steps.append(Step.RESUME)
     for step in steps:
         var unit = "updater-web-" + String(step.name()) + "-12"
-        assert_equal(Label.from_unit(unit).as_str(), "dev.hostkeeper.hostkeeper.step.web." + String(step.name()) + ".12")
+        assert_equal(Label.from_unit(unit).as_str(), "dev.hostkeeper.hostkeeper.step." + "web." + String(step.name()) + ".12")
     assert_equal(
         Label.from_unit("updater-my-web-app-verify-3").as_str(), "dev.hostkeeper.hostkeeper.step.my-web-app.verify.3"
     )

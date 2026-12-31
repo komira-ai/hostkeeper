@@ -5,7 +5,7 @@
 #
 # The port of `Order`, `Bounds`, `Order::of`, `run_of` and `announces` of crates/hostkeeper-install/src/macos_pkg/mod.rs.
 #
-# Deviations from the Rust: the bounds are whole seconds (`UInt64`), as `Tools.run` takes its deadline; `announces` takes the
+# Deviations from the Rust: the bounds are whole seconds (`UInt64`), as `Tools.run(...)` takes its deadline; `announces` takes the
 # signers as an `Optional[Signers]` and the presence of a tool is a file of the host (`is_file` of the real path).
 # =============================================================================
 

@@ -4,7 +4,7 @@
 #
 # The port of crates/hostkeeper-daemon/src/update_account.rs, its reader. A Mac's macOS update needs an administrator account with
 # a Secure Token: the bootstrap writes the account's name and password to `UPDATE_ACCOUNT_FILE` (root's, mode 0600), and the
-# daemon's maintenance reads them there. `UpdateAccount.read` opens the file without following a link, then checks the open file
+# daemon's maintenance reads them there. `UpdateAccount.read(...)` opens the file without following a link, then checks the open file
 # and not the name: a regular file, owned by the uid it is told to want, of mode exactly 0600, of at most `MAX_BYTES`. The text is
 # lines of `key=value`: `name` once and `password` once, blank lines ignored, the value the rest of its line after the first `=`,
 # byte for byte. A name is ASCII letters, digits, `_`, `.` and `-`, and does not start with `-`.

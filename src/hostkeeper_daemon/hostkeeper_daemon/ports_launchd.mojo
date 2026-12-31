@@ -13,7 +13,7 @@
 #   * `LaunchdPorts` is generic over the `Launchctl` of the steps and the unit control (`L`), the `Launchctl` of the observer (one
 #     type with `L`, so a test passes two scripted runs of the same fake), the runner of `ps` and `sysctl` (`R`) and the pace of
 #     the steps (`P`), `LaunchctlProcess`, `ProcessRunner` and `SystemPace` by default.
-#   * `host_on` takes the platform, which `HostPlatform.macos()` is on a Mac. It raises `StartError.io` naming the unit
+#   * `host_on` takes the platform, which `HostPlatform.macos()` is on a Mac. It raises `StartError.io(...)` naming the unit
 #     directory when the unit control cannot read it (as `host_macos` maps it).
 #   * The coordinator mirror and the package fetcher (with the Mac's `.pkg` store and CA bundle) are not built (step H18):
 #     `Fetch` is `NoPackages`. The check of the daemon's own launchd job (`own_job`) is not ported.
@@ -141,7 +141,7 @@ struct LaunchdPorts[
         runs its `launchctl` commands through `unit_launchctl` and, on `clock`, waits for launchd to unload a job for at most
         `settings.launchd_unload_secs`; the observer asks `launchctl print` through `print_launchctl` and `ps` through `pids`;
         the dead-man looks at a step every `DEADMAN_POLL_SECS`; the observer watches the daemon's own job as the service
-        `hostkeeper`, its binary in the binary directory of `settings.state_dir`. `StartError.io` naming the plist directory when
+        `hostkeeper`, its binary in the binary directory of `settings.state_dir`. `StartError.io(...)` naming the plist directory when
         the unit control cannot read it."""
         var adapters: MacAdapters[Self.L, Self.P, Self.R]
         try:

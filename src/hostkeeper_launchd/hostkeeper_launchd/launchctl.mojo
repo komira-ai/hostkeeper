@@ -21,7 +21,7 @@
 # - An error is a struct with a `kind` and the fields of every case (H16's shape); `PrintError` and `StopError` hold the text of
 #   what they wrap. `print` is `print_job` and `bootout` is `bootout_job`, which are not names of the language. The listing of
 #   `print-disabled` is a `Dict`.
-# - Not ported: `LaunchctlProcess.new`'s environment-less spawn (see the first point).
+# - Not ported: `LaunchctlProcess.new(...)`'s environment-less spawn (see the first point).
 # =============================================================================
 
 from supervisor import ChildSpec, run_with_timeout

@@ -242,7 +242,10 @@ fn macos_device_runs_the_macs_privileged_targets_with_one_sudo() {
         .expect("the device job");
     assert_eq!(
         job_shape_problems(device, &targets, None),
-        ["sudo is named 2 times, not once".to_owned()]
+        [
+            "sudo is named 2 times, not once".to_owned(),
+            "2 run as root steps, not one".to_owned()
+        ]
     );
     let fewer = BTreeSet::from(["device_mac".to_owned()]);
     let found = job_shape_problems(device, &fewer, None);
