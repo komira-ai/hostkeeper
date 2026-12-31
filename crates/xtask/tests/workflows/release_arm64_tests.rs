@@ -65,7 +65,8 @@ const RUN_STEP: &str = "        run: cargo nextest run --workspace --locked --no
 const RUN_NAME: &str = "      - name: Run this shard's half of the tests of the workspace\n";
 
 /// The strategy of the job, once in the file.
-const STRATEGY: &str = "    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2]\n";
+const STRATEGY: &str =
+    "    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2]\n";
 
 /// The step that builds the tests, once in the file.
 const BUILD_STEP: &str = "        run: cargo nextest run --workspace --locked --no-run\n";
@@ -80,7 +81,10 @@ fn the_release_has_the_linux_arm64_stage_and_it_passes_every_rule() {
     assert_eq!(stage(&text), Vec::<String>::new());
     assert_eq!(lint(FILE, &text), Vec::<String>::new());
     assert_eq!(release_rules(FILE, &text), Vec::<String>::new());
-    assert_eq!(against_ci(&text, &committed("ci.yml")), Vec::<String>::new());
+    assert_eq!(
+        against_ci(&text, &committed("ci.yml")),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -127,7 +131,7 @@ fn the_job_on_another_runner_under_another_condition_or_at_another_commit_is_ref
     let want = says(&format!(
         "must check out the commit of the release once (`ref: {CHECKOUT_REF}`)"
     ));
-    assert_eq!(stage(&unpinned), [want.clone()]);
+    assert_eq!(stage(&unpinned), std::slice::from_ref(&want));
     let twice = release_with(
         "      - name: uname\n",
         "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: uname\n",
@@ -148,7 +152,10 @@ fn the_job_with_a_write_scope_an_environment_a_secret_or_a_way_to_pass_red_is_re
             "must hold `contents: read` alone",
         ),
         ("      actions: read\n", "must hold `contents: read` alone"),
-        ("    environment: apt-publish\n", "must not have `environment`"),
+        (
+            "    environment: apt-publish\n",
+            "must not have `environment`",
+        ),
         (
             "    container: rust@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657\n",
             "must not have `container`",
@@ -157,7 +164,10 @@ fn the_job_with_a_write_scope_an_environment_a_secret_or_a_way_to_pass_red_is_re
             "    outputs:\n      passed: 'true'\n",
             "must not have `outputs`",
         ),
-        ("    continue-on-error: true\n", "must not have `continue-on-error`"),
+        (
+            "    continue-on-error: true\n",
+            "must not have `continue-on-error`",
+        ),
     ] {
         let found = stage(&release_with(&head, &format!("{head}{added}")));
         assert_eq!(found, [says(want)], "{added}");
@@ -192,7 +202,9 @@ fn the_job_with_a_write_scope_an_environment_a_secret_or_a_way_to_pass_red_is_re
     let image = "        image: postgres:16@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657\n";
     let second = release_with(
         image,
-        &format!("{image}      redis:\n        image: redis@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657\n"),
+        &format!(
+            "{image}      redis:\n        image: redis@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657\n"
+        ),
     );
     assert_eq!(
         stage(&second),
@@ -216,12 +228,22 @@ fn the_job_runs_in_exactly_two_shards_with_no_fail_fast() {
         STRATEGY.replace("[1, 2]", "[2, 1]"),
         STRATEGY.replace("fail-fast: false", "fail-fast: true"),
         STRATEGY.replace("      fail-fast: false\n", ""),
-        STRATEGY.replace("        shard: [1, 2]\n", "        shard: [1, 2]\n        arch: [arm64]\n"),
-        STRATEGY.replace("      matrix:\n        shard: [1, 2]\n", "      matrix:\n        shard: 1\n"),
+        STRATEGY.replace(
+            "        shard: [1, 2]\n",
+            "        shard: [1, 2]\n        arch: [arm64]\n",
+        ),
+        STRATEGY.replace(
+            "      matrix:\n        shard: [1, 2]\n",
+            "      matrix:\n        shard: 1\n",
+        ),
         format!("{STRATEGY}      max-parallel: 1\n"),
         String::new(),
     ] {
-        assert_eq!(stage(&release_with(STRATEGY, &to)), [want.clone()], "{to}");
+        assert_eq!(
+            stage(&release_with(STRATEGY, &to)),
+            std::slice::from_ref(&want),
+            "{to}"
+        );
     }
 }
 
@@ -276,7 +298,10 @@ fn every_testing_chain_waits_for_the_linux_arm64_stage_and_runs_only_when_it_pas
     // runs whatever the arm64 job concluded (`!cancelled()` or `always()` in its `if:`).
     for gated in GATED {
         let waiting = format!("  {gated}:\n    needs: [plan, newest, {JOB}]\n");
-        let removed = release_with(&waiting, &format!("  {gated}:\n    needs: [plan, newest]\n"));
+        let removed = release_with(
+            &waiting,
+            &format!("  {gated}:\n    needs: [plan, newest]\n"),
+        );
         assert_eq!(
             stage(&removed),
             [format!(
@@ -303,8 +328,10 @@ fn every_testing_chain_waits_for_the_linux_arm64_stage_and_runs_only_when_it_pas
             );
             let found = release_rules(FILE, &ran_anyway);
             assert!(
-                found.iter().any(|p| p
-                    .starts_with(&format!("release.yml: job {gated} needs the exact `if:"))),
+                found
+                    .iter()
+                    .any(|p| p
+                        .starts_with(&format!("release.yml: job {gated} needs the exact `if:"))),
                 "{gated} {status}: {found:?}"
             );
         }
@@ -320,19 +347,29 @@ fn no_job_but_the_first_of_each_testing_chain_waits_for_the_linux_arm64_stage() 
     let only = format!("only {GATED:?} wait for the linux-arm64 stage");
     assert_eq!(
         stage(&release_with(check, &waiting)),
-        [format!("release.yml: job promote-check waits for {JOB}; {only}")]
+        [format!(
+            "release.yml: job promote-check waits for {JOB}; {only}"
+        )]
     );
     let publish = "  publish:\n    needs: [plan, verify]\n";
-    let held = release_with(publish, &format!("  publish:\n    needs: [plan, verify, {JOB}]\n"));
+    let held = release_with(
+        publish,
+        &format!("  publish:\n    needs: [plan, verify, {JOB}]\n"),
+    );
     assert_eq!(
         stage(&held),
         [format!("release.yml: job publish waits for {JOB}; {only}")]
     );
     let mac = "  macos-test:\n    needs: [plan, newest]\n";
-    let held = release_with(mac, &format!("  macos-test:\n    needs: [plan, newest, {JOB}]\n"));
+    let held = release_with(
+        mac,
+        &format!("  macos-test:\n    needs: [plan, newest, {JOB}]\n"),
+    );
     assert_eq!(
         stage(&held),
-        [format!("release.yml: job macos-test waits for {JOB}; {only}")]
+        [format!(
+            "release.yml: job macos-test waits for {JOB}; {only}"
+        )]
     );
 }
 
@@ -342,7 +379,10 @@ fn the_job_gone_is_refused_by_the_list_of_jobs() {
     // the release still green.
     let text = release();
     let at = text.find(&format!("  {JOB}:\n")).expect("the job");
-    let end = at + text[at..].find("  # INSTALL CHECKS").expect("the next section");
+    let end = at
+        + text[at..]
+            .find("  # INSTALL CHECKS")
+            .expect("the next section");
     let removed = with_in(&text, &text[at..end], "");
     assert_eq!(stage(&removed), Vec::<String>::new());
     let found = release_rules(FILE, &removed);
@@ -355,7 +395,9 @@ fn the_job_gone_is_refused_by_the_list_of_jobs() {
     let renamed = release_with(&format!("  {JOB}:\n"), "  linux-arm64-tests:\n");
     let found = release_rules(FILE, &renamed);
     assert!(
-        found.iter().any(|p| p.starts_with("release.yml: jobs are [")),
+        found
+            .iter()
+            .any(|p| p.starts_with("release.yml: jobs are [")),
         "{found:?}"
     );
     assert!(
@@ -389,14 +431,22 @@ fn the_job_runs_ci_ymls_nextest_and_postgres() {
             "release.yml: job {JOB} must run the NEXTEST_VERSION of ci.yml's job {CI_JOB}, not None"
         )]
     );
-    let other_image = with_in(&release, image, "        image: postgres:17@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657\n");
+    let other_image = with_in(
+        &release,
+        image,
+        "        image: postgres:17@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657\n",
+    );
     assert_eq!(
         against_ci(&other_image, &ci),
         [format!(
             "release.yml: job {JOB} must run the postgres image of ci.yml's job {CI_JOB}, not Some(\"postgres:17@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657\")"
         )]
     );
-    let ci_moved = with_in(&ci, "      NEXTEST_VERSION: 0.9.146\n", "      NEXTEST_VERSION: 0.9.147\n");
+    let ci_moved = with_in(
+        &ci,
+        "      NEXTEST_VERSION: 0.9.146\n",
+        "      NEXTEST_VERSION: 0.9.147\n",
+    );
     assert_eq!(
         against_ci(&release, &ci_moved),
         [format!(

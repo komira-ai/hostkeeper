@@ -274,6 +274,11 @@ beside or after the deploy, holds nothing and is not released again; a failure o
 (`set-desired` or a job it waits for) is released again by the next release run (`release plan`).
 The next release run that releases something and succeeds closes the issue.
 
+A failure of `linux-arm64-test`, the Linux tests on native arm64 that the package channels wait
+for, is a failure of the deploy: the release's files and image are published, but no deb or rpm of
+either architecture goes into `testing`, so the desired version is not set, and the next release
+run releases it again. A test that fails on arm64 is fixed forward, like any red test.
+
 A failure of any of the four jobs (`targets`, `coordinator`, `no-downgrade`, `set-desired`) leaves the release published; only the deploy did not happen.
 Once the cause is fixed, use **Re-run failed jobs** on the release run: it runs the jobs that
 failed and those that depend on them (`no-downgrade` among them, which checks again that no newer

@@ -56,7 +56,11 @@ pub const CI_JOB: &str = "test-shard";
 /// The jobs that wait for [`JOB`], sorted: the first job of the apt chain and of the rpm chain of
 /// the suite `testing`, and of the apt chain of `testing-fail` (hello's failing build, for both
 /// architectures). Every other job that publishes a package waits for one of them.
-pub const GATED: [&str; 3] = ["testing-apt-read", "testing-fail-apt-read", "testing-rpm-read"];
+pub const GATED: [&str; 3] = [
+    "testing-apt-read",
+    "testing-fail-apt-read",
+    "testing-rpm-read",
+];
 
 /// Whether the job `name` of release.yml is the job of the linux-arm64 stage, which builds and
 /// tests the repository with `cargo` as a test run and not as a release build.
@@ -147,7 +151,9 @@ fn job_problems(j: &Node) -> Vec<String> {
     scalars(j, &mut values);
     let secret = values.iter().flat_map(|v| v.lines()).find(|line| {
         let lower = line.to_ascii_lowercase();
-        lower.contains("secrets") || lower.contains("github.token") || lower.contains("tojson(github")
+        lower.contains("secrets")
+            || lower.contains("github.token")
+            || lower.contains("tojson(github")
     });
     if let Some(line) = secret {
         problems.push(say(&format!("names a secret or the token (`{line}`)")));
