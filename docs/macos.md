@@ -943,7 +943,7 @@ The signing is in `.github/workflows/artifacts.yml`, on a push to `main` and in 
    The same `mac-farm.yml` has a second job, `mojo`, that builds the Mojo programs
    (docs/design/mojo-hostkeeper.md) for `//platforms:darwin_arm64` on a farm Mac: the runnable
    directory of each of `hostkeeper`, `hk`, `hello`, `hostkeeper-bootstrap` and of the device
-   test's `launchd_device` (the program and its `lib/` of three dylibs, ad hoc signed by the
+   test's `launchd_device` (the program and its `lib/` of runtime dylibs, ad hoc signed by the
    linker) in the artifact `mojo-unsigned-macos-arm64`. It runs only where the farm is configured, and its
    farm-connect passes the Mac worker set, the host identities and the Unix-socket properties
    (`FARM_DARWIN_ARM64_PROPERTIES`, `FARM_DARWIN_MACOS_HOSTS`, `FARM_MACOS_LOOPBACK_PROPERTIES`).

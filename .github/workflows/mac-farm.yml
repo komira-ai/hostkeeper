@@ -37,7 +37,7 @@
 # sockets, from the organisation's variables FARM_DARWIN_ARM64_PROPERTIES, FARM_DARWIN_MACOS_HOSTS
 # and FARM_MACOS_LOOPBACK_PROPERTIES) and buck2-farm actions, both pinned to one komira commit
 # (one that has farm-connect's `darwin-loopback-properties`; farm.yml's pin is older and has not),
-# asserting `local: 0`. It builds `//:mojo_macos`, then the runnable directory of each program (the program, and `lib/` beside it with the three runtime libraries it
+# asserting `local: 0`. It builds `//:mojo_macos`, then the runnable directory of each program (the program, and `lib/` beside it with the runtime libraries it
 # loads through @rpath), and uploads them as `mojo-unsigned-macos-arm64`, one directory per
 # program: hostkeeper, hk, hello, hostkeeper-bootstrap and launchd_device (the last is no released
 # program: macos-device runs it under launchd as root, release.yml). artifacts.yml's sign-code signs

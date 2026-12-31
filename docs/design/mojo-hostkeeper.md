@@ -257,11 +257,11 @@ between two rows by its common and Linux kinds and its macOS kinds.
 | Repositories: `repository`, `repositories`, `repository_push`, `mirror`, `target` | 2,419 | d | `hostkeeper_daemon`; `proto_codec` | `target.rs` reads the sealed `target.json` through prost-reflect today; in Mojo, generated types. |
 | Linux maintenance look: `maintenance_apt`, `maintenance_dnf`, `maintenance_apk`, `maintenance_host`, `maintenance_reboot`, `maintenance_collect`, `maintenance_collectors`, `maintenance_facts`, `maintenance_own` | 1,903 | d | `hostkeeper_daemon_maintenance`; `supervisor` | |
 | Maintenance run and hook: `maintenance_run`, `maintenance_linux`, `maintenance_state`, `maintenance_hook` (common and Linux kinds) | 4,484 | d | `hostkeeper_daemon_maintenance`; `hostkeeper_hook` (c), `toml` | `hostkeeper maintenance-hook <step>`: the OS maintenance hook. |
-| macOS maintenance: `maintenance_macos`, `maintenance_mac`, `maintenance_mdm`, `maintenance_softwareupdate`, `maintenance_xcode`, `maintenance_plist`, `maintenance_account`, `maintenance_boot`, `maintenance_hook` (macOS kinds), `update_account`, `update_account_make`, `update_account_make_fake`, `xcode_clt`, `prerequisites` | 7,130 | d | `hostkeeper_daemon_mac`; `plist` (c), `macos_sys` (c), `supervisor` | |
+| macOS maintenance: `maintenance_macos`, `maintenance_mac`, `maintenance_mdm`, `maintenance_softwareupdate`, `maintenance_xcode`, `maintenance_plist`, `maintenance_account`, `maintenance_boot`, `maintenance_hook` (macOS kinds), `update_account`, `update_account_make`, `update_account_make_fake`, `xcode_clt`, `prerequisites` | 7,130 | d | `hostkeeper_daemon_maintenance` (kinds, collectors), `hostkeeper_daemon` (`mac_hook_host`), `hostkeeper_daemon_mac` (`update_account`, `xcode_clt`); `plist` (c), `macos_sys` (c), `supervisor` | Placed so that no package depends on one above it (H29). |
 | Health core: `health_state`, `host_health`, `capacity`, `filesystems`, `hardware_sources`, `serial_baseline` | 2,147 | d | `hostkeeper_daemon_health`; `host_probe`, `libc` (b: `statvfs`) | |
 | Linux hardware: `kernel_log`, `kernel_files`, `kernel_sources`, `rasdaemon`, `sqlite_read`, `smart`, `hwmon` | 4,299 | d | `hostkeeper_daemon_health`; `supervisor` | `sqlite_read` reads rasdaemon's database without a lock, so rasdaemon's writer is never held back (`sqlite_read.rs:1-22`); it stays hostkeeper code. |
 | BMC and IPMI: `ipmi`, `bmc`, `sel`, `sel_source`, `sel_tables`, `sdr` | 1,815 | d | `hostkeeper_daemon_health`; `libc` (b: `ioctl`) | `ipmi-rs` today (`ipmi.rs:8,29`). |
-| macOS hardware: `mac_health`, `mac_disk`, `mac_panic`, `mac_thermal`, `mac_capacity`, `mac_runs` | 1,925 | d | `hostkeeper_daemon_mac`; `plist` (c), `macos_sys` (c) | |
+| macOS hardware: `mac_health`, `mac_disk`, `mac_panic`, `mac_thermal`, `mac_capacity`, `mac_runs` | 1,925 | d | `hostkeeper_daemon_health`; `plist` (c), `macos_sys` (c) | Below `hostkeeper_daemon_mac` so the keeper needs no cycle (H29). |
 | macOS platform: `adapters`, `mac`, `mac_config`, `mac_files`, `launchd_plist`, `auto_install`, `keep_awake`, `full_disk_access`, `remote_login_probe`, `line_process` | 2,329 | d | `hostkeeper_daemon_mac`; `hostkeeper_launchd`, `plist` (c) | `adapters` and `line_process` serve Linux too; they go to `hostkeeper_daemon` if the split asks. |
 | SSH host setup: `ssh_host`, `ssh_host_mac`, `ssh_setup`, `ssh_files`, `ssh_effective`, `authorized_keys`, `operator_keys`, `login_account`, `mac_ssh` | 3,030 | d | `hostkeeper_daemon_ssh`; `libc` (b: the `*at` calls), `supervisor` (`sshd -t`) | The managed block of `authorized_keys` is a stored format (5.1). |
 | Command line: `cli`, `local`, and `crates/hostkeeper` | 1,467 | d | `hostkeeper` (the binary), `hostkeeper_daemon`; `cli_flags` (c) | The local verbs `activate`, `pin`, `unpin`, `renew` stay: the break-glass runbook uses them. |
@@ -780,7 +780,7 @@ and a hand-over from a Rust-written record. The test harness stays in the packag
 **What step H22 settled.** `src/hostkeeper_steps` gains the maintenance turn (record, store, machine, step), its record
 read and written byte for byte as the Rust's (fixtures `crates/hostkeeper-steps/tests/fixtures/maintenance-record`).
 The new package `src/hostkeeper_daemon_maintenance` ports the Linux look, the maintenance hook with its Linux kinds and
-the run sequencer; the macOS kinds and collectors are step H29's, and the heartbeat's use of the look and the run
+the run sequencer; the macOS kinds and collectors were left to step H29 (see "What step H29 settled"), and the heartbeat's use of the look and the run
 report is step H18's. It sits below `src/hostkeeper_daemon`, which answers `maintain` through it (the sequencer is
 generic over a four-method port that the daemon implements over its `Ctx`), resumes a turn at start and runs
 `hostkeeper maintenance-hook`; the tool runner and `LinuxScope` moved down into it. Every program the package runs gets
@@ -793,7 +793,7 @@ harness runs update hooks (five steps, TOML parameters, a lock on the record dir
 through the harness's own `exec_at` and `twice`; checks 4 to 9 concern the update steps it does not have.
 
 **What step H21 settled.** `src/hostkeeper_daemon_health` ports the rows "Health core", "Linux hardware" and "BMC and
-IPMI" of section 2.2 for Linux; the Mac's sources and its boot time are step H29's. It sits below `hostkeeper_daemon`, which
+IPMI" of section 2.2 for Linux; the Mac's sources and its boot time were left to step H29 (see "What step H29 settled"). It sits below `hostkeeper_daemon`, which
 takes `PlatformKind`, the link's `Log` trait, the shutdown probe and the tests' `Scratch` from it, so that step H18 can start
 the keeper and its sources from the daemon without a cycle. The link's types the keeper and the sources speak
 (`HostHealthSource`, `Sleeper`, `UnixClock`, the BMC and serial console reports) and enrollment's `Ipmi` with `bmc_lan` are
@@ -806,6 +806,16 @@ is read by the package's own lock-free reader, as in Rust; komira's `libc` has n
 package's own framing; with no `poll` in komira, the answer is taken by retrying the receive under a one-second deadline. A
 source is one of a closed set of concrete types, each on a detached `NamedThread`; the tests run a worker in place. The
 module header of each module lists the rest.
+
+**What step H29 settled.** The Mac's code sits where the dependencies allow, not in `hostkeeper_daemon_mac` alone: the Mac
+maintenance kinds and collectors are in `hostkeeper_daemon_maintenance`, the Mac hardware sources and boot time in
+`hostkeeper_daemon_health`, `mac_hook_host` in `hostkeeper_daemon`, and `update_account.run` and `xcode_clt` in
+`hostkeeper_daemon_mac`; `hostkeeper_daemon_mac` depends on the other packages, so a module there could not be used by them
+without a cycle. Not ported: `update_account_make` (and its fake), the Xcode store client, `ssh_host_mac`, `mac_ssh` and the
+heartbeat's use of the Mac probe. The Mac maintenance behaviour is tested in the tests of those packages
+(`hostkeeper_daemon_maintenance/tests/test_collectors.mojo`, `test_collect_xcode_apps.mojo`, `test_dscl_text.mojo`,
+`hostkeeper_daemon/tests/test_maintenance_hook_host.mojo`) over fakes; the macOS `HostTools` is in
+`hostkeeper_install/host_tools.mojo`.
 
 **What step H23 settled.** `src/hostkeeper_daemon_ssh` ports the SSH host setup row whole, the Mac's modules included,
 since they run over the tool runner (`hostkeeper_daemon_maintenance.tool_runner` since step H22) and need no
