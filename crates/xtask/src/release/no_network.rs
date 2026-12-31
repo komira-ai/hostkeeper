@@ -35,7 +35,7 @@ const COMMAND: &str = concat!("Command::", "new");
 const CFG_TEST: &str = concat!("#[cfg(", "test)]");
 
 /// The test files that start a process on purpose, and why.
-const PROCESS_TESTS: [(&str, &str); 22] = [
+const PROCESS_TESTS: &[(&str, &str)] = &[
     ("tests/cli.rs", "runs the xtask binary as a process"),
     (
         "tests/mac_farm_cli.rs",
