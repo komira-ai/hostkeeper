@@ -94,6 +94,10 @@ const PROCESS_TESTS: [(&str, &str); 22] = [
         "runs the committed set step of set-desired.yml with bash, with a fake hk",
     ),
     (
+        "tests/workflows/set_desired_confirm_run_tests.rs",
+        "runs the committed set, confirm, wait and outputs steps of set-desired.yml with bash, with a fake hk",
+    ),
+    (
         "tests/workflows/coordinator_wait_run_tests.rs",
         "runs the committed wait and error steps of release.yml's coordinator job with bash, with a fake curl",
     ),
