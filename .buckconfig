@@ -41,7 +41,7 @@
 # Rust, Zig and C rules compile x86_64 code for the same level (its rules/isa.bzl, `DEFAULT_X86_64_LEVEL`).
 [external_cell_buildrules]
   git_origin = https://github.com/komira-ai/buildrules
-  commit_hash = 51aa2c3ea4af06b5781f5c4914fa001ae6359f83
+  commit_hash = 3547cd3dfe2eaa786b2076fe8563e00c27c05b28
 
 # komira main at the commit below, which holds `json` (komira//src/json:json), `cli_flags` and
 # `hostkeeper_hook` (the Mojo hello, examples/hello/mojo), whose tools/build/mojo/cxx.bzl loads
