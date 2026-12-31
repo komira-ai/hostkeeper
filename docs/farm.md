@@ -79,7 +79,7 @@ VMs:
   updated and rolled back with the checks and failure messages of the Rust hello's privileged
   test (`tests/linux_hello/`).
 
-`buck2 test //:blackbox` runs both (`buck2 build` of a test target runs no test). The VM test books
+`buck2 test //:blackbox` runs what the suite holds (`buck2 build` of a test target runs no test). The VM test books
 its VM by `[buildrules_re] vm_properties`, the farm's words for booking a VM. farm-connect has no
 input for a VM: `blackbox.yml`'s test step gives buck2 the organisation's variable
 `FARM_VM_PROPERTIES` itself, as `-c buildrules_re.vm_properties=...`, and nothing in the repository
