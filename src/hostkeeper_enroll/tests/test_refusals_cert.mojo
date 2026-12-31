@@ -40,6 +40,7 @@ from hostkeeper_enroll.testcerts import (
     tampered,
 )
 
+from hostkeeper_enroll._certs import oid_text
 from hostkeeper_enroll.key import Entropy, EntropyError, HostKey
 from hostkeeper_enroll.validity import Site, WallClock
 from hostkeeper_enroll.verify import Refusal, Verified, certifies, check, sha256_hex, verify
@@ -439,7 +440,7 @@ def test_a_critical_subject_alternative_name_is_refused() raises:
     once.append(eku_client())
     var refused = f.refusal(f.with_extensions(once^))
     assert_equal(refused.kind, Refusal.CRITICAL_EXTENSION)
-    assert_equal(refused.text, "2.5.29.17")
+    assert_equal(refused.text, oid_text(oid_subject_alt_name()))
     var twice = List[Extn]()
     twice.append(_null_san())
     twice.append(_null_san())

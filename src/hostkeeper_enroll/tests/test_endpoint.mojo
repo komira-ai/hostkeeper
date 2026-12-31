@@ -155,7 +155,7 @@ def test_a_host_follows_the_rule_of_rustls_pki_types() raises:
         "a-b.example",
         "UPPER.Example",
         "localhost",
-        "1.2.3.4",
+        "192.0.2.4",
         "x1",
         "1x.example",
         "0.example",

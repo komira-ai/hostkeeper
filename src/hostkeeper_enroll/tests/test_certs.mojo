@@ -109,8 +109,8 @@ def test_a_der_time_is_unix_seconds() raises:
 def test_an_oid_is_written_dotted() raises:
     var critical_extension: List[UInt32] = [1, 3, 6, 1, 4, 1, 55555, 1]
     assert_equal(oid_text(critical_extension), "1.3.6.1.4.1.55555.1")
-    var key_usage: List[UInt32] = [2, 5, 29, 15]
-    assert_equal(oid_text(key_usage), "2.5.29.15")
+    var client_auth: List[UInt32] = [1, 3, 6, 1, 5, 5, 7, 3, 2]
+    assert_equal(oid_text(client_auth), "1.3.6.1.5.5.7.3.2")
     assert_equal(oid_text(List[UInt32]()), "")
 
 
