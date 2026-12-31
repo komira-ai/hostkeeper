@@ -13,7 +13,7 @@ from crypto.cert import DerTime
 
 
 def days_from_civil(year: Int64, month: Int64, day: Int64) -> Int64:
-    """The days from the first of January 1970 to the civil date of `year`, `month` and `day`, negative before it (months 1 to 12, days 1 to 31)."""
+    """The days from the Unix epoch to the civil date of `year`, `month` and `day`, negative before it (months 1 to 12, days 1 to 31)."""
     var y = year
     if month <= 2:
         y -= 1
