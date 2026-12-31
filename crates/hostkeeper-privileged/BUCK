@@ -28,9 +28,9 @@ cargo_package(
 # of them runs only the check that the guest image's reference is its manifest's; `buck2 test`
 # books the VM and runs the case, on a farm whose `[buildrules_re] vm_properties` says how it
 # books one. While that key is unset (this repository's configuration sets none), the four are
-# incompatible and every wildcard build passes over them. This repository's configuration takes the
-# key from the farm's (`[komira_re] vm_properties`), which only blackbox.yml's farm-connect writes,
-# and `//:blackbox` does not name these four yet (the root BUCK says why), so no build or test of
+# incompatible and every wildcard build passes over them; only blackbox.yml's test sets the key
+# (`-c`, from the organisation's variable FARM_VM_PROPERTIES), and the root BUCK's
+# BLACKBOX_VM_TESTS does not name these four yet (the root BUCK says why), so no build or test of
 # this repository runs them. The VM test of the Mojo hello (examples/hello/mojo/BUCK, `hello_vm`)
 # boots the same guest, `:vm_guest`, with this package's `gpg`, `gpg-agent` and `gpgconf`.
 

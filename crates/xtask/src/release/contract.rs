@@ -48,8 +48,8 @@ pub(crate) const ARTIFACTS_WORKFLOW: &str = "artifacts.yml";
 pub(crate) const CI_WORKFLOW: &str = "ci.yml";
 
 /// The workflow file that tests the black-box suites on the build farm (`buck2 test
-/// //:blackbox`: the contract tests of the coordinator's wire and the daemon's heartbeat, and the
-/// Mojo hello under the real daemon in a VM; in its farm-down mode, for a farm outage only, the
+/// //:blackbox`: the contract tests of the coordinator's wire and the daemon's heartbeat, and,
+/// where the farm books VMs, the Mojo hello under the real daemon in a VM; in its farm-down mode, for a farm outage only, the
 /// contract tests alone on a hosted runner, `//:blackbox_contract`), on every push to main.
 pub(crate) const BLACKBOX_WORKFLOW: &str = "blackbox.yml";
 

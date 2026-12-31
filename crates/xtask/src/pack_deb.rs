@@ -6,18 +6,18 @@
 //!
 //! `--file <dest>=<src>` puts the file `src` at the absolute path `dest`; `--tree <dest>=<dir>`
 //! puts every file below the directory `dir` at its path below `dest`, links followed (a link is
-//! packed as the file it leads to). A file's mode is 0755 when its source has any execute bit,
-//! else 0644. The package is written by the release's own writer (`release::native::deb`): every
-//! entry owned by root, dated 0, the directories above the files listed first; the result is the
-//! same bytes for the same inputs. Refused, naming the argument: a spec with no `=`, a `dest` that
-//! is not absolute or holds an empty, `.` or `..` part (so `/` alone and a trailing `/` too), a
-//! `dest` given twice (by a file and a tree
-//! too), a source that cannot be read, a tree that holds no file, an empty package name or
-//! version, and an architecture other than `amd64` and `arm64`.
+//! packed as the file it leads to). A file's mode is 0755 when its source has any execute bit, else
+//! 0644. The package is written by the release's own writer (`release::native::deb`): every entry
+//! owned by root, dated 0, the directories above the files listed first; the result is the same
+//! bytes for the same inputs. Refused, naming the argument: a spec with no `=`, a `dest` that is
+//! not absolute or holds an empty, `.` or `..` part (so `/` alone and a trailing `/` too), a `dest`
+//! given twice (by a file and a tree too), a source that cannot be read, a tree that holds no file,
+//! a link in a tree that leads back to a directory above it (which would be walked for ever), an
+//! empty package name or version, and an architecture other than `amd64` and `arm64`.
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use crate::release::native::deb;
@@ -137,7 +137,7 @@ fn files(flags: &Flags) -> Result<Vec<File>, Error> {
     for spec in &flags.trees {
         let (dest, dir) = split("--tree", spec)?;
         let mut found = Vec::new();
-        walk(&dir, Path::new(""), &mut found)?;
+        walk(&dir, Path::new(""), &mut Vec::new(), &mut found)?;
         if found.is_empty() {
             return Err(refused("--tree", spec, "the directory holds no file"));
         }
@@ -172,13 +172,32 @@ fn split(flag: &'static str, spec: &str) -> Result<(String, PathBuf), Error> {
 }
 
 /// The paths, relative to `root`, of every file below `root.join(rel)`, links followed, sorted.
-fn walk(root: &Path, rel: &Path, found: &mut Vec<PathBuf>) -> Result<(), Error> {
+/// `above` holds the device and inode of each directory from `root` down to `rel`'s parent.
+fn walk(
+    root: &Path,
+    rel: &Path,
+    above: &mut Vec<(u64, u64)>,
+    found: &mut Vec<PathBuf>,
+) -> Result<(), Error> {
     // `root.join("")` would end in `/`, and a refusal would name a path that was never given.
     let dir = if rel.as_os_str().is_empty() {
         root.to_path_buf()
     } else {
         root.join(rel)
     };
+    // Links are followed, so a link to a directory above it would walk for ever: the directories
+    // from the tree's root down to this one are held by device and inode, and one met again is
+    // refused. Two links to one directory elsewhere are no cycle, and each is packed.
+    let meta = fs::metadata(&dir).map_err(io(format!("read {}", dir.display())))?;
+    let id = (meta.dev(), meta.ino());
+    if above.contains(&id) {
+        return Err(refused(
+            "--tree",
+            &dir.display().to_string(),
+            "this link leads back to a directory above it",
+        ));
+    }
+    above.push(id);
     let mut names = Vec::new();
     for entry in fs::read_dir(&dir).map_err(io(format!("read {}", dir.display())))? {
         let entry = entry.map_err(io(format!("read {}", dir.display())))?;
@@ -190,11 +209,12 @@ fn walk(root: &Path, rel: &Path, found: &mut Vec<PathBuf>) -> Result<(), Error> 
         let path = root.join(&rel);
         let meta = fs::metadata(&path).map_err(io(format!("read {}", path.display())))?;
         if meta.is_dir() {
-            walk(root, &rel, found)?;
+            walk(root, &rel, above, found)?;
         } else {
             found.push(rel);
         }
     }
+    above.pop();
     Ok(())
 }
 

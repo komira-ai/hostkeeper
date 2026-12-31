@@ -1,30 +1,30 @@
 //! hello's Linux package installed, updated and rolled back end to end, as root, under the real
 //! systemd of the host: the real coordinator (in process) orders each version by its `apt` entry
 //! and the real daemon (the program under test of the role `daemon`, under a `Type=notify` unit)
-//! stages the `.deb` from a signed apt repository the test builds on disk, installs it with apt
-//! and runs hello's hook in step units (the rig is `tests/e2e/`, the one of
-//! `tests/tierstore_shaped.rs`). Two test files run these three scenarios, each with its own
-//! build of hello ([`Hello`]): `tests/hello_linux.rs` the Rust one, as root on a CI host, and
+//! stages the `.deb` from a signed apt repository the test builds on disk, installs it with apt and
+//! runs hello's hook in step units (the rig is `tests/e2e/`, the one of
+//! `tests/tierstore_shaped.rs`). Two test files run these three scenarios, each with its own build
+//! of hello ([`Hello`]): `tests/hello_linux.rs` the Rust one, as root on a CI host, and
 //! `tests/hello_vm.rs` the Mojo one (`examples/hello/mojo`), as root in a VM of the build farm.
 //! Both make the same checks with the same failure messages, since both are this code.
 //!
-//! The package has the shape of hello's released `.deb` (`crates/xtask/src/release/native/
-//! hello.rs`, `examples/hello/package/deb/`): the program at `usr/lib/hello/hello` (mode 0755),
-//! the units `hello@a.service` and `hello@b.service` as plain files of `usr/lib/systemd/system/`
-//! (each runs only while the hook's marker `<record_dir>/slots/<slot>` exists), and the hook
-//! command `/usr/lib/hello/hello update-hook`. The program is the program under test of the role
-//! `hello` (`shared/programs.rs`: by default the test build `hello-e2e`, which serves the version
-//! of the file `usr/lib/hello/version` that the test's `.deb` also carries), and, for a program
-//! that loads libraries from beside it (a Mojo program's run path is `$ORIGIN/lib`), the files of
-//! its `lib` directory at `usr/lib/hello/lib/`. The port and the
-//! record directory are params of the entry, so the test owns both; the unit names are the
-//! hook's, fixed by its code. The failing build is the version `<version>-fail-ready`, whose
-//! units start the server with `--fail-ready`, so `GET /readyz` answers 503 and hello's `verify`
-//! fails with the reason `not_ready`.
+//! The package has the shape of hello's released `.deb`
+//! (`crates/xtask/src/release/native/hello.rs`, `examples/hello/package/deb/`): the program at
+//! `usr/lib/hello/hello` (mode 0755), the units `hello@a.service` and `hello@b.service` as plain
+//! files of `usr/lib/systemd/system/` (each runs only while the hook's marker
+//! `<record_dir>/slots/<slot>` exists), and the hook command `/usr/lib/hello/hello update-hook`.
+//! The program is the program under test of the role `hello` (`shared/programs.rs`: by default the
+//! test build `hello-e2e`, which serves the version of the file `usr/lib/hello/version` that the
+//! test's `.deb` also carries), and, for a program that loads libraries from beside it (a Mojo
+//! program's run path is `$ORIGIN/lib`), the files of its `lib` directory at `usr/lib/hello/lib/`.
+//! The port and the record directory are params of the entry, so the test owns both; the unit names
+//! are the hook's, fixed by its code. The failing build is the version `<version>-fail-ready`,
+//! whose units start the server with `--fail-ready`, so `GET /readyz` answers 503 and hello's
+//! `verify` fails with the reason `not_ready`.
 //!
 //! A test refuses to run on a host that has hello's units, program or package, and removes what it
-//! installed when it ends, failed or not. The tests run one at a time (`--test-threads=1`).
-//! Every wait is a bounded count of tries of an explicit state; nothing is asserted about time.
+//! installed when it ends, failed or not. The tests run one at a time (`--test-threads=1`). Every
+//! wait is a bounded count of tries of an explicit state; nothing is asserted about time.
 
 use std::collections::BTreeMap;
 use std::fs;

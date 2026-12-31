@@ -66,11 +66,12 @@ mojo_binary(
 # The Mojo hello installed, updated and rolled back by the real hostkeeper daemon, as root in a VM of the build farm whose PID 1 is
 # systemd: the tests of crates/hostkeeper-privileged/tests/hello_vm.rs, the three scenarios of the Rust hello's privileged test
 # (tests/hello_linux.rs) with the same checks and failure messages. `buck2 test` books the VM (`[buildrules_re] vm_properties`, the
-# farm's words for a VM, which CI's farm-connect writes from the organisation's variable; while it is unset the test is incompatible and
-# a wildcard skips it), puts the packages below over the guest's root in their order and runs the driver as root; the test is its status.
-# `buck2 build` runs only the check that the guest image's reference is the SHA-256 of its manifest. Part of the root `//:blackbox`, which
-# blackbox.yml tests on every push to main and a release waits for (in its farm-down mode, for a farm outage only, the contract suites
-# alone, `//:blackbox_contract`, and the run's summary says this test did not run).
+# farm's words for a VM, which blackbox.yml gives buck2 from the organisation's variable FARM_VM_PROPERTIES; while it is empty the test
+# is incompatible and a wildcard skips it), puts the packages below over the guest's root in their order and runs the driver as root; the
+# test is its status. `buck2 build` runs only the check that the guest image's reference is the SHA-256 of its manifest. One of the root
+# BUCK's BLACKBOX_VM_TESTS, which `//:blackbox` holds where the farm books VMs: blackbox.yml tests that suite on every push to main and a
+# release waits for it (in its farm-down mode, for a farm outage only, the contract suites alone, `//:blackbox_contract`, and the run's
+# summary says this test did not run).
 blackbox_test(
     name = "hello_vm",
     vm_image = "//crates/hostkeeper-privileged:vm_guest",

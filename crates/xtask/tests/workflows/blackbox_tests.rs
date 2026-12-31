@@ -2,16 +2,18 @@
 //! suites a release waits for: its name is the one release.yml's `workflow_run` lists; it runs on
 //! every push to main and for nothing else; its one job has no `if:` and holds exactly
 //! `contents: read` and `id-token: write`; nothing in it lets a red build end green or cancels a
-//! commit's run; farm-connect with exactly the variables it is given, the VM booking's among them;
-//! the one test of `//:blackbox` through buck2-farm, after the worker check and with no `if:`; one
+//! commit's run; farm-connect with exactly the variables it is given, none for a VM; the one test
+//! of `//:blackbox` through buck2-farm, given the farm's words for booking a VM, after the worker
+//! check and with no `if:`; one
 //! komira commit for the actions and the tool's sources; no other buck2 command; the daemon's stop
-//! after the test; and the root BUCK's `//:blackbox`, the suites the test runs. Each rule is shown to
+//! after the test; and the root BUCK's `//:blackbox`, the suites the test runs, with its VM test
+//! only where the farm books VMs. Each rule is shown to
 //! refuse its defect by putting it into the committed file and reading the problems the lint
 //! reports.
 
 use super::blackbox::{
     BUILD_ARGS, DOWN_IF, FARM_PATH_IF, FILE, IF_PROBLEM, JOB, LOCAL_RUN, NAME, ON_PROBLEM,
-    ORDER_PROBLEM, PERMISSIONS_PROBLEM, PINS_PROBLEM, TARGET, VM_INPUT, build_problem,
+    ORDER_PROBLEM, PERMISSIONS_PROBLEM, PINS_PROBLEM, TARGET, VM_PROPERTIES_ARG, build_problem,
     connect_problem, down_problem, key_problem, kill_problem, name_problem, outside_problem,
     target_problem, target_problems, tool_problem,
 };
@@ -151,17 +153,24 @@ fn a_red_build_cannot_end_in_a_green_run_nor_a_run_be_cancelled() {
 #[test]
 fn the_test_is_the_one_buck2_farm_step_of_blackbox_with_no_if() {
     // Catches: the step testing something else than the suites, only building them (a build of a
-    // test target runs no test, so the VM test would never run), a second step, or an `if:` that
-    // skips the test (the job then ends green without running a test).
-    assert_eq!(BUILD_ARGS, "test //:blackbox");
+    // test target runs no test, so the VM test would never run), the farm's words for a VM dropped
+    // (the suite then never holds its VM test) or written in the file (a worker property set
+    // committed), a second step, or an `if:` that skips the test (the job then ends green without
+    // running a test).
     assert_eq!(
-        problems_with("args: test //:blackbox\n", "args: test //:ci\n"),
-        [build_problem()]
+        VM_PROPERTIES_ARG,
+        "-c buildrules_re.vm_properties=${{ vars.FARM_VM_PROPERTIES }}"
     );
-    assert_eq!(
-        problems_with("args: test //:blackbox\n", "args: build //:blackbox\n"),
-        [build_problem()]
-    );
+    assert_eq!(BUILD_ARGS, format!("test //:blackbox {VM_PROPERTIES_ARG}"));
+    let args = format!("args: {BUILD_ARGS}\n");
+    for to in [
+        format!("args: test //:ci {VM_PROPERTIES_ARG}\n"),
+        format!("args: build //:blackbox {VM_PROPERTIES_ARG}\n"),
+        "args: test //:blackbox\n".to_owned(),
+        "args: test //:blackbox -c buildrules_re.vm_properties=lease=vm,image={image}\n".to_owned(),
+    ] {
+        assert_eq!(problems_with(&args, &to), [build_problem()], "{to}");
+    }
     assert_eq!(
         problems_with(
             &format!("{BUILD_STEP}{FARM_LINE}"),
@@ -199,24 +208,19 @@ fn the_worker_check_comes_between_farm_connect_and_the_build() {
 #[test]
 fn farm_connect_takes_exactly_the_organisations_variables() {
     // Catches: an input added, changed or dropped, such as a secret or a value a commit could
-    // set, or the VM booking dropped (the suite's VM test is then incompatible and the run red)
-    // or written in the file (a worker property set committed).
+    // set, or an input for a VM, which farm-connect does not take (the test is given the farm's
+    // words for a VM itself).
     assert_eq!(
         problems_with("tls: ${{ vars.FARM_TLS || 'false' }}\n", "tls: 'true'\n"),
         [connect_problem()]
     );
-    let vm = "          vm-properties: ${{ vars.FARM_VM_PROPERTIES }}\n";
-    assert_eq!(problems_with(vm, ""), [connect_problem()]);
+    let tls = "          tls: ${{ vars.FARM_TLS || 'false' }}\n";
     assert_eq!(
         problems_with(
-            vm,
-            "          vm-properties: lease=vm,image={image},cpus={cpus},memory={memory_gib}\n"
+            tls,
+            &format!("{tls}          vm-properties: ${{{{ vars.FARM_VM_PROPERTIES }}}}\n")
         ),
         [connect_problem()]
-    );
-    assert_eq!(
-        VM_INPUT,
-        ("vm-properties", "${{ vars.FARM_VM_PROPERTIES }}")
     );
 }
 
@@ -273,28 +277,33 @@ fn no_buck2_runs_outside_buck2_farm_and_the_daemon_stops_after_the_build() {
 fn the_blackbox_target_tests_the_contract_suites_and_the_mojo_hello_in_a_vm() {
     // Catches: //:blackbox pointed at fewer suites (the contract's alone, the VM test dropped, a
     // single test target, nothing), renamed, or defined twice, so the run a release waits for
-    // tests less than the suites, and hello ships without its run under the real daemon; or the
-    // suite's tests named as plain dependencies (`test_deps`), which `buck2 test` builds and never
-    // runs; or //:blackbox_contract, farm-down mode's suite, holding the VM test (which cannot run
-    // off the farm, so every run in the mode would fail), other suites, or no tests to run.
+    // tests less than the suites, and hello ships without its run under the real daemon; the VM
+    // tests named whatever the farm books (incompatible on a farm that books no VM, so every push
+    // run would be red and nothing released) or never; the suite's tests named as plain
+    // dependencies (`test_deps`), which `buck2 test` builds and never runs; or
+    // //:blackbox_contract, farm-down mode's suite, holding the VM tests (which cannot run off the
+    // farm, so every run in the mode would fail), other suites, or no tests to run.
     assert_eq!(target_problems(&root_buck()), Vec::<String>::new());
-    assert!(TARGET.contains("cargo_tests(\"hostkeeper-contract\") + ["));
-    assert!(TARGET.contains("\"//examples/hello/mojo:hello_vm\","));
+    let booked = "(BLACKBOX_VM_TESTS if vm_booking_configured() else [])";
+    assert!(TARGET.contains("    \"//examples/hello/mojo:hello_vm\",\n"));
+    assert!(TARGET.contains(&format!("cargo_tests(\"hostkeeper-contract\") + {booked}")));
     assert!(TARGET.contains("    tests = cargo_tests(\"hostkeeper-contract\"),\n"));
     for (from, to) in [
         (
-            "cargo_tests(\"hostkeeper-contract\") + [",
-            "cargo_tests(\"hostkeeper-hook\") + [",
+            "cargo_tests(\"hostkeeper-contract\") + (",
+            "cargo_tests(\"hostkeeper-hook\") + (",
         ),
-        ("        \"//examples/hello/mojo:hello_vm\",\n", ""),
+        ("    \"//examples/hello/mojo:hello_vm\",\n", ""),
+        (booked, "BLACKBOX_VM_TESTS"),
+        (booked, "([] if vm_booking_configured() else BLACKBOX_VM_TESTS)"),
         (
-            "    tests = cargo_tests(\"hostkeeper-contract\") + [",
-            "    test_deps = cargo_tests(\"hostkeeper-contract\") + [",
+            "    tests = cargo_tests(\"hostkeeper-contract\") + (",
+            "    test_deps = cargo_tests(\"hostkeeper-contract\") + (",
         ),
         ("name = \"blackbox\"", "name = \"black-box\""),
         (
             "    tests = cargo_tests(\"hostkeeper-contract\"),\n",
-            "    tests = cargo_tests(\"hostkeeper-contract\") + [\"//examples/hello/mojo:hello_vm\"],\n",
+            "    tests = cargo_tests(\"hostkeeper-contract\") + BLACKBOX_VM_TESTS,\n",
         ),
         (
             "    tests = cargo_tests(\"hostkeeper-contract\"),\n",

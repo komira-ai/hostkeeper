@@ -18,9 +18,9 @@
 //! - nothing in the file says `continue-on-error` or `concurrency`: the first would let a red
 //!   build end in a green run, the second would cancel one commit's run for another's;
 //! - farm-connect is used by exactly one step, whose `with:` is exactly
-//!   [`super::farm::CONNECT_INPUTS`] and [`VM_INPUT`], the farm's words for booking a VM, which the
-//!   VM test of `//:blackbox` books by;
-//! - exactly one step uses buck2-farm, with `args:` [`BUILD_ARGS`] and the pinned buck2 and the
+//!   [`super::farm::CONNECT_INPUTS`] (farm-connect has no input for a VM);
+//! - exactly one step uses buck2-farm, with `args:` [`BUILD_ARGS`] (the test, given the farm's
+//!   words for booking a VM, [`VM_PROPERTIES_ARG`]) and the pinned buck2 and the
 //!   built tool ([`super::farm::farm_inputs`]), and no `if:`; no `run:` names buck2 but
 //!   [`super::farm::WORKERS_RUN`] and [`super::farm::KILL_RUN`];
 //! - after farm-connect, in this order: the worker check, the test;
@@ -55,13 +55,15 @@ pub const FILE: &str = "blackbox.yml";
 pub const NAME: &str = "blackbox";
 /// Its one job.
 pub const JOB: &str = "blackbox";
+/// The farm's words for booking a VM, given to buck2 itself (farm-connect has no input for a VM):
+/// the organisation's variable `FARM_VM_PROPERTIES` as `[buildrules_re] vm_properties`. Empty while
+/// the variable is unset, and the root BUCK then leaves the VM tests out of `//:blackbox`
+/// ([`TARGET`]).
+pub const VM_PROPERTIES_ARG: &str = "-c buildrules_re.vm_properties=${{ vars.FARM_VM_PROPERTIES }}";
 /// The `args:` of its one buck2-farm step: the test of the suites (`buck2 build` of a test target
-/// runs no test).
-pub const BUILD_ARGS: &str = "test //:blackbox";
-/// The farm-connect input of this job beside [`super::farm::CONNECT_INPUTS`]: the organisation's
-/// variable that farm-connect writes as `[komira_re] vm_properties`, by which the VM test of
-/// `//:blackbox` (`//examples/hello/mojo:hello_vm`) books its VM.
-pub const VM_INPUT: (&str, &str) = ("vm-properties", "${{ vars.FARM_VM_PROPERTIES }}");
+/// runs no test), with [`VM_PROPERTIES_ARG`].
+pub const BUILD_ARGS: &str =
+    "test //:blackbox -c buildrules_re.vm_properties=${{ vars.FARM_VM_PROPERTIES }}";
 
 /// The repository variable that turns farm-down mode on, when it is exactly `true`.
 pub const DOWN_VARIABLE: &str = "RELEASE_FARM_DOWN";
@@ -104,15 +106,19 @@ pub const IF_PROBLEM: &str =
 pub const PERMISSIONS_PROBLEM: &str =
     "job blackbox: permissions must be exactly contents: read and id-token: write";
 
-/// The targets `//:blackbox` and `//:blackbox_contract` in the root BUCK, exactly: the suites,
-/// every test of `hostkeeper-contract` and the VM test of the Mojo hello; and the same contract
-/// suites without the VM test, which farm-down mode tests ([`LOCAL_RUN`]). A change to what they
-/// test changes this and its test.
-pub const TARGET: &str = "test_suite(
+/// The VM tests and the targets `//:blackbox` and `//:blackbox_contract` in the root BUCK,
+/// exactly: the VM tests, `BLACKBOX_VM_TESTS` (the Mojo hello's); the suites, every test of
+/// `hostkeeper-contract` and, where the farm books VMs (buildrules' `vm_booking_configured()`,
+/// [`VM_PROPERTIES_ARG`] not empty), the VM tests; and the same contract suites without the VM
+/// tests, which farm-down mode tests ([`LOCAL_RUN`]). A change to what they test changes this and
+/// its test.
+pub const TARGET: &str = "BLACKBOX_VM_TESTS = [
+    \"//examples/hello/mojo:hello_vm\",
+]
+
+test_suite(
     name = \"blackbox\",
-    tests = cargo_tests(\"hostkeeper-contract\") + [
-        \"//examples/hello/mojo:hello_vm\",
-    ],
+    tests = cargo_tests(\"hostkeeper-contract\") + (BLACKBOX_VM_TESTS if vm_booking_configured() else []),
     visibility = [\"PUBLIC\"],
 )
 
@@ -125,7 +131,9 @@ test_suite(
 
 /// What a root BUCK without [`TARGET`] once is refused with.
 pub fn target_problem() -> String {
-    format!("BUCK: the targets blackbox and blackbox_contract must be exactly, and once:\n{TARGET}")
+    format!(
+        "BUCK: BLACKBOX_VM_TESTS and the targets blackbox and blackbox_contract must be exactly, and once:\n{TARGET}"
+    )
 }
 
 /// What is wrong with the root BUCK `text`: one line when it does not hold [`TARGET`] once.
@@ -137,19 +145,9 @@ pub fn target_problems(text: &str) -> Vec<String> {
     }
 }
 
-/// The `with:` of the farm-connect step, exactly: [`CONNECT_INPUTS`] and [`VM_INPUT`].
-pub fn connect_inputs() -> BTreeMap<&'static str, &'static str> {
-    let mut inputs = BTreeMap::from(CONNECT_INPUTS);
-    inputs.insert(VM_INPUT.0, VM_INPUT.1);
-    inputs
-}
-
 /// What a farm-connect step with other inputs is refused with.
 pub fn connect_problem() -> String {
-    format!(
-        "job {JOB}: the farm-connect step's `with:` must be exactly {:?}",
-        connect_inputs()
-    )
+    format!("job {JOB}: the farm-connect step's `with:` must be exactly {CONNECT_INPUTS:?}")
 }
 
 /// What a file whose `name:` is not [`NAME`] is refused with.
@@ -277,7 +275,7 @@ fn job_problems(job: &Node) -> Vec<String> {
     let connects = positions(steps, |s| {
         uses_of(s).is_some_and(|u| pin(u, FARM_CONNECT).is_some())
     });
-    let inputs = connect_inputs();
+    let inputs = BTreeMap::from(CONNECT_INPUTS);
     match &connects[..] {
         [only] if with_of(&steps[*only]).as_ref() == Some(&inputs) => {}
         [_] => problems.push(connect_problem()),

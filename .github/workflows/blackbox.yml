@@ -2,12 +2,13 @@
 # push to main. `//:blackbox` (the root BUCK) is a test suite: the contract tests of
 # hostkeeper-contract, the coordinator's wire (tests/coordinator_wire) and the daemon's heartbeat
 # (tests/daemon_heartbeat), each the real component through its external interface beside
-# stand-ins for the others; and the Mojo hello installed, updated and rolled back by the real
-# daemon as root in a VM of the farm (examples/hello/mojo/BUCK, `hello_vm`). The run fails when
-# one test fails. The VM test books its VM by the farm's words for it, the organisation's variable
-# FARM_VM_PROPERTIES, which farm-connect writes as `[komira_re] vm_properties`; while it is unset
-# the suite is incompatible and the run fails by its name, so no commit is released without the
-# VM test, but in farm-down mode (below).
+# stand-ins for the others; and, where the farm books VMs, the Mojo hello installed, updated and
+# rolled back by the real daemon as root in a VM of the farm (examples/hello/mojo/BUCK,
+# `hello_vm`). The run fails when one test fails. The VM test books its VM by the farm's words for
+# it, the organisation's variable FARM_VM_PROPERTIES, which the test step gives buck2 itself as
+# `-c buildrules_re.vm_properties=...` (farm-connect has no input for a VM). While the variable is
+# unset the value is empty, buildrules books no VM, and the root BUCK leaves the VM test out of
+# `//:blackbox`, so the run tests the contract suites alone and a release waits for those alone.
 #
 # release.yml releases a commit only once this workflow, ci and artifacts each have a successful
 # push run on main for it (`release plan` and `release locate`, REQUIRED_WORKFLOWS of
@@ -163,7 +164,6 @@ jobs:
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
-          vm-properties: ${{ vars.FARM_VM_PROPERTIES }}
       # `buck2 audit config` of the worker property set that .buckconfig hands to buildrules
       # (crates/xtask/src/farm.rs): it reads buck2's configuration and builds nothing.
       - name: buck2 has the farm's workers
@@ -177,7 +177,7 @@ jobs:
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
-          args: test //:blackbox
+          args: test //:blackbox -c buildrules_re.vm_properties=${{ vars.FARM_VM_PROPERTIES }}
       # The contract suites alone, executed on this runner: buildrules' local mode refuses a
       # remote-execution endpoint or worker set, so nothing runs remotely, and a VM is booked only on
       # the farm, so the VM test of the Mojo hello does not run in this mode (the summary says so).

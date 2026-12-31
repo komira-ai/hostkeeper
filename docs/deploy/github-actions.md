@@ -29,7 +29,7 @@ one credential is the OIDC token GitHub issues to the job.
 2. **Release.** When `ci` (the unit tests), `artifacts` (the build) and `blackbox` (the
    black-box suites on the build farm; while the repository variable `RELEASE_FARM_DOWN` is
    `true`, for a farm outage only, the contract suites alone on a hosted runner, without the Mojo
-   hello's VM test, see [Farm](../farm.md)) have passed for the commit, `release.yml` plans the
+   hello's VM test, which also stays out while the farm books no VM; see [Farm](../farm.md)) have passed for the commit, `release.yml` plans the
    release (`plan`), checks every file and attestation again
    (`verify`), and publishes the GitHub release `v<X.Y.Z>` (`publish`). Nothing is rebuilt. No
    release waits for `privileged`, which runs beside it: a red run of it opens an issue

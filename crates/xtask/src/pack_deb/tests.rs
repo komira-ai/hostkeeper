@@ -191,6 +191,39 @@ fn a_path_given_twice_or_an_empty_tree_is_refused() {
 }
 
 #[test]
+fn a_link_back_to_a_directory_above_it_is_refused_and_a_shared_directory_is_packed_twice() {
+    // Catches: a tree whose link leads back up (a library directory that links to its parent)
+    // walked for ever, and a guard that refuses every directory met twice, so that two ways to one
+    // directory, which is no cycle, would be refused too.
+    let d = scratch("pack-deb-cycle");
+    put(&d.join("t/a/x"), "x", 0o644);
+    symlink("..", d.join("t/a/up")).expect("a link");
+    assert_eq!(
+        refusal(&[], &[format!("/o={}", d.join("t").display())]),
+        format!(
+            "--tree {:?}: this link leads back to a directory above it",
+            d.join("t/a/up").display().to_string()
+        )
+    );
+    put(&d.join("s/shared/y"), "y", 0o644);
+    fs::create_dir_all(d.join("s/one")).expect("mkdir");
+    symlink("../shared", d.join("s/one/link")).expect("a link");
+    let out = d.join("shared.deb");
+    run(&flags(
+        out.clone(),
+        &[],
+        &[format!("/o={}", d.join("s").display())],
+    ))
+    .expect("packed");
+    let files: Vec<String> = data(&out)
+        .into_iter()
+        .filter(|(_, mode, _)| *mode == 0o644)
+        .map(|(path, _, _)| path)
+        .collect();
+    assert_eq!(files, ["o/one/link/y", "o/shared/y"]);
+}
+
+#[test]
 fn a_source_that_cannot_be_read_is_refused_naming_it() {
     // Catches: a missing build output packed as an empty file, or a directory given as a file.
     let d = scratch("pack-deb-unread");
