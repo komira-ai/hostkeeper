@@ -7,7 +7,7 @@
 # the state a refused call must leave as it was. A call that refuses is read back as the number of its refusal.
 #
 # Differences from the Rust: the enrollment is the `FakeEnrolled` (testing.mojo), whose hosts are enrolled by `enroll`; the
-# desired versions are seeded without a release (the CI set route is the Releases calls', a later step).
+# desired versions are seeded without a release.
 # =============================================================================
 
 from hostkeeper_proto.hostgroups import (

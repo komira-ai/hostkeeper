@@ -7,11 +7,10 @@
 #
 # The Rust tests run a coordinator: a rig of heartbeats answered through `heartbeat_native`, and read the `Order`s of the replies.
 # Here the call (`force`) runs on a fleet state, the two stores over a fake backend and the services, and what it writes is read
-# from the stores, under descriptive names; the Rust names are those of the rig tests deferred to the Core unit:
-# force_is_refused_for_the_agents_own_service, a_force_orders_every_target_in_one_reply_and_audits_it,
-# a_force_of_a_version_set_with_targets_is_ordered_the_entry_picked_for_each_host, a_forced_host_is_ordered_once_per_force,
-# a_force_survives_a_restart_of_the_coordinator, a_force_is_not_sent_again_after_the_hosts_report. Not ported, the order a host is
-# sent (orders.mojo's) and the restart of a coordinator (the store's reload, test_ops_store.mojo).
+# from the stores, under descriptive names. The same calls over a coordinator that answers heartbeats are test_force_rig.mojo (the
+# order each host is sent) and, in the groups package, test_force_world.mojo and test_force_targets_world.mojo (the refusals, the
+# marks and the audit lines). The order a host is sent is orders.mojo's, and the restart of a coordinator is the store's reload
+# (test_ops_store.mojo).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

@@ -37,7 +37,9 @@ module that defines it (`from hostkeeper_coordinator_groups.coordinator import C
   one change of the operations state an exclusion is, with its cap; `operate_as`: the JSON route's `exclude`, `include`,
   `set_labels` and `clear_halt`, and `OperateError`), `group_converge` (`convergence_in`, `release_verified_in`,
   `write_record_in`: a package's convergence in a group), `operator_force` (`force`: the operator's force of a package, over the
-  fleet or over the groups that list it). `testing_farm` and `testing_group_farm` are the worlds and the heartbeats the tests of
+  fleet or over the groups that list it), `group_rollouts` (`rollout_advance`, `rollout_pause`, `rollout_resume`: the operator's
+  calls on a plan, over the groups that list the package or, with none, the fleet package's calls on the rollout file;
+  `group_plan`). `testing_failed_hosts` holds the groups of hosts that fail an update the `failed_hosts` tests share. `testing_farm` and `testing_group_farm` are the worlds and the heartbeats the tests of
   these calls are written over.
 - The prerequisites of the hosts: `prerequisites` (`HostPrerequisites`, the file of the sets read from TOML, the report a host
   sends and the set it is sent, `hear_prerequisites`, `prerequisites_for`), `testing_prerequisites` (its test support).

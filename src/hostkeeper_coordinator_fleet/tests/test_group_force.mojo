@@ -7,7 +7,8 @@
 # test_force_targets.mojo's (it asserts `refusal_of_write`, which `force_in_groups` and `force` share).
 #
 # The other tests of those files run a coordinator whose host groups are held in its store and whose heartbeats are read through
-# the groups package (`reach`, `group_services`), which is a later step's. Here the call runs on a fleet state, the two stores
+# the groups package (`reach`, `group_services`), which the groups package's test_group_force_world.mojo and
+# test_group_force_marks.mojo run. Here the call runs on a fleet state, the two stores
 # over a fake backend and a `GroupReach` that answers for the groups `barn` and `farm` (testing_groups.mojo), and what it writes
 # is read from the stores, under descriptive names: the split of the targets over the groups, the force of every group as one
 # change, the refusal of one group that changes nothing for any, and the group a call names.

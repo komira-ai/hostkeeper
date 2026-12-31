@@ -3,12 +3,13 @@
 # =============================================================================
 #
 # Ported from group_local_halt_tests.rs as `test_<rust_name>`: a_clear_issues_one_past_the_generation_issued_and_the_one_held
-# (`past_held` on its own). Not ported, a rig's: a_clear_in_a_group_issues_past_a_hosts_own_halt (a group's farm, the
-# `operate` call and the decision's `why`; in the rig tests deferred to the Core unit).
+# (`past_held` on its own). Not ported here, a rig's: a_clear_in_a_group_issues_past_a_hosts_own_halt (a group's farm, the
+# `operate` call and the decision's `why`), which is the groups package's test_group_halt_scope.mojo.
 #
 # New behaviour tests of the helpers of crates/hostkeeper-coordinator/src/operate.rs that lift a halt (`clear_standing`,
-# `past_held`, `cleared`, `lifted_entry`), which the Rust crate tests through the operator call (operate_tests.rs,
-# halt_clear_tests.rs: the rig's `clear_halt`). Ported with the call itself, a later unit's: the calls of those files.
+# `past_held`, `cleared`, `lifted_entry`), which the Rust crate tests through the operator call (halt_race_tests.rs,
+# group_local_halt_tests.rs: the rig's `clear_halt`). The call itself is `clear_halt` of the groups package's operate.mojo
+# (test_operate.mojo, test_halt_race_clears.mojo).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

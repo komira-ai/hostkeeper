@@ -8,7 +8,7 @@
 # (they swap the store for a volatile one and break a file on disk; the Fake backend here has no file, and its failing reads are
 # asserted as `store_failed` below), `audit_list_returns_time_and_token_name` and its fellows of audit_list_tests.rs (the line
 # times come from an audit file the files backend writes), and the part of the group test that pauses rollouts and sets minimum
-# versions (the rollout calls are a later row's).
+# versions (the rollout calls are test_group_rollouts.mojo's, and the minimum version test_group_assign.mojo's).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

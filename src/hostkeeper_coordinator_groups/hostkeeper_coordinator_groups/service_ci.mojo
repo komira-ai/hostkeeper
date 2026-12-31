@@ -18,8 +18,8 @@
 # Differences from the Rust: the verifier is a parameter of `ci`, as the seams are of the calls that need them, so that the
 # coordinator type stays generic over its backend alone; the fleet's lock is taken with the seams the call is given and let go on
 # every path; the body is text, and the targets of a set are the dictionary of platform lists `releases.checked` takes. The
-# convergence CI reads (`convergence_verified`, `convergence`) reads over `convergence_in` of group_converge.rs, which is a later
-# step's, and is not ported here.
+# convergence CI reads (`convergence_verified`, `convergence`) reads over `convergence_in` of group_converge.rs, which is
+# group_converge.mojo's, and is not here.
 # =============================================================================
 
 from log import ArgStr, ArgU64, Field, info, warn

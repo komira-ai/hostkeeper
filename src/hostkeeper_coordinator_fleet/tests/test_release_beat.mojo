@@ -3,7 +3,8 @@
 # =============================================================================
 #
 # New behaviour tests of `is_release_failure_beat` of crates/hostkeeper-coordinator/src/reconcile.rs, which the Rust crate
-# tests through the reconcile's plan (reconcile_tests.rs, verdict_acks_tests.rs). The plan itself is a later step's.
+# tests through the reconcile's plan (rollback_tests.rs, verdict_acks_tests.rs). The plan itself is reconcile.mojo's
+# (test_rollback.mojo).
 # =============================================================================
 
 from std.testing import TestSuite, assert_false, assert_true

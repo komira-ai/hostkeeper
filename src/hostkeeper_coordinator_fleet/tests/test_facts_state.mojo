@@ -4,7 +4,7 @@
 #
 # New behaviour tests of `Reported`, `facts_asked` and `hear_facts` of crates/hostkeeper-coordinator/src/facts.rs. The Rust tests
 # of facts_tests.rs run a coordinator over an enrollment store (a move waits for the report, the facts a heartbeat's answer
-# carries); a later unit ports them with the coordinator's `Core`. The fleet state's part is asserted here: a host that announced
+# carries); they are the enrollment's (H10). The fleet state's part is asserted here: a host that announced
 # the feature and has not reported the generation is awaited, and a host that did not announce it is not.
 # =============================================================================
 

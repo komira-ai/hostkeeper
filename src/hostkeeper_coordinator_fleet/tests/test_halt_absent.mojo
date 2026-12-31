@@ -7,7 +7,7 @@
 # read off the answer. The rule at function level (`clear_if_absent`) is tested in test_halt.mojo.
 #
 # Differences from the Rust: the operator's halt is raised by `raise_by_operator` over the coordinator's ops store, as the
-# `halt` call of the operator does after the call's checks (a later step's); an ops store that cannot be written is the fake
+# `halt` call of the operator does after the call's checks (`halt` of the groups package's operator_calls.mojo); an ops store that cannot be written is the fake
 # backend told to refuse (`fail`) once the halt is in the store; the legacy service is the one of `definition_rig`.
 # =============================================================================
 

@@ -8,8 +8,8 @@
 # its suite (test_host.mojo).
 #
 # The Rust tests run a coordinator and read the `Order` of a reply (`Order::ForceRollback`, its stages, its holds and its
-# bake), which is the orders step's: force_rollback_tests.rs (every test of it) and the force_rollback cases of
-# force_tests.rs are deferred to the Core unit, with the typed order.
+# bake): test_force_rollback_rig.mojo ports every test of force_rollback_tests.rs over a coordinator answering heartbeats, and the
+# typed order is orders.mojo's (test_orders.mojo).
 # =============================================================================
 
 from std.testing import TestSuite, assert_false, assert_true

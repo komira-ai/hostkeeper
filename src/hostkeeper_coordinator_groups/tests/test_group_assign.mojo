@@ -7,10 +7,10 @@
 # `a_minimum_version_of_a_group_is_written_to_the_group_and_audited`,
 # `a_minimum_version_of_a_role_that_is_no_group_is_refused`, `a_package_only_a_group_lists_takes_a_minimum_version`,
 # `an_assignment_is_refused_where_groups_place_the_packages` and `services_list_names_the_groups_that_list_each_package`, and the
-# part of `a_change_that_cannot_be_written_is_refused_and_changes_nothing` that is the minimum version (its resume of a plan, force
-# and clear of halts are the calls of the rollouts, forces and halts). The pause, resume and advance of a plan, the hold of a group
-# (test_group_holds.mojo), `Hosts.List`/`Hosts.Get` (`hosts_name_their_group`) and `Audit.List`
-# (test_audit_list.mojo) are other tests of the same file, ported with their calls.
+# part of `a_change_that_cannot_be_written_is_refused_and_changes_nothing` that is the minimum version (its resume of a plan and
+# clear of halts are test_group_rollouts.mojo's). The pause, resume and advance of a plan are test_group_rollouts.mojo's and
+# test_group_advance.mojo's, the hold of a group test_group_holds.mojo's and `Audit.List` test_audit_list.mojo's; `Hosts.List` and
+# `Hosts.Get` (`hosts_name_their_group`) are the step that serves them (H11).
 # Differences: the groups are the ones a `World` puts in memory, each listing the coordinator's own package as the Rust farm's
 # do; a host of no group is an enrolled host of none.
 # =============================================================================

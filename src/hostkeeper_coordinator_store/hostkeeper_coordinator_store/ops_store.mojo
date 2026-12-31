@@ -30,7 +30,9 @@
 #   `with_write`, `with_append` and `files` are the files backend's (Decision D5). `read`, `change`, `try_change`,
 #   `decide_change(s)` and `decide_changes_with` are the open/land pair above. The marker is set by `with_marker`.
 # - The `interleave` hook of the tests replaces the state in memory with the rival's, once, at the start of the next change.
-# - The log lines go to komira `log`; the `alert = "halt"` field and `target` are fields of the line.
+# - The log lines go to komira `log`; the `alert = "halt"` field and `target` are fields of the line. No test can read a log line,
+#   so `unwritten_logged_at` answers the second the last failure was logged at (a field the Rust tests read in place); a landed
+#   commit resets it, as the Rust `commit_pending` resets the whole `Pending` but its marker.
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -637,6 +639,14 @@ struct OpsStore[B: Backend](Movable):
         """Whether a change is pending, or the marker is not yet removed."""
         return halt_unwritten(self._cell)
 
+    def unwritten_logged_at(self) -> Optional[UInt64]:
+        """The second a failure to commit what is pending was last logged at; none once a commit has landed (the Rust
+        `Pending.logged`, which the tests of the port read in place of the log line)."""
+        self._cell[].mutex.lock()
+        var logged = self._cell[].logged
+        self._cell[].mutex.unlock()
+        return logged
+
     def _flush(self) raises OpsError:
         """Commits what is pending, in an edit of its own; with nothing pending, removes the marker."""
         if not pending_changes(self._cell):
@@ -688,6 +698,7 @@ struct OpsStore[B: Backend](Movable):
             self._cell[].mutex.lock()
             self._cell[].base = Optional[OpsState]()
             self._cell[].lines = List[AuditLine]()
+            self._cell[].logged = Optional[UInt64]()
             self._cell[].mutex.unlock()
         unmark(self._cell, self._marker)
 

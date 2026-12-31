@@ -26,7 +26,7 @@
 # carries typed orders, no standing force of an operator orders the host and the pick finds an entry of the desired
 # version, the heal is answered with a `RepairForce`: the force of the desired version to the host with the generation the
 # clear issued and the order id `repair-<n>`, `n` the number of the `clear_halt` entry. The caller queues it (the
-# forces the coordinator orders by itself, a later unit's `auto_force`).
+# forces the coordinator orders by itself, `AutoQueue` of auto_queue.mojo).
 #
 # Differences from the Rust:
 # - `heal_halts` takes the pieces of the Rust `Beating` (the services and desired states of the basis, the host, its

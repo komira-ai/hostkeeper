@@ -12,15 +12,9 @@
 # last_good_waits_for_the_bake.
 #
 # Not ported here, the effects (the two writes of a rollback and what survives a restart), which run a coordinator on the
-# files of a directory: they are test_reconcile.mojo's, over a fake backend, under descriptive names, and the Rust names are
-# in the rig tests deferred to the Core unit: release_failures_past_the_threshold_roll_desired_back_and_mark_the_version_bad,
-# a_crash_between_the_two_writes_is_completed_by_the_next_beat,
-# a_restart_after_the_mark_and_before_the_desired_write_finishes_the_rollback,
-# a_marked_version_is_held_in_the_status_and_ordered_to_nobody, a_manual_service_stays_blocked_on_the_failed_version,
-# an_automatic_service_with_no_last_good_stays_blocked, a_standing_halt_stops_the_rollback,
-# last_good_and_bad_survive_a_restart, min_version_clears_last_good_on_the_coordinator,
-# a_last_good_that_cannot_be_written_is_not_recorded,
-# a_mark_that_cannot_be_written_stays_raised_and_the_rollback_waits, a_manual_service_records_nothing_and_creates_no_ops_file.
+# files of a directory: test_rollback_rig.mojo ports them over a coordinator answering heartbeats (the twelve tests by their Rust
+# names), and test_reconcile.mojo asserts the same effects on a fleet state and two stores over a fake backend, under descriptive
+# names.
 # The rollback_definition_tests.rs cases are decide's (test_services.mojo: test_rollback_is_manual_or_automatic,
 # test_the_rollback_threshold_is_read_and_bounded).
 # =============================================================================

@@ -11,9 +11,9 @@
 # `the_labels_of_a_host_are_sent_and_an_emptied_set_is_sent_empty` (an exclusion is an audited change with another action) and, for
 # `the_group_is_the_role_of_the_enrollment_record_and_an_approval_raises_the_generation` and
 # `an_unreadable_enrollment_record_gives_no_facts_for_that_beat`, the group the facts name (`approved_group`) for a host the
-# enrollment holds a group of, a role of, the placeholder role of, no record of, and one it cannot read. Not ported, for lack of the
-# operator's JSON route (operate.rs, a later part of this row) and the enrollment's approvals (step H10):
-# `a_set_labels_raises_its_host_and_a_refusal_or_an_exclusion_raises_nothing`, and the approvals of the group test.
+# enrollment holds a group of, a role of, the placeholder role of, no record of, and one it cannot read. Not ported here, for lack of
+# the enrollment's approvals (step H10): the approvals of the group test; `a_set_labels_raises_its_host_and_a_refusal_or_an_exclusion_raises_nothing`
+# is test_operate.mojo's.
 # Differences: the labels of a host are set by an audited change of the operations state (`World.set_labels`).
 # =============================================================================
 

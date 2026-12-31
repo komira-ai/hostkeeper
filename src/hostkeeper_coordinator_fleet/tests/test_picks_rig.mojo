@@ -6,8 +6,8 @@
 # and the proof that `target-v1` is acted on (`target_v1_is_acted_on`). The bounds of a list (a_list_is_read_only_within_its_bounds) are
 # hostkeeper_decide's, and picked_entries_compare_by_their_encoding is test_macos_resolve.mojo's.
 #
-# Not ported: the_gate_the_plan_and_a_force_follow_the_pick (its Mac, its two-installer force and its JSON route: the force of a Mac
-# is the groups package's `reach`, whose skipped reasons it asserts) and a_drift_is_kept_beside_the_list_and_a_bad_one_is_left_out
+# Not ported here: the_gate_the_plan_and_a_force_follow_the_pick (the groups package's test_picks_gate.mojo: its Mac, its force and its
+# JSON route) and a_drift_is_kept_beside_the_list_and_a_bad_one_is_left_out
 # (the drift is read by `Hosts.List` and `Hosts.Get`, H11).
 # =============================================================================
 

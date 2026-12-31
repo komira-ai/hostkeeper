@@ -5,7 +5,7 @@
 # The port of the fields of `Node` in crates/hostkeeper-coordinator/src/fleet.rs that no decision reads (`sent_unix`,
 # `cert_not_after_unix`, `last_renew_error`, `trusted_root`, `skewed_beats`), with `note_node`'s count of the heartbeats whose
 # time was further than the skew bound from the coordinator's wall clock, and of `TrustedRootSaid` of trusted_root.rs.
-# `Hosts.Get` and `Hosts.List` (a later step) answer them.
+# `Hosts.Get` and `Hosts.List` (H11) answer them.
 #
 # Differences from the Rust: the pure `Node` of hostkeeper_decide has none of these fields, so they are kept here, one `HostCert`
 # per host, in the fleet state; the count is kept by `FleetState.note_cert`, called where the Rust calls `note_node`.

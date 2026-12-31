@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # New behaviour tests of crates/hostkeeper-coordinator/src/acks.rs (`stale_acks`, `drop_ack`, `release_ack`), which the Rust
-# crate tests through the coordinator's rig (marks_tests.rs, ack_tests.rs): an ack stands while the host makes the report
+# crate tests through the coordinator's rig (rollback_override_tests.rs): an ack stands while the host makes the report
 # it is for, and while the report is set aside; it is dropped when the host reports another or is next ordered the service,
 # in the file before memory. `an_ack_stands_while_its_report_is_set_aside` of fleet_retry_tests.rs is test_retries.mojo's.
 # =============================================================================

@@ -16,8 +16,7 @@
 #
 # `Assign` and `Unassign` are refused `placed_by_host_group` in assign.mojo, before anything is read.
 #
-# Also here, `packages_with_repositories` of service_repository.rs, which the list reads (the rest of that file is a later
-# step's) and `repository_of_state`, `OpsState.repository_of` of ops_marks.
+# Also here, `packages_with_repositories` of service_repository.rs, which the list reads (the rest of that file is service_repository.mojo's) and `repository_of_state`, `OpsState.repository_of` of ops_marks.
 # =============================================================================
 
 from hostkeeper_coordinator_store.audit import AuditBy, AuditEntry

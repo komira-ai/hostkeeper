@@ -16,7 +16,7 @@
 # Differences from the Rust:
 # - `Order` is one struct whose `kind` says which of the eight orders it is, with the fields of them all (those a kind does
 #   not use are empty); `to_proto` makes the `Order` message of the generated package. The `Maintain` order holds the
-#   generated `Maintain` message itself, where the Rust has its own struct of it (the maintenance orders are a later step's);
+#   generated `Maintain` message itself, where the Rust has its own struct of it (the maintenance orders are H12's);
 # - `PickedTarget` is the generated `Target`, read from the JSON text the pick's entry kept (`target_of`), where the Rust
 #   shares an `Arc` of it;
 # - the services and the ops state are arguments: `next` takes the fleet state, the ops state, the services and the names of

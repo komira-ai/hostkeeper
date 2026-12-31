@@ -4,8 +4,8 @@
 #
 # The port of `counts` and `Coordinator::hear_installers` of crates/hostkeeper-coordinator/src/picks.rs. The pick itself
 # (`pick`, `skip`, `unpicked`, `picked`, `order_of`) and the state it reads (`Picks`, `Heard`) are hostkeeper_decide's
-# (picks.mojo, picks_state.mojo); `show` of the same file (the host as `Hosts.List` and `Hosts.Get` make it) is a later
-# step's, with the gRPC report.
+# (picks.mojo, picks_state.mojo); `show` of the same file (the host as `Hosts.List` and `Hosts.Get` make it) is H11's,
+# with the gRPC report.
 #
 # Differences from the Rust: `hear_installers` answers whether the list broke a rule (the caller then notes the dropped
 # fact, which counts and logs it), where the Rust calls `note_extras_dropped` itself; the drift each service reported is

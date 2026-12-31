@@ -7,8 +7,9 @@
 # a_resolved_entry_passes_the_daemons_artifact_checks, only_a_repository_with_a_macos_format_is_a_source and
 # a_release_is_resolved_entry_by_entry_and_an_explicit_one_is_left_alone.
 #
-# Not ported: a_mac_is_picked_the_resolved_entry_only_if_its_daemon_reads_the_coordinator, which runs a coordinator rig with
-# heartbeats; the resolved entry the pick reads is asserted in test_picks_release.mojo.
+# Not ported here: a_mac_is_picked_the_resolved_entry_only_if_its_daemon_reads_the_coordinator, which runs a coordinator over a
+# registry with heartbeats (the groups package's test_macos_pick.mojo); the resolved entry the pick reads is asserted in
+# test_picks_release.mojo.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

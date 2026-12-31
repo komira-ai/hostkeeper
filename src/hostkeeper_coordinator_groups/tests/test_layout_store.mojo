@@ -6,7 +6,7 @@
 # fake backend, with an edit of each kind the store sees (a row added, a name put, a row removed). The closure of the Rust
 # `change` is a `LayoutEdit` struct here (see layout_store.mojo).
 #
-# Not ported: `a_store_over_a_file_survives_a_restart_and_refuses_a_bad_file` (the files backend, a later step). Two cases have
+# Not ported: `a_store_over_a_file_survives_a_restart_and_refuses_a_bad_file` (the files backend, Decision D5). Two cases have
 # no Rust counterpart: a store that hears of a commit of unknown outcome that landed (`take_landed`), and `refresh`, which the
 # Rust `LayoutStore` has as `pub(crate)` and tests through the coordinator.
 # =============================================================================

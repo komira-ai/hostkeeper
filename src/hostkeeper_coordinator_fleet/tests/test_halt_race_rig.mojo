@@ -13,8 +13,8 @@
 #     lock held (heartbeat.mojo `reply_to`), which test_heartbeat.mojo's tests of the decision exercise.
 #   - a_clear_clears_the_halt_standing_when_it_is_written_not_one_read_before and
 #     a_clear_that_finds_the_halt_cleared_under_it_is_refused_and_counts_nothing: the race is inside the operator's `clear_halt` call
-#     (operate.rs), which is a later step's; `clear_halt_as_operator` of testing_calls makes the change the call does, for the
-#     tests that need a clear to have happened.
+#     (operate.rs), which is the groups package's operate.mojo; its test_halt_race_clears.mojo ports both. `clear_halt_as_operator`
+#     of testing_calls makes the change the call does, for the tests here that need a clear to have happened.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

@@ -3,12 +3,12 @@
 # =============================================================================
 #
 # The port of crates/hostkeeper-coordinator/src/host_cert_state_tests.rs, at the state the coordinator keeps: the Rust tests read
-# it through `Hosts.Get` and `Hosts.List`, which are the listener's (a later step's), so each test here reads the host's
+# it through `Hosts.Get` and `Hosts.List`, which are the listener's (H11), so each test here reads the host's
 # `HostCert` from the fleet's state after the heartbeats.
 #
 #   - get_and_list_answer_the_certificate_of_the_last_heartbeat: a_cert_end_and_a_renewal_error_are_kept_per_host_from_the_last_beat.
 #   - a_heartbeat_counts_as_skewed_only_past_the_bound_either_way: the same name.
-#   - not ported: the call that answers them (`get_host`, `list_hosts`, the later step's) and the `--clock-skew-secs` flag's test
+#   - not ported: the call that answers them (`get_host`, `list_hosts`, H11's) and the `--clock-skew-secs` flag's test
 #     (a flag of the listener's binary); the bound is given to the coordinator by `Core.with_skew_after` here.
 # New: a_bound_given_to_the_coordinator_is_the_one_the_count_uses, the trusted root's words (`attention`).
 # =============================================================================

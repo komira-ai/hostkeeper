@@ -5,15 +5,15 @@
 # The port of the `Coordinator` of crates/hostkeeper-coordinator/src/service.rs that the heartbeat path and the calls built on
 # it use: its fields (the fleet behind its lock, the operations store, the desired-state store and the verdicts, the services,
 # the legacy service, the certificate prefixes, the waits, what each host runs, the features, the clock), its builders
-# (`with_services`, `with_legacy_service`, `with_prefixes`, `with_features`), `offering`, `note_extras_dropped`,
-# `note_services_dropped`, and the calls of service_store.rs (`refresh_marks`, `keep_releases`, `tend_store`), of group_scope.rs
+# (`with_services`, `with_legacy_service`, `with_prefixes`, `with_features`, `with_live_rollouts`, `with_quiet`), `offering`,
+# `note_extras_dropped`, `note_services_dropped`, and the calls of service_store.rs (`refresh_marks`, `keep_releases`, `tend_store`), of group_scope.rs
 # (`desired_in`, `desired_for`) and of service.rs that act on the fleet (`held_halt`, `set_aside_halted`, `reconcile_services`).
 #
 # The fleet's lock is a spin lock that is not re-entrant; every call that takes it releases it on every path. The Rust `Fleet`
 # behind the lock is a `FleetState`. The lock order is the fleet's, then the ops store's, as in the Rust.
 #
-# Not here, each a later step's: the CI verifier and the calls made for a CI token, the operator tokens and the status (H11),
-# accounts, layout, SSH signing, enrollment and the other state of the Rust `Coordinator` that no call of the heartbeat path
+# Not here: the CI verifier and the calls made for a CI token (the groups package's service_ci.mojo), the operator tokens and the
+# status (H11), accounts, layout, SSH signing, enrollment and the other state of the Rust `Coordinator` that no call of the heartbeat path
 # reads. What a heartbeat asks of enrollment, of the placement by host group, of the move into a group and of the maintenance
 # turns is a `Seams` the heartbeat is given (seams.mojo).
 #
@@ -189,6 +189,26 @@ struct Core[B: Backend](Movable):
         coordinator's, instead of the default."""
         self._cell[].mutex.lock()
         self._cell[].state.skew_after = secs
+        self._cell[].mutex.unlock()
+        return self^
+
+    def with_live_rollouts(var self, n: Int) -> Self:
+        """The same coordinator letting `n` services have a live rollout at once (`--live-rollouts`; 1 by default): a service
+        whose rollout is not live is told `rollout_elsewhere` while `n` others are."""
+        self.set_live_rollouts(n)
+        return self^
+
+    def set_live_rollouts(self, n: Int):
+        """Lets `n` services have a live rollout at once from now on (`with_live_rollouts`, for a coordinator already built)."""
+        self._cell[].mutex.lock()
+        self._cell[].state.fleet.set_live_rollouts(n)
+        self._cell[].mutex.unlock()
+
+    def with_quiet(var self, quiet: Int) -> Self:
+        """The same coordinator ordering nothing for `quiet` seconds after its start instead of the default
+        (`--quiet-secs`, whose floor the configuration checks)."""
+        self._cell[].mutex.lock()
+        self._cell[].state.fleet.set_quiet(quiet)
         self._cell[].mutex.unlock()
         return self^
 

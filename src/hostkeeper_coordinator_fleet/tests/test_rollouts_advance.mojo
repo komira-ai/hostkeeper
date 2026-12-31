@@ -4,9 +4,10 @@
 #
 # New behaviour tests of `advance`, `kept` and `entered` of crates/hostkeeper-coordinator/src/rollouts.rs (the position's own
 # type, `View` and `reach` are hostkeeper_decide's and the store's). The Rust crate tests `advance` through the coordinator's
-# rig (rollouts_tests.rs, stages_tests.rs: heartbeats answered through `heartbeat_native`); these tests run it on a fleet
-# state and an ops store over a fake backend, and read the position kept and the audit directly. The Rust names are in
-# the rig tests deferred to the Core unit.
+# rig (rollouts_state_tests.rs, stages_tests.rs, rollouts_restart_tests.rs: heartbeats answered through `heartbeat_native`); these
+# tests run it on a fleet state and an ops store over a fake backend, and read the position kept and the audit directly. The
+# calls an operator makes on a plan are test_rollouts_calls.mojo's, test_rollouts_refusals.mojo's, test_rollouts_not_waiting.mojo's
+# and test_rollouts_unwritten.mojo's, and the position as the files backend (D5) keeps it is not ported.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

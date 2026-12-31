@@ -15,7 +15,7 @@
 # aside is heard, which the next order numbers past. `release_if_final` also forgets what the state keeps of the host, and
 # drops its orders in the rows of a shared store.
 #
-# Not here, each a later step's: the remote-login-probe and full-disk-access reports (the generations of the facts are `facts`, kept in
+# Not here: the remote-login-probe and full-disk-access reports (the generations of the facts are `facts`, kept in
 # facts_state.mojo). What a node says of its certificate and clock, and the count of its skewed beats, are `certs`
 # (host_cert.mojo): `note_node` here is the pure fleet's, whose `Node` has no `sent_unix`, and `note_cert` is the rest of the
 # Rust `note_node`.

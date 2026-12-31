@@ -2,20 +2,21 @@
 # test_halt.mojo -- the raising, the clear, the lift and the scope of a halt.
 # =============================================================================
 #
-# The port of the behaviour crates/hostkeeper-coordinator/src/halt_tests.rs-family files assert of crates/.../halt.rs: the
-# Rust tests run a coordinator (a rig of heartbeats answered through `heartbeat_native`), so each test here is the Rust test
-# of the same behaviour less its replies: `note` is what the coordinator does to a heartbeat before it decides, and the state
-# of the ops store, the audit and the fake backend are read directly.
+# The port of the behaviour the Rust halt tests (state_safety_halt_tests.rs, halt_race_tests.rs, halt_absent_tests.rs and
+# group_local_halt_tests.rs) assert of crates/.../halt.rs: the Rust tests run a coordinator (a rig of heartbeats answered through
+# `heartbeat_native`), so each test here is the Rust test of the same behaviour less its replies: `note` is what the coordinator
+# does to a heartbeat before it decides, and the state of the ops store, the audit and the fake backend are read directly.
 #
-#   - ported as `test_<rust_name>`: the_origin_of_a_halt_is_its_reason (halt_tests.rs).
-#   - ported as a state-level test of the same behaviour, under a descriptive name (the Rust name is in
-#     the rig tests deferred to the Core unit, for the rig's version): halt_race_tests.rs (a clear that got there first, a halt
-#     another host raised first, a halt raised while the state was replaced), halt_absent_tests.rs (a host that reports the
-#     service absent clears the halt it raised, and no other), state_safety_halt_tests.rs (a halt that could not be written
-#     stands in memory; the end of an acknowledgement that could not be written holds the host), group_local_halt_tests.rs
-#     (the halts of two groups are two).
-#   - not ported, the replies of the decision (decide's tests hold them) and the operator calls (a later unit's): the
-#     `ServiceReply` and `Hosts.Get` assertions of those files.
+#   - ported as `test_<rust_name>`: the_origin_of_a_halt_is_its_reason (state_safety_halt_tests.rs).
+#   - ported as a state-level test of the same behaviour, under a descriptive name: halt_race_tests.rs (a clear that got there
+#     first, a halt another host raised first, a halt raised while the state was replaced), halt_absent_tests.rs (a host that
+#     reports the service absent clears the halt it raised, and no other), state_safety_halt_tests.rs (a halt that could not be
+#     written stands in memory; the end of an acknowledgement that could not be written holds the host),
+#     group_local_halt_tests.rs (the halts of two groups are two). The rig versions are test_halt_race_rig.mojo's,
+#     test_halt_absent.mojo's and, for the operator's clear, the groups package's test_halt_race_clears.mojo and
+#     test_group_halt_scope.mojo.
+#   - not ported, the replies of the decision (decide's tests hold them): the `ServiceReply` and `Hosts.Get` assertions of those
+#     files; the operator calls are the groups package's (operator_calls.mojo, operate.mojo).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
