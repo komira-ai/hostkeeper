@@ -21,8 +21,8 @@
 # Differences from the Rust: (1) sessions and failed logins are in memory (decision 3): the world's users are held by an
 # `AccountStore` over the rig's fake, and every time is a unix second read from `Api.unix_now()`. (2) The Mojo `Api` always holds a
 # sign-in, so `a_coordinator_without_a_sign_in_reads_no_cookie` proves the nearest thing: a cookie that no sign-in ever issued, on a
-# coordinator with no user, is refused as no credential. (3) No method is session-only in this build (the list is empty, gateway.md
-# 2.2), so the session-only test proves what is observable of it: the one rule of a method taking both a bearer and a session.
+# coordinator with no user, is refused as no credential. (3) No method is session-only in this build (the list is empty, as
+# in the Rust), so the session-only test proves what is observable of it: the one rule of a method taking both a bearer and a session.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

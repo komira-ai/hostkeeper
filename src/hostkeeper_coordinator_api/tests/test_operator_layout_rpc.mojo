@@ -12,7 +12,7 @@
 # Ports (over the adapter): `the_calls_build_the_layout_and_each_write_is_audited` and the sled and device builds of
 # operator_layout_tests.rs and operator_layout_sled_tests.rs as the one build below; `a_refused_write_changes_nothing_and_leaves_no_
 # audit_line` and `the_sixty_fifth_row_is_refused_as_capacity` as the status table; the `Layout` rows of `every_operator_method_
-# admits_exactly_its_credential` (credentials.rs; its gRPC half is G7's `test_operator_credentials`) as the caller test.
+# admits_exactly_its_credential` (credentials.rs; its gRPC half is `test_operator_credentials`) as the caller test.
 #
 # Differences from the Rust: there is no Rust test file for the `Layout` adapter (the gateway half is test_operator_wires'); the
 # tests of the status of each refusal, of the bytes that are no message and of a method `Layout` lacks are new.

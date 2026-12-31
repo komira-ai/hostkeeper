@@ -22,7 +22,7 @@
 #     after `Bearer` stands for the malformed value in `an_authorization_header_that_is_not_a_bearer_is_no_token`.
 #   - sessions.rs:a_coordinator_without_a_sign_in_reads_no_cookie: every `Api` holds sessions, so there is no coordinator without a
 #     sign-in; `a_cookie_with_no_session_open_is_no_credential` asserts that a cookie that names no session is no credential.
-# Not here, the gateway wire (G10's `test_gateway_sessions`): the HTTP answers (401 and 403 bodies) of the session tests of sessions.rs;
+# Not here, the gateway wire (`test_gateway_sessions`): the HTTP answers (401 and 403 bodies) of the session tests of sessions.rs;
 # the credential matrix over every method is `test_operator_credentials`.
 # =============================================================================
 

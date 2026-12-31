@@ -1,6 +1,6 @@
 # =============================================================================
 # test_agent_wires.mojo -- what a gRPC heartbeat says of its host reaches the operator: the heartbeat through `agent_call`, then
-# `Hosts.Get` and `Hosts.List` (through G11's `hosts_call`, as the operator's table calls it) show it, and the answers of a heartbeat
+# `Hosts.Get` and `Hosts.List` (through `hosts_call`, as the operator's table calls it) show it, and the answers of a heartbeat
 # that carry the operator keys and the facts it reports.
 # =============================================================================
 #

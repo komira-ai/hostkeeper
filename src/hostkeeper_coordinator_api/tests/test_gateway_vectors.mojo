@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # What this file proves: a POST of `/<package>.<Service>/<Method>` on the private surface is the operator
-# service's call and answers the exact bytes of gateway.md 5.1 (status, `content-type`, body); nothing but a POST of a unary
+# service's call and answers the exact bytes of docs/gateway.md (status, `content-type`, body); nothing but a POST of a unary
 # method is a gateway path; no answer carries a CORS header; the caller is judged before the body is read; the body limit is
 # exactly 4096 bytes; every refusal is `{"code":"<NAME>","reason":"<token>"}`.
 #

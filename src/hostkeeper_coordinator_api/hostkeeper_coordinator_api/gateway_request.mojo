@@ -20,7 +20,7 @@
 #                                 lacks (nested ones too), sets two arms of a oneof, or has a value of the wrong type is INVALID_ARGUMENT
 #                                 `invalid_request`, and nothing is said of why.
 #
-# What differs from the Rust (gateway.md 3.1): komira refuses a document that states one field in both spellings (`nodeId` and `node_id`)
+# What differs from the Rust: komira refuses a document that states one field in both spellings (`nodeId` and `node_id`)
 # where prost-reflect takes the last, and a document nested deeper than 128 levels is refused by the parser before the message is read; both
 # answer `invalid_request` for any client that writes canonical JSON. There is no descriptor pool: the decoding is one typed
 # `decode_json[Request]` for each method, in the order of the table of gateway_methods.

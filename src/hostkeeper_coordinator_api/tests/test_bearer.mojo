@@ -4,7 +4,7 @@
 #
 # Ports `Coordinator::operator` (operator_accounts.rs:174) through the tests that reach it in
 # operator_accounts_tokens_tests.rs (`a_stored_token_acts_as_its_owner_until_it_is_revoked`: the bearer half) and operator_accounts_owner_tests.rs
-# (`a_token_ends_at_once_when_its_owner_is_disabled_or_deleted`: the bearer half), and the cases of tokens.md 1.8: a disabled or missing owner, a
+# (`a_token_ends_at_once_when_its_owner_is_disabled_or_deleted`: the bearer half), and these cases: a disabled or missing owner, a
 # non-name, an empty or absent bearer and CI's token all give `Unauthorized`. The calls that make and revoke the tokens are in test_operator_api_tokens.mojo;
 # here the accounts are seeded with the builders so that the bearer is the only thing under test. CI's token check (`admit_via`) is not here.
 # `caller_of_bearer` is the Rust `Coordinator::caller` without CI: an operator, else anonymous.

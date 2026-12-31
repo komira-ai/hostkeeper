@@ -2,7 +2,7 @@
 # test_tokens.mojo -- the operator's tokens file: its rules, the secret-file rule, reload, and how a bearer is resolved.
 # =============================================================================
 #
-# Proves that `OperatorTokens` (tokens.mojo) keeps what crates/hostkeeper-coordinator/src/tokens_tests.rs pins, tokens.md section 1.9.
+# Proves that `OperatorTokens` (tokens.mojo) keeps what crates/hostkeeper-coordinator/src/tokens_tests.rs pins.
 #
 # Ports, under their Rust names: `the_tokens_file_names_each_token_and_holds_only_hashes`,
 # `a_tokens_file_that_breaks_a_rule_is_refused_naming_the_flag`, `a_tokens_file_is_read_under_the_rule_of_a_secret_file`,

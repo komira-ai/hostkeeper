@@ -10,8 +10,8 @@
 # Ports (crates/hostkeeper-coordinator/src/grpc/tests/):
 #   adapters.rs: services_hold_unhold_and_list_answer_their_marks_and_their_refusals,
 #                services_assign_unassign_and_set_min_version_answer_their_entries_and_refusals,
-#                services_and_audit_refuse_a_caller_that_is_not_the_operator (the Services part; Audit's is G8's `test_operator_audit`).
-#   services_put.rs: put_and_remove_are_answered_and_refused_alike_over_both_wires (the gRPC wire; the gateway agrees in G10's
+#                services_and_audit_refuse_a_caller_that_is_not_the_operator (the Services part; Audit's is `test_operator_audit`).
+#   services_put.rs: put_and_remove_are_answered_and_refused_alike_over_both_wires (the gRPC wire; the gateway agrees in
 #                `test_operator_wires`).
 #   services_repository.rs: set_repository_is_answered_and_refused_alike_over_both_wires (the same).
 # Differences: the Rust compares the ops file bytes of two worlds; here each state is read from the audit (what was written) and from

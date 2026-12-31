@@ -3,7 +3,7 @@
 # and the table that says so equals the `rpc` lines of the protos.
 # =============================================================================
 #
-# The port of crates/hostkeeper-coordinator/src/grpc/tests/gateway.rs, test by test (the numbers are those of gateway.md 5.1):
+# The port of crates/hostkeeper-coordinator/src/grpc/tests/gateway.rs, test by test (numbered in the order of gateway.rs):
 #
 #   10 gateway_pool_decodes_the_embedded_descriptors_only   -> test_gateway_pool_decodes_the_embedded_descriptors_only
 #   11 gateway_finds_only_unary_methods_of_its_package      -> test_gateway_finds_only_unary_methods_of_its_package

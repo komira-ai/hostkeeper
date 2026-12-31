@@ -3,7 +3,7 @@
 # them, and the framing of a gRPC message that carries an answer between the typed handlers and the gateway.
 # =============================================================================
 #
-# The port of crates/hostkeeper-coordinator/src/grpc/tests/gateway.rs, test by test (the numbers are those of gateway.md 5.1):
+# The port of crates/hostkeeper-coordinator/src/grpc/tests/gateway.rs, test by test (numbered in the order of gateway.rs):
 #
 #   3  gateway_error_body_maps_every_grpc_code (the 17 rows, the quoted reason)
 #         -> test_gateway_error_body_maps_every_grpc_code

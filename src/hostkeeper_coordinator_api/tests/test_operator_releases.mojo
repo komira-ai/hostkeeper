@@ -28,11 +28,11 @@
 #                 a_gateway_wait_is_held_past_one_patience_and_answered -> the same function serves the gateway (test_operator_wires asserts it),
 #                 a_wait_whose_request_never_arrives_is_cut_at_one_patience -> a_wait_whose_message_is_cut_short_is_refused_and_holds_nothing,
 #                 the_17th_wait_held_at_once_is_too_many_waits -> the_17th_wait_is_too_many_waits_and_no_wait_is_held (the cap is H9's test_wait).
-#   group_releases.rs: converge_wait_and_get_release_name_their_group_over_both_wires (the gRPC half: the gateway half is G10's).
+#   group_releases.rs: converge_wait_and_get_release_name_their_group_over_both_wires (the gRPC half: the gateway half is test_operator_wires').
 # Differences stated once: a heartbeat cannot land between the two reads of one call (the parker cannot reach the `Api` its call holds),
 # so each "ends at the heartbeat" test asserts the call that keeps waiting (the parker's script) and then the call that ends once the
 # heartbeat has been heard; a wait ended by a hook's halt is a wait ended by an operator's `Halt` (the state is the same).
-# Not here: what_a_wait_waits_on_is_read_from_the_pairs_it_reads (the `not_yet` function is G11's, test_not_yet), the SetDesired
+# Not here: what_a_wait_waits_on_is_read_from_the_pairs_it_reads (the `not_yet` function is test_not_yet's), the SetDesired
 # tests of operator.rs and adapters.rs (G8), the Status ones (G11), Hosts (G11).
 # =============================================================================
 

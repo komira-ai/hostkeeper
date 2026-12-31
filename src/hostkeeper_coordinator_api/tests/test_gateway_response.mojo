@@ -2,7 +2,7 @@
 # test_gateway_response.mojo -- the response half of the gateway: a response message as the canonical proto3 JSON a client reads.
 # =============================================================================
 #
-# The port of the response half of crates/hostkeeper-coordinator/src/grpc/tests/gateway.rs, test by test (gateway.md 5.1):
+# The port of the response half of crates/hostkeeper-coordinator/src/grpc/tests/gateway.rs, test by test (numbered in the order of gateway.rs):
 #
 #   13 gateway_converts_between_json_and_messages, the `to_json` half -> test_gateway_converts_between_json_and_messages
 #

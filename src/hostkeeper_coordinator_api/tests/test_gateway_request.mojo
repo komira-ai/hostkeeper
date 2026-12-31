@@ -5,7 +5,7 @@
 #
 # The port of the request-side tests of crates/hostkeeper-coordinator/src/grpc/tests, test by test:
 #
-#   gateway.rs (gateway.md 5.1 test 8) gateway_body_is_bounded                          -> test_gateway_body_is_bounded
+#   gateway.rs (test 8)              gateway_body_is_bounded                          -> test_gateway_body_is_bounded
 #   gateway.rs (test 13) gateway_converts_between_json_and_messages, the request half   -> test_gateway_converts_between_json_and_messages
 #   gateway.rs (test 7) gateway_refuses_bad_json_and_unknown_fields                     -> test_gateway_refuses_bad_json_and_unknown_fields
 #   targets.rs the_null_step_passes_every_body_it_has_nothing_to_drop_from_unchanged    -> test_the_null_step_passes_every_body_it_has_nothing_to_drop_from_unchanged
@@ -18,11 +18,11 @@
 #   pipeline's (`test_gateway_vectors`, G10 asserts the end-to-end 4096/4097 rows). Here the limit each method reads is asserted by
 #   `operator_limit`, the number the pipeline compares the body with, for every method of the table.
 # - Rust test 7 asserts a refused body leaves the state files unchanged; `request_message` has no state, so what is asserted is that each
-#   body is refused as INVALID_ARGUMENT `invalid_request` and nothing else (the unchanged state is G10's).
+#   body is refused as INVALID_ARGUMENT `invalid_request` and nothing else (the unchanged state is test_gateway_vectors').
 # - Rust `to_message` returns a prost `DynamicMessage`; `request_message` returns the encoded protobuf bytes, decoded here with
 #   `decode_proto` into the method's request type.
 #
-# Differences of komira's strict JSON decoder from prost-reflect (gateway.md 3.1), pinned here and not hidden: a document that states
+# Differences of komira's strict JSON decoder from prost-reflect, pinned here and not hidden: a document that states
 # one field in both spellings (`nodeId` and `node_id`) is refused (Rust takes the last); both are 400 `invalid_request` for a real client.
 #
 # New tests: the body each method reads for every method of the table, the spellings and the null of a field, enum names and numbers,

@@ -15,7 +15,7 @@
 #   host_group_requests.rs: `an_audit_filter_by_host_group_lists_no_entry` (its gRPC half; the gateway half is test_operator_wires).
 #
 # Differences from the Rust: the Rust tests call a tonic service with the admission the router found; here the adapter takes the
-# `Caller` the router (G7's `operator_admit`) made of it. The audit is the fake store's, not a file, so the Rust file-and-line
+# `Caller` the router (`operator_admit`) made of it. The audit is the fake store's, not a file, so the Rust file-and-line
 # time of an entry is the store's `at_unix` of the wall clock the rig drives.
 # =============================================================================
 
