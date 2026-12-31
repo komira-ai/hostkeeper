@@ -62,7 +62,7 @@
 # toolchains/mojo_pins.bzl and mopm_pins.bzl from komira's tools/build/cells/toolchains/ at the new commit.
 [external_cell_komira]
   git_origin = https://github.com/komira-ai/komira.git
-  commit_hash = c1ee3c51ce8e0ecb1563248725fe7d8d339be39b
+  commit_hash = f415f1fc61ccd6f848eafe1a70b0aa4435f709bd
 
 # The farm's linux x86_64 worker property set, for buildrules, which reads it from this (the root)
 # cell. In CI, komira's farm-connect action (.github/workflows/farm.yml) writes it under
