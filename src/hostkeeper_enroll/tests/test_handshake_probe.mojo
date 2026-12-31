@@ -157,7 +157,7 @@ def test_a_peer_that_does_not_speak_tls_fails_the_probe() raises:
 # Catches a probe that offers TLS 1.3 alone.
 def test_a_coordinator_that_speaks_only_tls_1_2_is_read() raises:
     var pki = ArcPointer[TestPki](TestPki())
-    var read = _read_from(pki[].server_chain_identity(_localhost()), pki, "20170210")
+    var read = _read_from(pki[].server_chain_identity(_localhost()), pki, "default")
     assert_true(_same(read[0], pki[].ca_der()))
     assert_true(read[1])
     assert_equal(read[2], 0)

@@ -10,11 +10,11 @@ The port of the Rust crate `hostkeeper-enroll`, module by module. Every module i
 - `renewal`: what the loop last said of the certificate, for the heartbeat. `enroller_types`, `enroller`: the settings,
   the ports, the outcome of a step, the error, and the `Enroller` with its loop.
 - `convert`, `probe`, `grpc`: the gRPC client of enrollment (`GrpcEnroll`) over komira's `grpc`, and where it gets the
-  coordinator's CA (`CaProbe`).
+  coordinator's CA (`CaProbe`): in production `handshake_client`, whose `HandshakeProbe` reads it from the coordinator's
+  TLS handshake, as the Rust probe does.
 - `fakes`, `fakes_coordinator`: what the tests of the enroller stand on, a world of one test with an in-memory coordinator.
 
-Not ported: the Rust probe's handshake (komira's TLS client gives no peer certificate chain; `StoreProbe` stands in, see
-`probe`), the dial of the heartbeat's `SecureDial` (the endpoint is dialed by komira's own connector), IPv6 endpoints
+Not ported: the dial of the heartbeat's `SecureDial` (the endpoint is dialed by komira's own connector), IPv6 endpoints
 (komira resolves IPv4 only at the pin), the Tokio runtime and `GrpcError::Runtime`, and the error `describe` of causes
 (a Mojo error is its text, which already holds its cause).
 """

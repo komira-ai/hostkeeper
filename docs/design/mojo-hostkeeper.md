@@ -826,10 +826,15 @@ the operator keys, SSH, the prerequisites, maintenance and the host's health) an
 Remote Login probe and Full Disk Access, whose sources are later steps; nor the executor's thread (`Dispatch` is a
 trait, step H20 wires it). `src/hostkeeper_enroll` ports `crates/hostkeeper-enroll`: the store, the key and its
 request, the signed poll, renewal, the checks of an issued certificate, the host's claims and the Mac's managed
-preferences, and the gRPC client. komira's TLS client gives no peer certificate chain at the pin, so the Rust probe
-(the CA the coordinator presents, checked against the pin) is not ported: the client trusts the certificate of the
-store's `ca.pem` whose SHA-256 is the pin, so a host enrolled by the Rust daemon renews and beats with the Mojo one, and
-a host with no store cannot enroll with it until komira's client gives the chain. komira's TLS client does not check a
+preferences, and the gRPC client. The probe is the Rust probe, over komira's `UnverifiedChainProbe` and
+`server_cert_chain` (komira-ai/komira#3021, which the pin reached after this step): a TLS handshake that checks nothing
+and sends no application data reads the chain the coordinator presents, and its last certificate is the CA. A CA whose
+SHA-256 is not the pin is returned for the enroller to refuse, and nothing is sent; one whose SHA-256 is the pin is
+taken once a second handshake, which trusts it alone and checks the coordinator's certificate for its name, completed,
+and is then the only root of every call. It dials the one IPv4 address komira's resolver gives for the coordinator's
+name, as the calls do, where the Rust probe went on past an address whose chain it refused to the next one of the
+coordinator's reach. Every host, one that has a store and one that never enrolled, is probed so; the tests'
+`FakeProbe` is the only other probe. komira's TLS client does not check a
 server certificate's extended key usage, so a coordinator certificate made for client authentication alone is not
 refused as rustls refuses it; the coordinator's name, its chain to the pinned CA and the client certificate are checked
 as in Rust. The coordinator's name is looked up by komira's `net` in the caller's thread, IPv4 only (K55). The store's

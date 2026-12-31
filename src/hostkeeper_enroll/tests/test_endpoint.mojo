@@ -4,24 +4,19 @@
 #
 # crates/hostkeeper-enroll/src/grpc/tests.rs, the parts that need no coordinator: `an_endpoint_is_a_host_and_a_port`,
 # `a_client_shows_its_coordinator_pin_and_bound`, `a_call_before_the_ca_was_read_sends_nothing` and
-# `an_unreachable_coordinator_is_a_transport_error_and_clears_the_trust`; and the tests of the probe that stands where
-# probe_tests.rs stood (probe.mojo says why). Nothing here dials a coordinator: a call that must dial nothing is made to the
-# address of a port nobody listens on, and a dial would then be an error of another text.
+# `an_unreachable_coordinator_is_a_transport_error_and_clears_the_trust`; and the test of the probe the tests stand on
+# (`FakeProbe`; the probe of production is held by test_handshake_probe.mojo). Nothing here dials a coordinator: a call that
+# must dial nothing is made to the address of a port nobody listens on, and a dial would then be an error of another text.
 # =============================================================================
 
-from std.pathlib import Path
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from runtime_paths import test_tmpdir
-
 from hostkeeper_config.daemon import Sha256Hex
-from hostkeeper_steps._sys import mkdir_p
-from hostkeeper_steps.fakes import scratch
 from hostkeeper_testkit.loopback import closed_port
 from hostkeeper_testkit.tls_pki import TestPki
 
 from hostkeeper_enroll.grpc import GrpcEnroll, GrpcError, parse_target
-from hostkeeper_enroll.probe import FakeProbe, StoreProbe, no_pinned_ca_readable
+from hostkeeper_enroll.probe import FakeProbe
 from hostkeeper_enroll.store_types import CurrentPaths
 from hostkeeper_enroll.verify import sha256_hex
 from hostkeeper_enroll.wire import (
@@ -195,73 +190,6 @@ def test_a_client_shows_its_coordinator_pin_and_bound() raises:
         "localhost:8443", FakeProbe(), pin.copy(), CurrentPaths("/secret/cert", "/secret/ca", "/secret/key"), TIMEOUT_US
     )
     assert_equal(String(client), "GrpcEnroll { target: localhost:8443, pin: " + pin.as_str() + ", timeout_us: 30000000, .. }")
-
-
-def _store_with(ca_pem: String, name: String) raises -> String:
-    """A pki directory of a scratch whose current generation holds `ca_pem` as its CA bundle."""
-    var root = scratch(test_tmpdir(), name)
-    mkdir_p(root + "/current")
-    Path(root + "/current/ca.pem").write_text(ca_pem)
-    return root^
-
-
-# Proves the store probe gives the DER of the certificate of the current CA file whose SHA-256 is the pin.
-# Catches a probe that gives another certificate, or the file's text or its first block unchecked.
-def test_the_store_probe_gives_the_certificate_of_the_pinned_hash() raises:
-    var pki = TestPki()
-    var root = _store_with(pki.ca_pem(), "probe_pinned")
-    var probe = StoreProbe.new(root, Sha256Hex.parse(pki.ca_sha256_hex()).value().copy())
-    assert_true(_same(probe.ca_der(), pki.ca_der()))
-
-
-# Proves the store probe picks the pinned CA from a bundle of several.
-# Catches a probe that takes the first or the last certificate and not the pinned one.
-def test_the_store_probe_finds_the_pinned_ca_among_others() raises:
-    var pki = TestPki()
-    var other = TestPki()
-    var bundle = other.ca_pem() + pki.ca_pem() + TestPki().ca_pem()
-    var root = _store_with(bundle, "probe_among")
-    var probe = StoreProbe.new(root, Sha256Hex.parse(pki.ca_sha256_hex()).value().copy())
-    assert_true(_same(probe.ca_der(), pki.ca_der()))
-
-
-# Proves a bundle without the pinned CA is refused with the one text that names the gap, word for word.
-# Catches a probe that gives a CA the pin does not name, or an error that does not say why a host cannot enroll.
-def test_the_store_probe_refuses_a_bundle_without_the_pinned_ca_with_the_gap_text() raises:
-    var pki = TestPki()
-    var root = _store_with(TestPki().ca_pem(), "probe_other")
-    var probe = StoreProbe.new(root, Sha256Hex.parse(pki.ca_sha256_hex()).value().copy())
-    var seen = String()
-    try:
-        _ = probe.ca_der()
-    except e:
-        seen = e.message
-    assert_equal(
-        seen,
-        "the coordinator's CA cannot be read from its handshake: komira's TLS client gives no peer certificate chain, and the pki"
-        " directory holds no certificate with the pinned SHA-256",
-    )
-    assert_equal(seen, no_pinned_ca_readable())
-
-
-# Proves a missing store, a store with no CA file, an empty file and a file that is no PEM are each the same refusal.
-# Catches a probe that raises another text for a case, or lets a read error through as it is.
-def test_the_store_probe_refuses_a_missing_or_unreadable_bundle() raises:
-    var pin = Sha256Hex.parse(TestPki().ca_sha256_hex()).value().copy()
-    var base = scratch(test_tmpdir(), "probe_unreadable")
-    mkdir_p(base + "/bare/current")
-    var probes = List[StoreProbe]()
-    probes.append(StoreProbe.new(base + "/none", pin.copy()))
-    probes.append(StoreProbe.new(base + "/bare", pin.copy()))
-    probes.append(StoreProbe.new(_store_with("", "probe_empty"), pin.copy()))
-    probes.append(StoreProbe.new(_store_with("not a certificate\n", "probe_text"), pin.copy()))
-    for i in range(len(probes)):
-        var seen = String()
-        try:
-            _ = probes[i].ca_der()
-        except e:
-            seen = e.message
-        assert_equal(seen, no_pinned_ca_readable())
 
 
 # Proves the fake probe gives the CA it was given, a later `fail` makes it raise, a later `give` makes it give again, copies share
