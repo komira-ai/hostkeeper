@@ -334,13 +334,15 @@ def serve_grpc(
     poll_us: Int32 = 1_000,
     max_rounds: Int = 200_000,
     chunked: Bool = False,
+    tls_policy: String = "default_tls13",
 ) raises -> GrpcServing:
     """Starts a stand-in on a port of localhost the kernel picks, presenting `identity` with ALPN h2, answering from
     `model` until `finish()`. With `chunked` the `Heartbeat` answer is written in frames within flow control, so that one over
-    16 KiB can be read (see `StandInGrpc.chunked`)."""
+    16 KiB can be read (see `StandInGrpc.chunked`). `tls_policy` is the s2n security policy the server takes, which names the
+    TLS versions it speaks: `default_tls13` speaks TLS 1.2 and 1.3, `20170210` TLS 1.2 at most."""
     tls_init()
     var config = TlsConfig()
-    config.set_cipher_preferences(String("default_tls13"))
+    config.set_cipher_preferences(tls_policy)
     config.load_cert(identity.cert_pem, identity.key_pem)
     var alpn = List[String]()
     alpn.append(String("h2"))

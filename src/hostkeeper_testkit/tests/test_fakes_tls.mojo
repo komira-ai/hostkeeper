@@ -3,7 +3,8 @@
 # =============================================================================
 #
 # The peek handshakes (offering h2), records the certificate chain and the SNI of each client and closes, so a client's
-# call fails after the handshake. A client here is komira's `HttpClient` over its `ClientTlsConnector`, offering h2.
+# call fails after the handshake. A client here is komira's `HttpClient` over its `ClientTlsConnector`, offering h2. The
+# hang-up takes a connection and closes it, so a client's handshake fails.
 # =============================================================================
 
 from std.os import makedirs
@@ -11,7 +12,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from http_client.client_tls import ClientIdentity
 
-from hostkeeper_testkit.fakes_tls import start_peek
+from hostkeeper_testkit.fakes_tls import start_hang_up, start_peek
 from hostkeeper_testkit.loopback import lane
 from hostkeeper_testkit.tls_client import TlsClient
 from hostkeeper_testkit.tls_pki import TestPki
@@ -88,6 +89,23 @@ def test_a_refused_handshake_is_recorded_and_a_cancelled_peek_gives_nothing() ra
     var nothing = idle.cancel()
     rt.shutdown()
     assert_equal(len(nothing), 0)
+
+
+# Proves the hang-up takes the connection of a client and closes it, so the client's call fails, and counts it; and that a
+# hang-up cancelled before anyone dials took nothing. Catches a hang-up that answers, or that counts a connection it never took.
+def test_the_hang_up_takes_a_connection_and_closes_it() raises:
+    var pki = TestPki()
+    var rt = lane()
+    var hang_up = start_hang_up(rt, 1)
+    var failed = _fails(pki.ca_pem(), Optional[ClientIdentity](), hang_up.endpoint() + "/")
+    var taken = hang_up.finish()
+    assert_true(failed)
+    assert_equal(taken, 1)
+
+    var idle = start_hang_up(rt, 1)
+    var nothing = idle.cancel()
+    rt.shutdown()
+    assert_equal(nothing, 0)
 
 
 def main() raises:

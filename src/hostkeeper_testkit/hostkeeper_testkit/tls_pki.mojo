@@ -145,6 +145,12 @@ struct TestPki(Movable):
         )
         return ServerIdentity(pem_encode("CERTIFICATE", Span(cert.der)), key.pkcs8_pem(), cert.der.copy())
 
+    def server_chain_identity(self, dns: List[String]) raises -> ServerIdentity:
+        """A server certificate for the DNS names `dns`, signed by this CA, with a new key, presented with the CA after it:
+        the chain a coordinator presents (`cert_pem` holds both, leaf first; `cert_der` is the leaf's)."""
+        var leaf = self.server_identity(dns)
+        return ServerIdentity(leaf.cert_pem + self.ca_pem(), leaf.key_pem.copy(), leaf.cert_der.copy())
+
     def impostor_server_identity(self, dns: List[String]) raises -> ServerIdentity:
         """A certificate for the DNS names `dns` made for client authentication only, signed by this CA, to be presented
         as a server certificate, which a client must refuse."""

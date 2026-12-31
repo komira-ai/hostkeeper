@@ -53,3 +53,8 @@ What the gRPC route does not do, by what komira's `HttpServer` offers at the pin
 client that presents one is served and none is recorded), it serves unary calls of the gRPC codec only (anything else is
 UNIMPLEMENTED), and a server certificate names DNS names only, so a test dials `localhost`. Every wait of a server is a
 count (`max_rounds`, the spin caps), never a clock.
+
+A server presents its certificate alone (`TestPki.server_identity`) or with the CA after it, as a coordinator presents
+its chain (`TestPki.server_chain_identity`): a client that reads the CA from the chain, as the enroller's probe does,
+needs the second. `serve_grpc` takes the s2n security policy it speaks (`tls_policy`, TLS 1.2 and 1.3 by default), and
+`start_hang_up` is a peer that takes a connection and closes it without TLS.
