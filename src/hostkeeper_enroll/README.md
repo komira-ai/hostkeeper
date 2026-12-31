@@ -66,3 +66,24 @@ from hostkeeper_enroll.wire import HostId
 assert_equal(HostId.new("web-1").value().as_str(), "web-1")
 assert_true(not Bool(HostId.new("../web")))
 ```
+
+An enroller posts its request, waits for the coordinator's approval, and stores the certificate it is issued. Here it runs
+against the package's fakes: a coordinator in memory, and a pki directory in a scratch directory:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hostkeeper_enroll.enroller_types import Outcome
+from hostkeeper_enroll.fakes import World
+from hostkeeper_enroll.fakes_coordinator import HOST
+
+var world = World.new("readme-enroll")
+var enroller = world.open()
+assert_true(enroller.run_once() == Outcome.pending())
+assert_equal(len(world.coordinator.enrolls()), 1)
+world.coordinator.approve(String(HOST))
+assert_equal(enroller.run_once().kind, Outcome.ENROLLED)
+assert_true(world.current_is("gen-1"))
+```
+
+The real client of the contract, `GrpcEnroll`, needs a coordinator to dial. Its tests run it against the stand-in coordinator
+of `hostkeeper_testkit` on loopback (`tests/test_grpc_calls.mojo`, `tests/test_stand_in_coordinator.mojo`).

@@ -36,7 +36,7 @@ from hostkeeper_link.fakes_ports import (
     version,
     reason,
 )
-from hostkeeper_link.heartbeater import Heartbeater
+from hostkeeper_link.heartbeater import DEFAULT_HEARTBEAT_SECS, Heartbeater, LoopFlagError, LoopFlags
 from hostkeeper_link.order import DeferredReport, Order, Outcome, Reply, Verb
 from hostkeeper_link.ports import BeatOutcome, CertState, ClientIdentity
 from hostkeeper_link.words import ANNOUNCED, FORCE_ROLLBACK, Feature, Features
@@ -278,6 +278,34 @@ def test_a_force_rollback_goes_to_the_executor_and_its_verdict_is_not_forced() r
     var shown = _only_service(rig, 1).last_update.value().copy()
     assert_true(shown == verdict_of(order, Outcome.succeeded()))
     assert_false(shown.forced)
+
+
+def _refused(text: String) raises -> String:
+    try:
+        _ = LoopFlags.parse_secs(text)
+    except e:
+        return String(e)
+    raise Error("--heartbeat-secs " + text + " was taken")
+
+
+# Proves `--heartbeat-secs` is read as Rust reads a `NonZeroU64`: whole seconds, an optional `+`, leading zeros, up to
+# `UInt64.MAX`; and that zero, an empty value, a sign alone, a minus, a fraction, a space and a value past `UInt64.MAX` are
+# refused with the flag's text. Catches a parser that takes zero (a loop that never waits), wraps past the maximum, or refuses
+# a value the Rust daemon accepts.
+def test_heartbeat_secs_is_read_as_rust_reads_a_nonzero_u64() raises:
+    assert_equal(LoopFlags().heartbeat_secs, DEFAULT_HEARTBEAT_SECS)
+    assert_equal(LoopFlags.parse_secs("1").heartbeat_secs, UInt64(1))
+    assert_equal(LoopFlags.parse_secs("30").heartbeat_secs, UInt64(30))
+    assert_equal(LoopFlags.parse_secs("+15").heartbeat_secs, UInt64(15))
+    assert_equal(LoopFlags.parse_secs("007").heartbeat_secs, UInt64(7))
+    assert_equal(LoopFlags.parse_secs("18446744073709551615").heartbeat_secs, UInt64.MAX)
+    assert_true(LoopFlags.parse_secs("5") == LoopFlags(5))
+    assert_true(LoopFlags.parse_secs("5") != LoopFlags(6))
+    assert_equal(_refused("0"), "--heartbeat-secs \"0\" is not a whole number of seconds, at least 1")
+    for text in ["", "+", "00", "-5", "1.5", " 5", "5s", "18446744073709551616", "99999999999999999999"]:
+        assert_equal(_refused(text), "--heartbeat-secs \"" + text + "\" is not a whole number of seconds, at least 1")
+    assert_true(LoopFlagError("x") == LoopFlagError("x"))
+    assert_true(LoopFlagError("x") != LoopFlagError("y"))
 
 
 def main() raises:

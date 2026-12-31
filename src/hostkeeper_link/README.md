@@ -111,3 +111,47 @@ except e:
     refused = String(e)
 assert_equal(refused, "it lists 17 services, more than 16")
 ```
+
+The loop sends one heartbeat per `beat_once()`. Here it runs over the package's fakes: a link that records each call, and the
+step records of a scratch state directory:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from runtime_paths import test_tmpdir
+from hostkeeper_link.fakes_dispatch import Rig
+from hostkeeper_link.ports import BeatOutcome
+
+var rig = Rig.new(test_tmpdir(), "readme-loop")
+var heartbeater = rig.heartbeater()
+assert_true(heartbeater.beat_once() == BeatOutcome.sent())
+assert_equal(len(rig.world.link.calls()), 1)
+```
+
+The negotiated link sends its first heartbeat by the JSON route, and by gRPC once a reply has advertised `grpc-v1`:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hostkeeper_config import Version
+from hostkeeper_link.beat import Heartbeat, Platform, ServiceFacts
+from hostkeeper_link.fakes import FakeLink, identity
+from hostkeeper_link.negotiated import NegotiatedLink
+from hostkeeper_link.order import Reply
+from hostkeeper_link.words import Feature
+
+var json = FakeLink()
+var grpc = FakeLink()
+var advertising = Reply()
+advertising.features.append(Feature.GRPC_V1)
+json.answer(advertising^)
+grpc.answer(Reply())
+var link = NegotiatedLink[FakeLink, FakeLink](json.copy(), grpc.copy())
+assert_true(not link.uses_grpc())
+_ = link.heartbeat(identity("a"), Heartbeat(Platform.LINUX_X86_64, Version.parse("0.9.0"), List[Feature](), List[ServiceFacts](), 1))
+assert_true(link.uses_grpc())
+_ = link.heartbeat(identity("a"), Heartbeat(Platform.LINUX_X86_64, Version.parse("0.9.0"), List[Feature](), List[ServiceFacts](), 2))
+assert_equal(len(json.calls()), 1)
+assert_equal(len(grpc.calls()), 1)
+```
+
+The real routes, `JsonMtlsLink` and `GrpcMtlsLink`, need a coordinator to dial. Their tests run them against the stand-ins of
+`hostkeeper_testkit` on loopback (`tests/test_mtls_link.mojo`, `tests/test_grpc_link.mojo`, `tests/test_json_fallback.mojo`).
