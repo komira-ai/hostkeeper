@@ -351,6 +351,8 @@ fn the_shipped_heartbeat_reaches_the_coordinator_and_its_order_reaches_the_daemo
     // The daemon announces the platform it was built for (`links::PLATFORM`).
     let platform = if cfg!(target_os = "macos") {
         "darwin-arm64"
+    } else if cfg!(target_arch = "aarch64") {
+        "linux-arm64"
     } else {
         "linux-x86_64"
     };
