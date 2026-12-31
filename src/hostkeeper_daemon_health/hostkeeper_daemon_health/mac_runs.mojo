@@ -127,7 +127,7 @@ def record(mut ring: RunsRing, service: String, seen: List[RunUnitRestarts], now
         var samples = _take(before, seen[i].unit)
         var pushed = _push(samples, now_unix, seen[i].restarts.count)
         var sum = UInt64(recent) + UInt64(pushed[0])
-        recent = UInt32(sum) if sum <= UInt64(UInt32.MAX) else UInt32.MAX
+        recent = UInt32(sum) if sum <= UInt64(UInt32.max) else UInt32.max
         changed = changed or pushed[1]
         _insert_job(kept, RunJob(seen[i].unit, samples^))
     changed = changed or len(before) > 0

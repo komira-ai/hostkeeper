@@ -98,7 +98,7 @@ def codesign_verdict(output: LaunchctlOutput) raises VerifyIoError -> SignatureV
         if code == 0:
             return SignatureVerdict.valid()
         if code == 1 or code == 3:
-            if said.find(NOT_SIGNED) >= 0:
+            if said.find(NOT_SIGNED).or_else(-1) >= 0:
                 return SignatureVerdict.unsigned()
             return SignatureVerdict.invalid(said)
     raise VerifyIoError.unfinished(_CODESIGN_TOOL, "it ended with " + _debug_code(output.code) + ": " + said)

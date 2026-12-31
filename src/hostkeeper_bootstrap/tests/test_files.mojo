@@ -29,7 +29,7 @@ def _dir(name: String) raises -> String:
 
 
 def _put(path: String, text: String) raises:
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     write_atomic(String(path[byte=:cut]), String(path[byte = cut + 1 :]), text.as_bytes())
 
 

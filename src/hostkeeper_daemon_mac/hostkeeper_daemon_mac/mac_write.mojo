@@ -114,7 +114,7 @@ struct ReplaceError(Copyable, Movable, Writable):
 
 def parent_and_name(path: String) -> Tuple[String, String]:
     """The directory and the name of `path`: `.` for a bare name."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     var parent = String(path[byte=:cut]) if cut > 0 else (String("/") if cut == 0 else String("."))
     return (parent^, String(path[byte = cut + 1 :]))
 

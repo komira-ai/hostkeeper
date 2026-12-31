@@ -68,7 +68,7 @@ def log_dir() -> String:
 def _above(path: String, mut dirs: List[String]):
     var parent = path.copy()
     while True:
-        var cut = parent.rfind("/")
+        var cut = parent.rfind("/").or_else(-1)
         if cut <= 0:
             return
         var above = String(parent[byte=:cut])

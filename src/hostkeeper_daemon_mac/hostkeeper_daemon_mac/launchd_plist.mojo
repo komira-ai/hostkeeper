@@ -25,12 +25,12 @@ def _without_comments(text: String) -> String:
     var out = String()
     var rest = text.copy()
     while True:
-        var at = rest.find("<!--")
+        var at = rest.find("<!--").or_else(-1)
         if at < 0:
             break
         out += _slice(rest, 0, at)
         var after = _slice(rest, at + 4, rest.byte_length())
-        var end = after.find("-->")
+        var end = after.find("-->").or_else(-1)
         if end < 0:
             rest = String()
         else:
@@ -72,12 +72,12 @@ def _decode_xml(text: String) -> String:
     var out = String()
     var rest = text.copy()
     while True:
-        var amp = rest.find("&")
+        var amp = rest.find("&").or_else(-1)
         if amp < 0:
             break
         out += _slice(rest, 0, amp)
         var after = _slice(rest, amp + 1, rest.byte_length())
-        var semi = after.find(";")
+        var semi = after.find(";").or_else(-1)
         var decoded = False
         if semi >= 0:
             var found = _reference(_slice(after, 0, semi))
@@ -99,7 +99,7 @@ def _leading_string(text: String) -> Optional[String]:
     if not trimmed.startswith("<string>"):
         return Optional[String]()
     var rest = _slice(trimmed, 8, trimmed.byte_length())
-    var end = rest.find("</string>")
+    var end = rest.find("</string>").or_else(-1)
     if end < 0:
         return Optional[String]()
     return Optional[String](_decode_xml(trim(_slice(rest, 0, end))))
@@ -108,7 +108,7 @@ def _leading_string(text: String) -> Optional[String]:
 def _first_argument(text: String) -> Optional[String]:
     """The first `<string>` of the `ProgramArguments` array of the plist `text`, whose comments are already removed."""
     var key = "<key>ProgramArguments</key>"
-    var at = text.find(key)
+    var at = text.find(key).or_else(-1)
     if at < 0:
         return Optional[String]()
     var after = trim(_slice(text, at + key.byte_length(), text.byte_length()))
@@ -124,7 +124,7 @@ def plist_program(text: String) -> Optional[String]:
     keys are found as text: the first `<key>Program</key>` anywhere counts, a nested dictionary's included."""
     var plain = _without_comments(text)
     var key = "<key>Program</key>"
-    var at = plain.find(key)
+    var at = plain.find(key).or_else(-1)
     if at >= 0:
         return _leading_string(_slice(plain, at + key.byte_length(), plain.byte_length()))
     return _first_argument(plain)

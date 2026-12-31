@@ -168,7 +168,7 @@ def test_a_key_is_on_by_one_rule() raises:
     dictionary.insert("zero", PlistValue(integer=0))
     dictionary.insert("one", PlistValue(integer=1))
     dictionary.insert("minus", PlistValue(integer=-1))
-    dictionary.insert("huge", PlistValue(unsigned=UInt64.MAX))
+    dictionary.insert("huge", PlistValue(unsigned=UInt64.max))
     dictionary.insert("text", PlistValue(string=""))
     dictionary.insert("real", PlistValue(real=0.0))
     dictionary.insert("nested", PlistValue(PlistKind.ARRAY))

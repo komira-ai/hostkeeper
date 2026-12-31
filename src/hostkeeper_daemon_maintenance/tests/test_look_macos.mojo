@@ -16,6 +16,8 @@
 #       collector that leaves the major upgrade out, or never asks for the full installers.
 #   test_a_major_upgrade_only_a_full_installer_offers_is_reported  -- `--list` with nothing and an installer of 27: due alone, named
 #       by the installer's title. Catches a major upgrade missed when `--list` has none.
+#   test_an_update_only_the_full_installer_listing_names_is_reported  -- an update the second listing alone names is due. Catches the
+#       updates of the second listing dropped.
 #   test_the_unknown_lines_of_both_listings_are_counted  -- the lines no parser knew, of both listings, added up. Catches the second
 #       listing's count dropped.
 #   test_a_listing_that_times_out_or_fails_fails_the_collector  -- a `--list` that does not finish fails naming the step and the
@@ -123,6 +125,16 @@ def test_a_major_upgrade_only_a_full_installer_offers_is_reported() raises:
     var tool = _scripted(_sw_vers_26(), fixture_text("softwareupdate/macos26_list_none.txt"), _full())
     var expected = _host()
     expected.due.append(_macos("27.1", "macOS 27.1"))
+    assert_true(section_eq(_collect(tool), expected))
+
+
+# Proves an update that only the `--list-full-installers` output names (its text in the form of `--list`, with the `--list` of the Mac
+# naming none) is reported due as one from `--list` is. Catches the updates of the second listing dropped when the first has none.
+def test_an_update_only_the_full_installer_listing_names_is_reported() raises:
+    var tool = _scripted(_sw_vers_26(), fixture_text("softwareupdate/macos26_list_none.txt"), _major())
+    var expected = _host()
+    expected.due.append(_macos("26.7", "macOS Tahoe 26.7-25H62"))
+    expected.due.append(_macos("27.1", "macOS 27.1-26B70"))
     assert_true(section_eq(_collect(tool), expected))
 
 

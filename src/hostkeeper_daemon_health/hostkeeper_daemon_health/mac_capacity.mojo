@@ -84,7 +84,7 @@ struct Sysctls(ImplicitlyCopyable, Movable):
 
 def _u32(text: String) -> Optional[UInt32]:
     var value = parse_u64(text)
-    if value and value.value() <= UInt64(UInt32.MAX):
+    if value and value.value() <= UInt64(UInt32.max):
         return Optional[UInt32](UInt32(value.value()))
     return Optional[UInt32]()
 
@@ -196,7 +196,7 @@ def _parse_memory(text: String) -> Optional[UInt64]:
         unit = _GIB << 10
     else:
         return Optional[UInt64]()
-    if amount.value() > UInt64.MAX // unit:
+    if amount.value() > UInt64.max // unit:
         return Optional[UInt64]()
     return Optional[UInt64](amount.value() * unit)
 
@@ -206,7 +206,7 @@ def _parse_processors(value: JsonValue) -> Optional[UInt32]:
     total."""
     if value.is_number():
         var number = uint_of(value)
-        if number and number.value() <= UInt64(UInt32.MAX):
+        if number and number.value() <= UInt64(UInt32.max):
             return Optional[UInt32](UInt32(number.value()))
         return Optional[UInt32]()
     if not value.is_string():

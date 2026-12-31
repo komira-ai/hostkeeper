@@ -34,7 +34,7 @@
 # Not ported: nothing.
 # =============================================================================
 
-from std.io.file_descriptor import FileDescriptor
+from std.sys import stderr
 
 from libc.at_calls import OpenFlags
 from libc.path_calls import FileStat
@@ -341,7 +341,7 @@ def run[T: Transport, K: Tools, P: Pause, L: Log](paths: Paths, ports: Ports[T, 
 def _run_tool[K: Tools](tools: K, tool: Tool, args: List[String], deadline: UInt64) raises RunError -> ToolOutput:
     # The program's own name, the last part of its absolute path.
     var path = tool.path()
-    var name = String(path[byte = path.rfind("/") + 1 :])
+    var name = String(path[byte = path.rfind("/").or_else(-1) + 1 :])
     try:
         return tools.run(tool, args, deadline)
     except e:
@@ -583,4 +583,4 @@ struct StderrLog(Log, Copyable, Movable):
         pass
 
     def line(self, text: String):
-        print(log_line(text), end="", file=FileDescriptor(2))
+        print(log_line(text), end="", file=stderr)

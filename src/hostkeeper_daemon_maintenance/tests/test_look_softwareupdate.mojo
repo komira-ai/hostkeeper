@@ -370,7 +370,7 @@ def test_a_size_is_kept_only_in_whole_kib() raises:
     assert_true(parse_softwareupdate_list(text) == SoftwareUpdateListing(updates^, installers^, 0))
     assert_equal(kib_bytes("0KiB").value(), 0)
     assert_equal(kib_bytes("4718592KiB").value(), 4_831_838_208)
-    var largest = UInt64.MAX // 1024
+    var largest = UInt64.max // 1024
     assert_equal(kib_bytes(String(largest) + "KiB").value(), largest * 1024)
     var odd = [
         String("KiB"),

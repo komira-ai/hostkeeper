@@ -367,7 +367,7 @@ def _install[T: Tools, R: PkgRecords](ports: MacosPorts[T, R], dir: String, dead
     var said = ascii_lower(stdout_text(out) + "\n" + stderr_text(out))
     var reason = Reason.INSTALLER_ERROR
     for busy in BUSY():
-        if said.find(busy) >= 0:
+        if said.find(busy).or_else(-1) >= 0:
             reason = Reason.PACKAGE_MANAGER_BUSY
     raise Failure(reason, "installer exited " + code_debug(out.code) + ": " + last_line(out))
 

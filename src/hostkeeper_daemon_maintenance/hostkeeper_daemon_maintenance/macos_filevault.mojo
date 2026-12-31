@@ -97,7 +97,7 @@ def _listed(text: String, name: String) -> Bool:
     var rows = lines(text)
     for i in range(len(rows)):
         var row = trim(rows[i])
-        var at = row.find(",")
+        var at = row.find(",").or_else(-1)
         if at >= 0 and String(row[byte=:at]) == name:
             return True
     return False

@@ -9,8 +9,8 @@
 # `KeptSay` is the closure the tests give, which keeps each line.
 # =============================================================================
 
-from std.io.file_descriptor import FileDescriptor
 from std.memory import ArcPointer
+from std.sys import stderr
 
 from sync import SpinMutex
 
@@ -30,7 +30,7 @@ struct StderrSay(Say, Copyable, Movable):
         pass
 
     def say(self, line: String):
-        print("hostkeeper daemon: " + line, file=FileDescriptor(2))
+        print("hostkeeper daemon: " + line, file=stderr)
 
 
 struct _Kept(Movable):

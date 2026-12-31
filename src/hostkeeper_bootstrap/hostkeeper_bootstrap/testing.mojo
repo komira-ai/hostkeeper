@@ -90,7 +90,7 @@ def mode_of(path: String) raises -> Int:
 
 def write_mode(path: String, text: String, mode: Int) raises:
     """Makes the file `path` with `text` and exactly `mode`, and the directory above it when it is not there."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     var dir = String(path[byte=:cut])
     var name = String(path[byte = cut + 1 :])
     mkdir_p(dir)
@@ -667,7 +667,7 @@ struct BinPlist(Movable):
 
 def write_bytes_mode(path: String, bytes: List[UInt8], mode: Int) raises:
     """Makes the file `path` with `bytes` and exactly `mode`."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     var dir = String(path[byte=:cut])
     var name = String(path[byte = cut + 1 :])
     mkdir_p(dir)

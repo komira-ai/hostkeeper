@@ -40,8 +40,8 @@
 # =============================================================================
 
 from async_rt.runtime.named_thread import NamedThread, ThreadBody
-from std.io.file_descriptor import FileDescriptor
 from std.memory import ArcPointer
+from std.sys import stderr
 from sync import SpinMutex
 
 from hostkeeper_daemon_maintenance.tool_runner import ProcessToolRunner, ToolRunner
@@ -543,7 +543,7 @@ struct StderrLog(Log, Copyable, Movable):
         pass
 
     def line(self, text: String):
-        print("hostkeeper daemon: " + text, file=FileDescriptor(2))
+        print("hostkeeper daemon: " + text, file=stderr)
 
 
 comptime MacPrerequisites = Prerequisites[MacSteps[LaunchctlProcess, HostFiles, StderrLog], SystemUnixClock, StderrLog]

@@ -93,7 +93,7 @@ def _stage_accepts(pkg: FakePkg, name: String) raises:
     assert_equal(read_text(join(tree, "Library/Application Support/svc/svc")), "program svc 1.0")
     assert_equal(read_text(join(tree, "Library/Application Support/svc/old/legacy")), "legacy")
     assert_true(
-        read_text(join(tree, "Library/LaunchDaemons/svc.worker.plist")).find("<string>svc.worker</string>") >= 0
+        read_text(join(tree, "Library/LaunchDaemons/svc.worker.plist")).find("<string>svc.worker</string>").or_else(-1) >= 0
     )
     var verbs = rig.mac.verbs_of(Tool.PKGUTIL)
     assert_equal(len(verbs), 2)
@@ -413,7 +413,7 @@ def test_stage_accepts_the_package_info_pkgbuild_writes() raises:
     var rig = Rig("stage-pkgbuild-form")
     var pkg = v1()
     var info = pkg.package_info_text()
-    assert_true(info.find("<relocate/>") >= 0 and info.find("<scripts/>") >= 0, info)
+    assert_true(info.find("<relocate/>").or_else(-1) >= 0 and info.find("<scripts/>").or_else(-1) >= 0, info)
     rig.mac.add(pkg^)
     assert_false(Bool(rig.try_stage(rig.order_run("1.0", BOTH()), "svc-1.0").failure))
 
@@ -427,7 +427,7 @@ def _payload_case(n: Int, derived: String) raises -> FakePkg:
         pkg.has_lsbom = True
         var kept = String()
         for line in derived.split("\n"):
-            if String(line).byte_length() > 0 and String(line).find("VERSION") < 0:
+            if String(line).byte_length() > 0 and String(line).find("VERSION").or_else(-1) < 0:
                 kept += String(line) + "\n"
         pkg.lsbom_text = kept^
     elif n == 2:
@@ -500,12 +500,12 @@ def test_stage_refuses_an_entry_of_another_group_or_another_owner() raises:
     group.mac.add(v1())
     var err = _refusal(group)
     assert_true(err.reason() == Reason.MANIFEST_INVALID)
-    assert_true(err.detail().find("neither wheel nor admin") >= 0, err.detail())
+    assert_true(err.detail().find("neither wheel nor admin").or_else(-1) >= 0, err.detail())
     var owner = Rig("stage-owner", 0, 1, 1)
     owner.mac.add(v1())
     var other = _refusal(owner)
     assert_true(other.reason() == Reason.MANIFEST_INVALID)
-    assert_true(other.detail().find("not root") >= 0, other.detail())
+    assert_true(other.detail().find("not root").or_else(-1) >= 0, other.detail())
 
 
 def _job_case(n: Int) -> FakePkg:

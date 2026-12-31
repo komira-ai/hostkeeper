@@ -550,7 +550,7 @@ def _mkdir_p(path: String) raises:
     """Creates `path` and the directories above it that are missing, each 0755 whatever the umask."""
     if is_dir(path):
         return
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut > 0:
         _mkdir_p(String(path[byte=:cut]))
     _ = mkdir_mode(path, 0o755)
@@ -558,7 +558,7 @@ def _mkdir_p(path: String) raises:
 
 
 def _parent_of(path: String) -> String:
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     return String(path[byte=:cut])
 
 
@@ -964,6 +964,7 @@ def _octal(value: Int) -> String:
     var digits = String()
     var rest = value
     while rest > 0:
-        digits = chr(ord("0") + rest % 8) + digits
+        var prefixed = chr(ord("0") + rest % 8) + digits
+        digits = prefixed^
         rest //= 8
     return digits^

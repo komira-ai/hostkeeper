@@ -348,7 +348,7 @@ struct ThermalMark(Copyable, Equatable, Movable):
         var heavy = present(doc, "heavy")
         if heavy:
             var count = uint_of(heavy.value())
-            if not count or count.value() > UInt64(UInt32.MAX):
+            if not count or count.value() > UInt64(UInt32.max):
                 raise Error("heavy is a count")
             out.heavy = UInt32(count.value())
         var worst = member(doc, "worst")
@@ -447,7 +447,7 @@ def judge(mut mark: ThermalMark, level: Pressure, raw: String, now: UInt64) -> L
         mark.heavy = 0
         mark.worst = Optional[Pressure]()
         return events^
-    if mark.heavy < UInt32.MAX:
+    if mark.heavy < UInt32.max:
         mark.heavy += 1
     var worst = level
     if mark.worst and mark.worst.value() > level:

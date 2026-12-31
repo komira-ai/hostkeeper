@@ -44,7 +44,7 @@ def _below(root: String, path: String) -> String:
 def put_bytes(root: String, path: String, bytes: List[UInt8]) raises IoError:
     """The file `path` (a host path) under `root` holding `bytes`, its parents made."""
     var full = _below(root, path)
-    var cut = full.rfind("/")
+    var cut = full.rfind("/").or_else(-1)
     var dir = String(full[byte=0:cut])
     mkdir_p(dir)
     write_atomic(dir, String(full[byte = cut + 1 :]), Span(bytes))

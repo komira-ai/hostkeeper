@@ -385,7 +385,7 @@ def _parse_u64(text: String) -> Optional[UInt64]:
         if bytes[i] < UInt8(ord("0")) or bytes[i] > UInt8(ord("9")):
             return Optional[UInt64]()
         var digit = UInt64(Int(bytes[i]) - ord("0"))
-        if value > (UInt64.MAX - digit) // 10:
+        if value > (UInt64.max - digit) // 10:
             return Optional[UInt64]()
         value = value * 10 + digit
     return Optional[UInt64](value)
@@ -491,7 +491,7 @@ def listing_reason(head: String, macos: String, listing: String, stderr: String)
     var listed = _labels(listing)
     var tools = List[String]()
     for i in range(len(listed)):
-        if ascii_lower(listed[i]).find(_TOOLS_WORDS) >= 0:
+        if ascii_lower(listed[i]).find(_TOOLS_WORDS).or_else(-1) >= 0:
             tools.append(listed[i].copy())
     var name: String
     var quoted: List[String]

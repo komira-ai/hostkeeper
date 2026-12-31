@@ -195,7 +195,7 @@ struct FakePrograms(Programs, Copyable, Movable):
             raise answer.failure.take()
         for i in range(len(answer.paths)):
             var full = join(cwd, answer.paths[i])
-            var cut = full.rfind("/")
+            var cut = full.rfind("/").or_else(-1)
             try:
                 mkdir_p(String(full[byte=0:cut]))
                 write_atomic(String(full[byte=0:cut]), String(full[byte = cut + 1 :]), answer.texts[i].as_bytes())

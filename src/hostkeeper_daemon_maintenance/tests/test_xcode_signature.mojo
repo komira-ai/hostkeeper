@@ -11,6 +11,8 @@
 #   test_a_numbered_line_that_is_not_an_entry_is_not_one -- `1.x`, `a. x` and `. x` add no certificate. Catches a chain with an
 #       entry no report made.
 #   test_apples_report_passes -- Apple's chain with its fingerprint passes. Catches a rule that refuses Apple's own archive.
+#   test_a_failed_comparison_prints_the_report_it_compared -- a link and a report (with and without a status, with a chain of two) print
+#       as the Rust Debug text does. Catches a failure message that names no status, drops a link or joins the chain wrongly.
 #   test_a_report_that_is_not_apples_fails_with_its_reason -- a developer's status, no status, no chain, another root and another
 #       fingerprint, each by its whole text. Catches an archive signed by anyone but Apple.
 # =============================================================================
@@ -112,6 +114,18 @@ def test_a_report_that_is_not_apples_fails_with_its_reason() raises:
         'its chain ends at "Apple Root CA" with the SHA-256 fingerprint'
         ' "B0B1730ECBC7FF4505142C49F1295E6EDA6BCAEE7E2C68C5BE91B5A11001F024", not at Apple Root CA'
         " (B0B1730ECBC7FF4505142C49F1295E6EDA6BCAED7E2C68C5BE91B5A11001F024)",
+    )
+
+
+# Proves a link and a report print their name, fingerprint, status (or none) and chain, comma separated, so a failed equality shows
+# the whole report. Catches a printout without the status, without a link, or with the chain's separator missing.
+def test_a_failed_comparison_prints_the_report_it_compared() raises:
+    assert_equal(String(Link("Apple Root CA", "B0B1")), 'Link { name: "Apple Root CA", sha256: "B0B1" }')
+    assert_equal(String(Report()), "Report { status: None, chain: [] }")
+    assert_equal(
+        String(_report(Optional[String]("signed Apple Software"), Link("a", "1"), Link("b", "2"))),
+        'Report { status: Some("signed Apple Software"), chain: [Link { name: "a", sha256: "1" },'
+        ' Link { name: "b", sha256: "2" }] }',
     )
 
 

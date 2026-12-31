@@ -90,7 +90,7 @@ def receipt[
     var out = run(ports, Tool.PKGUTIL, pkg_info_args(order.identifier), deadline)
     if not out.code or out.code.value() != 0:
         var said = stderr_text(out) + stdout_text(out)
-        if said.find(NO_RECEIPT) >= 0:
+        if said.find(NO_RECEIPT).or_else(-1) >= 0:
             return None
         raise Failure(
             Reason.IO_ERROR,

@@ -192,10 +192,12 @@ struct Problem(Copyable, Equatable, Movable, Writable):
             if value == 0:
                 octal = "0"
             while value > 0:
-                octal = String(value % 8) + octal
+                var prefixed = String(value % 8) + octal
+                octal = prefixed^
                 value = value // 8
             while octal.byte_length() < 4:
-                octal = "0" + octal
+                var prefixed = "0" + octal
+                octal = prefixed^
             writer.write("has mode ", octal, ", not 0600")
         elif self.kind == Self.TOO_LARGE:
             writer.write("is larger than ", MAX_BYTES, " bytes")

@@ -638,7 +638,7 @@ def test_the_reason_of_a_huge_listing_stays_within_its_bound() raises:
         listing += "* Label: Command Line Tools label number " + String(i) + " with a long tail of text to fill the line\n"
     rig.list.always(words("--list"), output(Optional[Int](0), listing, _rep("x", 47) + "ééé"))
     var why = _install_fails(rig.tools(), rig.say)
-    assert_true(why.find("stderr: " + _rep("x", 47) + "; Command Line Tools labels: ") > 0)
+    assert_true(why.find("stderr: " + _rep("x", 47) + "; Command Line Tools labels: ").or_else(-1) > 0)
     assert_true(why.byte_length() <= MAX_PREREQUISITE_REASON)
     assert_true(why.startswith(NONE_OFFERED + "; macOS 15.1 24B83; stdout: * Label: Command Line Tools label number 0 with"))
     assert_true(why.endswith("; Command Line Tools labels: Command Line Tools label number 0"))

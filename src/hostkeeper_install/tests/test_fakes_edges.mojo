@@ -142,8 +142,8 @@ def test_the_fake_macs_packages_and_the_rigs_snapshot_say_what_they_hold() raise
     assert_true(refused)
     rig.mkdir("/Library", 0o755)
     mkfifo(rig.real("/Library/pipe"), 0o600)
-    assert_true(rig.snapshot().find("/Library/pipe ") >= 0)
-    assert_true(rig.snapshot().find(" other\n") >= 0)
+    assert_true(rig.snapshot().find("/Library/pipe ").or_else(-1) >= 0)
+    assert_true(rig.snapshot().find(" other\n").or_else(-1) >= 0)
     assert_equal(_octal(0), "0")
 
 

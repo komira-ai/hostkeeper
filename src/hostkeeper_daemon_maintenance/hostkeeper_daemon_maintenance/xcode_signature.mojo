@@ -91,7 +91,7 @@ struct Report(Copyable, Equatable, Movable, Writable):
 
 def _entry(line: String) -> Optional[String]:
     """The name of the chain's entry that `line` starts, `<n>. <name>`."""
-    var at = line.find(". ")
+    var at = line.find(". ").or_else(-1)
     if at <= 0:
         return None
     for b in String(line[byte=:at]).as_bytes():

@@ -141,7 +141,7 @@ def test_a_managed_file_that_is_refused_is_mac_files() raises:
     _put(rig.dir.path, "pkg.plist", "<dict><key>signers</key><array><string>not a leaf</string></array></dict>")
     var signers_error = _refused(rig, no_config)
     assert_true(signers_error.kind == StartError.MAC_FILES)
-    assert_true(String(signers_error).find("do not make a signers file") >= 0)
+    assert_true(String(signers_error).find("do not make a signers file").or_else(-1) >= 0)
     _ = rig^
 
 

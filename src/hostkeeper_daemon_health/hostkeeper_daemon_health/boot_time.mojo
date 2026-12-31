@@ -64,7 +64,7 @@ def parse_kern_boottime(text: String) -> UInt64:
     if start >= len(all) or all[start] != UInt8(ord("{")):
         return 0
     var inner = String(text[byte = start + 1 : text.byte_length()])
-    var close = inner.find("}")
+    var close = inner.find("}").or_else(-1)
     if close < 0:
         return 0
     for part in String(inner[byte=0:close]).split(","):

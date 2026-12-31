@@ -336,7 +336,7 @@ def kib_bytes(size: String) -> Optional[UInt64]:
     var value = parse_u64(text)
     if not value:
         return None
-    if value.value() > UInt64.MAX // 1024:
+    if value.value() > UInt64.max // 1024:
         return None
     return Optional[UInt64](value.value() * 1024)
 
@@ -344,7 +344,7 @@ def kib_bytes(size: String) -> Optional[UInt64]:
 def major_of(version: String) -> Optional[UInt64]:
     """The major version of a macOS version: the number before its first `.` (`26` of `26.2`, and of `26`); none when that is not
     a number."""
-    var cut = version.find(".")
+    var cut = version.find(".").or_else(-1)
     var head = version
     if cut >= 0:
         head = String(version[byte=:cut])

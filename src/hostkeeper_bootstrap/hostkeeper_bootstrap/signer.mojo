@@ -112,7 +112,7 @@ def _leaf_name(stdout: String) -> Optional[String]:
             continue
         if line.byte_length() == 0:
             continue
-        var at = line.find(". ")
+        var at = line.find(". ").or_else(-1)
         if at < 0:
             return Optional[String]()
         var number = String(line[byte=:at])
@@ -127,7 +127,7 @@ def _team_of(name: String) -> Optional[String]:
     if not name.endswith(")"):
         return Optional[String]()
     var inner = String(name[byte = : name.byte_length() - 1])
-    var at = inner.rfind("(")
+    var at = inner.rfind("(").or_else(-1)
     if at < 0:
         return Optional[String]()
     return Optional[String](String(inner[byte = at + 1 :]))

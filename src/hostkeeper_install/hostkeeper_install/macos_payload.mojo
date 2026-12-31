@@ -185,7 +185,8 @@ def _octal(value: Int) -> String:
     var digits = String()
     var rest = value
     while rest > 0:
-        digits = chr(ord("0") + rest % 8) + digits
+        var prefixed = chr(ord("0") + rest % 8) + digits
+        digits = prefixed^
         rest //= 8
     return digits^
 

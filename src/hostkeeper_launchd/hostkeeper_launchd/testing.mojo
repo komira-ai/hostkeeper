@@ -536,7 +536,7 @@ def _strip_system(arg: String) -> String:
 
 def _stem(path: String) -> String:
     var name = path.copy()
-    var slash = name.rfind("/")
+    var slash = name.rfind("/").or_else(-1)
     if slash >= 0:
         var tail = String(name[byte = slash + 1 :])
         name = tail^
@@ -547,7 +547,7 @@ def _stem(path: String) -> String:
 
 
 def _parent(path: String) -> String:
-    var slash = path.rfind("/")
+    var slash = path.rfind("/").or_else(-1)
     if slash <= 0:
         return String("/")
     return String(path[byte=0:slash])

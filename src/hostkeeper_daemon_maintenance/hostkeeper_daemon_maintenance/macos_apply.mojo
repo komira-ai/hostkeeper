@@ -172,7 +172,7 @@ def _newest_minor(running: UInt64, updates: List[ListedUpdate]) -> Optional[Int]
 
 def label_build(label: String) -> Optional[String]:
     """The build a label of `softwareupdate --list` ends with: what follows its last `-`, letters and digits."""
-    var at = label.rfind("-")
+    var at = label.rfind("-").or_else(-1)
     if at < 0:
         return None
     var build = String(label[byte = at + 1 :])

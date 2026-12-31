@@ -16,7 +16,7 @@
 # Not ported: nothing.
 # =============================================================================
 
-from std.io.file_descriptor import FileDescriptor
+from std.sys import stderr, stdout
 from std.sys.info import CompilationTarget
 
 from cli_flags import CliError, Command, Flag, Parsed
@@ -131,7 +131,10 @@ def execute[
     try:
         paths = _paths_of(args)
     except e:
-        print(e.text, end="", file=FileDescriptor(output_fd(e)))
+        if output_fd(e) == 1:
+            print(e.text, end="", file=stdout)
+        else:
+            print(e.text, end="", file=stderr)
         return e.exit_status
     var ports = Ports(transport^, tools^, pause^, log.copy())
     try:

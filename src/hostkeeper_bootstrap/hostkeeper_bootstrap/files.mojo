@@ -108,10 +108,12 @@ def _octal4(mode: Int) -> String:
     var digits = String()
     var n = mode
     while n > 0:
-        digits = String(chr(ord("0") + n % 8)) + digits
+        var prefixed = String(chr(ord("0") + n % 8)) + digits
+        digits = prefixed^
         n //= 8
     while digits.byte_length() < 4:
-        digits = "0" + digits
+        var prefixed = "0" + digits
+        digits = prefixed^
     return digits^
 
 
@@ -181,7 +183,7 @@ def _remove(path: String):
 
 def _parent_and_name(path: String) -> Tuple[String, String]:
     """The directory and the name of `path`: `Path::parent` and `file_name`, `.` for a bare name."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     var parent = String(path[byte=:cut]) if cut > 0 else (String("/") if cut == 0 else String("."))
     return (parent^, String(path[byte = cut + 1 :]))
 

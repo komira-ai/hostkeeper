@@ -381,7 +381,7 @@ def _parse_magnitude(text: String, mut ok: Bool) -> UInt64:
             ok = False
             return 0
         var digit = UInt64(Int(bytes[i]) - 48)
-        if value > (UInt64.MAX - digit) // 10:
+        if value > (UInt64.max - digit) // 10:
             ok = False
             return 0
         value = value * 10 + digit
@@ -395,7 +395,7 @@ def _parse_u32(text: String) -> Optional[UInt32]:
         digits = slice(digits, 1, digits.byte_length())
     var ok = False
     var value = _parse_magnitude(digits, ok)
-    if not ok or value > UInt64(UInt32.MAX):
+    if not ok or value > UInt64(UInt32.max):
         return Optional[UInt32]()
     return Optional[UInt32](UInt32(value))
 
@@ -417,7 +417,7 @@ def _parse_i32(text: String) -> Optional[Int32]:
         if value > UInt64(2147483648):
             return Optional[Int32]()
         return Optional[Int32](Int32(-Int64(value)))
-    if value > UInt64(Int32.MAX):
+    if value > UInt64(Int32.max):
         return Optional[Int32]()
     return Optional[Int32](Int32(value))
 
@@ -438,7 +438,7 @@ def _lines(text: String) -> List[String]:
 
 def _find(text: String, needle: String) -> Int:
     """The byte index of the first `needle` in `text`, or -1."""
-    var at = text.find(needle)
+    var at = text.find(needle).or_else(-1)
     return at
 
 
