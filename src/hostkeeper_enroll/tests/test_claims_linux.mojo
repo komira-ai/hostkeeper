@@ -193,8 +193,9 @@ def test_a_bmc_that_cannot_be_asked_leaves_the_claim_absent() raises:
     assert_equal(LAN_CHANNEL_LAST, 11)
 
 
-# Proves only a complete answer with a MAC is a MAC. Catches a refused command, a short or long response, or an
-# unconfigured channel read as a MAC, and the all-ones MAC refused.
+# Proves only a complete answer with a MAC is a MAC, and that the all-ones MAC is one (the Rust `parse_lan_mac` refuses only
+# all zeros). Catches a refused command, a short or long response, or an all-zero (unconfigured) channel read as a MAC, and
+# the all-ones MAC refused.
 def test_only_a_complete_answer_with_a_mac_is_a_mac() raises:
     var good = _answer(_mac())
     var got = parse_lan_mac(Span(good))

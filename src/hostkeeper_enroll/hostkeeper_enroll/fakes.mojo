@@ -683,7 +683,8 @@ struct Action(Copyable, Movable):
 struct ScriptedHooks(Movable, RunHooks):
     """The hooks of `run_loop` for a test: the loop runs `steps` steps, `actions` change the world before the step they
     name, and the lines, the steps and the enrollments the loop reports are kept, with what the renewal state held after
-    each step."""
+    each step. `keep_going` cannot raise (`RunHooks` does not allow it), so an action that fails is kept in `failure`, and the loop
+    ends before that step; `check` raises it."""
 
     var steps: Int
     var actions: List[Action]
@@ -695,6 +696,8 @@ struct ScriptedHooks(Movable, RunHooks):
     var enrollments: List[Enrollment]
     var noted: List[Renewal]
     var step: Int
+    var failure: Optional[String]
+    """Why an action could not be made, when one could not."""
 
     def __init__(out self, world: World, steps: Int, var actions: List[Action], renewal: RenewalState):
         self.steps = steps
@@ -707,6 +710,7 @@ struct ScriptedHooks(Movable, RunHooks):
         self.enrollments = List[Enrollment]()
         self.noted = List[Renewal]()
         self.step = 0
+        self.failure = Optional[String]()
 
     def log(mut self, line: String):
         self.lines.append(line.copy())
@@ -717,15 +721,26 @@ struct ScriptedHooks(Movable, RunHooks):
         self.noted.append(self.renewal.get())
 
     def keep_going(mut self) -> Bool:
-        var go = self.step < self.steps
+        var go = self.step < self.steps and not self.failure
         if go:
             for i in range(len(self.actions)):
                 if self.actions[i].at == self.step:
-                    self._act(self.actions[i])
+                    try:
+                        self._act(self.actions[i])
+                    except e:
+                        self.failure = Optional[String](String(e))
+                        go = False
+                        break
         self.step += 1
         return go
 
-    def _act(self, action: Action):
+    def check(self) raises:
+        """Raises why an action could not be made, when one could not: a test's own mistake, such as naming a file that cannot be
+        written."""
+        if self.failure:
+            raise Error(self.failure.value())
+
+    def _act(self, action: Action) raises:
         if action.kind == Action.APPROVE:
             self.coordinator.approve(action.text)
         elif action.kind == Action.DENY:
@@ -743,8 +758,8 @@ struct ScriptedHooks(Movable, RunHooks):
         else:
             try:
                 write_text(action.text, "not a certificate")
-            except:
-                pass
+            except e:
+                raise Error("the action cannot corrupt the file " + action.text + ": " + String(e))
 
 
 def open_failure(world: World) raises -> EnrollError:

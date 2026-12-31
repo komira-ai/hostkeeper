@@ -23,6 +23,7 @@
 # =============================================================================
 
 from std.memory import ArcPointer
+from std.os import abort
 from sync import SpinMutex
 
 from hostkeeper_config import ServiceName, Version
@@ -449,8 +450,9 @@ struct FakeSink(OrderSink, Copyable, Movable):
         if rule.reason:
             try:
                 result.reason = Optional[Reason](Reason.new(rule.reason.value()))
-            except:
-                pass
+            except e:
+                # `OrderSink.execute` does not raise, so a rule whose reason is no reason (a test's own mistake) stops the test here.
+                abort(String("a rule of a test names a reason that is no reason: ") + String(e))
         result.detail = rule.detail.copy()
         if rule.halt:
             result.phase = Optional[Phase](Phase.HALT)

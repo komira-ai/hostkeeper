@@ -8,7 +8,7 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # (the port of crates/hostkeeper-oidc/src/testkit.rs), signed RS256 with komira's crypto. Test-only: a library names it in `test_deps`, which reaches that library's
 # welded tests and nothing it ships (komira's tools/build/mojo/test_deps.bzl).
 #
-# The stand-in coordinator of the tests of `hostkeeper_link` and `hostkeeper_enroll` (step H18, spec in the PR): the
+# The stand-in coordinator of the tests of `hostkeeper_link` and `hostkeeper_enroll` (docs/design/mojo-hostkeeper.md, step H18): the
 # certificates the TLS stand-ins present and the clients present back (`tls_pki`, from `hostkeeper_enrollment`'s CA), a mutual-TLS JSON heartbeat server
 # (`json_stand_in`) and a gRPC server over TLS with h2 (`grpc_stand_in`, komira's `http_server` over a
 # `CoordinatorModel`, the enrollment logic of the Rust test coordinator and its scripted double), on I/O lane threads, with the
