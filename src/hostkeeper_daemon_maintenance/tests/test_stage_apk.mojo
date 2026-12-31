@@ -260,7 +260,7 @@ def test_parse_apk_size_reads_apks_sizes() raises:
     assert_size(parse_apk_size("121 MiB"), 122 * MIB, "121 MiB")
     assert_size(parse_apk_size("2 GiB"), 3 * 1024 * MIB, "2 GiB")
     assert_size(parse_apk_size("1 TiB"), 2 * 1024 * 1024 * MIB, "1 TiB")
-    var refused = args("", "12", "12 kB", "1.5 MiB", "x MiB", String(UInt64.MAX) + " KiB")
+    var refused = args("", "12", "12 kB", "1.5 MiB", "x MiB", String(UInt64.max) + " KiB")
     for i in range(len(refused)):
         assert_no_size(parse_apk_size(refused[i]), refused[i])
 

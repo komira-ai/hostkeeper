@@ -108,12 +108,12 @@ def test_apk_calls_carry_their_step_deadlines_plus_the_lock_wait() raises:
 
 
 def test_a_maximal_lock_wait_saturates_every_deadline() raises:
-    var apt: List[UInt64] = [UInt64.MAX, UInt64.MAX, UInt64.MAX, UInt64.MAX]
-    _assert_deadlines(_apt_calls(UInt64.MAX), apt)
-    var dnf: List[UInt64] = [UInt64.MAX, UInt64.MAX, UInt64.MAX]
-    _assert_deadlines(_dnf_calls(UInt64.MAX), dnf)
-    var apk: List[UInt64] = [UInt64.MAX, UInt64.MAX, UInt64.MAX, UInt64.MAX]
-    _assert_deadlines(_apk_calls(UInt64.MAX), apk)
+    var apt: List[UInt64] = [UInt64.max, UInt64.max, UInt64.max, UInt64.max]
+    _assert_deadlines(_apt_calls(UInt64.max), apt)
+    var dnf: List[UInt64] = [UInt64.max, UInt64.max, UInt64.max]
+    _assert_deadlines(_dnf_calls(UInt64.max), dnf)
+    var apk: List[UInt64] = [UInt64.max, UInt64.max, UInt64.max, UInt64.max]
+    _assert_deadlines(_apk_calls(UInt64.max), apk)
 
 
 def test_the_reboot_programs_are_given_sixty_seconds() raises:

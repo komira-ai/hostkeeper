@@ -208,7 +208,7 @@ def test_the_environment_is_the_daemons_verifiers_word_for_word() raises:
     var got = env(home)
     for i in range(len(got)):
         var name = String(got[i].split("=")[0])
-        assert_false(name.find("TOKEN") >= 0)
+        assert_false(name.find("TOKEN").or_else(-1) >= 0)
 
 
 # Proves: there is no online check (a request without a bundle runs nothing),

@@ -168,7 +168,7 @@ struct _Script(Movable):
         self.made = List[String]()
         self.measured = List[String]()
         self.make_fails = None
-        self.free_bytes = UInt64.MAX
+        self.free_bytes = UInt64.max
         self.free_error = None
         var names = List[String]()
         names.append("hostkeeper")

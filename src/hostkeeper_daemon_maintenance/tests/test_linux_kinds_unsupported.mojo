@@ -178,7 +178,7 @@ def test_at_host_kinds_are_built() raises:
     var linux = linux_kind_at_host(LOCK_WAIT, own(), NoStage())
     assert_true(linux.check.host.root == HostRoot.host())
     assert_true(linux.check.need.root == HostRoot.host())
-    var widest = linux_kind_at_host(UInt64.MAX, own(), NoStage())
+    var widest = linux_kind_at_host(UInt64.max, own(), NoStage())
     assert_true(widest.check.host.root == HostRoot.host())
     var reboot = reboot_kind_at_host()
     assert_true(reboot.check.host.root == HostRoot.host())

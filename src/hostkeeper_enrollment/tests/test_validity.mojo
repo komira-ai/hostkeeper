@@ -48,8 +48,8 @@ def test_a_window_is_the_time_asked_from_now() raises:
 # wraps around u64, one a certificate's four-digit year cannot hold, and the
 # boundary read one second early or late.
 def test_a_window_a_certificate_cannot_hold_is_none() raises:
-    assert_false(Bool(Window.from_now(UInt64.MAX, 1)))
-    assert_false(Bool(Window.from_now(UInt64.MAX, 0)))
+    assert_false(Bool(Window.from_now(UInt64.max, 1)))
+    assert_false(Bool(Window.from_now(UInt64.max, 0)))
     assert_false(Bool(Window.from_now(UInt64(1) << 63, 0)))
     var last = Window.from_now(LAST_SECOND, 0)
     assert_true(Bool(last))

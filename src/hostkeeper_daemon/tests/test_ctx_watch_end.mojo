@@ -42,8 +42,8 @@ def _unstopped() -> RunError:
 def _held(locks: ServiceLocks, holder: Holder) -> Optional[Held]:
     """Who holds the lock of `web`, tried for `holder`; none when it was free (and is let go again)."""
     try:
-        var guard = locks.take_for(name("web"), holder)
-        guard^.release()
+        var hold = locks.take_for(name("web"), holder)
+        hold^.release()
     except held:
         return Optional[Held](held.copy())
     return None

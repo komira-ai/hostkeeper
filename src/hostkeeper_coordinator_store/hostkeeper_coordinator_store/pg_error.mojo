@@ -220,7 +220,7 @@ def not_up(text: String) -> Bool:
     if parsed:
         var db = parsed.take()
         return db.code == SQLSTATE_CANNOT_CONNECT_NOW
-    if text.find("TcpStream.connect: connect timed out") >= 0:
+    if text.find("TcpStream.connect: connect timed out").or_else(-1) >= 0:
         return True
     var errno = _errno_of(text)
     if not errno:

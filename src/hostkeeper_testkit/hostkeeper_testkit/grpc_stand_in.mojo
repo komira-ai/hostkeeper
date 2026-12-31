@@ -43,6 +43,7 @@ from http_core.transport.grpc_emit import (
     GrpcStreamDispatch,
     GrpcStreamResponse,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 from http_server.routing import Router
 from http_server.server import HttpServer, HttpServerConfig
 from proto_codec import Serializable, decode_proto, encode_proto
@@ -195,6 +196,7 @@ struct StandInGrpc(GrpcDispatch, GrpcStreamDispatch, Movable):
         mut self,
         path: String,
         content_type: String,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcResponse:
         if codec_id_for_content_type(content_type) != CODEC_ID_GRPC:
@@ -226,11 +228,12 @@ struct StandInGrpc(GrpcDispatch, GrpcStreamDispatch, Movable):
         path: String,
         content_type: String,
         kind: UInt8,
+        metadata: GrpcMetadata,
         request_body: List[UInt8],
     ) -> GrpcStreamResponse:
         if not self.chunked or path != HEARTBEAT_PATH:
             return GrpcStreamResponse.unimplemented()
-        var answer = self.dispatch_grpc(path, content_type, request_body.copy())
+        var answer = self.dispatch_grpc(path, content_type, metadata, request_body.copy())
         var messages = List[List[UInt8]]()
         var at = 0
         while at < len(answer.body):
@@ -331,13 +334,15 @@ def serve_grpc(
     poll_us: Int32 = 1_000,
     max_rounds: Int = 200_000,
     chunked: Bool = False,
+    tls_policy: String = "default_tls13",
 ) raises -> GrpcServing:
     """Starts a stand-in on a port of localhost the kernel picks, presenting `identity` with ALPN h2, answering from
     `model` until `finish()`. With `chunked` the `Heartbeat` answer is written in frames within flow control, so that one over
-    16 KiB can be read (see `StandInGrpc.chunked`)."""
+    16 KiB can be read (see `StandInGrpc.chunked`). `tls_policy` is the s2n security policy the server takes, which names the
+    TLS versions it speaks: `default_tls13` speaks TLS 1.2 and 1.3, `default` TLS 1.2 alone."""
     tls_init()
     var config = TlsConfig()
-    config.set_cipher_preferences(String("default_tls13"))
+    config.set_cipher_preferences(tls_policy)
     config.load_cert(identity.cert_pem, identity.key_pem)
     var alpn = List[String]()
     alpn.append(String("h2"))

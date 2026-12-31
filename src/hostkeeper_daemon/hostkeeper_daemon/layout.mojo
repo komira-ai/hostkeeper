@@ -85,7 +85,7 @@ def _parent(path: String) -> String:
         end -= 1
     if end <= 1:
         return path.copy()
-    var cut = String(path[byte=:end]).rfind("/")
+    var cut = String(path[byte=:end]).rfind("/").or_else(-1)
     if cut < 0:
         return String()
     if cut == 0:

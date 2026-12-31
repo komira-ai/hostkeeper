@@ -9,9 +9,10 @@
 # a `SharedClock` that starts at the real time, because s2n checks a certificate against the real clock; a test that
 # moves the clock far from it must not use that CA's certificates in a handshake.
 #
-# Differences from the Rust, all forced by `hostkeeper_enrollment`: a server certificate names DNS names only (komira's
-# certificate template has no IP address), so a test dials `localhost` or a name of example.com, never an address; and
-# a host certificate carries the host-role URI and the host id as its DNS name, nothing else.
+# Differences from the Rust: a server certificate of the stand-ins names DNS names only (`server_identity` asks
+# `hostkeeper_enrollment` for no IP address), so a test dials `localhost` or a name of example.com, never an address;
+# and a host certificate carries the host-role URI and the host id as its DNS name, nothing else (forced by
+# `hostkeeper_enrollment`).
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -21,7 +22,10 @@ from crypto.cert import CertificateTemplate, KeyUsage, P256PrivateKey, certifica
 from encoding import pem_encode
 from libc.at_calls import OpenFlags, at_cwd, openat
 from libc.fd_write_all import write_all_fd
+from libc.file_calls import fchmod
 from libc.owned_fd import OwnedFd
+
+from hostkeeper_config.ip import IpAddr
 
 from hostkeeper_enrollment import (
     Ca,
@@ -72,9 +76,14 @@ struct PairFiles(Copyable, Movable):
 
 
 def _write_file(path: String, text: String, mode: Int) raises:
-    """Writes `text` to the file `path` (mode `mode` when created), replacing it; raises when it cannot be."""
+    """Writes `text` to the file `path`, replacing it, and sets its mode to `mode` with fchmod on the open descriptor, so
+    a file that already existed gets `mode` too and the umask does not change it; raises when it cannot be."""
     var flags = OpenFlags.WRITE_ONLY | OpenFlags.CREATE | OpenFlags.TRUNCATE
     var fd = _open_file(path, flags, mode)
+    try:
+        fchmod(fd.raw(), mode)
+    except e:
+        raise Error("stand-in: the mode of the file " + path + " could not be set: " + String(e))
     try:
         _ = write_all_fd(fd.raw(), text.as_bytes(), "stand-in: the file")
     except e:
@@ -132,9 +141,15 @@ struct TestPki(Movable):
         var key = P256PrivateKey.generate()
         var spki = key.public_key_der()
         var cert = self.ca.issue_server(
-            P256Key.from_spki(Span(spki)), dns, SERVER_VALIDITY_CAP_SECS, self.issue_serial()
+            P256Key.from_spki(Span(spki)), dns, List[IpAddr](), SERVER_VALIDITY_CAP_SECS, self.issue_serial()
         )
         return ServerIdentity(pem_encode("CERTIFICATE", Span(cert.der)), key.pkcs8_pem(), cert.der.copy())
+
+    def server_chain_identity(self, dns: List[String]) raises -> ServerIdentity:
+        """A server certificate for the DNS names `dns`, signed by this CA, with a new key, presented with the CA after it:
+        the chain a coordinator presents (`cert_pem` holds both, leaf first; `cert_der` is the leaf's)."""
+        var leaf = self.server_identity(dns)
+        return ServerIdentity(leaf.cert_pem + self.ca_pem(), leaf.key_pem.copy(), leaf.cert_der.copy())
 
     def impostor_server_identity(self, dns: List[String]) raises -> ServerIdentity:
         """A certificate for the DNS names `dns` made for client authentication only, signed by this CA, to be presented
@@ -179,7 +194,7 @@ struct TestPki(Movable):
 
     def write_pair(self, pair: HostPair, dir: String, stem: String) raises -> PairFiles:
         """Writes `pair` to `<stem>-cert.pem` and `<stem>-key.pem` of the existing directory `dir` (the key file mode
-        0600), replacing files of those names."""
+        0600, the certificate file 0644, whether or not the files existed), replacing files of those names."""
         var cert_path = dir + "/" + stem + "-cert.pem"
         var key_path = dir + "/" + stem + "-key.pem"
         _write_file(cert_path, pair.cert_pem, 0o644)

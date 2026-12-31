@@ -95,7 +95,7 @@ def parse_u64(text: String) -> Optional[UInt64]:
         if b[i] < UInt8(ord("0")) or b[i] > UInt8(ord("9")):
             return Optional[UInt64]()
         var digit = UInt64(b[i] - UInt8(ord("0")))
-        if value > (UInt64.MAX - digit) // 10:
+        if value > (UInt64.max - digit) // 10:
             return Optional[UInt64]()
         value = value * 10 + digit
         i += 1
@@ -125,7 +125,7 @@ def parse_hex_u64(text: String) -> Optional[UInt64]:
         if not is_ascii_hexdigit(b[i]):
             return Optional[UInt64]()
         var digit = _hex_value(b[i])
-        if value > (UInt64.MAX - digit) // 16:
+        if value > (UInt64.max - digit) // 16:
             return Optional[UInt64]()
         value = value * 16 + digit
         i += 1

@@ -35,7 +35,7 @@ def _config_with(extra: String) -> String:
 
 def _replace(text: String, frm: String, to: String) raises -> String:
     """`text` with the first `frm` written as `to`; raises when `frm` is not in it, so a case cannot pass by changing nothing."""
-    var at = text.find(frm)
+    var at = text.find(frm).or_else(-1)
     if at < 0:
         raise Error(frm + " is not in the text")
     var bytes = text.byte_length()

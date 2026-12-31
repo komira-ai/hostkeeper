@@ -20,7 +20,7 @@
 # Deviations from the Rust:
 #   * `Result<X, Refused>` is `raises Refused -> X`; `map_or_else(Reply::from, ok)` is a `try/except` (`Reply.of_refused`).
 #   * The directory fsync is `hostkeeper_steps._sys.fsync_dir`, where Rust opens the directory and calls `sync_all`.
-#   * Mojo ends a value after its last use: the lock guard is ended explicitly on the success path (`guard^.release()`).
+#   * Mojo ends a value after its last use: the lock guard is ended explicitly on the success path (`hold^.release()`).
 # =============================================================================
 
 from hostkeeper_config.names import ServiceName
@@ -77,9 +77,9 @@ def _reads(service: ServiceName, what: String) -> Refused:
 
 def clear_record[P: DaemonPorts](ctx: Ctx[P], service: ServiceName) raises Refused -> Cleared:
     """Clears the corrupt step record of `service`."""
-    var guard: ServiceGuard
+    var hold: ServiceGuard
     try:
-        guard = ctx.locks.take_for(service, Holder.clear_record())
+        hold = ctx.locks.take_for(service, Holder.clear_record())
     except held:
         raise Refused(Refusal.BUSY, service.as_str() + " is locked by " + String(held.holder))
     var loaded = Optional[Loaded]()
@@ -101,7 +101,7 @@ def clear_record[P: DaemonPorts](ctx: Ctx[P], service: ServiceName) raises Refus
         set_aside(ctx, service)
     except e:
         raise Refused(Refusal.STORE_FAILED, String(e))
-    guard^.release()
+    hold^.release()
     return Cleared(why^)
 
 

@@ -119,7 +119,7 @@ struct Stage[P: Programs, D: Disk, W: LockWaiter, O: OwnPackages](PrepareStage, 
             free = self.disk.free_bytes(dir)
         except why:
             raise deferred(REASON_STAGE_DIR, why)
-        var needed = UInt64.MAX if download.bytes > UInt64.MAX // 2 else download.bytes * 2
+        var needed = UInt64.max if download.bytes > UInt64.max // 2 else download.bytes * 2
         if free < needed:
             raise deferred(
                 REASON_SPACE_SHORT,

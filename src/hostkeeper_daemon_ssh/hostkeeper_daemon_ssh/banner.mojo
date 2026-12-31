@@ -141,7 +141,7 @@ def _parse_ip(text: String) -> Optional[_Ip]:
         var be = UInt32(four[0]) | (UInt32(four[1]) << 8) | (UInt32(four[2]) << 16) | (UInt32(four[3]) << 24)
         return Optional[_Ip](_Ip(False, be, SIMD[DType.uint8, 16](0)))
     var all = List[Int]()
-    var gap = text.find("::")
+    var gap = text.find("::").or_else(-1)
     if gap >= 0:
         var head = _groups(String(text[byte=:gap]))
         var tail = _groups(String(text[byte = gap + 2 :]))

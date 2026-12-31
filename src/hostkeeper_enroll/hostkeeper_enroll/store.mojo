@@ -440,7 +440,7 @@ struct PkiDir(Copyable, Movable, Store, Writable):
         var number = UInt64(1)
         if len(numbers) > 0:
             var newest = numbers[len(numbers) - 1]
-            if newest == UInt64.MAX:
+            if newest == UInt64.max:
                 raise StoreError.generations_exhausted()
             number = newest + 1
         var dir = self._generation_dir(number)

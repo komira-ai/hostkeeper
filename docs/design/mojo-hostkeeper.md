@@ -549,7 +549,14 @@ in the test's own process, on fake units and a fake server (`hello/fakes.mojo`).
 Linux (`crates/hostkeeper-privileged/tests/hello_linux.rs`) installs, updates and rolls back the program its `hello`
 role names (H4's programs by path), by default the Rust build: the privileged jobs build with cargo alone and may not
 reach the farm (rule B10 of this repository), so the Mojo program takes the role only where `programs.toml` names a
-farm-built copy. Until K60, the Mojo program is a dynamic glibc program with its libraries in `lib/` beside it.
+farm-built copy. That run is `//examples/hello/mojo:hello_vm`, part of `//:blackbox`, which a release waits for, where
+the farm books VMs (the organisation's variable `FARM_VM_PROPERTIES`; while it is unset, and in blackbox.yml's farm-down
+mode for a farm outage, the suite tests the contract suites alone): the same
+three scenarios (`tests/linux_hello/`, run by `tests/hello_vm.rs`), as root in a VM of the farm, with the shipped
+`hostkeeper`, the Mojo test build `hello_e2e` (`hello/packaged.mojo`: hello serving the version of the file `version`
+beside it, as `hello-e2e` does for the Rust build) and a programs file beside the test binary (docs/farm.md). Until K60,
+the Mojo program is a dynamic glibc program with its libraries in `lib/` beside it, which the test's `.deb` of hello
+installs at `usr/lib/hello/lib/`.
 
 The Cargo workspace and the Mojo packages build side by side until the last Rust crate is deleted. Cargo stays the build of
 record for the Rust crates (`docs/farm.md`); the Mojo packages build only through Buck2. A pull request builds and tests on
@@ -614,10 +621,10 @@ The durable store (`enroll`, with its `Records` port) moves with step H10, whose
 renewal); its file records (`FileRecords`, `fs`) are the file store the Mojo coordinator does not serve (Decision D5).
 As in H3, nothing reads a file before komira's trusted open (K57): `Ca.load` takes the bytes of the CA's key and
 certificate files with their paths, holding them to `Ca::open`'s checks after the read, and `Ca.make` gives the bytes
-`Ca::init` writes. Two things of the Rust certificates are not in the Mojo ones, because komira's
-`CertificateTemplate` does not write them: the subject and authority key identifiers that rcgen adds (no reader of a
-host or server certificate needs them for a chain of one CA), and the IP addresses of the server certificate, so
-`issue_server` takes DNS names only until komira's template carries an IP subjectAltName. The CA fixtures in
+`Ca::init` writes. One thing of the Rust certificates is not in the Mojo ones, because komira's
+`CertificateTemplate` does not write it: the subject and authority key identifiers that rcgen adds (no reader of a
+host or server certificate needs them for a chain of one CA). `issue_server` takes the DNS names and the IP addresses
+of the server certificate, as the Rust one does (komira's template names IP addresses since komira-ai/komira#2980). The CA fixtures in
 `crates/hostkeeper-enrollment/tests/fixtures/ca` were written by the Rust crate, which holds them to what it writes
 (`tests/reads.rs`); the Mojo tests load that CA and compare the certificates they issue with the Rust ones field by
 field. `src/hostkeeper_oidc` ports `crates/hostkeeper-oidc` with every refusal's name and text; it is synchronous (a
@@ -757,7 +764,10 @@ approve by inventory record, pending list, reject and expiry, the nonces and the
 (bytes in, bytes out). The ops store and the host groups come with later steps, so the package takes the ops it needs
 through a port with an in-memory implementation, and an approval takes the held groups as an argument. The operator
 service that wires enrollment into the coordinator (`operator_enrollment.rs`) is not ported: it needs the coordinator.
-komira's certificate template has no IP address name, so the server certificate names DNS names only. komira's binary
+The server certificate file is kept only while its certificate names exactly the DNS names and the IP addresses it is asked
+for, compared as sets, as the Rust `ServerFile` keeps it; step H14 gives it the Rust coordinator's names: the DNS names of
+`--server-name` and then each `--lan-name` not among them, and the one address of `--lan-address`, or else of `--lan-listen`,
+an IPv4 address written as IPv6 given as the IPv4 one. komira's binary
 protobuf encoder writes a field at its default where prost leaves it out; the two read each other's bytes, and the tests
 compare records without those fields. A golden file of rows
 (`crates/hostkeeper-coordinator/tests/fixtures/enrollment_rows/rows.sql`), written by the Rust coordinator for a host it
@@ -823,10 +833,15 @@ the operator keys, SSH, the prerequisites, maintenance and the host's health) an
 Remote Login probe and Full Disk Access, whose sources are later steps; nor the executor's thread (`Dispatch` is a
 trait, step H20 wires it). `src/hostkeeper_enroll` ports `crates/hostkeeper-enroll`: the store, the key and its
 request, the signed poll, renewal, the checks of an issued certificate, the host's claims and the Mac's managed
-preferences, and the gRPC client. komira's TLS client gives no peer certificate chain at the pin, so the Rust probe
-(the CA the coordinator presents, checked against the pin) is not ported: the client trusts the certificate of the
-store's `ca.pem` whose SHA-256 is the pin, so a host enrolled by the Rust daemon renews and beats with the Mojo one, and
-a host with no store cannot enroll with it until komira's client gives the chain. komira's TLS client does not check a
+preferences, and the gRPC client. The probe is the Rust probe, over komira's `UnverifiedChainProbe` and
+`server_cert_chain` (komira-ai/komira#3021, which the pin reached after this step): a TLS handshake that checks nothing
+and sends no application data reads the chain the coordinator presents, and its last certificate is the CA. A CA whose
+SHA-256 is not the pin is returned for the enroller to refuse, and nothing is sent; one whose SHA-256 is the pin is
+taken once a second handshake, which trusts it alone and checks the coordinator's certificate for its name, completed,
+and is then the only root of every call. It dials the one IPv4 address komira's resolver gives for the coordinator's
+name, as the calls do, where the Rust probe went on past an address whose chain it refused to the next one of the
+coordinator's reach. Every host, one that has a store and one that never enrolled, is probed so; the tests'
+`FakeProbe` is the only other probe. komira's TLS client does not check a
 server certificate's extended key usage, so a coordinator certificate made for client authentication alone is not
 refused as rustls refuses it; the coordinator's name, its chain to the pinned CA and the client certificate are checked
 as in Rust. The coordinator's name is looked up by komira's `net` in the caller's thread, IPv4 only (K55). The store's

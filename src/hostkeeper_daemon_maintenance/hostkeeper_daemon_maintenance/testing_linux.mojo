@@ -100,7 +100,7 @@ def own() -> ScriptedOwn:
 
 def put(root: String, path: String, text: String) raises IoError:
     """Writes `text` to `<root>/<path>`, its directories made."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     var dir = root.copy()
     var name = path.copy()
     if cut >= 0:

@@ -335,14 +335,14 @@ def test_only_canonical_generation_names_count() raises:
     assert_equal(generation_number("gen-1").value(), UInt64(1))
     assert_equal(generation_number("gen-42").value(), UInt64(42))
     assert_equal(generation_number("gen-0").value(), UInt64(0))
-    assert_equal(generation_number("gen-18446744073709551615").value(), UInt64.MAX)
+    assert_equal(generation_number("gen-18446744073709551615").value(), UInt64.max)
     var refused: List[String] = [
         "gen-", "gen-01", "gen-+1", "gen-x", "gen-1a", "pending", "gen1", "gen-18446744073709551616",
         "gen-99999999999999999999999", "gen--1", "Gen-1", "",
     ]
     for i in range(len(refused)):
         assert_false(Bool(generation_number(refused[i])), msg=refused[i])
-    assert_equal(generation_name(UInt64.MAX), "gen-18446744073709551615")
+    assert_equal(generation_name(UInt64.max), "gen-18446744073709551615")
     assert_equal(generation_name(0), "gen-0")
 
 

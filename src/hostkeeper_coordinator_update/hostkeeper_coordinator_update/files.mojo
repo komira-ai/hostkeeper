@@ -184,7 +184,7 @@ def make_dirs(path: String, what: String) raises IoError:
     is what is wanted. The error names `what`."""
     if isdir(path):
         return
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut > 0:
         make_dirs(String(path[byte=:cut]), what)
     if isdir(path):

@@ -313,8 +313,8 @@ def test_a_force_takes_over_the_lock_of_a_step_that_could_not_be_stopped() raise
     assert_true(_refused_with(lost, Refusal.LAUNCHER_FAILED), String(lost))
     var held = Package(HookedVerb.UPDATE, Version.parse("1.0.0"), PackageDigest.new(d()).value().copy())
     try:
-        var guard = daemon.ctx.locks.take(name(WEB), held^)
-        guard^.keep()
+        var hold = daemon.ctx.locks.take(name(WEB), held^)
+        hold^.keep()
     except taken:
         raise Error("the lock of web is held by " + String(taken))
     assert_equal(daemon.order(host.force(WEB, "2.0.0", 2, 0)), succeeded())
@@ -387,11 +387,11 @@ struct _KeepState(Movable):
 def _value_of(text: String, key: String) -> String:
     """The string the params text gives `key` (`"key" = "value"`), empty when it has none."""
     var head = '"' + key + '" = "'
-    var at = text.find(head)
+    var at = text.find(head).or_else(-1)
     if at < 0:
         return String()
     var rest = String(text[byte = at + head.byte_length() :])
-    var end = rest.find('"')
+    var end = rest.find('"').or_else(-1)
     if end < 0:
         return String()
     return String(rest[byte=:end])

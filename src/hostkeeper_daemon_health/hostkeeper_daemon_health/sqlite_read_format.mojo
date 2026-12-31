@@ -323,14 +323,14 @@ def _to_i64(bits: UInt64) -> Int64:
     """The two's complement integer of the 64 bits `bits` (Rust's `cast_signed`)."""
     if bits < (UInt64(1) << 63):
         return Int64(bits)
-    return Int64(bits - (UInt64(1) << 63)) + Int64.MIN
+    return Int64(bits - (UInt64(1) << 63)) + Int64.min
 
 
 def to_u64(n: Int64) -> UInt64:
     """The 64 bits of the two's complement integer `n` (Rust's `cast_unsigned`)."""
     if n >= 0:
         return UInt64(n)
-    return UInt64(n - Int64.MIN) + (UInt64(1) << 63)
+    return UInt64(n - Int64.min) + (UInt64(1) << 63)
 
 
 def _varint(bytes: List[UInt8], at: Int) raises SqliteError -> Varint:
@@ -476,10 +476,10 @@ def _is_constraint(word: String) -> Bool:
 def _columns(sql: String) -> Optional[List[String]]:
     """The columns' names, lowercased, of the `CREATE TABLE` statement `sql`: the first word of each definition between its
     outer parentheses that is not a table constraint, unquoted. None when the statement has no parenthesized list."""
-    var open = sql.find("(")
+    var open = sql.find("(").or_else(-1)
     if open < 0:
         return None
-    var close = sql.rfind(")")
+    var close = sql.rfind(")").or_else(-1)
     if close <= open:
         return None
     var columns = List[String]()

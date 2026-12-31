@@ -278,7 +278,7 @@ def _parent(path: String) -> String:
     while text.byte_length() > 1 and text.endswith("/"):
         var shorter = String(text[byte = 0 : text.byte_length() - 1])
         text = shorter^
-    var cut = text.rfind("/")
+    var cut = text.rfind("/").or_else(-1)
     if cut < 0:
         return String()
     if cut == 0:

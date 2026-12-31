@@ -78,9 +78,9 @@ def test_a_pair_key_keeps_non_ascii_text() raises:
 
 def test_a_try_stops_at_the_largest() raises:
     var book = OrderBook()
-    book.hear("k", UInt64.MAX)
-    assert_true(book.next_try("k") == UInt64.MAX)
-    assert_true(book.order_try("k", Version.parse("1.0"), False, 0) == UInt64.MAX)
+    book.hear("k", UInt64.max)
+    assert_true(book.next_try("k") == UInt64.max)
+    assert_true(book.order_try("k", Version.parse("1.0"), False, 0) == UInt64.max)
 
 
 def test_a_failed_hosts_policy_defaults_to_continue() raises:

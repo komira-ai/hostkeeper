@@ -50,11 +50,11 @@ def _const(name: String) raises -> String:
     """The text of `pub(crate) const <name>: &str = "...";` in contract.rs."""
     var text = _golden()
     var head = String("pub(crate) const ") + name + ": &str = \""
-    var at = text.find(head)
+    var at = text.find(head).or_else(-1)
     if at < 0:
         raise Error("contract.rs has no " + head)
     var rest = String(text[byte = at + head.byte_length() :])
-    var end = rest.find("\"")
+    var end = rest.find("\"").or_else(-1)
     if end < 0:
         raise Error("contract.rs: the constant " + name + " does not end")
     return String(rest[byte=:end])
@@ -99,8 +99,8 @@ def test_every_name_is_the_literal_of_contract_rs() raises:
 # Catches: a spelling that drifted, a platform the coordinator has no image of.
 def test_the_linux_platforms_are_those_of_contract_rs() raises:
     var text = _golden()
-    assert_true(text.find("#[value(name = \"" + Platform.LINUX_X86_64.as_str() + "\")]") >= 0)
-    assert_true(text.find("#[value(name = \"" + Platform.LINUX_ARM64.as_str() + "\")]") >= 0)
+    assert_true(text.find("#[value(name = \"" + Platform.LINUX_X86_64.as_str() + "\")]").or_else(-1) >= 0)
+    assert_true(text.find("#[value(name = \"" + Platform.LINUX_ARM64.as_str() + "\")]").or_else(-1) >= 0)
     assert_equal(linux_platform("linux-x86_64").value(), Platform.LINUX_X86_64)
     assert_equal(linux_platform("linux-arm64").value(), Platform.LINUX_ARM64)
     assert_false(Bool(linux_platform("macos-arm64")))
@@ -149,7 +149,7 @@ def test_a_version_is_three_plain_numbers_in_order() raises:
     assert_true(_version("2.0.0") > _version("1.99.99"))
     assert_true(_version("0.0.0") == Version(0, 0, 0))
     assert_true(_version("1.2.3") != _version("1.2.4"))
-    assert_equal(_version("18446744073709551615.0.0").major, UInt64.MAX)
+    assert_equal(_version("18446744073709551615.0.0").major, UInt64.max)
     _ = _bad_version("18446744073709551616.0.0")
 
 

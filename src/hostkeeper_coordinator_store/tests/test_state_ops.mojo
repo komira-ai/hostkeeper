@@ -256,7 +256,7 @@ def test_the_first_of_a_key_held_twice_stands() raises:
 
 def _breaks(what: Int, mut state: OpsState):
     """Puts a counter above `i64::MAX` into `state`, in the place `what` names."""
-    var big = UInt64.MAX
+    var big = UInt64.max
     if what == 0:
         var marks = state.services.get("kbf").value().copy()
         marks.halt_generation = big
@@ -290,10 +290,10 @@ def test_a_counter_above_the_largest_the_database_keeps_is_refused() raises:
 
     Catches: a counter written wrapped to a negative number."""
     var want = "database:counter: 18446744073709551615 is above the largest counter the database keeps"
-    assert_equal(int_of(UInt64(Int64.MAX)), Int64.MAX)
+    assert_equal(int_of(UInt64(Int64.max)), Int64.max)
     var direct = False
     try:
-        _ = int_of(UInt64.MAX)
+        _ = int_of(UInt64.max)
     except e:
         direct = True
         assert_equal(String(e), want)
@@ -523,7 +523,7 @@ def test_a_row_this_build_cannot_read_is_refused_naming_its_table_and_key() rais
         _why("halt_reports", "kbf/seen/s1", "a position is not a number"),
     )
     assert_equal(
-        _refusal("rollouts", ["web"], [null.copy(), Val.integer(Int64(UInt32.MAX) + 1), null.copy(), null.copy()]),
+        _refusal("rollouts", ["web"], [null.copy(), Val.integer(Int64(UInt32.max) + 1), null.copy(), null.copy()]),
         _why("rollouts", "web", "the stages entered are too many"),
     )
     assert_equal(
@@ -563,10 +563,10 @@ def test_a_report_that_does_not_parse_is_refused_at_load() raises:
         refused = String(e)
     assert_equal(refused, "database:host_labels: the row 3/k: a key column is not text")
     var largest = Rows()
-    _ = largest.insert(_key("web"), [Val.null(), Val.integer(Int64(UInt32.MAX)), Val.null(), Val.null()])
+    _ = largest.insert(_key("web"), [Val.null(), Val.integer(Int64(UInt32.max)), Val.null(), Val.null()])
     var rollouts = Tables()
     _ = rollouts.insert("rollouts", largest^)
-    assert_equal(ops_of(rollouts).rollouts.get("web").value().entered, UInt32.MAX)
+    assert_equal(ops_of(rollouts).rollouts.get("web").value().entered, UInt32.max)
 
 
 def test_the_lists_and_scopes_of_the_rows_read_back_each_as_what_was_written() raises:

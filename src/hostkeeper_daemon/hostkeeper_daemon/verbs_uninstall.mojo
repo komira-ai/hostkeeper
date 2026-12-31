@@ -31,11 +31,11 @@ def run[P: DaemonPorts](ctx: Ctx[P], order: Unhooked) -> Reply:
 def locked[P: DaemonPorts](ctx: Ctx[P], service: ServiceName, order_try: UInt64) -> Reply:
     """The uninstall of `service` under its lock, for the order's try `order_try` (0 when the daemon's start resumes it). A step
     that could not be stopped keeps the service locked."""
-    var guard: ServiceGuard
+    var hold: ServiceGuard
     try:
-        guard = ctx.locks.take_for(service, Holder.uninstall())
+        hold = ctx.locks.take_for(service, Holder.uninstall())
     except held:
         return while_held(service, held, Holder.uninstall())
     var reply = uninstall(ctx, service)
     ctx.record_uninstall(service, reply, order_try)
-    return settle_guard(guard^, reply^)
+    return settle_guard(hold^, reply^)

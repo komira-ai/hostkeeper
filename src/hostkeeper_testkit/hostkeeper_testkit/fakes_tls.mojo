@@ -8,6 +8,9 @@
 # chain the client presented (leaf first, DER; empty when it presented none) and the name it sent in SNI, and closes
 # with the TLS close. It reads no request and answers none, so the client's call fails after the handshake: a test
 # asserts the recorded chains and that each call failed. A handshake that fails is recorded as not completed.
+#
+# The hang-up (`start_hang_up`) is a peer that does not speak TLS: it accepts each connection and closes it at once, reading and
+# writing nothing, so a client's handshake fails on a connection that was taken.
 # =============================================================================
 
 from async_rt.ops.waker_sink import NoopSink
@@ -127,3 +130,69 @@ def start_peek(
         rt.dispatcher(), TlsPeek(listener^, tls^, connections, stop, spin_cap)
     )
     return PeekServing(port, stop, sub.take_ticket())
+
+
+struct HangUp(IoWork):
+    """The job: `connections` connections, each accepted and closed with nothing read or written."""
+
+    var listener: TcpListener
+    var connections: Int
+    var stop: Stop
+    var spin_cap: Int
+    var accepted: Int
+
+    def __init__(out self, var listener: TcpListener, connections: Int, stop: Stop, spin_cap: Int):
+        self.listener = listener^
+        self.connections = connections
+        self.stop = stop.copy()
+        self.spin_cap = spin_cap
+        self.accepted = 0
+
+    def run(mut self) raises:
+        for _ in range(self.connections):
+            var accepted = accept_one(self.listener, self.stop, self.spin_cap)
+            if not accepted:
+                return
+            var socket = TcpStream(accepted.value())
+            self.accepted += 1
+            _ = socket^
+
+
+struct HangUpServing(Movable):
+    """A hang-up at work: its port and the ticket of its job."""
+
+    var port: Int
+    var _stop: Stop
+    var _ticket: Optional[IoTicket[HangUp]]
+
+    def __init__(out self, port: Int, stop: Stop, var ticket: IoTicket[HangUp]):
+        self.port = port
+        self._stop = stop.copy()
+        self._ticket = ticket^
+
+    def endpoint(self) -> String:
+        """`https://localhost:<port>`."""
+        return "https://localhost:" + String(self.port)
+
+    def finish(mut self) raises -> Int:
+        """Waits for the job to take every connection, and gives how many it took; once."""
+        var ticket = self._ticket.take()
+        var server = ticket^.wait()
+        return server.accepted
+
+    def cancel(mut self) raises -> Int:
+        """Raises the stop flag, waits for the job, and gives how many connections it took so far; once."""
+        self._stop.set()
+        return self.finish()
+
+
+def start_hang_up(
+    mut rt: PerCoreAsyncRuntime[NoopSink], connections: Int, spin_cap: Int = SPIN_CAP
+) raises -> HangUpServing:
+    """Starts a hang-up for `connections` connections on a port of 127.0.0.1 the kernel picks."""
+    var bound = bind_loopback()
+    var port = bound.port
+    var listener = bound^.into_listener()
+    var stop = Stop()
+    var sub = submit_blocking(rt.dispatcher(), HangUp(listener^, connections, stop, spin_cap))
+    return HangUpServing(port, stop, sub.take_ticket())

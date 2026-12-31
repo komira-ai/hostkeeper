@@ -116,7 +116,7 @@ def _at_every_bound() -> MaintenanceReport:
             _text(MAX_KERNEL_TEXT),
             _text(MAX_KERNEL_TEXT),
             _text(MAX_KERNEL_TEXT),
-            UInt64.MAX,
+            UInt64.max,
         )
     )
     for _ in range(MAX_XCODES):
@@ -130,7 +130,7 @@ def _at_every_bound() -> MaintenanceReport:
         MacUpdateFacts(
             FileVaultState(FileVaultState.FILE_VAULT_STATE_DECRYPTING),
             True,
-            Optional[UInt64](UInt64.MAX),
+            Optional[UInt64](UInt64.max),
             Optional[UpdateAccountState](UpdateAccountState(True, True, True, True)),
             Optional[CommandLineToolsState](CommandLineToolsState(True, True, _text(MAX_MAC_TEXT))),
             conflicts^,
@@ -147,9 +147,9 @@ def _at_every_bound() -> MaintenanceReport:
                 True,
             )
         )
-    report.due_left_out = UInt32.MAX
-    report.looked_unix = UInt64.MAX
-    report.unparsed_lines = UInt32.MAX
+    report.due_left_out = UInt32.max
+    report.looked_unix = UInt64.max
+    report.unparsed_lines = UInt32.max
     var applied = List[MaintenanceKind]()
     for _ in range(MAX_APPLIED):
         applied.append(_kind(MaintenanceKind.MAINTENANCE_KIND_REBOOT))
@@ -166,14 +166,14 @@ def _at_every_bound() -> MaintenanceReport:
     var steps = List[MaintenanceProbeStep]()
     for _ in range(MAX_PROBE_STEPS):
         steps.append(
-            MaintenanceProbeStep(_text(MAX_PROBE_NAME), Optional[Int32](Int32.MIN), _text(MAX_PROBE_OUTPUT), True)
+            MaintenanceProbeStep(_text(MAX_PROBE_NAME), Optional[Int32](Int32.min), _text(MAX_PROBE_OUTPUT), True)
         )
-    report.probe = Optional[MaintenanceProbe](MaintenanceProbe(_text(MAX_RUN_ID), UInt64.MAX, steps^))
+    report.probe = Optional[MaintenanceProbe](MaintenanceProbe(_text(MAX_RUN_ID), UInt64.max, steps^))
     for _ in range(MAX_ON_DEMAND):
         report.on_demand.append(_kind(MaintenanceKind.MAINTENANCE_KIND_PROBE))
     report.refused = Optional[MaintainRefusal](
         MaintainRefusal(
-            _text(MAX_RUN_ID), _text(MAX_RUN_ID), UInt64.MAX, _text(MAX_REFUSAL), _text(MAX_REFUSAL_DETAIL)
+            _text(MAX_RUN_ID), _text(MAX_RUN_ID), UInt64.max, _text(MAX_REFUSAL), _text(MAX_REFUSAL_DETAIL)
         )
     )
     return report^
@@ -429,9 +429,9 @@ def test_the_texts_are_checked_in_the_order_the_rust_checks_them() raises:
 # Catches a check that reads an absent part as a bound it breaks.
 def test_a_text_of_a_part_that_is_absent_is_not_checked() raises:
     var report = _empty()
-    report.due_left_out = UInt32.MAX
-    report.looked_unix = UInt64.MAX
-    report.unparsed_lines = UInt32.MAX
+    report.due_left_out = UInt32.max
+    report.looked_unix = UInt64.max
+    report.unparsed_lines = UInt32.max
     report.look_failed = _text(MAX_LOOK_FAILED)
     assert_false(Bool(_refusal(report)))
 

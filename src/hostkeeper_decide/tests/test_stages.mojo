@@ -343,7 +343,8 @@ def test_a_plan_that_cannot_roll_is_refused() raises:
     var many = String()
     for p in range(1, 17):
         many += String(p) + ", "
-    many = "stages = [" + many + "100]"
+    var prefixed = "stages = [" + many + "100]"
+    many = prefixed^
     var rises = "app: stages are percents from 1 to 100 that rise"
     var extras = List[String]()
     var whys = List[String]()

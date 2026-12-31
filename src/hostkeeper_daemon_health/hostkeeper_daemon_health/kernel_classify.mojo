@@ -188,7 +188,7 @@ def _coalesce(findings: List[Finding]) -> List[Finding]:
             var kept = found.value()
             var sum = out[kept].count + findings[i].count
             if sum < out[kept].count:
-                sum = UInt64.MAX
+                sum = UInt64.max
             out[kept].count = sum
             out[kept].raw = findings[i].raw.copy()
         else:

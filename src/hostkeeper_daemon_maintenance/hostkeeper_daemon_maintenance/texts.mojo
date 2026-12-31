@@ -196,7 +196,7 @@ def _parse_unsigned(text: String, max: UInt64) -> Optional[UInt64]:
 
 def parse_u64(text: String) -> Optional[UInt64]:
     """`u64::from_str`: an optional `+`, digits only, overflow refused."""
-    return _parse_unsigned(text, UInt64.MAX)
+    return _parse_unsigned(text, UInt64.max)
 
 
 def parse_u8(text: String) -> Optional[UInt8]:
@@ -209,15 +209,15 @@ def parse_u8(text: String) -> Optional[UInt8]:
 
 def sat_add_u64(a: UInt64, b: UInt64) -> UInt64:
     """`u64::saturating_add`."""
-    if a > UInt64.MAX - b:
-        return UInt64.MAX
+    if a > UInt64.max - b:
+        return UInt64.max
     return a + b
 
 
 def sat_add_u32(a: UInt32, b: UInt32) -> UInt32:
     """`u32::saturating_add`."""
-    if a > UInt32.MAX - b:
-        return UInt32.MAX
+    if a > UInt32.max - b:
+        return UInt32.max
     return a + b
 
 

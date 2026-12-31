@@ -218,7 +218,7 @@ def _assert_same_digests(versions: List[String], digests: List[String]) raises:
 # an archive version its service runs from, or changes what a seal holds.
 def test_the_start_gives_the_directories_an_earlier_release_left_open_the_layouts_modes() raises:
     var rig = PlainRig.new("modes-open", NoHook())
-    var guard = _Removable(rig.dir)
+    var hold = _Removable(rig.dir)
     var versions = _left_open(rig.packages_dir)
     var web = versions[0].copy()
     var hello = versions[1].copy()
@@ -255,7 +255,7 @@ def test_the_start_gives_the_directories_an_earlier_release_left_open_the_layout
     var again = startup(rig.settings(), rig.ports(), own_version())
     assert_true(again.boot_report().package_dirs == PackageDirs(), _show(again.boot_report().package_dirs))
     again^.end()
-    _ = guard^
+    _ = hold^
 
 
 # Proves a start that finds an archive version a release closed to root opens it again, so that the service run from it as its
@@ -265,7 +265,7 @@ def test_the_start_gives_the_directories_an_earlier_release_left_open_the_layout
 # same; and a second start sets nothing and opens nothing. Catches a start that keeps an archive version closed to root.
 def test_the_start_opens_again_an_archive_version_a_release_closed_to_root() raises:
     var rig = PlainRig.new("modes-closed", NoHook())
-    var guard = _Removable(rig.dir)
+    var hold = _Removable(rig.dir)
     var versions = _left_closed(rig.packages_dir)
     var web = versions[0].copy()
     var hello = versions[1].copy()
@@ -292,7 +292,7 @@ def test_the_start_opens_again_an_archive_version_a_release_closed_to_root() rai
     var again = startup(rig.settings(), rig.ports(), own_version())
     assert_true(again.boot_report().package_dirs == PackageDirs(), _show(again.boot_report().package_dirs))
     again^.end()
-    _ = guard^
+    _ = hold^
 
 
 # Proves a version is taken for an archive version, and opened, on the archive's own shape alone (a regular `manifest.toml` and no
@@ -301,7 +301,7 @@ def test_the_start_opens_again_an_archive_version_a_release_closed_to_root() rai
 # and nothing is said opened. Catches a version taken for an archive version on anything else.
 def test_only_the_archives_own_shape_is_an_archive_version() raises:
     var rig = PlainRig.new("modes-kinds", NoHook())
-    var guard = _Removable(rig.dir)
+    var hold = _Removable(rig.dir)
     var packages = rig.packages_dir.copy()
     var odd = join(packages, "odd")
     var both = _archive(packages, "odd", "1.0.0", 0o755)
@@ -328,14 +328,14 @@ def test_only_the_archives_own_shape_is_an_archive_version() raises:
     assert_equal(len(done.failed), 0)
     assert_equal(readlink(join(odd, "current")), "1.0.0")
     assert_equal(_mode(join(odd, "1.0.0.seal")), 0o400)
-    _ = guard^
+    _ = hold^
 
 
 # Proves the setting is said once and as it is: the log line names every directory it set with its mode, in order, and a second
 # setting logs nothing. Catches the setting passing unsaid, saying something else, or saying it twice.
 def test_the_start_says_what_it_set_in_one_line_and_a_repeat_says_nothing() raises:
     var rig = PlainRig.new("modes-log", NoHook())
-    var guard = _Removable(rig.dir)
+    var hold = _Removable(rig.dir)
     var versions = _left_closed(rig.packages_dir)
     var hello = versions[1].copy()
     var pair = alerting(rig.daemon())
@@ -371,7 +371,7 @@ def test_the_start_says_what_it_set_in_one_line_and_a_repeat_says_nothing() rais
     var again = set_package_dirs(daemon.ctx)
     assert_true(again == PackageDirs(), _show(again))
     assert_equal(len(lines(log)), 1)
-    _ = guard^
+    _ = hold^
 
 
 # Proves a directory that cannot be given its mode passes neither unsaid nor stops the setting: a version whose top cannot be
@@ -380,7 +380,7 @@ def test_the_start_says_what_it_set_in_one_line_and_a_repeat_says_nothing() rais
 # directory sets nothing and says nothing. Catches a failure that passes unsaid or stops the start's setting.
 def test_a_package_directory_that_cannot_be_looked_into_is_an_alert_and_the_start_goes_on() raises:
     var rig = PlainRig.new("modes-alert", NoHook())
-    var guard = _Removable(rig.dir)
+    var hold = _Removable(rig.dir)
     var versions = _left_open(rig.packages_dir)
     var web = versions[0].copy()
     var unsearchable = join(rig.packages_dir, "db/1.0.0")
@@ -420,7 +420,7 @@ def test_a_package_directory_that_cannot_be_looked_into_is_an_alert_and_the_star
     var none = set_package_dirs(empty_daemon.ctx)
     assert_true(none == PackageDirs(), _show(none))
     assert_equal(len(lines(empty_log)), 0)
-    _ = guard^
+    _ = hold^
 
 
 # Opens the packages directory, the service directory and each version directory of `service` as an earlier release left them
@@ -596,7 +596,7 @@ def _starts(rig: PlainRig) -> List[String]:
 # Catches a start that leaves the units of a service whose version it opened down, or starts the units of any other.
 def test_the_start_starts_again_the_enabled_units_of_an_archive_version_it_opened() raises:
     var rig = PlainRig.new("modes-units", NoHook())
-    var guard = _Removable(rig.dir)
+    var hold = _Removable(rig.dir)
     var packages = rig.packages_dir.copy()
     _ = _left_closed(packages)
     _ = _archive(packages, "hostkeeper", "0.1.200", 0o700)
@@ -634,7 +634,7 @@ def test_the_start_starts_again_the_enabled_units_of_an_archive_version_it_opene
     assert_equal(len(again.boot_report().archive_units_started), 0)
     assert_equal(len(_starts(rig)), 0)
     again^.end()
-    _ = guard^
+    _ = hold^
 
 
 # The lines of `log` as one text.
@@ -653,7 +653,7 @@ def _said(log: List[String]) -> String:
 # that cannot be started stopping the start, or passing unsaid, and an unreadable record starting what it cannot know.
 def test_an_archive_unit_that_cannot_be_started_is_an_alert_and_the_start_goes_on() raises:
     var rig = PlainRig.new("modes-units-fail", NoHook())
-    var guard = _Removable(rig.dir)
+    var hold = _Removable(rig.dir)
     _ = _left_closed(rig.packages_dir)
     var hello = _place_archive_units(rig, "hello", _names("hello@a.service", "hello@b.service"), List[String]())
     var every = List[_Paths]()
@@ -684,7 +684,7 @@ def test_an_archive_unit_that_cannot_be_started_is_an_alert_and_the_start_goes_o
         "service=hello: the units its archive version enabled cannot be read, so none is started" in later,
         later,
     )
-    _ = guard^
+    _ = hold^
 
 
 def main() raises:

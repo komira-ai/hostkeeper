@@ -22,14 +22,13 @@
 #   D5: the Mojo coordinator serves Postgres only), and the second `Kept` it loops over.
 # - store.rs `a_poll_after_issue_returns_the_same_certificate`: the removal of the
 #   certificate's file is the removal of the certificate's record (`forget_issued`).
-# - reads.rs `a_host_certificate_is_read_back_only_when_this_ca_signed_it`: the
-#   server certificate names DNS names alone (komira's template has no IP subjectAltName).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from crypto.cert import DerTime, x509_parse_certificate
 
+from hostkeeper_config.ip import IpAddr
 from hostkeeper_enrollment.bundle import CaBundle
 from hostkeeper_enrollment.issue import Ca, HOST_VALIDITY_SECS
 from hostkeeper_enrollment.memory_records import MemoryRecords
@@ -425,7 +424,7 @@ def test_a_host_certificate_is_read_back_only_when_this_ca_signed_it() raises:
 
     var names = List[String]()
     names.append("coordinator.example")
-    var server = ca.issue_server(p256, names, 3600, 8)
+    var server = ca.issue_server(p256, names, List[IpAddr](), 3600, 8)
     assert_false(Bool(bundle.host_certificate(Span(server.der))))
     assert_false(Bool(bundle.host_certificate(Span(_text("not a certificate")))))
 

@@ -99,7 +99,7 @@ def _on_disk(world: World) raises -> String:
 
 
 def _parent(path: String) -> String:
-    return String(path[byte = 0 : path.rfind("/")])
+    return String(path[byte = 0 : path.rfind("/").or_else(-1)])
 
 
 def _link(world: World, target: String, at: String) raises:

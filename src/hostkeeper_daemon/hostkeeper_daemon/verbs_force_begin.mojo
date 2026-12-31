@@ -109,18 +109,18 @@ def lift_halt[P: DaemonPorts](ctx: Ctx[P], service: ServiceName) raises Reply:
 def locked[
     P: DaemonPorts
 ](
-    ctx: Ctx[P], service: ServiceName, package: Package, var guard: Optional[ServiceGuard]
+    ctx: Ctx[P], service: ServiceName, package: Package, var hold: Optional[ServiceGuard]
 ) raises Reply -> ServiceGuard:
     """Steps 4 to 6, and the service's lock: a watcher of the service is stopped; then, until the lock is had, an unfinished
     hooked update is flagged and its running unit stopped, and the force waits on the daemon's clock for the update's runner to
-    yield the lock. `guard` is the lock when the force already holds it."""
+    yield the lock. `hold` is the lock when the force already holds it."""
     _ = ctx.watchers.stop(service)
     var holder = Holder.of_package(package)
     var clock = ctx.ports.clock_port()
     while True:
         stop_running(ctx, service)
-        if guard:
-            return guard.take()
+        if hold:
+            return hold.take()
         try:
             return ctx.locks.take_over(service, package)
         except held:

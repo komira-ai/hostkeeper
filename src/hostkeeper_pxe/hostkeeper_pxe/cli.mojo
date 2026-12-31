@@ -42,7 +42,7 @@
 #   * The program's arguments do not hold its own name: `main_with(args, ...)` takes what follows it.
 # =============================================================================
 
-from std.io.file_descriptor import FileDescriptor
+from std.io import RawFileDescriptor
 from std.os import getenv
 
 from cli_flags import CliError, Command, Parsed
@@ -270,8 +270,8 @@ def systemd_notify_socket() -> Optional[String]:
 def main_process(args: List[String]) -> Int:
     """`main_with` over this process's standard output and error and its environment's `NOTIFY_SOCKET`: what the program's
     `main` forwards to."""
-    var out = FileDescriptor(1)
-    var err = FileDescriptor(2)
+    var out = RawFileDescriptor(Int32(1))
+    var err = RawFileDescriptor(Int32(2))
     return main_with(args, systemd_notify_socket(), out, err)
 
 

@@ -112,10 +112,10 @@ def tls_roots(path: String) raises Failure -> List[List[UInt8]]:
         pass
     var at = 0
     while True:
-        var begin = text.find(_BEGIN, at)
+        var begin = text.find(_BEGIN, at).or_else(-1)
         if begin < 0:
             break
-        var end = text.find(_END, begin)
+        var end = text.find(_END, begin).or_else(-1)
         if end < 0:
             break
         var stop = end + _END.byte_length()

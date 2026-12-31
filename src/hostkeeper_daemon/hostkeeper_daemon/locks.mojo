@@ -19,8 +19,8 @@
 #   * The Rust guards borrow their lock (`ServiceGuard<'a>`, `StepGuard<'s>`); the Mojo ones hold a copy of the handle, so a
 #     `StepGuard` is not tied to the `ServiceGuard` it was taken through. The discipline is that `ServiceGuard.step` is the only
 #     way the verbs take the step lock.
-#   * Mojo ends a value after its last use, not at the end of the scope: a verb ends a guard explicitly (`guard^.release()`,
-#     `guard^.keep()`), and the destructor of a guard that was not ended releases it (the net of an early return). `keep` and
+#   * Mojo ends a value after its last use, not at the end of the scope: a verb ends a guard explicitly (`hold^.release()`,
+#     `hold^.keep()`), and the destructor of a guard that was not ended releases it (the net of an early return). `keep` and
 #     `release` take `self` consumed and do not run the destructor.
 #   * The hook `on_wait` is a `Notice[String]` of `signal` (told the service name), where Rust holds a closure.
 #   * `Holder` is one struct with a `kind` and the `Package` of the `PACKAGE` kind; one constructor per Rust variant

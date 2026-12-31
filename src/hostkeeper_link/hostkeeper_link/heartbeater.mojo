@@ -104,7 +104,7 @@ struct LoopFlags(Copyable, Equatable, Movable):
     @staticmethod
     def parse_secs(text: String) raises LoopFlagError -> Self:
         """The flags of the value of `--heartbeat-secs`: a whole number of seconds, at least 1, read as Rust reads a
-        `NonZeroU64` (digits after an optional `+`, leading zeros allowed, at most `UInt64.MAX`)."""
+        `NonZeroU64` (digits after an optional `+`, leading zeros allowed, at most `UInt64.max`)."""
         var bytes = text.as_bytes()
         var start = 0
         if len(bytes) > 0 and bytes[0] == UInt8(ord("+")):
@@ -116,7 +116,7 @@ struct LoopFlags(Copyable, Equatable, Movable):
             if bytes[i] < UInt8(ord("0")) or bytes[i] > UInt8(ord("9")):
                 raise LoopFlagError(text)
             var digit = UInt64(Int(bytes[i]) - ord("0"))
-            if value > (UInt64.MAX - digit) // 10:
+            if value > (UInt64.max - digit) // 10:
                 raise LoopFlagError(text)
             value = value * 10 + digit
         if value == 0:

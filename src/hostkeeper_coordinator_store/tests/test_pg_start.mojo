@@ -147,7 +147,7 @@ def test_a_start_reads_its_clock_and_loads_the_spent_ids_still_standing(server: 
     var refused = False
     var clock_dsn = _dsn(server, "start_clock")
     try:
-        _ = open_store(clock_dsn, _options(), "far", UInt64.MAX, SettableClock(SPENT_NOW))
+        _ = open_store(clock_dsn, _options(), "far", UInt64.max, SettableClock(SPENT_NOW))
     except e:
         refused = True
         assert_true(e.kind == DatabaseError.LOAD)
@@ -289,7 +289,7 @@ def test_an_operations_state_that_landed_is_laid_over_memory_with_its_audit_line
 
     var huge = before.copy()
     var marks = ServiceOps()
-    marks.halt_generation = UInt64.MAX
+    marks.halt_generation = UInt64.max
     _ = huge.services.insert("x", marks^)
     assert_false(Bool(ops_over(landing, huge)))
     var big_before = Commit()

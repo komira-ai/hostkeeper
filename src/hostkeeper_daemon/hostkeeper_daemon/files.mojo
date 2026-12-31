@@ -81,7 +81,7 @@ def _create_all(path: String, mode: Int) raises IoError:
     try:
         _ = mkdir_mode(path, mode)
     except e:
-        var cut = path.rfind("/")
+        var cut = path.rfind("/").or_else(-1)
         if e.kind != IoError.NOT_FOUND or cut <= 0:
             raise e.copy()
         _create_all(String(path[byte=:cut]), mode)
@@ -90,7 +90,7 @@ def _create_all(path: String, mode: Int) raises IoError:
 
 def _parent_of(path: String) -> String:
     """The directory above `path` (`Path::parent`, which `make_private` falls back from to `path` itself): `path` when it has none."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut < 0:
         return path.copy()
     if cut == 0:

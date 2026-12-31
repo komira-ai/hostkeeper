@@ -31,7 +31,8 @@ def _hex_lower(value: Int) -> String:
     var out = String()
     var rest = value
     while rest > 0:
-        out = _digit(rest % 16) + out
+        var prefixed = _digit(rest % 16) + out
+        out = prefixed^
         rest = rest // 16
     return out^
 

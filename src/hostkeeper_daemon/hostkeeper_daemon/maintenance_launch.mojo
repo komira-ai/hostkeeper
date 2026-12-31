@@ -29,7 +29,7 @@
 #     fixture the Rust side writes;
 #   * the manifest's `[params]` are read by `boot_params.declared` (komira's `Params` has no `parse_declared`), the same refusals;
 #   * `Release` reads the release through `target_manifest.installed_release` and `seal_of`, the helpers `boot_step` shares;
-#   * the Rust `Unix + secs` saturates at `UInt64.MAX` first (`sat_add_u64`), then is clamped to `Int.MAX` for the params file.
+#   * the Rust `Unix + secs` saturates at `UInt64.max` first (`sat_add_u64`), then is clamped to `Int.max` for the params file.
 # =============================================================================
 
 from hostkeeper_config.manifest import Manifest
@@ -224,8 +224,8 @@ def service_step[
     if deadline:
         var secs = deadline.value()
         var at = sat_add_u64(ctx.maintenance.unix_secs(), secs)
-        var told = Int64.MAX
-        if at <= UInt64(Int64.MAX):
+        var told = Int64.max
+        if at <= UInt64(Int64.max):
             told = Int64(at)
         hook_params.insert(String(DRAIN_DEADLINE_KEY), Scalar.integer(told))
         bound = Bound(False, secs)

@@ -9,6 +9,7 @@
 # seam directly. Every wait of the server is a count; no test reads a clock or sleeps.
 # =============================================================================
 
+from http_core.transport.grpc_metadata import GrpcMetadata
 from std.memory import ArcPointer
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -408,19 +409,19 @@ def test_each_rpc_is_answered_as_one_envelope_with_status_ok() raises:
     var pki = _pki()
     var stand = StandInGrpc(CoordinatorModel(pki))
     var host = _host()
-    var heartbeat = stand.dispatch_grpc(HEARTBEAT_PATH, _GRPC, _framed(_heartbeat_request()))
+    var heartbeat = stand.dispatch_grpc(HEARTBEAT_PATH, _GRPC, GrpcMetadata(), _framed(_heartbeat_request()))
     assert_equal(Int(heartbeat.grpc_status), 0)
     assert_equal(Int(heartbeat.http_status), 200)
     assert_true(heartbeat.emit_trailer)
     assert_equal(heartbeat.content_type, String(GRPC_CONTENT_TYPE_PROTO))
     assert_equal(len(decode_proto[HeartbeatResponse](_inner(heartbeat.body)).features), 0)
-    var enroll = stand.dispatch_grpc(ENROLL_PATH, _GRPC, _framed(_enroll_of(host.csr)))
+    var enroll = stand.dispatch_grpc(ENROLL_PATH, _GRPC, GrpcMetadata(), _framed(_enroll_of(host.csr)))
     assert_equal(Int(enroll.grpc_status), 0)
     assert_equal(decode_proto[EnrollResponse](_inner(enroll.body)).request_id, host.request_id)
-    var poll = stand.dispatch_grpc(POLL_PATH, _GRPC, _framed(_unsigned(host.request_id)))
+    var poll = stand.dispatch_grpc(POLL_PATH, _GRPC, GrpcMetadata(), _framed(_unsigned(host.request_id)))
     assert_equal(len(decode_proto[PollResponse](_inner(poll.body)).nonce), 32)
     stand.model.approve("host-a")
-    var renew = stand.dispatch_grpc(RENEW_PATH, _GRPC, _framed(RenewRequest(host.csr.copy())))
+    var renew = stand.dispatch_grpc(RENEW_PATH, _GRPC, GrpcMetadata(), _framed(RenewRequest(host.csr.copy())))
     assert_equal(Int(renew.grpc_status), 0)
     assert_true(len(decode_proto[RenewResponse](_inner(renew.body)).certificate_der) > 0)
 
@@ -431,16 +432,16 @@ def test_a_refusal_is_a_status_in_the_trailer_with_no_body() raises:
     var pki = _pki()
     var stand = StandInGrpc(CoordinatorModel(pki))
     var stranger = _host()
-    var challenge = stand.dispatch_grpc(POLL_PATH, _GRPC, _framed(_unsigned(stranger.request_id)))
+    var challenge = stand.dispatch_grpc(POLL_PATH, _GRPC, GrpcMetadata(), _framed(_unsigned(stranger.request_id)))
     var nonce = decode_proto[PollResponse](_inner(challenge.body)).nonce.copy()
-    var refused = stand.dispatch_grpc(POLL_PATH, _GRPC, _framed(_signed(stranger, nonce)))
+    var refused = stand.dispatch_grpc(POLL_PATH, _GRPC, GrpcMetadata(), _framed(_signed(stranger, nonce)))
     assert_equal(Int(refused.grpc_status), 5)
     assert_equal(Int(refused.http_status), 200)
     assert_equal(len(refused.body), 0)
     assert_true(refused.emit_trailer)
     assert_equal(refused.grpc_message, grpc_percent_encode_message("unknown_request"))
     stand.model.script_poll(Scripted[PollResponse].status(Refusal.token(UInt8(7), "100% sure")))
-    var scripted = stand.dispatch_grpc(POLL_PATH, _GRPC, _framed(_unsigned(stranger.request_id)))
+    var scripted = stand.dispatch_grpc(POLL_PATH, _GRPC, GrpcMetadata(), _framed(_unsigned(stranger.request_id)))
     assert_equal(scripted.grpc_message, "100%25 sure")
 
 
@@ -448,9 +449,9 @@ def test_a_refusal_is_a_status_in_the_trailer_with_no_body() raises:
 # Catches an unknown method that reaches the model, or a Connect call answered as gRPC.
 def test_another_codec_and_an_unknown_method_are_unimplemented() raises:
     var stand = StandInGrpc(CoordinatorModel(_pki()))
-    var json = stand.dispatch_grpc(HEARTBEAT_PATH, "application/json", List[UInt8]())
+    var json = stand.dispatch_grpc(HEARTBEAT_PATH, "application/json", GrpcMetadata(), List[UInt8]())
     assert_equal(Int(json.grpc_status), 12)
-    var unknown = stand.dispatch_grpc("/other/Method", _GRPC, _framed(_heartbeat_request()))
+    var unknown = stand.dispatch_grpc("/other/Method", _GRPC, GrpcMetadata(), _framed(_heartbeat_request()))
     assert_equal(Int(unknown.grpc_status), 12)
     assert_equal(unknown.grpc_message, "unknown method /other/Method")
     assert_equal(len(stand.model.calls()), 0)
@@ -461,16 +462,16 @@ def test_another_codec_and_an_unknown_method_are_unimplemented() raises:
 # Catches a malformed body answered OK, or one that raises out of the server.
 def test_a_body_that_is_not_one_envelope_answers_the_codecs_status() raises:
     var stand = StandInGrpc(CoordinatorModel(_pki()))
-    var empty = stand.dispatch_grpc(HEARTBEAT_PATH, _GRPC, List[UInt8]())
+    var empty = stand.dispatch_grpc(HEARTBEAT_PATH, _GRPC, GrpcMetadata(), List[UInt8]())
     assert_equal(Int(empty.grpc_status), 13)
     var doubled = _framed(_heartbeat_request())
     doubled.extend(_framed(_heartbeat_request()))
-    assert_equal(Int(stand.dispatch_grpc(HEARTBEAT_PATH, _GRPC, doubled).grpc_status), 13)
+    assert_equal(Int(stand.dispatch_grpc(HEARTBEAT_PATH, _GRPC, GrpcMetadata(), doubled).grpc_status), 13)
     var compressed = List[UInt8]()
     compressed.append(UInt8(1))
     for _ in range(4):
         compressed.append(UInt8(0))
-    assert_equal(Int(stand.dispatch_grpc(HEARTBEAT_PATH, _GRPC, compressed).grpc_status), 12)
+    assert_equal(Int(stand.dispatch_grpc(HEARTBEAT_PATH, _GRPC, GrpcMetadata(), compressed).grpc_status), 12)
     assert_equal(len(stand.model.calls()), 0)
 
 
@@ -488,7 +489,7 @@ def test_a_malformed_message_is_invalid_argument() raises:
     paths.append(String(POLL_PATH))
     paths.append(String(RENEW_PATH))
     for i in range(len(paths)):
-        var answer = stand.dispatch_grpc(paths[i], _GRPC, body)
+        var answer = stand.dispatch_grpc(paths[i], _GRPC, GrpcMetadata(), body)
         assert_equal(Int(answer.grpc_status), 3)
         assert_equal(answer.grpc_message, "bad_message")
     assert_equal(len(stand.model.calls()), 0)
@@ -500,7 +501,7 @@ def test_the_stream_dispatch_is_unimplemented_and_kind_is_unary() raises:
     var stand = StandInGrpc(CoordinatorModel(_pki()))
     assert_equal(Int(stand.grpc_stream_kind(HEARTBEAT_PATH)), Int(GRPC_KIND_UNARY))
     assert_equal(Int(stand.grpc_stream_kind("/other/Method")), Int(GRPC_KIND_UNARY))
-    var streamed = stand.dispatch_grpc_stream(HEARTBEAT_PATH, _GRPC, UInt8(1), List[UInt8]())
+    var streamed = stand.dispatch_grpc_stream(HEARTBEAT_PATH, _GRPC, UInt8(1), GrpcMetadata(), List[UInt8]())
     assert_equal(Int(streamed.grpc_status), 12)
     assert_equal(len(streamed.messages), 0)
 
@@ -514,15 +515,15 @@ def test_a_chunked_stand_in_streams_the_heartbeat_answer_as_the_unary_one() rais
     var request = _framed(_heartbeat_request())
     assert_equal(Int(stand.grpc_stream_kind(HEARTBEAT_PATH)), Int(GRPC_KIND_SERVER_STREAM))
     assert_equal(Int(stand.grpc_stream_kind(POLL_PATH)), Int(GRPC_KIND_UNARY))
-    var unary = plain.dispatch_grpc(HEARTBEAT_PATH, _GRPC, request.copy())
-    var streamed = stand.dispatch_grpc_stream(HEARTBEAT_PATH, _GRPC, GRPC_KIND_SERVER_STREAM, request.copy())
+    var unary = plain.dispatch_grpc(HEARTBEAT_PATH, _GRPC, GrpcMetadata(), request.copy())
+    var streamed = stand.dispatch_grpc_stream(HEARTBEAT_PATH, _GRPC, GRPC_KIND_SERVER_STREAM, GrpcMetadata(), request.copy())
     assert_equal(Int(streamed.grpc_status), 0)
     assert_equal(len(streamed.messages), 1)
     assert_true(streamed.messages[0] == unary.body)
     var big = empty_heartbeat_response()
     big.features.append(String("x") * 40000)
     stand.model.script_heartbeat(Scripted[HeartbeatResponse].answer(big^))
-    var pieces = stand.dispatch_grpc_stream(HEARTBEAT_PATH, _GRPC, GRPC_KIND_SERVER_STREAM, request.copy())
+    var pieces = stand.dispatch_grpc_stream(HEARTBEAT_PATH, _GRPC, GRPC_KIND_SERVER_STREAM, GrpcMetadata(), request.copy())
     assert_equal(len(pieces.messages), 3)
     var joined = List[UInt8]()
     for i in range(len(pieces.messages)):
@@ -530,10 +531,10 @@ def test_a_chunked_stand_in_streams_the_heartbeat_answer_as_the_unary_one() rais
         for b in pieces.messages[i]:
             joined.append(b)
     assert_equal(decode_proto[HeartbeatResponse](_inner(joined)).features[0].byte_length(), 40000)
-    var other = stand.dispatch_grpc_stream(POLL_PATH, _GRPC, GRPC_KIND_SERVER_STREAM, request.copy())
+    var other = stand.dispatch_grpc_stream(POLL_PATH, _GRPC, GRPC_KIND_SERVER_STREAM, GrpcMetadata(), request.copy())
     assert_equal(Int(other.grpc_status), 12)
     stand.model.script_heartbeat(Scripted[HeartbeatResponse].status(Refusal.token(UInt8(7), "forbidden")))
-    var refused = stand.dispatch_grpc_stream(HEARTBEAT_PATH, _GRPC, GRPC_KIND_SERVER_STREAM, request.copy())
+    var refused = stand.dispatch_grpc_stream(HEARTBEAT_PATH, _GRPC, GRPC_KIND_SERVER_STREAM, GrpcMetadata(), request.copy())
     assert_equal(Int(refused.grpc_status), 7)
     assert_equal(len(refused.messages), 0)
 

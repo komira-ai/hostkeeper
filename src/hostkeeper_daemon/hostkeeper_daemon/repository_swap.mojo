@@ -82,7 +82,7 @@ def _parent_of(path: String) -> Optional[String]:
     while trimmed.byte_length() > 1 and trimmed.endswith("/"):
         var shorter = String(trimmed[byte = : trimmed.byte_length() - 1])
         trimmed = shorter^
-    var cut = trimmed.rfind("/")
+    var cut = trimmed.rfind("/").or_else(-1)
     if cut < 0 or trimmed == "/":
         return Optional[String]()
     if cut == 0:

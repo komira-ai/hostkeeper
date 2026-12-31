@@ -226,12 +226,12 @@ def test_parse_u8_has_the_same_rules_up_to_255() raises:
 
 # Proves addition stops at the largest value of its type and subtraction at zero, and the plain cases are exact. Catches a wrap.
 def test_saturating_arithmetic_stops_at_the_ends() raises:
-    var top64 = UInt64.MAX
+    var top64 = UInt64.max
     assert_equal(sat_add_u64(1, 2), 3)
     assert_equal(sat_add_u64(top64, 1), top64)
     assert_equal(sat_add_u64(top64 - 1, 1), top64)
     assert_equal(sat_add_u64(top64, top64), top64)
-    var top32 = UInt32.MAX
+    var top32 = UInt32.max
     assert_equal(sat_add_u32(1, 2), 3)
     assert_equal(sat_add_u32(top32, 1), top32)
     assert_equal(sat_add_u32(top32 - 1, 1), top32)

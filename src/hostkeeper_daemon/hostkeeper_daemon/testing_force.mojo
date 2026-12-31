@@ -207,15 +207,15 @@ def corrupt_force_target[H: LauncherHook](host: NativeHost[H], service: String, 
     """Sets the target version of the force journal in the step record of `service` to `target`, and nothing else."""
     var path = join(join(host.state, service), RECORD_FILE)
     var text = read_text(path)
-    var force_at = text.find('"force"')
+    var force_at = text.find('"force"').or_else(-1)
     if force_at < 0:
         raise Error("the record of " + service + " has no force journal")
     var key = '"target_version"'
-    var key_at = text.find(key, force_at)
+    var key_at = text.find(key, force_at).or_else(-1)
     if key_at < 0:
         raise Error("the force journal of " + service + " has no target_version")
-    var open_at = text.find('"', text.find(":", key_at + key.byte_length()) + 1)
-    var close_at = text.find('"', open_at + 1)
+    var open_at = text.find('"', text.find(":", key_at + key.byte_length()).or_else(-1) + 1).or_else(-1)
+    var close_at = text.find('"', open_at + 1).or_else(-1)
     if open_at < 0 or close_at < 0:
         raise Error("the target_version of the force journal of " + service + " is no string")
     var edited = String(text[byte=:open_at + 1]) + target + String(text[byte=close_at:])

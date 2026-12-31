@@ -300,7 +300,7 @@ def _groups(text: String, last: Bool, mut count: Int) -> Bool:
         return True
     var parts = _split(text, UInt8(ord(":")))
     for i in range(len(parts)):
-        if last and i == len(parts) - 1 and parts[i].find(".") >= 0:
+        if last and i == len(parts) - 1 and parts[i].find(".").or_else(-1) >= 0:
             if not _is_ipv4(parts[i]):
                 return False
             count += 2
@@ -314,7 +314,7 @@ def _groups(text: String, last: Bool, mut count: Int) -> Bool:
 def _is_ipv6(text: String) -> Bool:
     """Whether Rust's `Ipv6Addr::from_str` reads `text`: groups of one to four hex digits, one `::` at most standing for
     at least one group, an IPv4 address as the last two groups."""
-    var gap = text.find("::")
+    var gap = text.find("::").or_else(-1)
     var count = 0
     if gap < 0:
         if not _groups(text, True, count):
@@ -322,7 +322,7 @@ def _is_ipv6(text: String) -> Bool:
         return count == 8
     var head = String(text[byte=0:gap])
     var tail = String(text[byte = gap + 2 : len(text.as_bytes())])
-    if tail.find("::") >= 0 or tail.startswith(":"):
+    if tail.find("::").or_else(-1) >= 0 or tail.startswith(":"):
         return False
     if not _groups(head, False, count):
         return False

@@ -320,7 +320,7 @@ def test_download_bytes_sums_the_archive_sizes() raises:
     assert_no_size(download_bytes(lines("'http://archive.example.com/a.deb' a.deb")), "no size")
     assert_no_size(download_bytes(lines("'http://archive.example.com/a.deb' a.deb ten SHA512:1")), "a size that is not a number")
     assert_no_size(download_bytes(lines("'http://archive.example.com/a.deb a.deb 10")), "an unclosed quote")
-    var past = "'u' a.deb " + String(UInt64.MAX) + " h\n'u' b.deb 1 h"
+    var past = "'u' a.deb " + String(UInt64.max) + " h\n'u' b.deb 1 h"
     assert_no_size(download_bytes(lines(past)), "a sum past u64")
 
 

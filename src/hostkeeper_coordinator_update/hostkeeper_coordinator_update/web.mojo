@@ -192,7 +192,7 @@ def roots_config(pem: String) raises PortError -> TlsConfig:
     PEM text `pem` and nothing else (the system's roots are wiped), with the
     TLS 1.3 and 1.2 suite and ALPN `http/1.1`. A text with no certificate,
     or one TLS cannot read, is refused."""
-    if pem.find(BEGIN_CERTIFICATE) < 0:
+    if pem.find(BEGIN_CERTIFICATE).or_else(-1) < 0:
         raise PortError("TLS roots", NO_CERTIFICATE)
     try:
         var config = TlsConfig()

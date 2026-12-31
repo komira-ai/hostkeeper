@@ -191,7 +191,7 @@ def linux_mounts(mountinfo: String) -> List[String]:
     var rows = lines(mountinfo)
     for r in range(len(rows)):
         var line = rows[r].copy()
-        var cut_at = line.find(" - ")
+        var cut_at = line.find(" - ").or_else(-1)
         if cut_at < 0:
             continue
         var left = split_char(String(line[byte=:cut_at]), UInt8(ord(" ")))

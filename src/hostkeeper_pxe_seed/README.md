@@ -85,7 +85,7 @@ volume.deb_source = DebSource.VOLUME
 assert_equal(network.seed().meta_data, "instance-id: hostkeeper-node-a\n")
 assert_equal(volume.seed().meta_data, network.seed().meta_data)
 assert_true(network.seed().user_data.startswith("#cloud-config\n"))
-assert_true(network.seed().user_data.find("http://192.0.2.10/deb/hostkeeper_arm64.deb") >= 0)
-assert_true(volume.seed().user_data.find("/dev/disk/by-label/CIDATA") >= 0)
+assert_true(network.seed().user_data.find("http://192.0.2.10/deb/hostkeeper_arm64.deb").or_else(-1) >= 0)
+assert_true(volume.seed().user_data.find("/dev/disk/by-label/CIDATA").or_else(-1) >= 0)
 assert_true(volume.seed().user_data != network.seed().user_data)
 ```

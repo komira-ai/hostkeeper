@@ -75,7 +75,8 @@ def _pinned() -> List[Pinned]:
 def _file_name(version: Int, name: String) -> String:
     var number = String(version)
     while number.byte_length() < 4:
-        number = "0" + number
+        var prefixed = "0" + number
+        number = prefixed^
     return "migrations/" + number + "_" + name + ".sql"
 
 

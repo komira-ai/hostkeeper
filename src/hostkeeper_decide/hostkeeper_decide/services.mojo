@@ -414,7 +414,7 @@ def _u32_of(value: TomlValue) raises ServicesError -> Int:
 
 def _u64_of(value: TomlValue) raises ServicesError -> Int:
     # A TOML integer is 64 bits signed, so a `u64` here is a non-negative `Int`.
-    return _int_of(value, 0, Int.MAX, "u64")
+    return _int_of(value, 0, Int.max, "u64")
 
 
 def _texts_of(value: TomlValue) raises ServicesError -> List[String]:

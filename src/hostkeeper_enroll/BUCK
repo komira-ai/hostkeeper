@@ -106,6 +106,7 @@ mojo_library(
         "tests/test_fakes.mojo",
         "tests/test_faults.mojo",
         "tests/test_grpc_calls.mojo",
+        "tests/test_handshake_probe.mojo",
         "tests/test_key.mojo",
         "tests/test_nonce.mojo",
         "tests/test_pacing.mojo",

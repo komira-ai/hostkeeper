@@ -586,7 +586,7 @@ def test_an_approval_after_expiry_is_refused() raises:
     var lines = _after(rig, before)
     assert_equal(len(lines), 1)
     assert_equal(lines[0].action, "enroll_approve_refused")
-    assert_true(lines[0].reason.value().find("not_pending") >= 0)
+    assert_true(lines[0].reason.value().find("not_pending").or_else(-1) >= 0)
     var view = rig.enrollment.store.request(key.key_hash(), rig.clock.now_unix()).value().copy()
     assert_equal(view.state, "expired")
     assert_false(Bool(view.host_id))

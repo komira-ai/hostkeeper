@@ -410,7 +410,7 @@ def fresh_work(dirs: HostDirs, service: ServiceName) raises Failure -> String:
         raise io_failure("the work directory", e)
     try:
         var parent = dirs.work.copy()
-        var cut = parent.rfind("/")
+        var cut = parent.rfind("/").or_else(-1)
         if cut > 0:
             mkdir_p(String(parent[byte=:cut]))
         _ = mkdir_mode(parent, 0o700)

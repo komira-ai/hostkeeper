@@ -326,7 +326,7 @@ def test_leaving_def_priority_is_minus_its_generation_clamped_at_minus_i32_max()
     assert_equal(leaving_def(group, listed, file, state, "x", UInt64(2)).priority, -2)
     assert_equal(leaving_def(group, listed, file, state, "x", UInt64(I32_MAX)).priority, -I32_MAX)
     assert_equal(leaving_def(group, listed, file, state, "x", UInt64(I32_MAX) + 1).priority, -I32_MAX)
-    assert_equal(leaving_def(group, listed, file, state, "x", UInt64.MAX).priority, -I32_MAX)
+    assert_equal(leaving_def(group, listed, file, state, "x", UInt64.max).priority, -I32_MAX)
 
 
 def test_group_services_lists_the_packages_in_order_then_the_leaving_ones() raises:

@@ -394,9 +394,9 @@ def scaled(number: String, unit: UInt64) -> Optional[UInt64]:
     var quotient = unit // scale
     var remainder = unit % scale
     var share = fraction * quotient + (fraction * remainder + scale - 1) // scale
-    if unit != 0 and whole.value() > UInt64.MAX // unit:
+    if unit != 0 and whole.value() > UInt64.max // unit:
         return None
     var product = whole.value() * unit
-    if product > UInt64.MAX - share:
+    if product > UInt64.max - share:
         return None
     return Optional[UInt64](product + share)

@@ -201,12 +201,12 @@ def test_a_group_counter_above_the_largest_the_database_keeps_is_refused() raise
         var groups = _groups()
         var web = groups.groups.get("web").value().copy()
         if which == 0:
-            web.generation = UInt64.MAX
+            web.generation = UInt64.max
         elif which == 1:
-            web.at_unix = UInt64.MAX
+            web.at_unix = UInt64.max
         else:
             var one = web.desired.get("tierstore").value().copy()
-            one.generation = UInt64.MAX
+            one.generation = UInt64.max
             _ = web.desired.insert("tierstore", one^)
         _ = groups.groups.insert("web", web^)
         var refused = String()
@@ -451,9 +451,9 @@ def test_a_marks_counter_above_the_largest_the_database_keeps_is_refused() raise
         var web = marks.groups.get("web").value().copy()
         var one = web.get("tierstore").value().copy()
         if which == 0:
-            one.halt_generation = UInt64.MAX
+            one.halt_generation = UInt64.max
         else:
-            one.force_generation = UInt64.MAX
+            one.force_generation = UInt64.max
         _ = web.insert("tierstore", one^)
         _ = marks.groups.insert("web", web^)
         var refused = String()
@@ -536,7 +536,7 @@ def test_a_marks_row_this_build_cannot_read_is_refused_naming_its_table_and_key(
     )
     assert_equal(
         _mark_refusal(
-            "group_rollouts", _list("web", "kbf"), _vals(Val.null(), Val.integer(Int64(UInt32.MAX) + 1))
+            "group_rollouts", _list("web", "kbf"), _vals(Val.null(), Val.integer(Int64(UInt32.max) + 1))
         ),
         _why("group_rollouts", "web/kbf", "the stages entered are too many"),
     )

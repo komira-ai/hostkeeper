@@ -102,15 +102,15 @@ def test_a_record_goes_to_its_columns_and_back() raises:
 def test_a_generation_above_the_largest_counter_is_refused_at_the_write() raises:
     var refused = False
     try:
-        _ = columns(Optional[WriteRecord](WriteRecord(UInt64.MAX, Optional[Replaced](), Optional[WriteId]())))
+        _ = columns(Optional[WriteRecord](WriteRecord(UInt64.max, Optional[Replaced](), Optional[WriteId]())))
     except e:
         refused = True
         assert_equal(
             String(e), "database:counter: 18446744073709551615 is above the largest counter the database keeps"
         )
     assert_true(refused)
-    var largest = columns(Optional[WriteRecord](WriteRecord(UInt64(Int64.MAX), Optional[Replaced](), Optional[WriteId]())))
-    assert_true(largest[0] == Val.integer(Int64.MAX))
+    var largest = columns(Optional[WriteRecord](WriteRecord(UInt64(Int64.max), Optional[Replaced](), Optional[WriteId]())))
+    assert_true(largest[0] == Val.integer(Int64.max))
 
 
 # Proves: a load refuses a row whose record does not parse, naming the service and what is wrong, each by its exact

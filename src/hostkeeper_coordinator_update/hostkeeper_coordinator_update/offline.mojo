@@ -105,7 +105,7 @@ struct OwnedByRootOr(Copyable, FileTrust, Movable):
             return why
         # The caller passes an absolute path, so a file has a parent: the
         # text before its last `/`, and `/` for a file in the root.
-        var dir = String(path[byte=: max(path.rfind("/"), 1)])
+        var dir = String(path[byte=: max(path.rfind("/").or_else(-1), 1)])
         var d = meta(dir)
         return self.judge(dir, d.uid, d.mode)
 

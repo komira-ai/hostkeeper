@@ -67,7 +67,7 @@ def _below(root: String, path: String) -> String:
 
 def _parent(full: String) -> String:
     """The directory part of `full` (the text before its last slash)."""
-    var cut = full.rfind("/")
+    var cut = full.rfind("/").or_else(-1)
     if cut <= 0:
         return String("/")
     return String(full[byte=0:cut])
@@ -75,7 +75,7 @@ def _parent(full: String) -> String:
 
 def _leaf(full: String) -> String:
     """The last part of `full`."""
-    var cut = full.rfind("/")
+    var cut = full.rfind("/").or_else(-1)
     return String(full[byte = cut + 1 :])
 
 

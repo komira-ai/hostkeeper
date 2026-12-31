@@ -626,7 +626,8 @@ def _octal4(mode: Int) -> String:
     var m = mode
     var count = 0
     while m > 0 or count < 4:
-        out = String(chr(48 + m % 8)) + out
+        var prefixed = String(chr(48 + m % 8)) + out
+        out = prefixed^
         m //= 8
         count += 1
     return out^

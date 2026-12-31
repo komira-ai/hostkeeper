@@ -119,8 +119,8 @@ def test_the_refusal_text_compares_by_value_and_says_both_words() raises:
     assert_true(text != RefusalText("stale_try", "a turn runs"))
     assert_equal(text.refusal, "busy")
     assert_equal(text.detail, "a turn runs")
-    assert_true(String(text).find("busy") >= 0)
-    assert_true(String(text).find("a turn runs") >= 0)
+    assert_true(String(text).find("busy").or_else(-1) >= 0)
+    assert_true(String(text).find("a turn runs").or_else(-1) >= 0)
 
 
 def main() raises:

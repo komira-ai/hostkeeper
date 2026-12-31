@@ -126,7 +126,7 @@ def _parse_u32(text: String) -> Optional[UInt32]:
         if b < UInt8(ord("0")) or b > UInt8(ord("9")):
             return None
         value = value * 10 + UInt64(b - UInt8(ord("0")))
-        if value > UInt64(UInt32.MAX):
+        if value > UInt64(UInt32.max):
             return None
         at += 1
     return Optional[UInt32](UInt32(value))

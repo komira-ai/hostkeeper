@@ -95,7 +95,7 @@ def conformance_params_text(kinds: List[Kind]) -> String:
 
 def _put(root: String, relative: String, text: String) raises IoError:
     """Writes `text` to `<root>/<relative>`, its directories made."""
-    var cut = relative.rfind("/")
+    var cut = relative.rfind("/").or_else(-1)
     var dir = root
     var name = relative
     if cut >= 0:
@@ -106,7 +106,7 @@ def _put(root: String, relative: String, text: String) raises IoError:
 
 
 def _base(program: String) -> String:
-    var cut = program.rfind("/")
+    var cut = program.rfind("/").or_else(-1)
     if cut < 0:
         return program
     return String(program[byte = cut + 1 :])
@@ -407,7 +407,7 @@ struct MaintenanceRunner(HookRunner, Movable):
             raise Error("the environment names no " + WORLD_VAR)
         var kernel_update = _env_value(env, KERNEL_UPDATE_VAR)
         var free = _env_value(env, FREE_BYTES_VAR)
-        var bytes = UInt64.MAX
+        var bytes = UInt64.max
         if free:
             var parsed = parse_u64(free.value())
             if parsed:

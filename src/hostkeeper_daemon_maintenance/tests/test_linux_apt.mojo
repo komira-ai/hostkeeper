@@ -299,7 +299,7 @@ def test_the_host_upgrader_is_apt() raises:
     assert_equal(APT_MARK, "/usr/bin/apt-mark")
     assert_equal(ENV, "/usr/bin/env")
     assert_equal(apt_at_host(300).name(), "apt")
-    assert_equal(apt_at_host(UInt64.MAX).name(), "apt")
+    assert_equal(apt_at_host(UInt64.max).name(), "apt")
     var rig = Rig(_fixture("nothing_to_do"))
     assert_equal(rig.apt.name(), "apt")
 

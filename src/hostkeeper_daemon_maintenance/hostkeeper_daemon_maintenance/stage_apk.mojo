@@ -129,8 +129,8 @@ def plan[P: Programs, W: LockWaiter](calls: Calls[P, W], look: Look) raises Kind
                     largest = Optional[UInt64](size)
         if not largest:
             raise listing_failed("apk info --size gave no size of " + update.name)
-        var room = UInt64.MAX - bytes
-        bytes = UInt64.MAX if largest.value() > room else bytes + largest.value()
+        var room = UInt64.max - bytes
+        bytes = UInt64.max if largest.value() > room else bytes + largest.value()
     return Optional[Download](Download(STAGE_DIR, bytes, "apk fetch", arguments(_fetch(), names)))
 
 
@@ -188,7 +188,7 @@ def parse_apk_size(text: String) -> Optional[UInt64]:
     var whole = parse_u64(parts.value()[0])
     if not whole:
         return None
-    if whole.value() > UInt64.MAX - rounded:
+    if whole.value() > UInt64.max - rounded:
         return None
     var factor: UInt64 = 1
     for _ in range(power):
