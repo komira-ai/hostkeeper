@@ -288,7 +288,8 @@ def find[W: ByteSink](var tar: List[UInt8], path: String, mut to: W, cap: UInt64
         var entry = got.take()
         var name = entry.path.copy()
         if len(name) >= 2 and name[0] == UInt8(ord(".")) and name[1] == UInt8(ord("/")):
-            name = List[UInt8](Span(name)[2:])
+            var stripped = List[UInt8](Span(name)[2:])
+            name = stripped^
         if name != wanted:
             continue
         if not _is_file(entry.kind.typeflag):

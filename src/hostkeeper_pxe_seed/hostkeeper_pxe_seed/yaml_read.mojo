@@ -269,7 +269,7 @@ struct _Reader(Movable):
         elif find_byte("{&*!|>'%@`", first) >= 0:
             raise _fail(number, String("a scalar starting with ", chr(first), " is not read"))
         else:
-            var cut = text.find(" #")
+            var cut = text.find(" #").or_else(-1)
             var plain = text.copy()
             if cut >= 0:
                 plain = slice(text, 0, cut)

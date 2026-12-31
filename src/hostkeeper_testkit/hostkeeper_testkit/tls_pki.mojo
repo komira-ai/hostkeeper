@@ -23,6 +23,7 @@ from libc.at_calls import OpenFlags, at_cwd, openat
 from libc.fd_write_all import write_all_fd
 from libc.owned_fd import OwnedFd
 
+from hostkeeper_config.ip import IpAddr
 from hostkeeper_enrollment import (
     Ca,
     HOST_VALIDITY_SECS,
@@ -132,7 +133,7 @@ struct TestPki(Movable):
         var key = P256PrivateKey.generate()
         var spki = key.public_key_der()
         var cert = self.ca.issue_server(
-            P256Key.from_spki(Span(spki)), dns, SERVER_VALIDITY_CAP_SECS, self.issue_serial()
+            P256Key.from_spki(Span(spki)), dns, List[IpAddr](), SERVER_VALIDITY_CAP_SECS, self.issue_serial()
         )
         return ServerIdentity(pem_encode("CERTIFICATE", Span(cert.der)), key.pkcs8_pem(), cert.der.copy())
 

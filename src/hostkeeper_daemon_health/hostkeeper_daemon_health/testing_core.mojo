@@ -222,7 +222,7 @@ def encoded_len(health: HostHealth) raises -> Int:
 
 def parent_of(path: String) -> String:
     """The directory above `path`."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut <= 0:
         return String("/")
     return String(path[byte=:cut])

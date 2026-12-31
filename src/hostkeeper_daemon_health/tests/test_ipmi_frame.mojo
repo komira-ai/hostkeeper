@@ -120,11 +120,11 @@ def test_a_message_id_is_a_64_bit_long_negative_or_not() raises:
     for i in range(24, 31):
         frame.block[i] = 0xFF
     frame.block[31] = 0x7F
-    assert_equal(decode_recv(frame.block, frame.data).seq, Int64.MAX)
+    assert_equal(decode_recv(frame.block, frame.data).seq, Int64.max)
     for i in range(24, 31):
         frame.block[i] = 0
     frame.block[31] = 0x80
-    assert_equal(decode_recv(frame.block, frame.data).seq, Int64.MIN)
+    assert_equal(decode_recv(frame.block, frame.data).seq, Int64.min)
 
 
 # Proves the receive frame is an `ipmi_recv` with the address length and the data length set and room for both, and the rest zero.

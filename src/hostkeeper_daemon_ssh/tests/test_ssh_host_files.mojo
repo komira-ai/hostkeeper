@@ -59,7 +59,7 @@ def _exit(code: Int) -> CommandOutput:
 
 def _parent(path: String) -> String:
     """The directory of `path`."""
-    return String(path[byte = 0 : path.rfind("/")])
+    return String(path[byte = 0 : path.rfind("/").or_else(-1)])
 
 
 def _write(path: String, text: String) raises:

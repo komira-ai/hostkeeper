@@ -201,7 +201,7 @@ def _beside(path: String, name: String) -> String:
     var bytes = path.as_bytes()
     while end > 1 and bytes[end - 1] == UInt8(ord("/")):
         end -= 1
-    var cut = String(path[byte=:end]).rfind("/")
+    var cut = String(path[byte=:end]).rfind("/").or_else(-1)
     if cut < 0:
         return name.copy()
     return String(path[byte=: cut + 1]) + name

@@ -274,12 +274,12 @@ def test_the_seed_holds_the_ttyS1_getty_at_115200_baud() raises:
     var written = files_and_runcmd(user_data)
     var drop_ins = List[String]()
     for i in range(len(written.files)):
-        if written.files[i].path.find("serial-getty") >= 0:
+        if written.files[i].path.find("serial-getty").or_else(-1) >= 0:
             drop_ins.append(written.files[i].path)
             assert_equal(written.files[i].content, String(_GETTY_DROP_IN))
     assert_equal(len(drop_ins), 1)
     assert_equal(drop_ins[0], "/etc/systemd/system/serial-getty@ttyS1.service.d/99_hostkeeper.conf")
-    assert_equal(String(_GETTY_DROP_IN).find("keep-baud"), -1)
+    assert_equal(String(_GETTY_DROP_IN).find("keep-baud").or_else(-1), -1)
     assert_equal(len(written.runcmd), 3)
     assert_equal(len(written.runcmd[0]), 1)
     assert_equal(written.runcmd[0][0], "update-grub")
@@ -328,7 +328,7 @@ def test_the_getty_drop_in_is_the_ports_own_and_absent_without_a_console() raise
         var written = files_and_runcmd(user_data)
         assert_equal(len(written.files), 2, String(every[i]))
         assert_equal(len(written.runcmd), 0, String(every[i]))
-        assert_equal(user_data.find("serial-getty"), -1, String(every[i]))
+        assert_equal(user_data.find("serial-getty").or_else(-1), -1, String(every[i]))
 
 
 def test_a_serial_console_sets_the_kernel_console_and_enables_its_getty() raises:
@@ -400,7 +400,7 @@ def test_a_host_id_that_yaml_reads_as_another_type_is_written_as_text() raises:
         var build = Build(LinuxPlatform.X86_64)
         build.record = record(ids[i], Optional[String](), Optional[LinuxPlatform](LinuxPlatform.X86_64))
         var seed = build.seed()
-        assert_true(seed.user_data.find(String('\n    hostname: "', ids[i], '"\n')) >= 0, ids[i])
+        assert_true(seed.user_data.find(String('\n    hostname: "', ids[i], '"\n')).or_else(-1) >= 0, ids[i])
         assert_equal(_value(yaml_scalars(seed.user_data), ".autoinstall.user-data.hostname"), ids[i])
         assert_equal(seed.meta_data, String("instance-id: hostkeeper-", ids[i], "\n"))
 

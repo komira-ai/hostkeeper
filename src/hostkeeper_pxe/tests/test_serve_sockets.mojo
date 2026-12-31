@@ -30,7 +30,7 @@ def loopback(port: Int) -> SocketAddrV4:
 
 def port_of(address: String) raises -> Int:
     """The port of an address written `a.b.c.d:port`."""
-    var colon = address.rfind(":")
+    var colon = address.rfind(":").or_else(-1)
     return Int(address[byte = colon + 1 :])
 
 

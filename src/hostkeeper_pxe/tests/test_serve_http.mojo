@@ -116,7 +116,7 @@ def test_the_size_of_a_file_is_spelt_as_grub_reads_it() raises:
         var line = String(lines[i])
         if line == "Content-Length: 200":
             found = True
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         assert_true(colon > 0, line)
         var name = String(line[byte=:colon])
         for word in name.split("-"):

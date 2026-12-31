@@ -193,7 +193,7 @@ struct _Shared(Movable):
 def _value(shown: String, key: String) -> String:
     """The value of the first `key=value` line of `shown`; empty when there is none."""
     for line in shown.splitlines():
-        var at = line.find("=")
+        var at = line.find("=").or_else(-1)
         if at >= 0 and line[byte=:at] == key:
             return String(line[byte = at + 1 :])
     return String()

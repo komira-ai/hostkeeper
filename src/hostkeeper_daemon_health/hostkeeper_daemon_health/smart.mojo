@@ -180,7 +180,8 @@ def hex_padded(value: UInt64, width: Int) -> String:
     var count = 0
     while rest > 0 or count < width:
         var d = Int(rest & 15)
-        out = String(digits[byte=d : d + 1]) + out
+        var prefixed = String(digits[byte=d : d + 1]) + out
+        out = prefixed^
         rest = rest >> 4
         count += 1
     return out^

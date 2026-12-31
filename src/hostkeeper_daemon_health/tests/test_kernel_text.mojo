@@ -74,7 +74,7 @@ def test_cutting_a_text_at_offsets_and_delimiters() raises:
 def test_parse_u64_is_rusts() raises:
     assert_equal(parse_u64("0").value(), UInt64(0))
     assert_equal(parse_u64("+42").value(), UInt64(42))
-    assert_equal(parse_u64("18446744073709551615").value(), UInt64.MAX)
+    assert_equal(parse_u64("18446744073709551615").value(), UInt64.max)
     assert_false(Bool(parse_u64("18446744073709551616")))
     assert_false(Bool(parse_u64("99999999999999999999")))
     assert_false(Bool(parse_u64("")))
@@ -90,7 +90,7 @@ def test_parse_hex_u64_is_rusts() raises:
     assert_equal(parse_hex_u64("2000000000000000").value(), UInt64(0x2000000000000000))
     assert_equal(parse_hex_u64("aBcDeF09").value(), UInt64(0xABCDEF09))
     assert_equal(parse_hex_u64("+ff").value(), UInt64(255))
-    assert_equal(parse_hex_u64("ffffffffffffffff").value(), UInt64.MAX)
+    assert_equal(parse_hex_u64("ffffffffffffffff").value(), UInt64.max)
     assert_false(Bool(parse_hex_u64("10000000000000000")))
     assert_false(Bool(parse_hex_u64("")))
     assert_false(Bool(parse_hex_u64("+")))
