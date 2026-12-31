@@ -470,7 +470,7 @@ struct GrpcEnroll[P: CaProbe](CoordinatorEnroll, Movable, Writable):
 def handshake_client(
     endpoint: String, var pin: Sha256Hex, var current: CurrentPaths, timeout_us: Int64
 ) raises GrpcError -> GrpcEnroll[HandshakeProbe]:
-    """The client of production: `GrpcEnroll.new` of `endpoint`, `pin`, `current` and `timeout_us`, whose probe is the
+    """The client of production: the `GrpcEnroll` that `new` makes of `endpoint`, `pin`, `current` and `timeout_us`, whose probe is the
     `HandshakeProbe` of the coordinator `endpoint` names, for the CA whose SHA-256 is `pin`, each of its handshakes bounded by
     `timeout_us`. Nothing is connected until `presented_ca_der`."""
     var target = parse_target(endpoint)

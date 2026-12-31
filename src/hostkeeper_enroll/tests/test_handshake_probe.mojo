@@ -235,7 +235,7 @@ def test_the_ca_of_a_chain_is_its_last_certificate() raises:
     assert_equal(said, String(NO_CERTIFICATE))
 
 
-# Proves the production client refuses an endpoint that is no host and port, as `GrpcEnroll.new` does, before anything is dialed.
+# Proves the production client refuses an endpoint that is no host and port, as `GrpcEnroll`'s `new` does, before anything is dialed.
 # Catches a production client that takes an endpoint the generic one refuses.
 def test_the_production_client_refuses_an_endpoint_that_is_none() raises:
     var said = String()
