@@ -6,7 +6,6 @@ use hostkeeper_enrollment::enroll::records::{Record, Records, pb};
 use hostkeeper_enrollment::names::{HostId, KeyHash};
 
 use super::TestDatabase;
-use crate::store::Backend;
 use crate::store::postgres::writer::Fault;
 use crate::store::postgres::{PgRecords, Postgres};
 

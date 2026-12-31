@@ -265,9 +265,7 @@ impl Edit {
     /// back: for a caller that waits on something other than the database before its commit,
     /// which it then makes in an edit begun after the wait.
     pub(crate) fn abandon(self) {
-        if let Some(open) = self.open {
-            open.abandon();
-        }
+        self.open.into_iter().for_each(Open::abandon);
     }
 
     /// The number its first audit line takes: none over a backend that numbers no lines itself.

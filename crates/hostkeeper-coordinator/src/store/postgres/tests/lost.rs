@@ -140,6 +140,46 @@ fn a_write_that_finds_the_session_gone_is_the_only_one_that_fails() {
     assert!(!store.unsettled());
 }
 
+/// Proves: a write that finds its session gone while the database takes no connections is told
+/// it is lost, its writer cannot open the session again and says why (the database's refusal),
+/// and the store is lost; once the database takes connections again, a revival brings it up and
+/// the next write lands.
+///
+/// Catches: a writer that keeps a session it could not open again, so the store says it is up
+/// while every write on it fails, and one that says nothing of why the session is not back.
+#[test]
+fn a_session_that_cannot_be_opened_again_at_once_leaves_the_store_lost() {
+    super::logging();
+    let db = TestDatabase::new();
+    let (store, _) = db
+        .open_options(&super::pooled(1), "refused-again")
+        .expect("the store opens");
+    let name = db.name().to_owned();
+    let alter = move |sql: String| {
+        off_runtime(move || {
+            admin(None)
+                .batch_execute(&sql)
+                .expect("the setting changes")
+        });
+    };
+    alter(format!("ALTER DATABASE \"{name}\" ALLOW_CONNECTIONS false"));
+    db.end_sessions();
+
+    let failed = store
+        .write(|tx| tx.execute("SELECT 1", &[]))
+        .expect_err("the write finds the session gone");
+    assert!(matches!(failed, WriteFail::Lost(_)), "{failed:?}");
+    assert_eq!(store.health(), Health::Lost);
+    assert!(super::logged("; opened again: "));
+
+    alter(format!("ALTER DATABASE \"{name}\" ALLOW_CONNECTIONS true"));
+    store.revive();
+    settle(&store);
+    assert_eq!(store.health(), Health::Up);
+    line(&store, 1).expect("a commit once revived");
+    assert_eq!(seqs(&db), vec!["1"]);
+}
+
 /// Proves: a commit whose `COMMIT` landed but whose answer was lost is refused to its caller, is
 /// unsettled until the revival, and is then settled as landed with its id and its audit lines,
 /// taken once.
