@@ -15,8 +15,9 @@
 # binary's own bytes; which identities are trusted is the attestation's business, not this check's.
 #
 # Deviations from the Rust:
-#   * `Ioreg` is a trait here (`hostkeeper_enroll`, which holds the Rust's, is step H18 and is not on main): the claims read it
-#     when that step lands. Its error is an `IoError`.
+#   * `HostIoreg` is an `Ioreg` of `hostkeeper_enroll.claims` (step H18), the trait `MacClaims` reads; its error is an `IoError`.
+#     `host_mac_claims()` is `MacClaims` over the host's reader, as the Rust's `host_claims` makes it for a Mac, and
+#     `host_managed()` is the Mac's managed preferences (`ManagedFile::host()`, the Rust's `host_managed`).
 #   * The host's verifier and reader are `host_mac_verify()` and `host_ioreg()`, free functions.
 #   * A path is UTF-8 text, so the Rust's refusal of a path that is not UTF-8 has no counterpart.
 #   * The error of `getxattr` is the `IoError` of its errno (`<strerror> (os error <n>)`).
@@ -26,6 +27,8 @@
 from libc.sys_error import SysError
 from libc.xattr_calls import getxattr_size
 
+from hostkeeper_enroll.claims import Ioreg, MacClaims
+from hostkeeper_enroll.managed import ManagedFile
 from hostkeeper_install.mac_verify import MacVerify, SignatureVerdict, VerifyIoError
 from hostkeeper_launchd.launchctl import Launchctl, LaunchctlError, LaunchctlOutput, LaunchctlProcess
 from hostkeeper_steps._sys import IoError
@@ -133,14 +136,6 @@ def host_mac_verify() -> HostMacVerify[LaunchctlProcess]:
     )
 
 
-trait Ioreg(Copyable, Deinitable, Movable):
-    """What the enrollment claims read the serial and the platform UUID from: the text of the platform expert device."""
-
-    def platform_expert(self) raises IoError -> String:
-        """The text `ioreg -rd1 -c IOPlatformExpertDevice` prints."""
-        ...
-
-
 struct HostIoreg[L: Launchctl](Ioreg, Copyable, Movable):
     """The Mac's `Ioreg`: `ioreg -rd1 -c IOPlatformExpertDevice`, run through `ioreg`, a `Launchctl` port. Anything but exit 0
     with UTF-8 output is an error, which stops the enrollment before a request is made."""
@@ -168,3 +163,13 @@ struct HostIoreg[L: Launchctl](Ioreg, Copyable, Movable):
 def host_ioreg() -> HostIoreg[LaunchctlProcess]:
     """The host's: `IOREG` with its deadline."""
     return HostIoreg[LaunchctlProcess](LaunchctlProcess(IOREG, TOOL_DEADLINE_SECS * 1000))
+
+
+def host_mac_claims() -> MacClaims[HostIoreg[LaunchctlProcess]]:
+    """The claims of a Mac, read through the host's `ioreg`: its serial number and platform UUID, and nothing of Linux's."""
+    return MacClaims[HostIoreg[LaunchctlProcess]](host_ioreg())
+
+
+def host_managed() -> ManagedFile:
+    """The managed preferences the enroller of a Mac reads a nonce from: the file macOS writes them to, owned by root."""
+    return ManagedFile.host()

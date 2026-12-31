@@ -26,9 +26,13 @@ from hostkeeper_daemon_mac.mac import (
     codesign_verdict,
     has_attribute,
     host_ioreg,
+    host_mac_claims,
     host_mac_verify,
+    host_managed,
     ioreg_args,
 )
+from hostkeeper_enroll.claims import ClaimsError, ClaimsSource, MacClaims
+from hostkeeper_enroll.managed import MANAGED_ENROLLMENT, ManagedFile
 from hostkeeper_install.mac_verify import SignatureVerdict, VerifyIoError
 from hostkeeper_launchd.launchctl import LaunchctlError, LaunchctlOutput
 from hostkeeper_launchd.testing import FakeLaunchctl
@@ -177,6 +181,60 @@ def test_ioreg_runs_with_a_fixed_argument_list_and_needs_exit_0_and_utf8() raise
     assert_equal(_ioreg_error(ioreg), "ioreg could not be run: denied")
     assert_equal(_ioreg_error(ioreg), "ioreg did not finish: killed at its deadline of 30 seconds")
     assert_equal(len(fake.calls()), 6)
+
+
+comptime _IOREG_TEXT = (
+    "+-o J314sAP  <class IOPlatformExpertDevice, id 0x100000225, registered, matched, active>\n"
+    "  {\n"
+    '    "IOPlatformSerialNumber" = "C02TEST0ABCD"\n'
+    '    "IOPlatformUUID" = "12345678-90AB-CDEF-1234-567890ABCDEF"\n'
+    "  }\n"
+)
+
+
+# Proves the claims of a Mac are the serial number and the platform UUID that the host's `ioreg` reader gives, through the
+# enroller's `MacClaims`, and nothing of Linux's. Catches a claims source wired to a reader that is not `ioreg`'s output, or one
+# that adds a claim of Linux's.
+def test_a_macs_claims_are_the_serial_and_uuid_that_ioreg_prints() raises:
+    var fake = FakeLaunchctl()
+    fake.then(ioreg_args(), LaunchctlOutput.success(String(_IOREG_TEXT)))
+    var claims = MacClaims[HostIoreg[FakeLaunchctl]](HostIoreg[FakeLaunchctl](fake.copy())).claims()
+    assert_equal(claims.mac_serial.value(), "C02TEST0ABCD")
+    assert_equal(claims.platform_uuid.value(), "12345678-90AB-CDEF-1234-567890ABCDEF")
+    assert_false(Bool(claims.machine_id))
+    assert_false(Bool(claims.bmc_mac))
+    assert_equal(len(fake.calls()), 1)
+
+
+# Proves an `ioreg` that cannot be run stops the claims with its reason, whole, and one that prints no UUID says which key is
+# missing. Catches claims made from nothing, or an error that drops the reason.
+def test_a_macs_claims_name_why_ioreg_gave_none() raises:
+    var fake = FakeLaunchctl()
+    fake.then_error(ioreg_args(), LaunchctlError.spawn(" ".join(ioreg_args()), "denied"))
+    fake.then(ioreg_args(), LaunchctlOutput.success("{\n}\n"))
+    var source = MacClaims[HostIoreg[FakeLaunchctl]](HostIoreg[FakeLaunchctl](fake.copy()))
+    var said = String()
+    try:
+        _ = source.claims()
+    except e:
+        said = String(e)
+    assert_equal(said, "ioreg could not be read: ioreg could not be run: denied")
+    try:
+        _ = source.claims()
+    except e:
+        said = String(e)
+    assert_equal(said, "ioreg output has no IOPlatformSerialNumber")
+
+
+# Proves the Mac's managed preferences are the file macOS writes them to, owned by root, and the host's claims are made without
+# running anything. Catches another path or another trusted account.
+def test_the_macs_managed_preferences_are_the_file_root_owns() raises:
+    var managed = host_managed()
+    assert_equal(managed.path, String(MANAGED_ENROLLMENT))
+    assert_equal(managed.trusted_uid, UInt32(0))
+    assert_true(managed == ManagedFile.host())
+    var claims = host_mac_claims()
+    assert_equal(claims.ioreg.ioreg.program(), "/usr/sbin/ioreg")
 
 
 def main() raises:

@@ -30,8 +30,10 @@
 #     the `Launchctl` of the observer's `print`, the runner of `ps` and `sysctl`, and the pace of the steps, so it is measured
 #     against fakes; `host_mac_adapters` (the Rust `host_macos`) is the host's. A build for another platform refuses to start on
 #     a Mac: `platform.check_supported`.
-#   * Not ported: the `own_job` field (the check of the daemon's own launchd job, `crate::own_job`) and `host_claims` and
-#     `host_managed` with the enrollment (H18). `unload_wait` is the two arguments of `LaunchdUnitControl`: the host's clock and
+#   * `host_claims` and `host_managed` are `hostkeeper_daemon_mac.mac.host_mac_claims()` and `host_managed()`: the platform is a type
+#     here, so a Linux host has no such function (the Rust's `None` for it) and the Mac's give the enroller its claims and the managed
+#     preferences' file; the daemon has no enroller to take them yet.
+#   * Not ported: the `own_job` field (the check of the daemon's own launchd job, `crate::own_job`). `unload_wait` is the two arguments of `LaunchdUnitControl`: the host's clock and
 #     `settings.launchd_unload_secs`.
 #   * A deadline is milliseconds (`UInt64`), as every command runner of the packages is given it.
 #   * `RunnerLauncher`'s accessor is `deadline_ms()` over a private field.

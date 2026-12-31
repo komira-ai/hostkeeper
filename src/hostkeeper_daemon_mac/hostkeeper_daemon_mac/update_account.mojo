@@ -16,13 +16,17 @@
 #   * The password is a list of bytes (`Password`), as the file's value is, which it writes as `Password(withheld)`.
 #   * `UpdateAccountError` is one struct with the path and a `Problem` struct of a kind and the fields of every case; its text is the
 #     Rust's `Display`, and `Unreadable` writes the words of the Rust `ErrorKind` for the kinds that `IoError` has.
-# Not ported: `UpdateAccount::run` (the update call with the password on its standard input) and the `StdinRun` it runs through:
-# only the macOS maintenance and the account's making call it, and those are steps H22 and later.
+#   * `UpdateAccount.run` is the update call: the password and a newline on the standard input of a `StdinRun`, the line said
+#     through a `Say` where the Rust gave a `Log`; `StdinRun` is `hostkeeper_launchd.stdin_process`.
+# Not ported: nothing.
 # =============================================================================
 
 from libc.owned_fd import OwnedFd
 from libc.path_calls import FileKind, FileStat
 
+from hostkeeper_daemon_mac.say import Say
+from hostkeeper_launchd.launchctl import LaunchctlOutput
+from hostkeeper_launchd.stdin_process import StdinError, StdinRun, run_ok
 from hostkeeper_steps._sys import IoError, fstat_fd, open_nofollow, read_some
 
 comptime UPDATE_ACCOUNT_FILE = "/Library/Application Support/hostkeeper/update-account"
@@ -379,3 +383,18 @@ struct UpdateAccount(Copyable, Movable, Writable):
 
     def write_to(self, mut writer: Some[Writer]):
         writer.write('UpdateAccount { name: "', self._name, '", password: Password(withheld) }')
+
+    def run[
+        R: StdinRun, S: Say
+    ](self, runner: R, step: String, args: List[String], say: S) raises StdinError -> LaunchctlOutput:
+        """The update call: runs `args` through `runner` with the password and a newline on its standard input, and says one line,
+        which names `step` and the exit code alone. An exit code other than 0 is an error (`run_ok`)."""
+        var input = self._password.expose()
+        input.append(UInt8(10))
+        try:
+            var output = run_ok(runner, step, args, input)
+            say.say(step + ": exited with code 0")
+            return output^
+        except error:
+            say.say(String(error))
+            raise error^

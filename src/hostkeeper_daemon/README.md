@@ -21,8 +21,15 @@ Where the Mac differs from the Rust:
   here over fakes (`LaunchdPorts[L, R, P]`) and the makers over a scratch plist directory.
 - On macOS `host_exe` is the real path of the first argument when it is absolute (launchd starts the daemon by its plist's
   `Program`), where Linux reads `/proc/self/exe`; komira's `macos_sys` has no `proc_pidpath`.
-- Not ported: the macOS maintenance and hardware rows, the update account's making, `ssh_host_mac` and `mac_ssh` (steps H21 to
-  H23), and the enrollment claims' wiring of `HostIoreg` and the managed enrollment preferences (after H18).
+- `prerequisites` is the host's prerequisites (`prerequisites-v1`): the sink of the heartbeat loop, which holds or refuses the set the
+  coordinator sends, and makes sure of each name on a worker, one pass at a time: the Command Line Tools on a Mac
+  (`hostkeeper_daemon_mac.xcode_clt`), the distribution's packages on Linux (`apt_packages`). The dispatcher is a mode of the sink
+  (`Passes`), not a port, as Mojo has no closure to hand a job to. `mac_at_host` and `linux_at_host` build the sink of a platform.
+- The maintenance hook of a Mac runs the macOS and Xcode kinds (`hook_mac_host`, `maintenance_hook_host`); a Mac's Xcode archive
+  is applied from disk and not fetched (the link has no client of the coordinator's `GET` paths yet).
+- Not ported: the wiring of `prerequisites`, of the Mac's hardware health and of the Remote Login probe into the heartbeat (the
+  daemon has no Links row until H18's loop is wired), the update account's making (`update_account_make`), and the enrollment
+  claims' wiring of `HostIoreg` and the managed enrollment preferences (`hostkeeper_daemon_mac.mac.host_mac_claims`).
 
 An order the daemon does not take is refused with one of a closed set of tokens:
 
