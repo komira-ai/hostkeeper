@@ -356,6 +356,7 @@ mod golden_rows;
 mod group_sets;
 mod hardware_rows;
 mod host_groups;
+mod idle_in_transaction;
 mod instance;
 mod jobs_rows;
 mod layout;

@@ -170,9 +170,26 @@ impl Farm {
         timeouts: Timeouts,
         records: impl FnOnce(&Postgres) -> Option<Arc<dyn Records>>,
     ) -> Farm {
+        Farm::start_in(test, timeouts, &super::pooled(1), records)
+    }
+
+    /// [`Farm::start`] with enrollment over a pool of `pool` writing sessions.
+    pub(super) fn enrolled_in_pool(test: &str, timeouts: Timeouts, pool: usize) -> Farm {
+        Farm::start_in(test, timeouts, &super::pooled(pool), |store| {
+            Some(Arc::new(crate::store::postgres::PgRecords::over(store)) as Arc<dyn Records>)
+        })
+    }
+
+    /// [`Farm::start_over`] with the store opened with `options`.
+    fn start_in(
+        test: &str,
+        timeouts: Timeouts,
+        options: &crate::store::postgres::Options,
+        records: impl FnOnce(&Postgres) -> Option<Arc<dyn Records>>,
+    ) -> Farm {
         let database = TestDatabase::new();
         let (store, loaded) = database
-            .open_tuned(timeouts, &super::pooled(1), "coordinator")
+            .open_tuned(timeouts, options, "coordinator")
             .expect("the store opens");
         let mut rig = Rig::new(test);
         let marker = rig.dir.path().join("halt.marker");

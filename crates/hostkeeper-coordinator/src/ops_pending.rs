@@ -135,6 +135,8 @@ impl OpsStore {
             return;
         };
         let numbers = pending.lines.iter().map(|line| line.seq).collect();
+        #[cfg(test)]
+        self.marking();
         if let Err(why) = write_marker(marker, numbers, self.backend.epoch()) {
             tracing::error!(
                 alert = "halt",

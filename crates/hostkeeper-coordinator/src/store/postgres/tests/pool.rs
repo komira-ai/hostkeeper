@@ -251,6 +251,83 @@ fn one_lost_session_stops_every_write_until_the_pool_is_revived() {
     }
 }
 
+/// Proves: a session ended at the server while three writes wait for it costs only the write that
+/// was on it: that write is refused as lost, the writer opens its session again at once, and each
+/// of the three writes queued behind it lands on the session opened again, as does the next
+/// write, with the store up and no revival asked for.
+///
+/// Catches: one lost session that refuses every write queued behind it, and a store that stays
+/// lost, refusing every write, until a heartbeat revives it.
+#[test]
+fn a_lost_session_costs_only_its_own_write_and_the_writes_queued_behind_it_land() {
+    super::logging();
+    let db = TestDatabase::new();
+    let store = open_named(&db, 1, "pool-requeue");
+    let (inside, entered) = mpsc::channel();
+    let (release, released) = mpsc::channel::<()>();
+    let first = {
+        let store = store.clone();
+        std::thread::spawn(move || {
+            store.write(move |tx| {
+                let pid: i32 = tx.query_one("SELECT pg_backend_pid()", &[])?.get(0);
+                inside.send(pid).expect("the test listens");
+                released.recv().expect("the test releases it");
+                tx.execute(
+                    "INSERT INTO spent_tokens (jti, until_unix) VALUES ('first', 1)",
+                    &[],
+                )
+            })
+        })
+    };
+    let pid = entered
+        .recv()
+        .expect("the first write is inside its transaction");
+    let queued: Vec<_> = ["a", "b", "c"]
+        .into_iter()
+        .map(|jti| {
+            let store = store.clone();
+            std::thread::spawn(move || spend(&store, jti))
+        })
+        .collect();
+    let mut looks = 0;
+    while store.waited() < 3 {
+        looks += 1;
+        assert!(looks < 10_000_000, "the three writes never all waited");
+        std::thread::yield_now();
+    }
+    let ended: bool = db
+        .client()
+        .query_one("SELECT pg_terminate_backend($1, 10000)", &[&pid])
+        .expect("the session is ended")
+        .get(0);
+    assert!(ended);
+    release.send(()).expect("the first write is released");
+
+    let first = first
+        .join()
+        .expect("the first's thread")
+        .expect_err("the write on the ended session fails");
+    assert!(matches!(first, WriteFail::Lost(_)), "{first:?}");
+    for (jti, queued) in ["a", "b", "c"].into_iter().zip(queued) {
+        assert_eq!(
+            queued.join().expect("the queued write's thread"),
+            Ok(1),
+            "{jti} lands on the session opened again"
+        );
+    }
+    assert_eq!(store.health(), Health::Up);
+    assert_eq!(spend(&store, "next"), Ok(1), "the next write lands too");
+    assert_eq!(
+        db.rows("SELECT jti FROM spent_tokens ORDER BY jti"),
+        ["a", "b", "c", "next"]
+            .map(|jti| vec![Some(jti.to_owned())])
+            .to_vec()
+    );
+    assert!(super::logged(
+        "the database session was lost and is open again: only the write that found it gone failed"
+    ));
+}
+
 /// Proves: a writer whose thread is gone (a job of it panicked) is found by the next revival,
 /// which cannot hand it the revival: the store is then stopped for good, and every write and load
 /// says the writing session stopped, instead of waiting for ever on a revival that never ends.

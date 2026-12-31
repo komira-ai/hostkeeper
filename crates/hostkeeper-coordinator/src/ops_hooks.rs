@@ -74,4 +74,21 @@ impl OpsStore {
             change(&mut self.lock());
         }
     }
+
+    /// Runs `hook` once, at the next write of the marker of changes not yet written, before it
+    /// is written: what a write that waits on its disk does there.
+    pub(crate) fn when_marking(&self, hook: impl FnOnce() + Send + 'static) {
+        *self.marking.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(hook));
+    }
+
+    pub(super) fn marking(&self) {
+        let hook = self
+            .marking
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
 }

@@ -624,6 +624,9 @@ pub struct OpsStore {
     /// the start of the next change, under the writers' lock: what a race would do there.
     #[cfg(test)]
     interleave: Mutex<Option<Interleaved>>,
+    /// What a test runs once, at the next write of the marker, before it is written.
+    #[cfg(test)]
+    marking: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 /// How often a failing retry of a pending change is logged at most.
@@ -708,6 +711,8 @@ impl OpsStore {
             files: None,
             #[cfg(test)]
             interleave: Mutex::new(None),
+            #[cfg(test)]
+            marking: Mutex::new(None),
         }
     }
 
@@ -945,7 +950,7 @@ mod audit_only;
 mod edit;
 
 /// The store's hooks for tests: a writer and an appender put in, a rival writer's change made
-/// between a read and a change.
+/// between a read and a change, and a wait at the write of the marker.
 #[cfg(test)]
 #[path = "ops_hooks.rs"]
 mod hooks;
