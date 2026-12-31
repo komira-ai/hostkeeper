@@ -7,12 +7,14 @@
 # `change` is a `LayoutEdit` struct here (see layout_store.mojo).
 #
 # Not ported: `a_store_over_a_file_survives_a_restart_and_refuses_a_bad_file` (the files backend, Decision D5). Two cases have
-# no Rust counterpart: a store that hears of a commit of unknown outcome that landed (`take_landed`), and `refresh`, which the
-# Rust `LayoutStore` has as `pub(crate)` and tests through the coordinator.
+# no Rust counterpart: a store that hears of a commit of unknown outcome that landed (`take_landed`, in
+# `test_a_landed_commit_is_taken_into_memory_over_what_memory_changed`), and `refresh`, which the Rust `LayoutStore` has as
+# `pub(crate)` and tests through the coordinator.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from hostkeeper_coordinator_store.commit import Commit, Landing, Owned, Pair
 from hostkeeper_coordinator_store.errors_layout import LayoutError
 from hostkeeper_coordinator_store.edit import Fresh
 from hostkeeper_coordinator_store.fake import Fake, store_failure
@@ -145,6 +147,34 @@ def test_a_store_that_cannot_begin_or_read_keeps_what_it_held() raises:
     store.refresh()
     assert_equal(len(store.snapshot().row_list()), 1)
     fake.heal()
+
+
+def _landing(landed: Bool, before: Layout, after: Layout) -> Landing:
+    """The commit of unknown outcome that changed the layout `before` to `after`."""
+    var change = Commit()
+    change.layout = Optional[Pair[Layout]](Pair[Layout](before.copy(), after.copy()))
+    return Landing(String("tx-1"), landed, Optional[Owned](Owned(change^)))
+
+
+# Proves: a store that hears a commit of unknown outcome landed takes its layout into memory, with what memory changed since laid
+# over it (a row added after the commit stays beside the name the commit put); a commit that did not land, and one that landed
+# without a layout, leave memory as it was.
+# Catches: a store that keeps a layout older than the one the database holds, one that loses a change memory made after the
+# commit, and one that takes in a change that never landed.
+def test_a_landed_commit_is_taken_into_memory_over_what_memory_changed() raises:
+    var one_row = with_next_row(Layout()).layout.copy()
+    var named = with_name(one_row, String("Lab"))
+    var two_rows = with_next_row(one_row).layout.copy()
+    var store = LayoutStore[Fake].over(Fake(), two_rows.copy())
+
+    store.take_landed(_landing(False, one_row, named))
+    assert_true(store.snapshot() == two_rows)
+    store.take_landed(Landing(String("tx-2"), True, Optional[Owned](Owned(Commit()))))
+    assert_true(store.snapshot() == two_rows)
+
+    store.take_landed(_landing(True, one_row, named))
+    assert_true(store.snapshot() == with_name(two_rows, String("Lab")))
+    assert_equal(len(store.snapshot().row_list()), 2)
 
 
 def main() raises:

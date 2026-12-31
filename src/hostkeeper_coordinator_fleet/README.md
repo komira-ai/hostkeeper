@@ -63,3 +63,20 @@ defines it (`from hostkeeper_coordinator_fleet.caller import Caller`).
   share, among them the rig: a `Core` over a fake backend on the manual clock; `testing_calls` holds what the tests that answer
   heartbeats use: the operator's calls made over the rig's stores, a host that heartbeats every 15 seconds, the legacy service
   over a definition, and the holds, labels and clears an operator makes).
+
+A test drives the coordinator's clock by hand: a `ManualTime` starts at zero seconds on the wall clock it is given, moves both
+readings only when told, and its copies share the time. A `Time` says whether a test drives it:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from hostkeeper_coordinator_fleet.clock import ManualTime, Time
+
+var clock = ManualTime(1_800_000_000)
+var copy = clock.copy()
+assert_equal(clock.elapsed_secs(), 0)
+clock.advance_secs(30)
+assert_equal(copy.elapsed_secs(), 30)
+assert_equal(copy.unix_now(), UInt64(1_800_000_030))
+assert_true(Time.manual(1_800_000_000).is_manual())
+assert_false(Time.system().is_manual())
+```
