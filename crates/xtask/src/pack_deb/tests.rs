@@ -191,6 +191,45 @@ fn a_path_given_twice_or_an_empty_tree_is_refused() {
 }
 
 #[test]
+fn a_file_where_another_path_needs_its_directory_is_refused_in_either_order() {
+    // Catches: one name packed as a file and as a directory, which dpkg refuses only in the guest,
+    // and a check that takes a path that merely begins with another's name for a directory of it.
+    let d = scratch("pack-deb-file-dir");
+    put(&d.join("t/x"), "x", 0o644);
+    let src = d.join("t/x").display().to_string();
+    let (file, inner) = (format!("/o={src}"), format!("/o/y={src}"));
+    assert_eq!(
+        refusal(&[file.clone(), inner.clone()], &[]),
+        "--file \"/o/y\": this path of the package is both a file and the directory of another"
+    );
+    assert_eq!(
+        refusal(&[inner, file.clone()], &[]),
+        "--file \"/o\": this path of the package is both a file and the directory of another"
+    );
+    assert_eq!(
+        refusal(
+            std::slice::from_ref(&file),
+            &[format!("/o={}", d.join("t").display())]
+        ),
+        "--tree \"/o/x\": this path of the package is both a file and the directory of another"
+    );
+    let out = d.join("ok.deb");
+    let near = [
+        file,
+        format!("/ox={src}"),
+        format!("/o-x/y={src}"),
+        format!("/p={src}"),
+    ];
+    run(&flags(out.clone(), &near, &[])).expect("paths that only begin with another's name");
+    let files: Vec<String> = data(&out)
+        .into_iter()
+        .filter(|(_, mode, _)| *mode == 0o644)
+        .map(|(path, _, _)| path)
+        .collect();
+    assert_eq!(files, ["o", "o-x/y", "ox", "p"]);
+}
+
+#[test]
 fn a_link_back_to_a_directory_above_it_is_refused_and_a_shared_directory_is_packed_twice() {
     // Catches: a tree whose link leads back up (a library directory that links to its parent)
     // walked for ever, and a guard that refuses every directory met twice, so that two ways to one

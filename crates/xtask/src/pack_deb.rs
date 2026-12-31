@@ -11,9 +11,10 @@
 //! owned by root, dated 0, the directories above the files listed first; the result is the same
 //! bytes for the same inputs. Refused, naming the argument: a spec with no `=`, a `dest` that is
 //! not absolute or holds an empty, `.` or `..` part (so `/` alone and a trailing `/` too), a `dest`
-//! given twice (by a file and a tree too), a source that cannot be read, a tree that holds no file,
-//! a link in a tree that leads back to a directory above it (which would be walked for ever), an
-//! empty package name or version, and an architecture other than `amd64` and `arm64`.
+//! given twice (by a file and a tree too), a `dest` that is a file where another `dest` needs a
+//! directory, a source that cannot be read, a tree that holds no file, a link in a tree that leads
+//! back to a directory above it (which would be walked for ever), an empty package name or version,
+//! and an architecture other than `amd64` and `arm64`.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -121,6 +122,24 @@ fn files(flags: &Flags) -> Result<Vec<File>, Error> {
     let mut packed: BTreeMap<String, File> = BTreeMap::new();
     let mut put = |flag: &'static str, dest: String, src: &Path| -> Result<(), Error> {
         let file = read(&dest, src)?;
+        // One name both a file and a directory would be written as two entries, which dpkg refuses
+        // only once it installs the package in the guest.
+        let under = format!("{dest}/");
+        let file_above = dest
+            .match_indices('/')
+            .skip(1)
+            .any(|(at, _)| packed.contains_key(&dest[..at]));
+        let file_below = packed
+            .range(under.clone()..)
+            .next()
+            .is_some_and(|(path, _)| path.starts_with(&under));
+        if file_above || file_below {
+            return Err(refused(
+                flag,
+                &dest,
+                "this path of the package is both a file and the directory of another",
+            ));
+        }
         if packed.insert(dest.clone(), file).is_some() {
             return Err(refused(
                 flag,

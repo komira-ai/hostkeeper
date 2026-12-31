@@ -295,7 +295,10 @@ fn the_blackbox_target_tests_the_contract_suites_and_the_mojo_hello_in_a_vm() {
         ),
         ("    \"//examples/hello/mojo:hello_vm\",\n", ""),
         (booked, "BLACKBOX_VM_TESTS"),
-        (booked, "([] if vm_booking_configured() else BLACKBOX_VM_TESTS)"),
+        (
+            booked,
+            "([] if vm_booking_configured() else BLACKBOX_VM_TESTS)",
+        ),
         (
             "    tests = cargo_tests(\"hostkeeper-contract\") + (",
             "    test_deps = cargo_tests(\"hostkeeper-contract\") + (",
