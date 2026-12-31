@@ -81,6 +81,7 @@ pages = [
     "docs/operations/rollout-plans.md",
     "docs/operations/holds-and-force.md",
     "docs/operations/maintenance.md",
+    "docs/operations/host-health.md",
     "docs/operations/self-update-after-bootstrap.md",
     "docs/operations/coordinator-state.md",
     "docs/operations/ca-backup.md",

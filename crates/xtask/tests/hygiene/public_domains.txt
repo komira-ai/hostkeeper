@@ -132,6 +132,10 @@ yaml.org
 =hostkeeper.operator.v1.services
 =hostkeeper.operator.v1.host
 =hostkeeper.release.v1.target
+# Protobuf type paths in hostkeeper-enrollment's store.proto, in its generated Mojo messages
+# (src/hostkeeper_enrollment_store). Names, not hosts.
+=hostkeeper.enrollment.store.v1.claims
+=hostkeeper.enrollment.store.v1.host
 # The same in hostkeeper-proto's layout test of the orders, and its fixtures.
 =o.v1.update.target
 =hostkeeper.release.v1.force.target

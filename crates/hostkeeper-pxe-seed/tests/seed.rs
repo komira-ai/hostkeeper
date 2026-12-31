@@ -636,6 +636,10 @@ mod console_runbook;
 #[path = "seed/extras.rs"]
 mod extras;
 
+/// The seed of a seed volume, against the network seed of the same machine.
+#[path = "seed/volume.rs"]
+mod volume;
+
 /// Catches an account cloud-init cannot create on Ubuntu 26.04: its `useradd` makes a group of
 /// the account's own name unless told not to, and the system group `operator` (gid 37) exists in
 /// the installed system, so `useradd operator` exits 9 ("group operator exists"), the account is

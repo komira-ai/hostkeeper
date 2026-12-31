@@ -238,6 +238,9 @@ client stays stopped until networkd configures the link again (its next start, o
 `networkctl reload`). It holds the address against the DHCP specification, so each farm node's
 address is reserved for it in the router. A host with no `/run/systemd/network/10-netplan-eno1.network` (another
 interface name, NetworkManager, no netplan) reads nothing of it; the Alpine package carries none.
+On a host whose port to the coordinator has another name, the daemon writes the same setting in
+`/etc/systemd/network/10-netplan-<port>.network.d/hostkeeper-keep-dhcp.conf`, and removes this
+copy when netplan has no file for `eno1`; it never reloads networkd (`crates/hostkeeper-daemon/src/keep_dhcp.rs`).
 hostkeeper adds no supervisor around networkd. What the setting does in each networkd version,
 what it leaves to an operator and the checks are in
 [docs/operations/host-network.md](../../docs/operations/host-network.md). The coordinator's

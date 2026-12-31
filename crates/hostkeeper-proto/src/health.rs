@@ -64,6 +64,18 @@ pub const MAX_HEALTH_BODY: usize = 160;
 /// The most bytes of a service's `restarts.last_result`.
 pub const MAX_LAST_RESULT: usize = 32;
 
+/// The sources of hardware events every Linux host is expected to have, as `SourceState.source`
+/// names them (docs/design/host-health-alerts.md section 4.1): the BMC's event log (`sel`, decision
+/// 6), rasdaemon's database, SMART through smartmontools, and the persistent journal (section 3.3).
+/// One of them reported unsupported or unreadable is `host_not_monitored`.
+pub const EXPECTED_LINUX_SOURCES: [&str; 4] = ["sel", "rasdaemon", "smart", "journal"];
+
+/// The sources of hardware events every Mac is expected to have, as `SourceState.source` names
+/// them (docs/design/host-health-alerts.md sections 3.2 and 4.1): its panic reports, its disk's
+/// SMART verdict through `diskutil`, its thermal pressure and its `system_profiler` capacity. A
+/// Mac needs nothing installed for them.
+pub const EXPECTED_MAC_SOURCES: [&str; 4] = ["panic", "diskutil", "thermal", "system_profiler"];
+
 /// The bound a `HostHealth` or a service's health facts break. A field is named by its path in
 /// the message, a list's entries all by the list's name (`events.raw`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

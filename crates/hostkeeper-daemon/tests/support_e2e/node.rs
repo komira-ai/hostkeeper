@@ -162,6 +162,7 @@ impl CoordinatorLink for HostLink {
                 .filter_map(|name| Feature::parse(name))
                 .collect(),
             maintain,
+            health_written: response.health_written,
             ..Reply::default()
         })
     }
@@ -175,19 +176,36 @@ struct Running {
 }
 
 /// One host of a test: its daemon's directories, its fake host, its link to the coordinator,
-/// and its daemon while one runs.
+/// the health keeper each daemon it starts reports, and its daemon while one runs.
 pub struct Node<M: Host> {
     pub name: String,
     pub rig: Rig,
     pub machine: Arc<M>,
+    /// The host's hardware health, which the heartbeats of the next daemon started report once
+    /// the coordinator advertises `host-health-v1`; none: they report none, as a daemon of a
+    /// release before it. A test that reboots the host opens a new keeper over the same state
+    /// directory before the start, as the daemon's own start does.
+    pub health: Option<Arc<HealthKeeper>>,
     link: Arc<HostLink>,
     running: Option<Running>,
 }
 
 impl<M: Host> Node<M> {
     /// The host `host` of the group `group` of the test `test`, running `alpha` 1.0.0 on the fake
-    /// host `machine`; its daemon started.
+    /// host `machine`; its daemon started, reporting no hardware health.
     pub fn on(world: &Arc<World>, test: &str, host: &str, group: &str, machine: Arc<M>) -> Node<M> {
+        Self::reporting(world, test, host, group, machine, None)
+    }
+
+    /// [`Node::on`], its daemon reporting the hardware health of `health`.
+    pub fn reporting(
+        world: &Arc<World>,
+        test: &str,
+        host: &str,
+        group: &str,
+        machine: Arc<M>,
+        health: Option<Arc<HealthKeeper>>,
+    ) -> Node<M> {
         let rig = Rig::new(&format!("{test}-{host}"));
         // Its release names `drain` and `resume`, and a health check the rig's fake client
         // answers healthy, so its heartbeat reports it healthy and the host counts as serving.
@@ -207,6 +225,7 @@ impl<M: Host> Node<M> {
             name: host.to_owned(),
             rig,
             machine,
+            health,
             link,
             running: None,
         };
@@ -293,7 +312,7 @@ impl<M: Host> Node<M> {
             maintenance,
             bmc: None,
             serial_console: None,
-            health: None,
+            health: self.health.clone(),
         };
         self.running = Some(Running {
             heartbeater: links.heartbeater(&daemon),

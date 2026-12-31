@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use hostkeeper_steps::CrashPoint;
 use hostkeeper_steps::maintenance::{
-    Event, InvalidRecord, Kind, MAINTENANCE_CORRUPT_FILE, MAINTENANCE_RECORD_FILE,
+    Event, InvalidRecord, Kind, KindProgress, MAINTENANCE_CORRUPT_FILE, MAINTENANCE_RECORD_FILE,
     MAINTENANCE_SCHEMA, MaintenanceLoaded, MaintenanceRecord, MaintenanceRecordError,
-    MaintenanceStore, Outcome, next_action,
+    MaintenanceStore, Outcome, RunStep, next_action,
 };
 
 use crate::support::{Scratch, apply, boot, defer, drain, ok_until, on, record, run_step, service};
@@ -447,4 +447,72 @@ fn a_crash_before_a_write_keeps_the_old_record_and_after_it_the_new() {
         .save(&deferred)
         .expect("the second write passes the gate");
     assert_eq!(current(&after), deferred);
+}
+
+fn fixture(name: &str) -> Vec<u8> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/maintenance-record")
+        .join(name);
+    fs::read(path).expect("read the fixture")
+}
+
+/// Catches a change of the record's file layout that an earlier or a later release (and the Mojo
+/// port of the store, which reads the same files) could not read: the bytes this version writes
+/// for a record with every key set and for a new one are those of the fixtures, and the record of
+/// the documented schema, with a key of a later release, reads.
+#[test]
+fn the_bytes_this_version_writes_are_those_of_the_fixtures_and_the_documented_one_reads() {
+    let full = MaintenanceRecord {
+        schema: MAINTENANCE_SCHEMA,
+        run_id: "run-1".to_owned(),
+        order_id: "order-1".to_owned(),
+        order_try: 7,
+        kinds: vec![
+            KindProgress {
+                kind: Kind::Linux,
+                applied: true,
+                reboot_under_way: Some(boot(1)),
+            },
+            KindProgress {
+                kind: Kind::Reboot,
+                applied: false,
+                reboot_under_way: None,
+            },
+        ],
+        services: vec![service("a"), service("b"), service("c")],
+        drained: vec![service("a"), service("b")],
+        step: RunStep::Apply,
+        running: true,
+        deferred: Some("d".to_owned()),
+        halted: Some("h".to_owned()),
+        put_back: Some("p".to_owned()),
+    };
+    full.check().expect("the full record keeps the rules");
+    assert_eq!(
+        serde_json::to_vec_pretty(&full).expect("serialize"),
+        fixture("full.json")
+    );
+    let fresh = record(&[Kind::Linux], &["a"]);
+    assert_eq!(
+        serde_json::to_vec_pretty(&fresh).expect("serialize"),
+        fixture("fresh.json")
+    );
+
+    let dir = Scratch::new("mu-fixtures");
+    let store = MaintenanceStore::new(dir.path());
+    for (name, expected) in [("full.json", &full), ("fresh.json", &fresh)] {
+        fs::write(dir.path().join(MAINTENANCE_RECORD_FILE), fixture(name)).expect("write");
+        assert_eq!(&current(&store), expected, "{name}");
+    }
+    fs::write(
+        dir.path().join(MAINTENANCE_RECORD_FILE),
+        fixture("documented.json"),
+    )
+    .expect("write");
+    let documented = current(&store);
+    assert_eq!(documented.run_id, "run-7");
+    assert_eq!(documented.order_try, 2);
+    assert_eq!(documented.step, RunStep::Check);
+    assert_eq!(documented.drained, [service("a")]);
+    assert!(documented.kinds[0].applied);
 }

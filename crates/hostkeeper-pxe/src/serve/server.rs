@@ -37,7 +37,7 @@ use hostkeeper_pxe_seed::keys::AuthorizedKeys;
 use hostkeeper_pxe_seed::layout::MENU_DIR;
 use hostkeeper_pxe_seed::menu::{GRUB_CFG, Install, LOCAL_DISK_MENU, MenuChoice, MenuRequest};
 use hostkeeper_pxe_seed::partitions::ExtraPartitions;
-use hostkeeper_pxe_seed::seed::{SeedInputs, seed};
+use hostkeeper_pxe_seed::seed::{DebSource, SeedInputs, seed};
 use hostkeeper_wire::HostId;
 
 use crate::serve::answers::{Answers, RunFacts, answers};
@@ -443,6 +443,7 @@ impl Server {
         let made = seed(&SeedInputs {
             install: &install,
             server: self.http,
+            deb_source: DebSource::BootServer,
             daemon_config: &self.settings.daemon_config,
             keys: &self.settings.keys,
             install_disk: &self.settings.install_disk,

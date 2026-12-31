@@ -322,9 +322,10 @@ pub struct Serve {
     #[arg(long)]
     pub operator_keys_file: Option<PathBuf>,
     /// The host prerequisites of each host group: a TOML file with a `[host-groups.<name>]` table
-    /// holding `prerequisites = [...]` for each group that needs one; today the one name
-    /// `xcode-command-line-tools`, which the daemon of a Mac installs when the Mac lacks Apple's
-    /// Command Line Tools. A host in a group the file does not list is sent none. No secret: any
+    /// holding `prerequisites = [...]` for each group that needs one: `xcode-command-line-tools`,
+    /// which the daemon of a Mac installs when the Mac lacks Apple's Command Line Tools, and
+    /// `crun`, `fuse3`, `ipmitool`, `nftables`, `uidmap` and `xfsprogs`, the distribution packages
+    /// the daemon of a Linux host installs with apt. A host in a group the file does not list is sent none. No secret: any
     /// regular file of at most 64 KiB. It is read again every `--tls-reload-secs`. Default: no
     /// host is sent a set.
     #[arg(long)]

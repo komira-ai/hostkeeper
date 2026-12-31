@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "uninstalling": {
+    "gone": {},
+    "old": {
+      "hook_done": true,
+      "halted": true,
+      "future_tombstone": 7,
+      "note": null
+    }
+  },
+  "installed": {
+    "hello": {
+      "installer": "macos-pkg",
+      "package": "dev.hostkeeper.hello",
+      "version": "1.2.3",
+      "created_dirs": [
+        "/Library/Application Support/hello",
+        "/Library/Application Support/hello/bin"
+      ]
+    },
+    "web": {
+      "installer": "apt",
+      "package": "web",
+      "version": "1:1.4.0-1",
+      "repository": "main",
+      "links": [
+        "/etc/systemd/system/multi-user.target.wants/web-a.service",
+        "/etc/systemd/system/multi-user.target.wants/web.service"
+      ],
+      "pending": true,
+      "future_installed": [
+        1,
+        2.5,
+        "three",
+        false
+      ]
+    }
+  },
+  "future_top": {
+    "a": [
+      1,
+      2,
+      3
+    ],
+    "b": {},
+    "c": []
+  },
+  "paths": {
+    "/etc/systemd/system/hostkeeper.service": {
+      "future_entry": "kept",
+      "kind": "unit",
+      "link_target": "/var/lib/hostkeeper/packages/hostkeeper/current/units/hostkeeper.service",
+      "service": "hostkeeper",
+      "state": "placed",
+      "version": "0.1.240"
+    }
+  },
+  "reload_pending": true
+}

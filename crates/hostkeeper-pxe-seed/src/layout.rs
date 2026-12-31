@@ -7,6 +7,10 @@
 //! `/vmlinuz-<platform>`, the initrd `/initrd-<platform>`, and the live-server ISO under its own
 //! file name ([`crate::inputs::IsoName`]); then the deb of each platform under `/deb/`, and each
 //! machine's seed under `/seed/<mac>/`.
+//!
+//! On a seed volume, the second boot medium of the same install (a USB stick written by `pxe
+//! seed-image`): the volume label [`VOLUME_LABEL`], and at the volume's root `user-data`,
+//! `meta-data` and the platform's deb as [`VOLUME_DEB`].
 
 use hostkeeper_enrollment::names::MacAddress;
 
@@ -56,3 +60,10 @@ pub fn seed_dir(mac: MacAddress) -> String {
 /// no usable mirror, so it installs from the ISO's own pool (`fallback: offline-install`) and
 /// reaches no archive on the internet.
 pub const NO_MIRROR_PATH: &str = "/no-mirror/";
+
+/// The volume label of a seed volume: the one a NoCloud datasource looks for, `CIDATA`. The
+/// installer's environment names the volume `/dev/disk/by-label/CIDATA`.
+pub const VOLUME_LABEL: &str = "CIDATA";
+
+/// The file name of the platform's hostkeeper deb at the root of a seed volume.
+pub const VOLUME_DEB: &str = "hostkeeper.deb";

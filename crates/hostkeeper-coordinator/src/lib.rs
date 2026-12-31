@@ -89,7 +89,7 @@
 //!   `--operator-keys-file` and re-read while the coordinator runs, the set each host is sent in
 //!   the answer to a heartbeat over gRPC, and what its daemon reported of it;
 //! - [`prerequisites`]: the host prerequisites of each host group (Apple's Command Line Tools on a
-//!   Mac), read from `--host-prerequisites-file` and re-read while the coordinator runs, the set
+//!   Mac, the distribution's packages on Linux), read from `--host-prerequisites-file` and re-read while the coordinator runs, the set
 //!   each host is sent in the answer to a heartbeat over gRPC, and what its daemon reported of
 //!   them;
 //! - `console`: the operator's `Console` calls (a Linux server's power and boot device through its

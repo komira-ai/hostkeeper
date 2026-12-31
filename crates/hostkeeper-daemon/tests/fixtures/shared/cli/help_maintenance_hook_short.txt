@@ -1,0 +1,14 @@
+Run a step of the maintenance hook: the OS work of a maintenance run, which the daemon runs as it runs a hook's step
+
+Usage: hostkeeper maintenance-hook [OPTIONS] --params <PARAMS> <STEP>
+
+Arguments:
+  <STEP>  The step to run [possible values: prepare, cutover, verify]
+
+Options:
+      --params <PARAMS>
+          The file of the run's parameters (the `maintain` order's fields as JSON), `-` for standard input
+      --package-lock-wait-secs <PACKAGE_LOCK_WAIT_SECS>
+          The seconds a package manager's program waits at most for the host's package manager's lock, from 1 to 3600, as the daemon's flag of the same name: on top of the deadline of each program the Linux install runs [default: 300]
+  -h, --help
+          Print help (see more with '--help')

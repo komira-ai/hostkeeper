@@ -65,6 +65,7 @@ use std::time::Duration;
 use hostkeeper_config::daemon::DaemonConfig;
 use hostkeeper_config::names::Version;
 use hostkeeper_enroll::{CurrentPaths, Enroller, GrpcEnroll, RETRY_SECS};
+use hostkeeper_launchd::PlatformKind;
 use hostkeeper_link::HostHealthSource;
 use hostkeeper_link::{
     BmcSource, CertSource, ClientIdentity, CoordinatorLink, Dispatch, FullDiskAccessSource,
@@ -83,6 +84,7 @@ use crate::executor::Daemon;
 use crate::facts_file::FactsFile;
 use crate::host_health::HealthKeeper;
 use crate::host_identity::HostIdentity;
+use crate::keep_dhcp::KeepDhcp;
 use crate::link_adapters::{
     DaemonHalts, DaemonMaintain, DaemonObserver, DaemonOrders, DaemonRecords, DaemonRenewal,
     NoTrustedRoot,
@@ -537,7 +539,9 @@ pub fn coordinator_link(
 /// be made and dropped.
 ///
 /// After each heartbeat, an address the reach reached that is not the one the file holds is
-/// written to it; a write that fails is logged, once for that address.
+/// written to it; a write that fails is logged, once for that address. A link given a keep-DHCP
+/// drop-in ([`HostLink::keeping_dhcp`]) then has it look at the address last reached
+/// ([`crate::keep_dhcp`]), whatever the heartbeat came to.
 ///
 /// A link that cannot be made leaves that heartbeat unsent, as [`LinkError::Transport`] of the
 /// kind [`io::ErrorKind::Other`]; why ([`GrpcLinkError`]) is logged once, and again when it
@@ -549,6 +553,7 @@ pub struct HostLink {
     lookup: Arc<dyn Lookup>,
     clock: Arc<dyn Clock>,
     log: Arc<dyn Log>,
+    keep_dhcp: Option<Arc<KeepDhcp>>,
     state: Mutex<Made>,
 }
 
@@ -585,7 +590,44 @@ impl HostLink {
             lookup,
             clock,
             log,
+            keep_dhcp: None,
             state: Mutex::new(Made::default()),
+        }
+    }
+
+    /// The link of a host of `kind`: the system resolver's lookup
+    /// ([`coordinator_address::host_lookup`]), and the host's keep-DHCP drop-in
+    /// ([`crate::keep_dhcp::at_host`]: on Linux under systemd, after each heartbeat, for the port
+    /// the coordinator is reached by).
+    #[must_use]
+    pub fn of_host(
+        config: DaemonConfig,
+        pki: PathBuf,
+        state_dir: PathBuf,
+        clock: Arc<dyn Clock>,
+        log: Arc<dyn Log>,
+        kind: PlatformKind,
+    ) -> HostLink {
+        let keeper = crate::keep_dhcp::at_host(kind, Arc::clone(&log));
+        HostLink::new(
+            config,
+            pki,
+            state_dir,
+            coordinator_address::host_lookup(),
+            clock,
+            log,
+        )
+        .keeping_dhcp(keeper)
+    }
+
+    /// The same link, with `keeper` looking after each heartbeat at the address the link last
+    /// reached the coordinator at ([`crate::keep_dhcp::at_host`]: a Linux host's under systemd,
+    /// none elsewhere).
+    #[must_use]
+    pub fn keeping_dhcp(self, keeper: Option<Arc<KeepDhcp>>) -> HostLink {
+        HostLink {
+            keep_dhcp: keeper,
+            ..self
         }
     }
 
@@ -629,6 +671,9 @@ impl HostLink {
                     self.state_dir.join(ADDRESS_FILE).display()
                 ));
             }
+        }
+        if let Some(keeper) = &self.keep_dhcp {
+            keeper.after_heartbeat(linked.reach.remembered().map(|addr| addr.ip()));
         }
         answer
     }

@@ -837,7 +837,8 @@ message HostPrerequisites {
   string digest = 1;
   // The names, 0 to 16, each 1 to 64 bytes of `[a-z0-9-]`, a letter first, none twice
   // (`prerequisites::check_set`). This release knows `xcode-command-line-tools`: Apple's Command
-  // Line Tools for Xcode, on macOS.
+  // Line Tools for Xcode, on macOS; and `crun`, `fuse3`, `ipmitool`, `nftables`, `uidmap` and
+  // `xfsprogs`: the distribution packages of those names, on Linux.
   repeated string names = 2;
 }
 

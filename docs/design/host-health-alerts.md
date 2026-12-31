@@ -3,8 +3,9 @@
 Status: design, built in part (the wire of HH1, the daemon's state file of HH3, its Linux capacity report of HH4, its rasdaemon
 source of HH9, its SMART and hwmon sources of HH11, the Linux kernel sources of HH10, its reader of the BMC's event log of HH8,
 the Mac's sources of HH12 and HH13, the coordinator's baseline, alerts, notes and heartbeat of HH5, its service alerts and
-likely-cause join of HH7, the repair cordon of HH14, the alert `host_refuses_jobs` of section 5.4, and the console of HH15,
-marked **Built** where they are). It extends the alerts of
+likely-cause join of HH7, the repair cordon of HH14, the alert `host_refuses_jobs` of section 5.4, the console of HH15, and
+`host_not_monitored`, the config package's template and the operations page of HH16, marked **Built** where they are). It extends the
+alerts of
 [hostkeeper-design.md](hostkeeper-design.md) section 6.7 (Built: `Alerts.List`, `hk alerts list`,
 `crates/hostkeeper-coordinator/src/alerts.rs` and its `alerts_*.rs` modules, the book `alerts_book.rs`), the daemon's observation of
 its services ([service-observation.md](../service-observation.md); Built: `crates/hostkeeper-observe`), the maintenance runs' drain
@@ -159,7 +160,7 @@ the console says "not monitored: <source>", never a clean bill.
 | **rasdaemon** (Built: `crates/hostkeeper-daemon/src/rasdaemon.rs`) | its database `/var/lib/rasdaemon/ras-mc_event.db`, read-only (4.5), the rows after each table's last rowid read (the mark in the state file, 4.4), of its tables `mc_event` (memory, by DIMM label), `mce_record` (CPU machine checks), `aer_event` (PCIe), `mf_event` (memory failure) and `disk_errors` (failed block requests); a table the database lacks is passed over, and an empty one is read (13.2, item 1) [V: the table names of the installed release] | `memory` by DIMM label (`mc<n>` with none), `cpu` by socket, `pcie` by device, `memory` for a memory failure, `disk` by name; `raw` is the row's fields; `event_id` `rasdaemon:<table>:<rowid>@<time>`; the corrected rows of a subject, and a disk's failed requests, one record per hour with their count (2.1) | uncorrected, fatal and memory failure C; deferred, an unknown type and a machine check with no status W; corrected `info`; a disk's failed requests W (`io_error`); `memory_corrected_rate` W at 10 or more an hour on one DIMM (the coordinator's) | 60 s |
 | **SMART**, through smartmontools | `smartctl --json=c --nocheck=standby --info --health --attributes /dev/<disk>` of each disk (SATA, SAS, NVMe): status, `critical_warning`, available spare, media errors, pending and reallocated sectors (Built: `crates/hostkeeper-daemon/src/smart.rs`) | `disk` by name, keyed by serial; `disk_failing` asserted while failing and deasserted when it passes again or is gone, `disk_media_errors` at each growth (`info` at a disk's first read) | failing, `critical_warning` or a spare under its threshold C (its end C too, so it is never folded); growth W | hourly |
 | **The persistent journal** | the kernel's lines of the boot before and of this boot, read once per boot and then followed: machine checks (`mce:`), EDAC, AER, the BERT lines of the previous boot [V: the exact string], `[Hardware Error]`, and I/O errors (`I/O error, dev <disk>`) | `cpu`, `memory`, `pcie`, `disk` (`io_error`); the line's own severity token decides | fatal and recoverable C; corrected `info`; an I/O error W | once per boot, then followed |
-| **The BMC's event log** (IPMI SEL) | `Get SEL Info`, `Get SEL Entry` over `/dev/ipmi0` (Built: `crates/hostkeeper-daemon/src/ipmi.rs`, `IPMI_DEVICE`), entries newer than the last read; the slot and sensor named by the SDR | memory (sensor type `0x0C`, including "memory device disabled"), processor (`0x07`), power supply (`0x08`), fan (`0x04`) and temperature (`0x01`) to `memory`, `cpu`, `power`, `thermal`; watchdog, critical interrupt, OS critical stop, POST error to `board`; unknown and OEM types kept as `info`, never dropped | uncorrectable memory, memory disabled, a CPU thermal trip, a PSU or fan failure, an OS critical stop C; corrected memory, a temperature threshold W | 60 to 300 s, the entries read only when the count or add time changed |
+| **The BMC's event log** (IPMI SEL) | `Get SEL Info`, `Get SEL Entry` over `/dev/ipmi0` (Built: `crates/hostkeeper-daemon/src/ipmi.rs`, `IPMI_DEVICE`), entries newer than the last read; the slot and sensor named by the SDR | memory (sensor type `0x0C`, including "memory device disabled"), processor (`0x07`), power supply (`0x08`), fan (`0x04`) and temperature (`0x01`) to `memory`, `cpu`, `power`, `thermal`; watchdog, critical interrupt, OS critical stop, POST error to `board`; unknown and OEM types kept as `info`, never dropped | uncorrectable memory, memory disabled, a CPU thermal trip, a PSU failure, an OS critical stop C; corrected memory, a temperature or fan threshold W | 60 to 300 s, the entries read only when the count or add time changed |
 
 Also read, and normalized the same way: the capacity of every boot (section 4.3: `MemTotal`, the SMBIOS memory devices, CPUs, disks,
 NICs), which the coordinator compares and records as `capacity_short` (`baseline`); kernel taint M, B, D and L
@@ -229,8 +230,10 @@ hour into one record (2.1), held once the hour is over; "correctable ECC logging
 condition (a threshold, a failed or absent power supply, a disabled memory device, a throttled part) is `asserted`; any
 deassertion is an `info` record `deasserted`, `about` the assertion of the same generator, sensor, event type and offset when the
 reader saw it. A temperature past any threshold is a `warning` (`thermal_critical` past a critical or non-recoverable one,
-`thermal_threshold` past a non-critical one); a fan below a lower critical or non-recoverable threshold `critical`
-(`fan_failed`), past any other `warning`. The SDR is read whole (reservation 0) only when its last addition or erase changed. The
+`thermal_threshold` past a non-critical one); a fan past any threshold, of any level and either side, is a `warning`
+(`fan_threshold`), never `critical`: a board's factory lower fan limits often sit at the idle speed of its slower fans, so a fan
+below them is no sign of a failure, and a cooling failure that matters is told by temperature (a CPU's thermal trip, critical, and
+the unexpected reboot it causes). The SDR is read whole (reservation 0) only when its last addition or erase changed. The
 fixtures are written byte for byte from the IPMI 2.0 tables (`crates/hostkeeper-daemon/tests/fixtures/sel` and `sdr`); a capture
 from each host model is section 10's.
 
@@ -277,7 +280,12 @@ this repository ships the template of those lines and the operations page that s
 every package does, by the group's plan, and leave with the group. A group with no `hostkeeper-config-<group>`, or one without the
 lines, gets none of the tools, and its hosts say so on their pages: `host_not_monitored`, which is turned on with HH16, once the
 template exists, so a fleet is not flooded before its config packages carry the tools. hostkeeper reads the tools; it never configures
-what they record. Macs need nothing installed.
+what they record. Macs need nothing installed. Built (HH16): the template,
+`packaging/config-template/hostkeeper-config.nfpm.yaml` (the directory owned `root:systemd-journal`, mode `2755`, as systemd's own
+rule makes it, so a systemd package that ships it too shares it), and the operations page
+[host-health.md](../operations/host-health.md), with the same lines for a Debian `control` file and an RPM spec, what each alert
+means and what to do, and section 10's checks and the [V] marks as a runbook; `cargo test -p xtask --test enrollment_doc` holds the
+page to the template and to the code.
 
 ## 4. The daemon side (New)
 
@@ -347,7 +355,12 @@ services' `health_body` and `restarts`; and the beat sends fewer records, which 
 has room for them (Built, section 4.3). A size test with 16 services and every part at its bound shows the beat fits [V].
 
 **Expected sources.** Every Linux host is expected to have a BMC (decision 6), rasdaemon, smartmontools and a persistent journal
-(3.3); a Mac the sources of 3.2. An expected source reported `unsupported` or `unreadable` raises `host_not_monitored`.
+(3.3); a Mac the sources of 3.2. An expected source reported `unsupported` or `unreadable` raises `host_not_monitored`. Built (HH16):
+the names are `EXPECTED_LINUX_SOURCES` (`sel`, `rasdaemon`, `smart`, `journal`) and `EXPECTED_MAC_SOURCES` (`panic`, `diskutil`,
+`thermal`, `system_profiler`) of `crates/hostkeeper-proto/src/health.rs`, which a test of the daemon holds to its sources' names. One
+alert per source (finding `not_monitored/<source>`), a warning that never cordons, ended at the first health that reports the source
+read; the BMC's event log is not raised while a `bmc_missing` record is open (that alert already says so); a health that lists no
+source (a heartbeat over its bound drops them) keeps the sources of the one before it, so it ends nothing.
 
 ### 4.2 How each is read
 
@@ -487,11 +500,12 @@ from the log. `alerts.rs` is at 998 lines (R12), so HH0 (section 12) first moves
 their own module (Built: `alerts_kind.rs`); the new derivations go in `alerts_log.rs` (Built, HH5: the five kinds `hardware_fault`,
 `capacity_regressed`, `storage_failing`, `unexpected_reboot` and `bmc_missing`, from each heard host's log and last health), and the
 journal of `alert_raised` and `alert_cleared` records in `alerts_journal.rs`. The two service kinds are Built (HH7:
-`alerts_services.rs`, with the likely-cause join of 5.3 in `alerts_cause.rs`); `host_not_monitored` is HH16.
+`alerts_services.rs`, with the likely-cause join of 5.3 in `alerts_cause.rs`); so is `host_not_monitored` (HH16: in `alerts_log.rs`,
+from the pure rule `host_not_monitored` of `alerts_health.rs`).
 
 | Kind (log token) | `AlertKind` | Derived from | Severity | Cordons (6) |
 |---|---|---|---|---|
-| `hardware_fault` | 25 | an `event` record of the log of the last 7 days, or an `asserted` one not yet deasserted, of component `memory`, `cpu`, `pcie`, `thermal`, `power` or `board`, at warning or above | the record's | when critical (never for a sensor at its critical temperature: `thermal_critical`, of hwmon or the BMC, is a warning, 3.1; a CPU thermal trip, `cpu_thermal_trip`, is critical) |
+| `hardware_fault` | 25 | an `event` record of the log of the last 7 days, or an `asserted` one not yet deasserted, of component `memory`, `cpu`, `pcie`, `thermal`, `power` or `board`, at warning or above | the record's; a fan's record (`fan_threshold`, or `fan_failed` of a daemon of an earlier release) a warning at most | when critical (never for a sensor at its critical temperature: `thermal_critical`, of hwmon or the BMC, is a warning, 3.1; never for a fan, whatever its threshold, 3.1; a CPU thermal trip, `cpu_thermal_trip`, is critical) |
 | `capacity_regressed` | 26 | an asserted `capacity_short` record not deasserted | warning (decision 4) | memory, CPU or disk |
 | `storage_failing` | 27 | a `disk` record (failing, media errors, I/O errors, a filesystem error or a read-only remount), or a filesystem nearly full (90% W, 97% C; not a record) | the record's | a critical `disk` record |
 | `unexpected_reboot` | 28 | an `unexpected_reboot` record of the last 24 hours | warning | no |
@@ -572,7 +586,9 @@ The effect (the job agent's crash loop, the lost host) was visible; the cause wa
   group names no cause. The effect's `likely_cause` reads `capacity_regressed: <host>: <the alert's message>` (each cause, `; `
   between them), the cause's `likely cause of service_crash_loop of <service>, ...`.
 - A failed update (Built: `failed_update`) on a host with an open hardware alert, begun after that alert's boot, says so in its
-  `likely_cause`. A host cordoned for repair takes no new rollout orders from the order of its repair turn until it is put back (6;
+  `likely_cause` (New: the join of `alerts_cause.rs` links service alerts only, and a failed update's report carries no time to
+  compare with the boot; the replay of section 8 leaves the failed updates out until it does). A host cordoned for repair
+  takes no new rollout orders from the order of its repair turn until it is put back (6;
   Built, HH14: the gate reason `cordoned_for_repair`).
 - js-agent's `/healthz` is the health URL its package declares (Built in komira-ai/jobscheduler: `crates/js-agent/src/health.rs`, `503`
   with `not placeable: <reason>`, and `healthUrl` in `packaging/js-agent/deb/README.md`), so its reason reaches the coordinator in
@@ -664,7 +680,10 @@ record (a nearly full filesystem names none). A sensor at its critical temperatu
 by the BMC, it is a warning `thermal_critical` (3.1), and warnings cordon nothing however many there are, since the severity of
 a `hardware_fault` is the worst of its records' and nothing counts warnings up to critical. Throttling is the CPU's own
 protection; a real cooling failure ends in a thermal trip, which is critical (`cpu_thermal_trip` of the BMC) and is also an
-unexpected reboot. What says an alert has cordoned its host is the coordinator's repair `note` in the
+unexpected reboot. Nor does a fan ever cordon its host: a fan past any of its BMC's thresholds is a warning `fan_threshold` (3.1),
+and the coordinator counts a fan's record as a warning at most whatever severity it was stored at, so a `fan_failed` record a
+daemon of an earlier release sent at critical neither cordons nor stands as a likely cause (`FAN_CODES`, `alerts_log.rs`).
+What says an alert has cordoned its host is the coordinator's repair `note` in the
 host's log, `about` the alert's first record (`raw` `repair <run id> <kind> <finding>`): an alert so noted cordons nothing again, so
 a host put back while its alert stands is not cordoned again by it, and a new episode, whose first record is new, cordons it again.
 Nothing is decided while a log could not be read. The run waits at `waiting` until the host's daemon lists `repair` among the kinds
@@ -780,9 +799,10 @@ names, serials and addresses.
   maintenance turn gets its repair run after it; a silent host's turn waits and drains when it beats; Retry and Cancel refused on a
   repair turn; Put back runs `resume` and ends the turn; no rollout order to a cordoned host; a NIC's capacity drop, a full disk and
   thermal warnings (several sensors, repeated, of hwmon and the BMC) do not cordon, while a critical memory record of the same host
-  does. A repair turn not ordered to a daemon that does not list `repair` on demand, and not cordoning while it waits; a daemon's
-  refusal shown `refused` with its words until the daemon takes the order; Put back of a repair turn waiting, staging or refused
-  ending it at once, and the turn going on if the daemon takes the order after all; a leftover archive version passed over by the
+  does; fan warnings, with an older daemon's `fan_failed` stored at critical among them, do not cordon, while a CPU thermal trip
+  of the same host does. A repair turn not ordered to a daemon that does not list `repair` on demand, and not cordoning while it
+  waits; a daemon's refusal shown `refused` with its words until the daemon takes the order; Put back of a repair turn waiting,
+  staging or refused ending it at once, and the turn going on if the daemon takes the order after all; a leftover archive version passed over by the
   daemon.
 - **Wire.** The heartbeat round trip (`proto_map.rs`), bounds refused, a heartbeat at every bound with 16 services under 16 KiB and
   `raw` dropped first, an earlier release's messages reading a heartbeat with `HostHealth` and the new coordinator reading one without
@@ -812,6 +832,13 @@ and each refusal; and the incident from end to end.
 - **`MaintenanceReport.refused`** (12) and **`MAINTENANCE_HOST_STEP_REFUSED`** (14) are additions: a coordinator of the release
   before keeps the field as one it does not know, an older `hk` or console reads the step as a number it does not name, and a
   report of the release before reads with no refusal (`additions_maintenance_probe.rs`).
+- **A fan's records across the roll**: a daemon of an earlier release sends a fan below a lower critical or non-recoverable
+  threshold as `fan_failed` at critical, and the records it sent before its update stay in the log as written. A newer
+  coordinator counts every fan record as a warning at most (`FAN_CODES`, 6), whether or not the host's daemon is updated yet: an
+  open `fan_failed` alert reads as a warning, with the same key and finding (no new episode in the journal), cordons nothing and
+  is no likely cause; an operator's acknowledgement of it at critical still holds. A host that such an alert cordoned before the
+  update stays cordoned until an operator puts it back, as any repair cordon does. An older coordinator judges a `fan_failed`
+  record critical as before, and keeps a newer daemon's `fan_threshold` at the warning it is sent at.
 - **A newer daemon, an older coordinator**: the coordinator advertises no `host-health-v1`, so the daemon sends nothing new, and is
   sent no `health_written`; an older agent, which reads the answer strictly, is never sent it either (`GATED_FIELDS`, Built).
 - **An older `hk` or console**: the new `Alert` fields are unknown and the new kinds read as `ALERT_KIND_UNSPECIFIED`, shown by their
@@ -838,6 +865,17 @@ and each refusal; and the incident from end to end.
 
 Whether each Linux host's BMC answers in-band, APEI and GHES, the installed rasdaemon's table names, what SMBIOS shows after a DIMM is
 disabled, each host model's `MemTotal` gap, and the Mac captures: they shape HH4 and HH8 to HH13, not this design.
+
+The replay of the incident (HH17) runs the real daemon and the real coordinator over fakes of the host, so it cannot say, and a person
+on a real host checks: that the host's BMC holds the uncorrectable error with the record id and sensor the fixture gives and answers
+`/dev/ipmi0` at all; that the firmware lists the mapped-out module as an empty slot (`DIMM D1`, size 0) and not as absent; that
+`MemTotal` falls by the module's size and no more; that systemd's `NRestarts` and `Result` of `js-agent-crun.service` read as the fake
+manager gives them, and js-agent's `/healthz` answers `503 not placeable` with the body the alert quotes; that systemd leaves the
+clean-shutdown marker `running` on a power loss and writes `clean` on a power-off; that the drain hook of each service on the host
+finishes, and the resume puts js-agent back in the job service's pool; and, on a Mac, that a hardware panic leaves its report in
+`/Library/Logs/DiagnosticReports` with the SError line, and `hw.memsize` falls with a lost module. Each source's readers were checked
+against recorded captures of real hosts (HH4, HH8 to HH13); the replay adds the path from the record to the alert, the cordon and the
+put back, which needs no real hardware.
 
 ## 11. North star: a notification system (end state, not planned)
 
@@ -872,8 +910,8 @@ Each lands with its own tests, among them one that fails without it. A daemon pu
 | HH13 | Daemon, Mac: `SMARTStatus`, the thermal rule, the `runs` ring | HH12 |
 | HH14 | Coordinator and daemon: the repair cordon (section 6), `PutBack`'s `reason` required for every turn, no rollout to a cordoned host (Built) | HH5 |
 | HH15 | Console: banner, badges, the Hardware panel with the log, the notes boxes, the Inventory page's memory fields | HH2, HH14 |
-| HH16 | The template of the lines a group's `hostkeeper-config-<group>` adds (`Depends: smartmontools, rasdaemon`, `/var/log/journal`, 3.3), `host_not_monitored` turned on, an operations page (what each alert means, what to do, how to acknowledge, rebaseline and put back, how to add the tools) and the "check on a host" lists as a runbook; the operators then change their own config packages | HH5 |
-| HH17 | The incident replayed end to end (section 8), last | HH1 to HH16 |
+| HH16 | The template of the lines a group's `hostkeeper-config-<group>` adds (`Depends: smartmontools, rasdaemon`, `/var/log/journal`, 3.3), `host_not_monitored` turned on, an operations page (what each alert means, what to do, how to acknowledge, rebaseline and put back, how to add the tools) and the "check on a host" lists as a runbook; the operators then change their own config packages (Built) | HH5 |
+| HH17 | The incident replayed end to end (section 8), last (Built: `crates/hostkeeper-daemon/tests/incident_replay.rs` with its variants, `incident_replay_mac.rs`, and the banner over the real answer, `incident_alerts.json`) | HH1 to HH16 |
 | future | A notification system (section 11): not planned until the owner decides the end state | |
 
 HH6 can be reviewed once HH1 has landed, and HH8 to HH12 in parallel once HH3 has; HH13 follows HH12. Each updates the goldens its verbs change (T19; the CLI's reference is generated from the protos and not checked in), and HH5 updates the severity of `silent_host` in [hostkeeper-design.md](hostkeeper-design.md)
@@ -888,7 +926,8 @@ section 6.7 and the operations docs that name it.
 2. **Bad hardware cordons the host automatically, for repair**, through the drain and cordon path maintenance runs use: the host is
    cordoned and its jobs finish, with no resume until an operator puts it back (section 6). Thermal throttling is not bad hardware
    (the owner, 2026-12-13): a sensor at its critical temperature is a warning and never cordons; a thermal trip still does
-   (sections 3.1 and 6).
+   (sections 3.1 and 6). Nor is a fan below its BMC's limits (the owner, 2026-12-22): cooling is judged by temperature, so a fan
+   past any threshold is a warning and never cordons (sections 3.1 and 6).
 3. **Any operator** may acknowledge an alert or put a host back, and **must write notes** on what was done (section 5.2).
 4. **A capacity drop is a warning. A host that is completely off or silent is critical** (`silent_host` becomes critical, 5.1).
 5. **Macs: memory errors are out of scope** (section 3.2).

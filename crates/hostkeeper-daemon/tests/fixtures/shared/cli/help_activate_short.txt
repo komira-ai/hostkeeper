@@ -1,0 +1,12 @@
+Switch a service to a version the host keeps, with no fetch and no network: root's rollback with the coordinator down. Stop the daemon first
+
+Usage: hostkeeper activate [OPTIONS] --service <SERVICE> --version <VERSION>
+
+Options:
+      --config <CONFIG>              The daemon config, as the daemon is given it: root-owned, not writable by group or others [default: /etc/hostkeeper/hostkeeper.toml]
+      --state-dir <STATE_DIR>        The daemon's `--state-dir`: the step records and the lock. The pins are beside it [default: /var/lib/updater/state]
+      --packages-dir <PACKAGES_DIR>  The daemon's `--packages-dir`: the versions the host keeps [default: /var/lib/hostkeeper/packages]
+      --service <SERVICE>            The service to switch
+      --version <VERSION>            The version to switch it to: one the host keeps whole
+      --pin                          Pin the service at the version first, so the daemon holds the coordinator's orders for it
+  -h, --help                         Print help

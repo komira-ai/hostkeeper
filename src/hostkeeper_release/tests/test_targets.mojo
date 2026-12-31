@@ -558,7 +558,7 @@ def test_an_artifact_is_1_byte_or_more() raises:
     var sizes = List[UInt64]()
     sizes.append(0)
     sizes.append(1)
-    sizes.append(UInt64.MAX)
+    sizes.append(UInt64.max)
     for i in range(len(sizes)):
         var entry = named("deb")
         entry.bytes = sizes[i]

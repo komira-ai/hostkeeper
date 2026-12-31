@@ -22,7 +22,8 @@ cargo_package(
     ],
 )
 
-# Read by other members (their extra_srcs); exported by reference, so each stays at its path.
+# Read by other members (their extra_srcs) and by the Mojo updater's test of its copy of the release contract
+# (src/hostkeeper_coordinator_update); exported by reference, so each stays at its path.
 [
     export_file(
         name = path,
@@ -31,6 +32,7 @@ cargo_package(
         visibility = ["PUBLIC"],
     )
     for path in [
+        "src/release/contract.rs",
         "tests/workflows/yaml.rs",
     ]
 ]

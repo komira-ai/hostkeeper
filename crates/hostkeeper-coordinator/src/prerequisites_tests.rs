@@ -141,6 +141,39 @@ fn a_file_of_groups_is_read_as_their_sets() {
     assert_eq!(sets.get("other"), None);
 }
 
+/// Proves: a Linux group naming each of the six distribution packages this release knows, in the
+/// order of their names, is read as its set with the daemon's digest; and a name one letter off
+/// one of them (`crun3`), or a package this release does not know (`podman`), is still refused,
+/// naming the group, the place and the names it knows.
+///
+/// Catches: a new name the coordinator refuses (its group could never be sent it), or a refusal
+/// of unknown names lost with the new vocabulary.
+#[test]
+fn a_linux_group_of_the_six_packages_is_read_and_an_unknown_name_still_refused() {
+    let linux = [
+        "crun", "fuse3", "ipmitool", "nftables", "uidmap", "xfsprogs",
+    ];
+    let sets = parse(&group("linux-build", &linux)).expect("the file is read");
+    assert_eq!(
+        sets["linux-build"],
+        Set {
+            names: names(&linux),
+            digest: wire_digest(&names(&linux)),
+        }
+    );
+    for name in linux {
+        let sets = parse(&group("linux-build", &[name])).expect(name);
+        assert_eq!(sets["linux-build"].names, names(&[name]));
+    }
+    for unknown in ["crun3", "podman"] {
+        let why = parse(&group("linux-build", &["crun", unknown])).expect_err(unknown);
+        assert_eq!(
+            why.to_string(),
+            "--host-prerequisites-file: host group linux-build: prerequisite 2 is not a prerequisite this release knows (it knows crun, fuse3, ipmitool, nftables, uidmap, xcode-command-line-tools, xfsprogs)"
+        );
+    }
+}
+
 /// Proves: a file with no `host-groups` table, an empty one and an empty `[host-groups]` table
 /// all name no group: they are read, and a handle over them is given a file but lists nothing.
 ///
@@ -208,7 +241,7 @@ fn a_file_that_breaks_a_rule_is_refused_naming_the_flag_the_group_and_the_place(
         (
             group("mac-build", &[XCODE, "homebrew"]),
             in_group(
-                "prerequisite 2 is not a prerequisite this release knows (it knows xcode-command-line-tools)",
+                "prerequisite 2 is not a prerequisite this release knows (it knows crun, fuse3, ipmitool, nftables, uidmap, xcode-command-line-tools, xfsprogs)",
             ),
         ),
         (

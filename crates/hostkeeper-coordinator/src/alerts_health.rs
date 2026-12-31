@@ -1,8 +1,10 @@
 //! The host alerts derived from a host's hardware health (docs/design/host-health-alerts.md
-//! section 5.1), one function per input. Built: [`storage_failing`] of a nearly full filesystem,
-//! from the heartbeat's `HostHealth.filesystems`, which [`super::log_alerts`] calls for the last
-//! health of each host; it derives the alerts from the hardware event log as well, and
-//! [`super::journal`] writes the alerts' raising and clearing to the log.
+//! section 5.1), one function per input: [`storage_failing`] of a nearly full filesystem, from the
+//! heartbeat's `HostHealth.filesystems`, and [`host_not_monitored`] of a source of hardware events
+//! the host is expected to have and cannot read, from its `HostHealth.sources`.
+//! [`super::log_alerts`] calls both for the last health of each host; it derives the alerts from
+//! the hardware event log as well, and [`super::journal`] writes the alerts' raising and clearing
+//! to the log.
 //!
 //! **A nearly full filesystem** is `storage_failing` at 90% used a warning and at 97% critical
 //! ([`FULL_WARNING_PERCENT`], [`FULL_CRITICAL_PERCENT`]), "used" being the size less the
@@ -19,6 +21,7 @@
 //! a release before, or a heartbeat that left them out to keep its bound) says nothing of
 //! fullness: [`storage_failing`] gives none, and the caller keeps what it had.
 
+use hostkeeper_proto::health::{EXPECTED_LINUX_SOURCES, EXPECTED_MAC_SOURCES};
 use hostkeeper_proto::hostkeeper::agent::v1 as agent;
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 
@@ -88,6 +91,56 @@ pub fn storage_failing(health: &agent::HostHealth) -> Option<Vec<HealthAlert>> {
     Some(alerts.collect())
 }
 
+/// The code of a source's finding that is not monitored (`not_monitored/<source>`).
+pub const NOT_MONITORED: &str = "not_monitored";
+
+/// The `host_not_monitored` alerts of the sources `health` reports (section 4.1 of the design):
+/// one warning for each source a host is expected to have
+/// ([`EXPECTED_LINUX_SOURCES`], [`EXPECTED_MAC_SOURCES`]) that it reports unsupported or
+/// unreadable, in the order it lists them, none cordoning. A source the host does not expect is
+/// never one (hwmon, the kernel's files, SMBIOS), nor is one it does not report at all: a Linux
+/// host lists no Mac source and a Mac no Linux one, so neither needs telling apart. None when
+/// `health` lists no source: a heartbeat that left them out to keep its bound says nothing of
+/// them, and ends no alert.
+///
+/// It is raised for the host of a group whose config package does not install the tools
+/// (smartmontools, rasdaemon, a persistent journal: `docs/operations/host-health.md`), and ends at
+/// the first heartbeat that reports the source read.
+#[must_use]
+pub fn host_not_monitored(health: &agent::HostHealth) -> Option<Vec<HealthAlert>> {
+    if health.sources.is_empty() {
+        return None;
+    }
+    let alerts = health.sources.iter().filter_map(|state| {
+        let source = state.source.as_str();
+        if !EXPECTED_LINUX_SOURCES.contains(&source) && !EXPECTED_MAC_SOURCES.contains(&source) {
+            return None;
+        }
+        let status = match agent::SourceStatus::try_from(state.status) {
+            Ok(agent::SourceStatus::Unsupported) => "unsupported",
+            Ok(agent::SourceStatus::Unreadable) => "unreadable",
+            _ => return None,
+        };
+        let why = if state.reason.is_empty() {
+            String::new()
+        } else {
+            format!(": {}", state.reason)
+        };
+        Some(HealthAlert {
+            kind: proto::AlertKind::HostNotMonitored,
+            severity: proto::AlertSeverity::Warning,
+            finding: format!("{NOT_MONITORED}/{source}"),
+            message: format!("{source} is not monitored, {status}{why}"),
+            cordons: false,
+        })
+    });
+    Some(alerts.collect())
+}
+
 #[cfg(test)]
 #[path = "alerts_health_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "alerts_not_monitored_tests.rs"]
+mod not_monitored_tests;

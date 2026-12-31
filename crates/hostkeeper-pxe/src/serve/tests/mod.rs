@@ -3,7 +3,7 @@
 //! kernel gives ports to, reading a fake coordinator over TLS, and spoken to as a machine's
 //! firmware, GRUB and installer would, by DHCP, TFTP and HTTP.
 
-mod fake;
+pub(crate) mod fake;
 pub(crate) mod kit;
 
 mod answers;
@@ -13,7 +13,7 @@ mod inventory;
 mod notify;
 mod proxy;
 mod reads;
-mod repositories;
+pub(crate) mod repositories;
 mod router;
 mod sealed;
 mod sockets;

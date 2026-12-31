@@ -23,6 +23,7 @@ cargo_package(
     for path in [
         "tests/fixtures/alerts_list.json",
         "tests/fixtures/hosts_list.json",
+        "tests/fixtures/incident_alerts.json",
         "vendor.sha256",
     ]
 ]

@@ -1,0 +1,19 @@
+# The lines a host group's config package of hostkeeper (`hostkeeper-config-<group>`) adds so that
+# its Linux hosts have the tools the hardware health reads: smartmontools (`smartctl`), rasdaemon,
+# and a persistent journal. Merge them into the nfpm.yaml the group's package is built from; what
+# they do, and the same lines for a Debian `control` file, are in docs/operations/host-health.md.
+#
+# `depends` installs the two tools with the package, from the host's own distribution, and they
+# leave with it. The directory makes journald, at its default `Storage=auto`, keep the journal on
+# disk from the next boot (or at once, after `journalctl --flush`); its owner, group and mode are
+# those systemd's own tmpfiles rule gives it.
+depends:
+  - smartmontools
+  - rasdaemon
+contents:
+  - dst: /var/log/journal
+    type: dir
+    file_info:
+      mode: 02755
+      owner: root
+      group: systemd-journal

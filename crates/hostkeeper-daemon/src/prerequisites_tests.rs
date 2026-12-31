@@ -12,6 +12,7 @@ use hostkeeper_link::testing::{FakeClock, ManualDispatch, RecordingLog};
 use hostkeeper_testkit::Scratch;
 
 use super::*;
+use crate::apt_packages::AptPorts;
 use crate::xcode_clt::{CLANG, FileCheck, Ports};
 
 const START: u64 = 2_000_000_000;
@@ -193,7 +194,7 @@ fn mac_over(name: &str, dispatch: Arc<dyn Dispatch>) -> Rig {
     let log = Arc::new(RecordingLog::default());
     Rig {
         sink: Arc::new(Prerequisites::new(
-            Some(tools),
+            HostSteps::Macos(tools),
             clock.clone(),
             dispatch,
             log.clone(),
@@ -210,10 +211,25 @@ fn mac(name: &str) -> Rig {
     mac_over(name, Arc::new(Inline))
 }
 
-/// A Linux host: no programs, passes that would run at once.
+/// A disk with no files.
+struct NoFiles;
+
+impl FileCheck for NoFiles {
+    fn is_file(&self, _: &std::path::Path) -> bool {
+        false
+    }
+}
+
+/// A Linux host whose programs answer nothing, passes that would run at once.
 fn linux() -> Prerequisites {
     Prerequisites::new(
-        None,
+        HostSteps::Linux(AptPackages::new(AptPorts {
+            query: Box::new(FakeLaunchctl::new()),
+            install: Box::new(FakeLaunchctl::new()),
+            files: Box::new(NoFiles),
+            lock: PathBuf::from("installer.lock"),
+            lock_wait_secs: 0,
+        })),
         Arc::new(FakeClock::new(START, 7)),
         Arc::new(Inline),
         Arc::new(RecordingLog::default()),
@@ -437,8 +453,10 @@ fn the_wait_is_capped_and_never_overflows() {
 /// and one it does not know unknown, holds the digest, and runs nothing.
 #[test]
 fn a_linux_host_reports_not_applicable_and_runs_nothing() {
+    let scratch = scratch("prereq-linux-at-host");
+    let lock = scratch.path().join("installer.lock");
     for kind in [PlatformKind::Linux, PlatformKind::Openrc] {
-        let sink = Prerequisites::at_host(kind, Arc::new(RecordingLog::default()));
+        let sink = Prerequisites::at_host(kind, &lock, 0, Arc::new(RecordingLog::default()));
         assert_eq!(sink.report(), PrerequisitesReport::default());
         let held = set(&[NAME, "newer-thing"]);
         sink.apply(&held);
@@ -461,10 +479,52 @@ fn a_linux_host_reports_not_applicable_and_runs_nothing() {
     );
 }
 
+/// Proves a Mac given the six Linux names (and its own) reports each Linux name not applicable,
+/// never looks at it, and makes sure of its own name alone.
+///
+/// Catches: a Mac that tries to install a distribution package.
+#[test]
+fn a_mac_reports_the_linux_names_not_applicable_and_runs_nothing_for_them() {
+    let rig = mac("prereq-mac-linux-names");
+    rig.mac().installed = true;
+    let linux_names = [
+        "crun", "fuse3", "ipmitool", "nftables", "uidmap", "xfsprogs",
+    ];
+    rig.sink.apply(&set(&linux_names));
+    let report = rig.sink.report();
+    let states: Vec<_> = report
+        .states
+        .iter()
+        .map(|state| (state.name.as_str(), state.status))
+        .collect();
+    let expected: Vec<_> = linux_names
+        .iter()
+        .map(|name| (*name, PrerequisiteStatus::NotApplicable))
+        .collect();
+    assert_eq!(states, expected);
+    assert!(rig.calls().is_empty());
+    let mut both = linux_names.to_vec();
+    both.push(NAME);
+    rig.sink.apply(&set(&both));
+    assert_eq!(rig.calls(), [LOOK, SELECTED].map(str::to_owned));
+    let report = rig.sink.report();
+    assert_eq!(report.states[6].status, PrerequisiteStatus::Present);
+    assert!(
+        report.states[..6]
+            .iter()
+            .all(|state| state.status == PrerequisiteStatus::NotApplicable)
+    );
+}
+
 /// Proves a Mac's own sink is built with no set, and so with nothing due to run.
 #[test]
 fn a_macs_sink_with_no_set_runs_nothing() {
-    let sink = Prerequisites::at_host(PlatformKind::Macos, Arc::new(RecordingLog::default()));
+    let sink = Prerequisites::at_host(
+        PlatformKind::Macos,
+        std::path::Path::new("installer.lock"),
+        0,
+        Arc::new(RecordingLog::default()),
+    );
     assert_eq!(sink.report(), PrerequisitesReport::default());
 }
 

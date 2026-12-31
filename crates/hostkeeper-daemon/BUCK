@@ -3,7 +3,7 @@ load("//:buildrules.bzl", "cargo_package")
 # The Linux farm compiles out this member's code and tests under cfg(target_os = "macos"); release.yml's job macos-test runs them on a Mac (docs/farm.md).
 
 # What this package reads beyond src/, tests/ and build.rs, which a Buck2 action sees only when
-# declared (a unit sees its own src/, tests/ or build.rs alone). Tests share the installer's fakes (`#[path]`) and read the kernel, maintenance, rasdaemon, SEL and SDR fixtures, the packaging, hello's package, the README they are held to and the Mac's boot id fixture of hostkeeper-launchd.
+# declared (a unit sees its own src/, tests/ or build.rs alone). Tests share the installer's fakes (`#[path]`) and read the kernel, maintenance, rasdaemon, SEL and SDR fixtures, the packaging, hello's package, the README they are held to, the Mac's boot id fixture of hostkeeper-launchd and the console's fixture of the incident's alerts (hostkeeper-ui-tests), which the incident replay compares with the gateway's answer.
 cargo_package(
     path = ".",
     extra_srcs = [
@@ -20,6 +20,64 @@ cargo_package(
         "//crates/hostkeeper-install:tests/support",
         "//crates/hostkeeper-launchd:tests/fixtures/sysctl-bootsessionuuid.txt",
         "//crates/hostkeeper-steps:tests/fixtures/kbf-v0.0.64",
+        "//crates/hostkeeper-ui-tests:tests/fixtures/incident_alerts.json",
         "//examples/hello:package",
     ],
+)
+
+# The hardware fixtures both builds of the daemon's health readers are held to (docs/design/mojo-hostkeeper.md, step H21),
+# which the Mojo package src/hostkeeper_daemon_health reads in its tests (its `test_data`): the capacity tree, the kernel's
+# log and pstore records, rasdaemon's schema, and the BMC's event log and sensor records. Exported by reference, so each
+# stays at its path.
+export_file(
+    name = "tests/fixtures/capacity",
+    src = "tests/fixtures/capacity",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
+export_file(
+    name = "tests/fixtures/kernel",
+    src = "tests/fixtures/kernel",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
+export_file(
+    name = "tests/fixtures/rasdaemon",
+    src = "tests/fixtures/rasdaemon",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
+export_file(
+    name = "tests/fixtures/sdr",
+    src = "tests/fixtures/sdr",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
+export_file(
+    name = "tests/fixtures/sel",
+    src = "tests/fixtures/sel",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
+# The files both builds of the daemon are held to (docs/design/mojo-hostkeeper.md, section 5.1), which the Mojo package
+# src/hostkeeper_daemon reads in its tests (its `test_data`); exported by reference, so each stays at its path.
+# The maintenance look's listings and files (apt, dnf, apk, host, needrestart), which the Mojo package src/hostkeeper_daemon_maintenance
+# reads in its tests (its `test_data`); exported by reference, so each stays at its path.
+export_file(
+    name = "tests/fixtures/maintenance",
+    src = "tests/fixtures/maintenance",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
+export_file(
+    name = "tests/fixtures/shared",
+    src = "tests/fixtures/shared",
+    mode = "reference",
+    visibility = ["PUBLIC"],
 )

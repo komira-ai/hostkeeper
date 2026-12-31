@@ -36,7 +36,7 @@ mod http;
 mod log;
 mod notify;
 pub(crate) mod platforms;
-mod sealed;
+pub(crate) mod sealed;
 mod server;
 mod sockets;
 mod tftp;
@@ -51,7 +51,9 @@ use std::time::Duration;
 
 use hostkeeper_config::trust::read_trusted;
 use hostkeeper_pxe_packets::dhcp::{Mode, Port};
-use hostkeeper_pxe_seed::inputs::{BootServer, DaemonConfigText};
+use hostkeeper_pxe_seed::inputs::{
+    BootServer, DaemonConfigText, InstallDisk, RepositoryFiles, SerialConsole,
+};
 use hostkeeper_pxe_seed::kernel::KernelParameters;
 use hostkeeper_pxe_seed::keys::AuthorizedKeys;
 use hostkeeper_pxe_seed::partitions::ExtraPartitions;
@@ -62,7 +64,7 @@ use tokio::sync::watch;
 use crate::cli::{ModeFlag, ServeFlags};
 use crate::privilege::{DropTo, drop_to};
 use crate::serve::answers::RunFacts;
-use crate::serve::inventory::Coordinator;
+use crate::serve::inventory::{Coordinator, Snapshot};
 use crate::serve::sockets::{Addresses, Bound};
 
 pub use log::{Log, Now, Sink};
@@ -128,29 +130,15 @@ pub(crate) fn serve_with(flags: &ServeFlags, owner: u32, ports: ServePorts) -> R
         (true, socket) => socket,
         (false, _) => None,
     };
-    let extra_partitions =
-        ExtraPartitions::new(flags.extra_partition.clone()).map_err(|e| e.to_string())?;
-    let kernel_parameters =
-        KernelParameters::new(flags.kernel_parameter.clone()).map_err(|e| e.to_string())?;
-    let shown =
-        |path: &std::path::Path, why: &dyn std::fmt::Display| format!("{}: {why}", path.display());
-    let config = read_trusted(&flags.daemon_config, owner)
-        .map_err(|e| shown(&flags.daemon_config, &e))
-        .and_then(|bytes| {
-            String::from_utf8(bytes).map_err(|_| shown(&flags.daemon_config, &"not UTF-8"))
-        })?;
-    let daemon_config =
-        DaemonConfigText::parse(&config).map_err(|e| shown(&flags.daemon_config, &e))?;
-    let repositories = flags
-        .repositories
-        .as_deref()
-        .map(|dir| crate::repositories::read(dir, owner))
-        .transpose()?;
-    let keys = std::fs::read_to_string(&flags.ssh_authorized_keys)
-        .map_err(|e| shown(&flags.ssh_authorized_keys, &e))
-        .and_then(|text| {
-            AuthorizedKeys::parse(&text).map_err(|e| shown(&flags.ssh_authorized_keys, &e))
-        })?;
+    let SeedCommon {
+        daemon_config,
+        keys,
+        install_disk,
+        serial_console,
+        repositories,
+        extra_partitions,
+        kernel_parameters,
+    } = read_seed_common(flags, owner)?;
     let ca_pem = std::fs::read(&flags.ca_file).map_err(|e| shown(&flags.ca_file, &e))?;
     let token = open_token(&flags.token_file).map_err(|e| e.to_string())?;
     let mode = match flags.mode {
@@ -177,8 +165,8 @@ pub(crate) fn serve_with(flags: &ServeFlags, owner: u32, ports: ServePorts) -> R
         address: flags.address,
         daemon_config,
         keys,
-        install_disk: flags.install_disk.clone().unwrap_or_default(),
-        serial_console: flags.serial_console.clone(),
+        install_disk,
+        serial_console,
         extra_partitions,
         kernel_parameters,
         repositories,
@@ -202,6 +190,90 @@ pub(crate) fn serve_with(flags: &ServeFlags, owner: u32, ports: ServePorts) -> R
         .map_err(|e| format!("cannot start the runtime: {e}"))?;
     let log = Log::new(ports.now, ports.sink);
     runtime.block_on(async move { run(start, log, (ports.stop)()).await })
+}
+
+/// `path`, then why it was refused.
+pub(crate) fn shown(path: &std::path::Path, why: &dyn std::fmt::Display) -> String {
+    format!("{}: {why}", path.display())
+}
+
+/// What every seed of a run is made from besides its install, its boot server and where its deb
+/// is taken from, as the flags of `serve` name it. `serve` and `seed-image` read it with
+/// [`read_seed_common`], so a volume's seed is made from what the network's is.
+pub(crate) struct SeedCommon {
+    /// `--daemon-config`, checked by the daemon's parser.
+    pub(crate) daemon_config: DaemonConfigText,
+    /// `--ssh-authorized-keys`.
+    pub(crate) keys: AuthorizedKeys,
+    /// `--install-disk`; the smallest SSD when not given.
+    pub(crate) install_disk: InstallDisk,
+    /// `--serial-console`.
+    pub(crate) serial_console: Option<SerialConsole>,
+    /// `--repositories`, checked by the daemon's loader.
+    pub(crate) repositories: Option<RepositoryFiles>,
+    /// `--extra-partition`, checked as a whole.
+    pub(crate) extra_partitions: ExtraPartitions,
+    /// `--kernel-parameter`, checked as a whole.
+    pub(crate) kernel_parameters: KernelParameters,
+}
+
+/// Step 1 of the start up to the coordinator's CA: the extra partitions and the kernel
+/// parameters checked as a whole, then the daemon config (with the daemon's own loader, the file
+/// owned by `owner`), the repository directory, if named, and the SSH keys file, read as the
+/// starting user; with the install disk and the serial console of the flags.
+///
+/// # Errors
+/// The line that says why, naming the flag's value or the file.
+pub(crate) fn read_seed_common(flags: &ServeFlags, owner: u32) -> Result<SeedCommon, String> {
+    let extra_partitions =
+        ExtraPartitions::new(flags.extra_partition.clone()).map_err(|e| e.to_string())?;
+    let kernel_parameters =
+        KernelParameters::new(flags.kernel_parameter.clone()).map_err(|e| e.to_string())?;
+    let config = read_trusted(&flags.daemon_config, owner)
+        .map_err(|e| shown(&flags.daemon_config, &e))
+        .and_then(|bytes| {
+            String::from_utf8(bytes).map_err(|_| shown(&flags.daemon_config, &"not UTF-8"))
+        })?;
+    let daemon_config =
+        DaemonConfigText::parse(&config).map_err(|e| shown(&flags.daemon_config, &e))?;
+    let repositories = flags
+        .repositories
+        .as_deref()
+        .map(|dir| crate::repositories::read(dir, owner))
+        .transpose()?;
+    let keys = std::fs::read_to_string(&flags.ssh_authorized_keys)
+        .map_err(|e| shown(&flags.ssh_authorized_keys, &e))
+        .and_then(|text| {
+            AuthorizedKeys::parse(&text).map_err(|e| shown(&flags.ssh_authorized_keys, &e))
+        })?;
+    Ok(SeedCommon {
+        daemon_config,
+        keys,
+        install_disk: flags.install_disk.clone().unwrap_or_default(),
+        serial_console: flags.serial_console.clone(),
+        repositories,
+        extra_partitions,
+        kernel_parameters,
+    })
+}
+
+/// Refuses a `--reinstall` that names no record of `snapshot`, naming the first such host id.
+///
+/// # Errors
+/// The line that says which host id.
+pub(crate) fn check_reinstall(
+    reinstall: &BTreeSet<HostId>,
+    snapshot: &Snapshot,
+) -> Result<(), String> {
+    match reinstall
+        .iter()
+        .find(|id| !snapshot.records.iter().any(|r| &r.host_id == *id))
+    {
+        Some(id) => Err(format!(
+            "--reinstall {id}: no inventory record has that host id"
+        )),
+        None => Ok(()),
+    }
 }
 
 /// Everything a run starts from, once the privileges are dropped.
@@ -248,16 +320,7 @@ async fn run(
         .snapshot()
         .await
         .map_err(|e| format!("the coordinator could not be read: {e}"))?;
-    let unknown: Vec<&HostId> = settings
-        .reinstall
-        .iter()
-        .filter(|id| !snapshot.records.iter().any(|r| &r.host_id == *id))
-        .collect();
-    if let Some(id) = unknown.first() {
-        return Err(format!(
-            "--reinstall {id}: no inventory record has that host id"
-        ));
-    }
+    check_reinstall(&settings.reinstall, &snapshot)?;
     let platforms: BTreeSet<_> = sealed.platforms().collect();
     let at_start = answers::answers(
         &snapshot,

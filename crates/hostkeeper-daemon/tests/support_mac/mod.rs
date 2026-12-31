@@ -85,6 +85,20 @@ impl Node {
         machine.serve_xcode_store(world);
         Node::on(world, test, host, group, machine)
     }
+
+    /// [`Node::mac`], its daemon reporting the hardware health of `health`.
+    pub fn mac_reporting(
+        world: &Arc<World>,
+        test: &str,
+        host: &str,
+        group: &str,
+        mac: Mac,
+        health: Arc<hostkeeper_daemon::host_health::HealthKeeper>,
+    ) -> Node {
+        let machine = Machine::new(&format!("{test}-{host}"), mac);
+        machine.serve_xcode_store(world);
+        Node::reporting(world, test, host, group, machine, Some(health))
+    }
 }
 
 /// The update account's name.

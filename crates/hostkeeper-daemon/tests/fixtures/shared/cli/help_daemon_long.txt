@@ -1,0 +1,62 @@
+Run the daemon: the one root process of the host
+
+Usage: hostkeeper daemon [OPTIONS]
+
+Options:
+      --config <CONFIG>
+          The daemon config: root-owned, not writable by group or others
+          
+          [default: /etc/hostkeeper/hostkeeper.toml]
+
+      --state-dir <STATE_DIR>
+          The step records, params files and held halts, a directory per service, and the lock
+          
+          [default: /var/lib/updater/state]
+
+      --packages-dir <PACKAGES_DIR>
+          The packages, a directory per service with its versions and `current` and `previous`
+          
+          [default: /var/lib/hostkeeper/packages]
+
+      --facts-file <FACTS_FILE>
+          The host's facts file, which the daemon writes from the facts the coordinator sends: the host id, host group, platform and labels, for the services that read them
+          
+          [default: /var/lib/hostkeeper/facts.json]
+
+      --notify-systemd
+          Tell systemd the daemon is ready (`READY=1` on the notify socket systemd sets for a unit of `Type=notify`) once its boot work is over
+
+      --ready-file <READY_FILE>
+          Write this file, with the daemon's pid, once the boot work is over ([`ReadyFile`]): the readiness of a daemon under OpenRC, whose init script removes it before a start and waits for it after
+
+      --package-lock-wait-secs <PACKAGE_LOCK_WAIT_SECS>
+          The seconds a step of the repository installer waits at most for the host's package manager's lock, from 1 to 3600: apt's own wait (`DPkg::Lock::Timeout`) for an install, and a try every 2 seconds for `dpkg --purge` and `apt-mark`. A lock still held then defers the order (`package_manager_busy`), which halts nothing. It is also the maintenance look's bound: each run of the look's package manager that finds the lock held is tried again every 2 seconds for at most this long, and a lock still held then fails the look
+          
+          [default: 300]
+
+      --keep-versions <KEEP_VERSIONS>
+          How many versions of each service the host keeps besides `current`, `previous`, the one its pin names (`pins/<service>` beside the state directory) and the ones an unfinished update or force still uses, from 0 to 32: the newest, by the time each was staged. A prune after a confirmed switch deletes the rest, and none while an update is on trial
+          
+          [default: 4]
+
+      --launchd-unload-secs <LAUNCHD_UNLOAD_SECS>
+          The seconds (1 to 3600) a Mac's stop of a launchd job waits at most for launchd to unload it after `launchctl bootout`, so the next start bootstraps it; still loaded then fails it
+          
+          [default: 300]
+
+      --maintenance-linux-scope <MAINTENANCE_LINUX_SCOPE>
+          Which Linux updates the host reports due (`maintenance-v1`): `security`, the default, security updates and newer kernels; `all`, every update. It applies to a Linux host alone
+
+          Possible values:
+          - security: Security updates and newer kernels
+          - all:      Every update
+          
+          [default: security]
+
+      --heartbeat-secs <HEARTBEAT_SECS>
+          Seconds between two heartbeats while no order runs, at least 1; the end of an order is reported within a second
+          
+          [default: 15]
+
+  -h, --help
+          Print help (see a summary with '-h')

@@ -1,15 +1,19 @@
 //! The host alerts derived from each host's hardware event log and last health
 //! (`docs/design/host-health-alerts.md`, section 5.1): `hardware_fault`, `capacity_regressed`,
-//! `storage_failing`, `unexpected_reboot` and `bmc_missing`, one function per kind and one alert
-//! per finding, the records' `code` and `subject` (`memory_uncorrectable/DIMM D1`), so that two
-//! DIMMs' faults are two alerts and one DIMM's hundredth record is one.
+//! `storage_failing`, `unexpected_reboot`, `host_not_monitored` and `bmc_missing`, one function per
+//! kind and one alert per finding, the records' `code` and `subject` (`memory_uncorrectable/DIMM
+//! D1`, `not_monitored/rasdaemon`), so that two DIMMs' faults are two alerts and one DIMM's
+//! hundredth record is one.
 //!
 //! What each kind reads, of the host's records (every host the coordinator has heard,
 //! [`HealthFacts`]):
 //! - `hardware_fault`: a record of the component `memory`, `cpu`, `pcie`, `thermal`, `power` or
 //!   `board`, at warning or above, from a source other than the coordinator's own (`coordinator`,
 //!   `baseline`, `operator`, `shutdown`), that is an `event` of the last 7 days or an `asserted`
-//!   one no `deasserted` record is about. The alert's severity is the worst of its records;
+//!   one no `deasserted` record is about. The alert's severity is the worst of its records',
+//!   a fan's record (the codes [`FAN_CODES`]) counting as a warning at most, whatever it was
+//!   stored at: a `fan_failed` record a daemon of an earlier release sent at critical is judged
+//!   as a fan record is now, so it neither cordons its host nor stands as a likely cause;
 //! - `capacity_regressed`: a `capacity_short` record of the source `baseline`, asserted and not
 //!   deasserted;
 //! - `storage_failing`: a record of the component `disk`, whatever the code, read as for
@@ -19,6 +23,10 @@
 //!   holds it, so it names no event);
 //! - `unexpected_reboot`: an `unexpected_reboot` record of the last 24 hours, one alert for each
 //!   boot, unless the host is in its turn of a maintenance run;
+//! - `host_not_monitored`: each source the host is expected to have that its last health reports
+//!   unsupported or unreadable ([`super::health::host_not_monitored`]; no record holds it, so it
+//!   names no event), but the BMC's event log (`sel`) while a `bmc_missing` record is asserted and
+//!   not deasserted: that alert already says the BMC cannot be read;
 //! - `bmc_missing`: a `bmc_missing` record asserted and not deasserted.
 //!
 //! An alert names its records in [`Said::events`], oldest first; the first is the alert's anchor,
@@ -35,7 +43,7 @@ use hostkeeper_proto::hostkeeper::agent::v1 as agent;
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use hostkeeper_wire::HostId;
 
-use super::health::storage_failing;
+use super::health::{HealthAlert, host_not_monitored, storage_failing};
 use super::maintenance_alerts::in_turn;
 use super::{Alert, At, Kind, Said, Subject};
 use crate::fleet::Fleet;
@@ -79,6 +87,19 @@ const WARNING: &str = "warning";
 /// The severity token of a record at critical.
 const CRITICAL: &str = "critical";
 
+/// The component of the alerts about the host as a whole.
+const HOST: &str = "host";
+
+/// The finding of `host_not_monitored` of the BMC's event log.
+const SEL_NOT_MONITORED: &str = "not_monitored/sel";
+
+/// The codes of a fan's records, which count as a warning at most: `fan_threshold`, a fan past
+/// one of its BMC's thresholds, and `fan_failed`, the code a daemon of an earlier release gave a
+/// fan below its lower critical or non-recoverable threshold, at critical. A board's factory fan
+/// limits do not fit a slow fan that spins down at idle; a cooling failure that matters is told by
+/// temperature (a processor's thermal trip, critical, and the unexpected reboot it causes).
+const FAN_CODES: [&str; 2] = ["fan_failed", "fan_threshold"];
+
 /// What the alerts of host health read beyond the fleet and the ops state, read once per
 /// observation.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -109,6 +130,11 @@ fn rank(token: &str) -> u8 {
     }
 }
 
+/// Whether `record` counts as critical for an alert: it is at critical and is not a fan's.
+fn is_critical(record: &Record) -> bool {
+    record.severity == CRITICAL && !FAN_CODES.contains(&record.code.as_str())
+}
+
 /// The token of `severity`, as a record and an acknowledgement say it.
 pub(crate) fn severity_token(severity: proto::AlertSeverity) -> &'static str {
     if severity == proto::AlertSeverity::Critical {
@@ -129,7 +155,7 @@ struct Finding<'a> {
     newest: &'a Record,
     /// The ids of the records, newest first.
     events: Vec<String>,
-    /// Whether any record is critical.
+    /// Whether any record counts as critical ([`is_critical`]).
     critical: bool,
 }
 
@@ -138,14 +164,14 @@ impl<'a> Finding<'a> {
         Self {
             newest: record,
             events: vec![record.event_id.clone()],
-            critical: record.severity == CRITICAL,
+            critical: is_critical(record),
         }
     }
 
     /// Adds `record`, older than those held.
     fn add(&mut self, record: &Record) {
         self.events.push(record.event_id.clone());
-        self.critical |= record.severity == CRITICAL;
+        self.critical |= is_critical(record);
     }
 }
 
@@ -358,26 +384,45 @@ impl<'a> Host<'a> {
 
     /// `storage_failing` of each filesystem the host's last health reports nearly full.
     fn filesystems(&self) -> Vec<Alert> {
-        self.health
-            .and_then(storage_failing)
-            .unwrap_or_default()
+        self.of_health(
+            self.health.and_then(storage_failing),
+            Kind::StorageFailing,
+            "disk",
+        )
+    }
+
+    /// `host_not_monitored` of each expected source the host's last health reports unsupported or
+    /// unreadable, but the BMC's event log while a `bmc_missing` alert stands for it.
+    fn unmonitored(&self) -> Vec<Alert> {
+        let bmc_missing = self
+            .records
+            .iter()
+            .any(|record| record.code == CODE_BMC_MISSING && self.is_open(record));
+        let said = self.health.and_then(host_not_monitored).map(|alerts| {
+            alerts
+                .into_iter()
+                .filter(|alert| !(bmc_missing && alert.finding == SEL_NOT_MONITORED))
+                .collect()
+        });
+        self.of_health(said, Kind::HostNotMonitored, HOST)
+    }
+
+    /// The alerts of `kind` of `said`, what the host's last health derives (none when it said
+    /// nothing of it), each of `component` and of no record.
+    fn of_health(&self, said: Option<Vec<HealthAlert>>, kind: Kind, component: &str) -> Vec<Alert> {
+        said.unwrap_or_default()
             .into_iter()
-            .map(|full| Alert {
+            .map(|alert| Alert {
                 subject: Subject {
                     host: self.id.to_string(),
-                    finding: full.finding.clone(),
-                    ..Subject::of(Kind::StorageFailing)
+                    finding: alert.finding.clone(),
+                    ..Subject::of(kind)
                 },
-                message: format!("{}: {}", self.id, full.message),
+                message: format!("{}: {}", self.id, alert.message),
                 said: Said {
-                    severity: Some(full.severity),
-                    component: "disk".to_owned(),
-                    acknowledged: self.acknowledged(
-                        Kind::StorageFailing,
-                        &full.finding,
-                        full.severity,
-                        "",
-                    ),
+                    severity: Some(alert.severity),
+                    component: component.to_owned(),
+                    acknowledged: self.acknowledged(kind, &alert.finding, alert.severity, ""),
                     ..Said::default()
                 },
             })
@@ -398,6 +443,7 @@ pub(super) fn derive(ops: &OpsState, facts: &HealthFacts, at: At) -> Vec<Alert> 
         if !in_turn(ops, id.as_str()) {
             alerts.extend(host.reboots());
         }
+        alerts.extend(host.unmonitored());
         alerts.extend(host.bmc());
     }
     alerts
@@ -475,3 +521,7 @@ mod tests;
 #[cfg(test)]
 #[path = "alerts_log_list_tests.rs"]
 mod list_tests;
+
+#[cfg(test)]
+#[path = "alerts_log_not_monitored_tests.rs"]
+mod not_monitored_tests;

@@ -354,6 +354,32 @@ fn home_shows_no_banner_when_every_alert_is_acknowledged_or_the_alerts_are_not_r
     }
 }
 
+/// The incident's alerts of `host-a` as the coordinator's gateway answers Alerts.List: the
+/// fixture the incident replay of hostkeeper-daemon (`tests/incident_replay.rs`) compares with
+/// the real coordinator's answer once the incident is raised.
+const INCIDENT_ALERTS: &str = include_str!("fixtures/incident_alerts.json");
+
+#[test]
+fn home_shows_the_incident_as_one_red_line_of_its_hardware_fault() {
+    // Asserts: the alerts of the replayed incident (a critical hardware fault, a capacity
+    // warning, an unexpected reboot, and js-agent's unhealthy warning and critical crash loop,
+    // all of host-a) give a red banner "1 host needs attention" whose one line is host-a's
+    // hardware fault, the first of its critical alerts as listed, since when it was first
+    // observed, its name opening host-a's page.
+    // Catches: a banner that counts a host once per alert, that names the crash loop (an effect)
+    // in place of the fault (its likely cause), or that reads the real answer's fields wrong.
+    let alerts: Value = serde_json::from_str(INCIDENT_ALERTS).expect("the fixture is JSON");
+    let hosts = json!([live("host-a", json!([]))]);
+    let mut ui = home_ui(&hosts, Some(&alerts["alerts"]), &json!({}));
+    let out = ui.run(&page_driver("home", "{}", "[]", BANNER));
+    assert_eq!(
+        out["out"],
+        json!({"class": "attention error", "heading": "1 host needs attention",
+               "lines": ["host-a : host-a: Uncorrectable ECC error on DIMM D1 since 2026-11-26 03:14:00 UTC"],
+               "navigations": [{"name": "host", "params": {"nodeId": "host-a"}}]})
+    );
+}
+
 /// One rack of 42 U: node-1 alone on a 1 U sled at U 1, and node-2 on the first bay of a 1 U tray
 /// of two slots at U 2.
 fn rack_layout() -> Value {

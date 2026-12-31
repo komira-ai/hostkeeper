@@ -64,7 +64,7 @@ def _repeat(text: String, count: Int) -> String:
 def _with(frm: String, to: String) raises -> String:
     """EXAMPLE with `frm` written as `to`. Raises when `frm` is not in it, so a case cannot pass by changing nothing."""
     var example = String(EXAMPLE)
-    var at = example.find(frm)
+    var at = example.find(frm).or_else(-1)
     if at < 0:
         raise Error(String(frm) + " is not in the example")
     return _slice(example, 0, at) + to + _from(example, at + frm.byte_length())
@@ -133,7 +133,7 @@ def _fetch(max_package_bytes: UInt64, fetch_timeout_secs: UInt64) -> Bounds:
     """The bounds of the example, with `max_package_bytes` and `fetch_timeout_secs` set and the unpacked bound at its largest."""
     var bounds = Bounds()
     bounds.max_package_bytes = max_package_bytes
-    bounds.max_unpacked_bytes = UInt64.MAX
+    bounds.max_unpacked_bytes = UInt64.max
     bounds.fetch_timeout_secs = fetch_timeout_secs
     return bounds^
 
@@ -287,8 +287,8 @@ def test_old_declaration_keys_are_refused() raises:
 # naming it; so is one where it is not a table.
 def test_missing_trusted_signers_is_refused() raises:
     var example = String(EXAMPLE)
-    var start = example.find("[trusted_signers]")
-    var end = example.find("[bounds]")
+    var start = example.find("[trusted_signers]").or_else(-1)
+    var end = example.find("[bounds]").or_else(-1)
     assert_true(start >= 0 and end > start)
     var text = _slice(example, 0, start) + _from(example, end)
     _assert_invalid(text, "trusted_signers", "is missing; there is no unsigned mode")
@@ -355,7 +355,7 @@ def test_missing_required_key_names_the_key() raises:
     for i in range(len(froms)):
         _assert_invalid(_with(froms[i], tos[i]), wrong_keys[i], whys[i])
     var example = String(EXAMPLE)
-    var bounds_at = example.find("[bounds]")
+    var bounds_at = example.find("[bounds]").or_else(-1)
     var bounds = String("bounds = 5\n") + _slice(example, 0, bounds_at)
     _assert_invalid(bounds, "bounds", "is an integer, not a table")
 
@@ -395,13 +395,13 @@ def test_one_byte_over_is_refused_with_fetch_bound_too_small() raises:
 # fit, from a text; and a number TOML cannot hold is a syntax error.
 def test_huge_values_do_not_overflow_the_bound_check() raises:
     var huge = Bounds(
-        max_package_bytes=UInt64.MAX,
-        max_unpacked_bytes=UInt64.MAX,
-        max_entries=UInt64.MAX,
-        fetch_timeout_secs=UInt64.MAX,
-        attestation_timeout_secs=UInt64.MAX,
-        force_start_secs=UInt64.MAX,
-        force_settle_secs=UInt64.MAX,
+        max_package_bytes=UInt64.max,
+        max_unpacked_bytes=UInt64.max,
+        max_entries=UInt64.max,
+        fetch_timeout_secs=UInt64.max,
+        attestation_timeout_secs=UInt64.max,
+        force_start_secs=UInt64.max,
+        force_settle_secs=UInt64.max,
     )
     var overflow = "is too large: the bytes it allows at 256 KiB/s do not fit in 64 bits"
     var e = _bounds_refusal(huge)
@@ -412,7 +412,7 @@ def test_huge_values_do_not_overflow_the_bound_check() raises:
     _assert_invalid(text, "bounds.fetch_timeout_secs", overflow)
     var syntax = _with("max_entries            = 20000", "max_entries = 18446744073709551615")
     _assert_syntax(syntax, _line_number_of("max_entries"))
-    _bounds_accepted(_fetch(UInt64.MAX // 2, UInt64.MAX // MIN_FETCH_BYTES_PER_SEC))
+    _bounds_accepted(_fetch(UInt64.max // 2, UInt64.max // MIN_FETCH_BYTES_PER_SEC))
 
 
 # Catches a bound of 0: each of the six is refused, naming it.

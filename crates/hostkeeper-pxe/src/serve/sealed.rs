@@ -83,11 +83,13 @@ pub enum SealError {
     NoPlatform,
 }
 
-/// One sealed file, open: its name, its size, and the descriptor every answer reads it from.
+/// One sealed file, open: its name, its size and SHA-256, and the descriptor every answer reads
+/// it from.
 #[derive(Debug)]
 pub struct OpenFile {
     name: String,
     bytes: u64,
+    sha256: String,
     file: File,
 }
 
@@ -100,6 +102,11 @@ impl OpenFile {
     /// Its size, as sealed and measured.
     pub fn bytes(&self) -> u64 {
         self.bytes
+    }
+
+    /// Its SHA-256, as sealed and measured at the check: 64 lowercase hex digits.
+    pub fn sha256(&self) -> &str {
+        &self.sha256
     }
 
     /// The `len` bytes of the file from `start`. A file cut short since the start is an
@@ -236,8 +243,15 @@ impl Sealed {
                 found: digest,
             });
         }
-        self.files
-            .insert(name.clone(), Arc::new(OpenFile { name, bytes, file }));
+        self.files.insert(
+            name.clone(),
+            Arc::new(OpenFile {
+                name,
+                bytes,
+                sha256: digest,
+                file,
+            }),
+        );
         Ok(())
     }
 

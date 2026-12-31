@@ -19,7 +19,7 @@
 # program's one connection at a time.
 # =============================================================================
 
-from std.io.file_descriptor import FileDescriptor
+from std.sys import stderr
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
@@ -123,7 +123,7 @@ def serve_as(port: Int, version: String, fail_ready: Bool) -> Int:
     except e:
         print(
             "hello: cannot listen on 127.0.0.1:", port, ": ", e,
-            sep="", file=FileDescriptor(2),
+            sep="", file=stderr,
         )
         return 1
     var bound = port
@@ -133,7 +133,7 @@ def serve_as(port: Int, version: String, fail_ready: Bool) -> Int:
         pass
     print(
         "hello ", version, ": serving on 127.0.0.1:", bound,
-        sep="", file=FileDescriptor(2),
+        sep="", file=stderr,
     )
     var dispatcher = Hello(version, fail_ready)
     try:
@@ -142,5 +142,5 @@ def serve_as(port: Int, version: String, fail_ready: Bool) -> Int:
                 dispatcher, Int32(POLL_US)
             )
     except e:
-        print("hello: the server stopped: ", e, sep="", file=FileDescriptor(2))
+        print("hello: the server stopped: ", e, sep="", file=stderr)
     return 1

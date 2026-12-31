@@ -3,8 +3,10 @@
 //! host makes sure of, and the rules both sides read a set of them by.
 //!
 //! - [`Prerequisite`]: the prerequisites this release knows, each with its name on the wire and
-//!   the platform it applies to; today one, [`Prerequisite::XcodeCommandLineTools`]
-//!   (`xcode-command-line-tools`), on macOS;
+//!   the platform it applies to: [`Prerequisite::XcodeCommandLineTools`]
+//!   (`xcode-command-line-tools`) on macOS, and on Linux six packages of the distribution's own
+//!   archive, each named by its package (`crun`, `fuse3`, `ipmitool`, `nftables`, `uidmap`,
+//!   `xfsprogs`);
 //! - [`is_name`]: the grammar of a name, which a daemon checks before it knows the name, so that a
 //!   name a newer coordinator sends is reported as not known rather than refused whole;
 //! - [`check_set`]: a whole set: at most [`MAX_PREREQUISITES`] names, each by the grammar, none
@@ -23,21 +25,48 @@ pub const MAX_NAME_BYTES: usize = 64;
 /// A prerequisite this release knows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Prerequisite {
+    /// The distribution's package `crun`, the OCI container runtime, on Linux only.
+    Crun,
+    /// The distribution's package `fuse3`, the FUSE 3 tools and library, on Linux only.
+    Fuse3,
+    /// The distribution's package `ipmitool`, which talks to the host's BMC, on Linux only.
+    Ipmitool,
+    /// The distribution's package `nftables`, the `nft` firewall tool, on Linux only.
+    Nftables,
+    /// The distribution's package `uidmap` (`newuidmap`, `newgidmap`), on Linux only.
+    Uidmap,
     /// Apple's Command Line Tools for Xcode (`xcode-select -p` names a developer directory, and
     /// `pkgutil` knows the package `com.apple.pkg.CLTools_Executables`, the tools' compiler is on
     /// disk, or the directory is a ready Xcode's), on macOS only.
     XcodeCommandLineTools,
+    /// The distribution's package `xfsprogs`, the XFS file system tools, on Linux only.
+    Xfsprogs,
 }
 
 /// Every prerequisite this release knows, in the order of their names.
-pub const KNOWN: [Prerequisite; 1] = [Prerequisite::XcodeCommandLineTools];
+pub const KNOWN: [Prerequisite; 7] = [
+    Prerequisite::Crun,
+    Prerequisite::Fuse3,
+    Prerequisite::Ipmitool,
+    Prerequisite::Nftables,
+    Prerequisite::Uidmap,
+    Prerequisite::XcodeCommandLineTools,
+    Prerequisite::Xfsprogs,
+];
 
 impl Prerequisite {
-    /// Its name on the wire and in the coordinator's file.
+    /// Its name on the wire and in the coordinator's file; for a Linux prerequisite, the name of
+    /// its distribution package.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
+            Prerequisite::Crun => "crun",
+            Prerequisite::Fuse3 => "fuse3",
+            Prerequisite::Ipmitool => "ipmitool",
+            Prerequisite::Nftables => "nftables",
+            Prerequisite::Uidmap => "uidmap",
             Prerequisite::XcodeCommandLineTools => "xcode-command-line-tools",
+            Prerequisite::Xfsprogs => "xfsprogs",
         }
     }
 
@@ -53,6 +82,12 @@ impl Prerequisite {
     pub fn on_macos(self) -> bool {
         match self {
             Prerequisite::XcodeCommandLineTools => true,
+            Prerequisite::Crun
+            | Prerequisite::Fuse3
+            | Prerequisite::Ipmitool
+            | Prerequisite::Nftables
+            | Prerequisite::Uidmap
+            | Prerequisite::Xfsprogs => false,
         }
     }
 
@@ -61,6 +96,12 @@ impl Prerequisite {
     pub fn on_linux(self) -> bool {
         match self {
             Prerequisite::XcodeCommandLineTools => false,
+            Prerequisite::Crun
+            | Prerequisite::Fuse3
+            | Prerequisite::Ipmitool
+            | Prerequisite::Nftables
+            | Prerequisite::Uidmap
+            | Prerequisite::Xfsprogs => true,
         }
     }
 }

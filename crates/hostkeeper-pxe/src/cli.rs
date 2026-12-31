@@ -1,6 +1,7 @@
-//! The command line of `pxe`, the boot server of network install: `serve` ([`crate::serve`])
-//! and `update-hook`, the six steps of the hook the `pxe` .deb ships and its boot step
-//! `reconcile` ([`crate::hook`]).
+//! The command line of `pxe`, the boot server of network install: `serve` ([`crate::serve`]),
+//! `seed-image`, the seed of one recorded machine as a seed volume image
+//! ([`crate::seed_image`]), and `update-hook`, the six steps of the hook the `pxe` .deb ships
+//! and its boot step `reconcile` ([`crate::hook`]).
 //!
 //! ```text
 //! pxe serve --mode proxy|router --address <IPv4> --dir <sealed directory>
@@ -11,6 +12,8 @@
 //!     [--serial-console <port>] [--extra-partition <partition>]...
 //!     [--kernel-parameter <word>]... [--repositories <dir>] [--reinstall <host id>]...
 //!     [--tftp-timeout-ms <n>] [--settings <file>] [--notify-systemd]
+//! pxe seed-image --settings <file> --dir <sealed directory> --host-id <host id> --mac <MAC>
+//!     --output <file> [--platform linux-x86_64|linux-arm64] [--reinstall <host id>]...
 //! pxe update-hook prepare <staged release> --params <file>
 //! pxe update-hook cutover|verify|rollback|cleanup|uninstall|reconcile --params <file>
 //! ```
@@ -54,13 +57,29 @@
 //! - `--notify-systemd`: send `READY=1` to the socket systemd names in `NOTIFY_SOCKET` once the
 //!   start is complete; without that socket the start is refused before anything is bound.
 //!
+//! `seed-image` (docs/operations/network-install.md, "A server that cannot network boot"): the
+//! seed `serve` would serve one recorded machine, written as an ISO 9660 image labelled `CIDATA`
+//! that holds `user-data`, `meta-data` and the platform's deb, for a USB stick.
+//!
+//! - `--settings`: the settings file `serve` runs with; its `[serve]` table gives the seed's
+//!   inputs, the boot server's address, the coordinator and the token, and its `reinstall`.
+//! - `--dir`: a directory the `prepare` step sealed (`/var/lib/pxe/current` on a boot host),
+//!   checked against its seal; the deb is taken from it.
+//! - `--host-id`, `--mac`: the machine's inventory record, and the one of its data MACs it is
+//!   installed by; the record must be one `serve` would install.
+//! - `--platform`: the platform to install; the record's when not given, and it must agree with
+//!   the record's when both are.
+//! - `--reinstall`: as `serve`'s, beside the table's.
+//! - `--output`: the image file to write; nothing may be at that path.
+//!
 //! The steps are run by hostkeeper's daemon as the manifest's hook command, `/usr/lib/pxe/pxe
 //! update-hook`, then `<step> [<staged release>] --params <file>` ([`crate::hook`] says what each
 //! does); the daemon runs the sealed copy of that file in the version's tree, under
 //! `/var/lib/hostkeeper/packages/pxe/<version>/tree/`. `--params` is the file of the package's
 //! `[params]` and the updater's `updater.*` keys.
 //!
-//! Exit status: 0 when `serve` stops on SIGINT or SIGTERM or a step succeeds, 1 when the verb is
+//! Exit status: 0 when `serve` stops on SIGINT or SIGTERM, an image is written (one line on
+//! standard output says what) or a step succeeds, 1 when the verb is
 //! refused (one line on standard error says why, as `pxe <verb>: <why>`; a refused step also
 //! ends its standard output with a JSON report), 75 for a step deferred, 2 for a command line
 //! that does not parse (for `update-hook`, one `pxe update-hook: <why>` line). `serve` logs one line per event on standard error. Configuration is
@@ -74,12 +93,15 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use hostkeeper_enrollment::names::MacAddress;
 use hostkeeper_hook::Invocation;
 use hostkeeper_pxe_seed::inputs::{InstallDisk, SerialConsole};
 use hostkeeper_pxe_seed::kernel::KernelParameter;
 use hostkeeper_pxe_seed::partitions::ExtraPartition;
 
 use crate::hook::{self, HostSystemctl};
+use crate::platform::BootPlatform;
+use crate::seed_image::seed_image;
 use crate::serve::{ServePorts, serve_with};
 use crate::settings;
 
@@ -113,6 +135,9 @@ pub(crate) enum Verb {
     /// Serve a sealed directory to the machines the coordinator's inventory may install: by
     /// proxyDHCP or behind the router, by TFTP and by HTTP, until SIGINT or SIGTERM.
     Serve(Box<ServeFlags>),
+    /// Write the seed of one recorded machine as a seed volume image labelled CIDATA (user-data,
+    /// meta-data and the platform's deb), for a server that cannot network boot.
+    SeedImage(Box<SeedImageFlags>),
     /// The update hook hostkeeper runs as root: <step> [<staged release>] --params <file>, the
     /// step being prepare, cutover, verify, rollback, cleanup or uninstall.
     UpdateHook {
@@ -218,6 +243,34 @@ pub(crate) struct ServeFlags {
     pub(crate) notify_systemd: bool,
 }
 
+/// The flags of `seed-image`.
+#[derive(Debug, clap::Args)]
+pub(crate) struct SeedImageFlags {
+    /// The settings file serve runs with (root-owned, not writable by group or others): its
+    /// [serve] table gives the seed's inputs and the coordinator.
+    #[arg(long)]
+    pub(crate) settings: PathBuf,
+    /// A directory the prepare step sealed, such as /var/lib/pxe/current: the deb is taken from
+    /// it.
+    #[arg(long)]
+    pub(crate) dir: PathBuf,
+    /// The host id of the machine's inventory record.
+    #[arg(long)]
+    pub(crate) host_id: hostkeeper_wire::HostId,
+    /// The data MAC of the record the machine is installed by.
+    #[arg(long, value_parser = MacAddress::parse)]
+    pub(crate) mac: MacAddress,
+    /// The platform to install: linux-x86_64 or linux-arm64; the record's when not given.
+    #[arg(long)]
+    pub(crate) platform: Option<BootPlatform>,
+    /// A host id to reinstall (repeatable), as serve's --reinstall.
+    #[arg(long = "reinstall")]
+    pub(crate) reinstall: Vec<hostkeeper_wire::HostId>,
+    /// The image file to write; nothing may be at that path.
+    #[arg(long)]
+    pub(crate) output: PathBuf,
+}
+
 /// The program: [`run`] over the host's ports, with root as the owner of the settings file, the
 /// daemon config, `gh` and the trusted root, and `/usr/bin/systemctl` as the service manager;
 /// `serve` logs to standard error, by the host's clock, until SIGINT or SIGTERM.
@@ -285,6 +338,16 @@ fn run(
             Ok(()) => 0,
             Err(why) => {
                 drop(writeln!(err, "pxe serve: {why}"));
+                1
+            }
+        },
+        Verb::SeedImage(flags) => match seed_image(&flags, host.owner) {
+            Ok(line) => {
+                drop(writeln!(out, "{line}"));
+                0
+            }
+            Err(why) => {
+                drop(writeln!(err, "pxe seed-image: {why}"));
                 1
             }
         },
@@ -413,7 +476,7 @@ pub fn parse_serve_line(args: &[OsString], settings_serve: &[&str]) -> Result<Se
             dir: flags.dir,
             notify_systemd: flags.notify_systemd,
         }),
-        Verb::UpdateHook { .. } => Err("not a serve line".to_owned()),
+        Verb::SeedImage(_) | Verb::UpdateHook { .. } => Err("not a serve line".to_owned()),
     }
 }
 

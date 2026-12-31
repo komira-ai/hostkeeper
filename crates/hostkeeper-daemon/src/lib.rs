@@ -56,9 +56,15 @@
 //! - [`kernel_sources`]: the kernel's evidence of hardware faults on a Linux host, its log
 //!   ([`kernel_log`]) and its files ([`kernel_files`]), read every minute into the hardware records
 //!   its heartbeats report ([`host_health`]).
+//! - [`sel_source`]: the BMC's event log, read every minute on a Linux host through [`ipmi`]'s
+//!   port into hardware event records held in the daemon's health state ([`host_health`]); public
+//!   so that a test of the whole daemon reads a fake BMC through the real reader.
 //! - [`rasdaemon`]: rasdaemon's database, read every minute on a Linux host into hardware event
 //!   records held in the daemon's health state ([`host_health`]), through a reader of the SQLite
 //!   file format that takes no lock and writes nothing ([`sqlite_read`]).
+//! - [`keep_dhcp`]: the keep-DHCP networkd drop-in a Linux host under systemd keeps for the port
+//!   its heartbeats reach the coordinator by, whatever its name, written in
+//!   `/etc/systemd/network/10-netplan-<port>.network.d/` after a heartbeat, every ten minutes.
 //! - [`serial_baseline`]: the serial console baseline (the GRUB file, the getty's drop-in and the
 //!   getty) a Linux host whose config names a `serial_console` keeps, looked at every ten minutes
 //!   and reported in its heartbeats as `applied`, `reboot_pending`, `failed` or `unsupported`.
@@ -105,8 +111,10 @@
 //!   [`ssh_effective`] (what `sshd -T` says and the lockout rules judge of it) and [`ssh_host`] (the
 //!   host's port and its real adapters, Linux's and [`ssh_host_mac`]'s).
 //! - [`prerequisites`]: the host prerequisites the coordinator sends (`prerequisites-v1`), made sure
-//!   of on the host and reported by state in every heartbeat; [`xcode_clt`] is the one there is,
-//!   Apple's Command Line Tools, looked for and installed headless on a Mac.
+//!   of on the host and reported by state in every heartbeat: [`xcode_clt`], Apple's Command Line
+//!   Tools, looked for and installed headless on a Mac, and [`apt_packages`], the distribution's
+//!   packages a Linux host's group names, looked for with `dpkg-query` and installed with
+//!   `apt-get`.
 //! - [`maintenance_facts`]: what the host last found of its maintenance (`maintenance-v1`), looked
 //!   for on a worker once an hour and at once after a maintenance step, and reported in every
 //!   heartbeat to a coordinator that asks; the look reads its [`maintenance_collectors`] (each
@@ -167,6 +175,7 @@
 //! `hostkeeper_steps::Clock`; nothing here reads the wall clock.
 
 pub mod adapters;
+pub mod apt_packages;
 pub mod archive_versions;
 pub mod authorized_keys;
 pub mod auto_install;
@@ -199,6 +208,7 @@ pub mod installed;
 pub mod installers;
 pub mod ipmi;
 pub mod keep_awake;
+pub mod keep_dhcp;
 pub mod kernel_files;
 pub mod kernel_log;
 pub mod kernel_sources;
@@ -270,7 +280,7 @@ pub mod run_units;
 mod sdr;
 pub mod seed;
 mod sel;
-mod sel_source;
+pub mod sel_source;
 mod sel_tables;
 pub mod selfupdate;
 pub mod serial_baseline;

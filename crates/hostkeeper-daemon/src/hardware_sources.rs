@@ -215,3 +215,7 @@ pub fn start_host(
     };
     at_host(kind, keeper, clock, &sleeper, dispatch);
 }
+
+#[cfg(test)]
+#[path = "hardware_sources_expected_tests.rs"]
+mod expected_tests;

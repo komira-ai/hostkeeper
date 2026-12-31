@@ -17,7 +17,8 @@ The parts:
   (called `serve` below) serves a release's boot files. `pxe update-hook prepare` is run by the daemon when it
   updates the package, from the staged copy and before `apt` installs anything: it downloads and
   verifies the release's boot files into a new directory of `/var/lib/pxe` and seals it. You type neither: the daemon and the unit run them,
-  with the settings you write in `/etc/pxe/pxe.toml`.
+  with the settings you write in `/etc/pxe/pxe.toml`. The one `pxe` command you type is
+  `pxe seed-image`, for a server that cannot network boot ([below](#a-server-that-cannot-network-boot)).
 - The farm's router. Its DHCP gives every address. In router mode it also names the boot server.
 - The coordinator, which `serve` reads before every answer to learn which machines may be
   installed, and which the installed daemon enrolls with over its LAN listener.
@@ -779,6 +780,76 @@ to set one on a record, remove the record and add it again.
 A host that is retired instead (`hosts retire`, [enrollment.md](enrollment.md#retire-a-node))
 keeps its record out of the answer set by its `hostHeld`; its record need not be removed.
 
+## A server that cannot network boot
+
+Some boards cannot boot from the network: their firmware has no UEFI network driver for the
+server's network card. Such a server installs from two USB sticks, with the same seed a network
+boot would give it, so it ends up the same host: the host name from its host id, the `operator`
+account with the operators' SSH keys and passwordless sudo, the hostkeeper deb, the daemon config
+at `/etc/hostkeeper/hostkeeper.toml` byte for byte, the serial console, the kernel parameters and
+the extra partitions. The first stick is Ubuntu's live-server ISO of the release `netboot.json`
+pins; the second is a seed volume that `pxe seed-image` writes for that one machine.
+
+The seed volume is an ISO 9660 image whose label is `CIDATA`, the label the installer's NoCloud
+datasource looks for. It holds `user-data`, `meta-data` and the platform's hostkeeper deb. The deb
+comes from the sealed directory `serve` serves (`/var/lib/pxe/current`), checked against its seal
+as `serve` checks it at its start, and its digest is checked again as it is copied: a deb that
+differs from the seal refuses the image. `user-data` is the seed `serve` would serve the machine,
+line for line, but for the one late-command that puts the deb into the installed system: in place
+of fetching it from the boot server, the installer mounts the volume read-only by
+`/dev/disk/by-label/CIDATA`, copies `hostkeeper.deb` from it and unmounts it. The apt mirror line
+still names the boot server's address, as in the network seed: it is a path the boot server never
+serves, so the installer installs from the ISO's own pool either way. `meta-data` is the network
+seed's.
+
+1. Record the machine, as in [step 1 of Each machine](#each-machine), and give the record its
+   platform (`--platform linux_x86_64` or `linux_arm64`). Without it, give `pxe seed-image` the
+   platform in its own spelling, `--platform linux-x86_64` or `--platform linux-arm64`.
+2. On the boot host (it holds the sealed directory and the settings file; `pxe.service` need not
+   be running), as root, write the image of that machine, naming its host id and the data MAC
+   of its record:
+
+   ```text
+   sudo /usr/lib/pxe/pxe seed-image --settings /etc/pxe/pxe.toml --dir /var/lib/pxe/current \
+       --host-id web-17 --mac 00:00:5e:00:53:01 --output /root/web-17-seed.iso
+   ```
+
+   It reads the inventory as `serve` does, and writes the image only for a machine `serve` would
+   install: the record of that host id holds that MAC, no other record holds it, its platform is
+   one this boot host has a boot set for, and, unless `--reinstall web-17` is given (or the host
+   id is in `reinstall` of `[serve]`), no host is enrolled against the record or holds its host
+   id, its window is open and no pending request matches it. The refusal names the host id, the
+   MAC and the reason, in the words of `serve`'s log ([below](#when-something-goes-wrong)). It
+   writes nothing over a file that is there already. On success it prints one line:
+
+   ```text
+   wrote /root/web-17-seed.iso: the seed volume CIDATA of host web-17 (00:00:5e:00:53:01, linux-x86_64), <n> bytes, with the deb of hostkeeper <version> (SHA-256 <digest>)
+   ```
+
+   The image is mode 0600: it carries the daemon config.
+3. Write the image to the second stick. Find the stick's device with `lsblk`; `dd` erases what it
+   held:
+
+   ```text
+   sudo dd if=/root/web-17-seed.iso of=/dev/<stick> bs=4M conv=fsync
+   ```
+
+   One stick can hold both: write the image to a partition of its own beside the Ubuntu ISO,
+   `of=/dev/<stick><partition>`, a partition at least the image's size.
+4. Put both sticks in the machine and boot it from the Ubuntu stick (its firmware's boot menu, over
+   the BMC's remote console). The installer finds the volume by its label and installs from it.
+   Whether Ubuntu 26.04's installer, having found a `CIDATA` volume, also asks once at the console
+   to confirm the automatic install is not checked yet **[V]**: if the console shows
+   `Continue with autoinstall? (yes|no)`, type `yes` there; nothing is written to the disk before
+   that answer. Record what it does in [What has been checked](#what-has-been-checked).
+5. Take both sticks out once the installer has finished: a later boot from them installs the
+   machine again. Then check its enrollment as in [step 2 of Each machine](#each-machine), and
+   remove the image file.
+
+The image is checked against the inventory when it is written, not when the machine boots: write
+it just before the install. The boot host's answer set is not changed by it: the machine's MAC
+stays in `serve`'s answer set until its install posts a request.
+
 ## When something goes wrong
 
 | What you see | Why, and what to do |
@@ -796,6 +867,7 @@ keeps its record out of the answer set by its `hostHeld`; its record need not be
 | `menu ...: local disk: ...` and the machine stops at its firmware's menu | The board does not boot its next option after GRUB's `exit` (board check, item 4): use proxy mode on it. |
 | `the coordinator could not be read (<why>): this answer is made from the empty answer set` | The private listener, the CA or the token: fix it; the next network boot reads again. |
 | `seed ...: refused: <mac> is no longer in the answer set as host <id>: <why>` | The record changed between the menu and the seed (a request, an approval, a removed record): nothing is installed. |
+| `pxe seed-image: host <id>, MAC <mac>: not installed: <why>` | The image is refused for the reason `serve` would leave the MAC out of its answer set, as in the rows above. `no inventory record has that host id` or `does not hold that MAC`: record the machine, or name its record's host id and data MAC. `the record states no platform`: give `--platform`. |
 | `pxe.service` is failed or restarting, and its journal has `pxe serve: <why>` | `serve` refused its start: the settings, a socket, the coordinator or the seal, as the line says. Fix it and `systemctl restart pxe.service`. For a seal that differs, naming a file of `/var/lib/pxe/<version>`, move the host out of `pxe-boot` and back so `prepare` fetches anew. |
 | The install of `pxe` fails, with `bad_settings` or `boot_set_refused` | `prepare` refused: the settings file or the daemon config, or a boot file that failed its attestation, size or digest (the host's `Last update` and the journal say which). The version that was serving keeps serving. Fix the file and wait for the next try. |
 | The install stops with an error on the console | It is not installed again in this run: restart `serve` to try again. |

@@ -4,7 +4,7 @@
 //! `xcode_feed_tests.rs`; the job over a database is in `store/postgres/tests/xcode_jobs.rs`.
 
 use std::io::Write as _;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -12,6 +12,7 @@ use hostkeeper_oidc::Dial;
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 
 use crate::audit_actions::XCODE_REMOVE;
+use crate::audit_file::UnixClock;
 use crate::host_groups_support::{SELF, World};
 use crate::jobs::periodic;
 use crate::marks_support::{operator, start};
@@ -19,7 +20,7 @@ use crate::ops::AuditEntry;
 use crate::repository_origin::RepositoryOrigin;
 use crate::repository_origin_support::{FakeOrigin, Then, refusing_dial, response};
 use crate::service::Coordinator;
-use crate::testutil::{Log, Rig, scratch};
+use crate::testutil::{Log, Rig, ops_of, scratch};
 use crate::xcode_feed::{
     Channel, FEED_EVERY, FeedError, FeedUrl, KnownReleases, MemoryReleases, XcodeHeld, XcodeId,
     XcodeRelease, XcodeVersion, read_every,
@@ -32,6 +33,9 @@ const FIXTURE: &[u8] = include_bytes!("../tests/fixtures/xcode/data.json");
 
 /// The address of the list at the fake origin.
 const FEED: &str = "https://origin.test/data.json";
+
+/// What the ops store's clock reads at the first observation of a test that sets it.
+const UNIX: u64 = 1_800_000_000;
 
 /// The message of the alert for Xcode 27.2 (27B52) when the store holds nothing as new.
 const WAITING_27_2: &str = "Xcode 27.2 (27B52), which requires macOS 26.6 or later, is released and the coordinator's Xcode store holds no release as new: add it from a Mac signed in to the Apple developer account with `hk xcode add 27.2`";
@@ -499,15 +503,26 @@ async fn a_failed_read_raises_no_alert_when_nothing_is_waiting() {
 
 /// Proves: with a newer release kept and not held, the one `xcode_release_waiting` alert there is
 /// before a failed read of the list (an answer of 500, a body that is not a list, a refused
-/// connection) is the whole alert list after it, unchanged and not doubled, and the list kept
-/// stands.
+/// connection) is the whole alert list after it, not doubled, and equal to it in every field but
+/// `last_seen_unix`: the same alert, first observed at the first observation's second, and the list
+/// kept stands. The ops store's clock moves one second between the two observations, so the later
+/// one's `last_seen_unix` is that second: for an alert that names no heard host it is the second of
+/// the observation (`Said::last_seen_unix`), which the read does not set.
 ///
-/// Catches: a failed read that clears the alert of the release waiting, repeats it, or adds an
-/// alert of another kind beside it.
+/// Catches: a failed read that clears the alert of the release waiting, repeats it, raises it
+/// anew (a later `first_observed_unix`), changes what it says, or adds an alert of another kind
+/// beside it.
 #[tokio::test]
 async fn a_failed_read_leaves_the_one_waiting_alert_as_it_was() {
     for (name, dial) in failing_reads() {
-        let farm = farm(&format!("xcode-job-waiting-{name}"), Some(FEED), dial);
+        let mut farm = farm(&format!("xcode-job-waiting-{name}"), Some(FEED), dial);
+        let seconds = Arc::new(AtomicU64::new(UNIX));
+        let read = Arc::clone(&seconds);
+        let unix: UnixClock = Arc::new(move || read.load(Ordering::SeqCst));
+        farm.rig.coordinator = farm
+            .rig
+            .coordinator
+            .with_ops(ops_of(&farm.rig.dir).with_unix(unix));
         let kept = vec![
             release("27.2", "27B52", Channel::Release),
             release("27.1", "27A9275", Channel::Release),
@@ -518,8 +533,13 @@ async fn a_failed_read_leaves_the_one_waiting_alert_as_it_was() {
         assert_eq!(before.len(), 1, "{name}: {before:?}");
         assert_eq!(before[0].kind(), proto::AlertKind::XcodeReleaseWaiting);
         assert_eq!(before[0].version, "27.2");
+        assert_eq!(before[0].first_observed_unix, UNIX, "{name}");
+        assert_eq!(before[0].last_seen_unix, UNIX, "{name}");
+        seconds.fetch_add(1, Ordering::SeqCst);
         farm.rig.coordinator.xcode_feed_job().await;
-        assert_eq!(all_alerts(&farm.rig.coordinator), before, "{name}");
+        let mut want = before.clone();
+        want[0].last_seen_unix = UNIX + 1;
+        assert_eq!(all_alerts(&farm.rig.coordinator), want, "{name}");
         assert_eq!(farm.known.known(), Ok(kept), "{name}");
         assert!(failure_line(&farm.log).contains("WARN"), "{name}");
     }

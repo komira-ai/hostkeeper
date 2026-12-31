@@ -1,0 +1,93 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The check of a GitHub Actions OIDC token in Mojo (docs/design/mojo-hostkeeper.md, step H7): the port of
+# crates/hostkeeper-oidc. The allow-list read from its TOML text with komira's `toml`, the compact JWS taken apart
+# (RS256 only, no key-locating header), the issuer's keys by `kid` with a refetch at most once per interval and a
+# maximum age, the signature checked with komira's `crypto` (aws-lc: Decision D15, no cryptographic code is written
+# here), every claim rule in the order of the Rust crate, and the spent token ids kept until their `exp`. The issuer's
+# keys are fetched over HTTPS behind a seam, `DocumentGetter`, whose production form is komira's `http_client`.
+#
+# `buck2 build //src/hostkeeper_oidc:hostkeeper_oidc` runs every test of `test_srcs` and the examples of README.md,
+# and makes the package only once they all pass.
+mojo_library(
+    name = "hostkeeper_oidc",
+    srcs = glob(["hostkeeper_oidc/*.mojo"]),
+    # Nothing publishes this package: it is built into the programs of this repository.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: komira's `crypto`, `json` and `toml`, and
+    # its `http_client`, which the production document getter (`tls_getter`) uses, with what they build on.
+    deps = [
+        "komira//src/arrow:arrow",
+        "komira//src/arrow_ipc:arrow_ipc",
+        "komira//src/async_api:async_api",
+        "komira//src/async_rt:async_rt",
+        "komira//src/atomic_alias:atomic_alias",
+        "komira//src/awslc:awslc",
+        "komira//src/byte_buffer:byte_buffer",
+        "komira//src/clock:clock",
+        "komira//src/column_kernels:column_kernels",
+        "komira//src/compression:compression",
+        "komira//src/containers:containers",
+        "komira//src/counters:counters",
+        "komira//src/crypto:crypto",
+        "komira//src/dynamic_filter:dynamic_filter",
+        "komira//src/encoding:encoding",
+        "komira//src/hashing:hashing",
+        "komira//src/host_probe:host_probe",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
+        "komira//src/join_assembly:join_assembly",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/log:log",
+        "komira//src/lz4:lz4",
+        "komira//src/metrics:metrics",
+        "komira//src/name_registry:name_registry",
+        "komira//src/net:net",
+        "komira//src/plan_expr:plan_expr",
+        "komira//src/plan_ir:plan_ir",
+        "komira//src/plan_stats:plan_stats",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/retry:retry",
+        "komira//src/scalar_arithmetic:scalar_arithmetic",
+        "komira//src/scan_source:scan_source",
+        "komira//src/simd_ops:simd_ops",
+        "komira//src/spsc_ring:spsc_ring",
+        "komira//src/sync:sync",
+        "komira//src/toml:toml",
+        "komira//src/trace:trace",
+        "komira//src/zlib:zlib",
+        "komira//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    # The fixtures the tests share (three RSA keys, their JWKS and signed tokens): reach the welded tests only.
+    test_deps = ["//src/hostkeeper_testkit:hostkeeper_testkit"],
+    # The throwaway certificates of komira's http_core, which the loopback TLS server of `test_tls_getter` serves and the
+    # getter trusts: root_ca signs leaf_cert (names localhost), other_ca signs other_leaf_cert.
+    test_data = {
+        "tests/test_tls_getter.mojo": {
+            "fixtures/tls/leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+            "fixtures/tls/leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/leaf_key.pem",
+            "fixtures/tls/other_ca.pem": "komira//src/http_core:tests/fixtures/tls/other_ca.pem",
+            "fixtures/tls/other_leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/other_leaf_cert.pem",
+            "fixtures/tls/other_leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/other_leaf_key.pem",
+            "fixtures/tls/root_ca.pem": "komira//src/http_core:tests/fixtures/tls/root_ca.pem",
+        },
+    },
+    test_srcs = [
+        "tests/test_allow_list.mojo",
+        "tests/test_allow_list_forms.mojo",
+        "tests/test_edges.mojo",
+        "tests/test_entries.mojo",
+        "tests/test_extras.mojo",
+        "tests/test_https_keys.mojo",
+        "tests/test_jwks.mojo",
+        "tests/test_jwt.mojo",
+        "tests/test_open.mojo",
+        "tests/test_spent.mojo",
+        "tests/test_tls_getter.mojo",
+        "tests/test_verify_claims.mojo",
+        "tests/test_verify_keys.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

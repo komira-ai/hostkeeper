@@ -79,7 +79,7 @@ def _groups(text: String, allow_v4: Bool) -> Optional[List[UInt16]]:
 
 def _v6_groups(text: String) -> Optional[List[UInt16]]:
     """The eight groups of the IPv6 address `text`, or nothing."""
-    var gap = text.find("::")
+    var gap = text.find("::").or_else(-1)
     if gap < 0:
         var whole = _groups(text, True)
         if not whole or len(whole.value()) != 8:

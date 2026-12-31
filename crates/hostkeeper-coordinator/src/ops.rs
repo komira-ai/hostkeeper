@@ -918,6 +918,16 @@ impl OpsStore {
     pub(crate) fn unix_now(&self) -> u64 {
         (self.unix)()
     }
+
+    /// The store with `unix` as its clock ([`Self::unix_now`]) in place of the wall clock: the
+    /// time of the audit's lines and of the host health records, and of every window read on it
+    /// (a capacity judgement's debounce, a hardware fault's age, a service's unhealthy seconds, a
+    /// maintenance run's window). An end-to-end test of another crate gives it a clock it moves.
+    #[must_use]
+    pub fn with_unix(mut self, unix: Arc<dyn Fn() -> u64 + Send + Sync>) -> Self {
+        self.unix = unix;
+        self
+    }
 }
 
 /// The store's changes in memory and not yet committed, their retry and their marker.
@@ -934,8 +944,8 @@ mod audit_only;
 #[path = "ops_edit.rs"]
 mod edit;
 
-/// The store's hooks for tests: a clock, a writer and an appender put in, a rival writer's change
-/// made between a read and a change.
+/// The store's hooks for tests: a writer and an appender put in, a rival writer's change made
+/// between a read and a change.
 #[cfg(test)]
 #[path = "ops_hooks.rs"]
 mod hooks;

@@ -14,7 +14,7 @@
 # line are hello's, unchanged. A program of the tests, not shipped.
 # =============================================================================
 
-from std.io.file_descriptor import FileDescriptor
+from std.sys import stderr
 
 from hostkeeper_hook import real_path
 
@@ -33,7 +33,7 @@ def version_file_of(exe: String) -> String:
     """The file `version` in the directory of the executable `exe` (an
     absolute path, links resolved): `/usr/lib/hello/version` for
     `/usr/lib/hello/hello`."""
-    var slash = exe.rfind("/")
+    var slash = exe.rfind("/").or_else(-1)
     if slash <= 0:
         return "/" + VERSION_FILE
     return String(exe[byte=0:slash]) + "/" + VERSION_FILE
@@ -79,7 +79,7 @@ def run_packaged(args: List[String], exe_link: String = SELF_EXE) -> Int:
         try:
             version = packaged_version(exe_link)
         except e:
-            print("hello-e2e: ", e, sep="", file=FileDescriptor(2))
+            print("hello-e2e: ", e, sep="", file=stderr)
             return 1
         return serve_as(call.port, version, call.fail_ready)
     except e:

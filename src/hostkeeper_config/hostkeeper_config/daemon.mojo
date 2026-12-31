@@ -353,7 +353,7 @@ struct Bounds(Copyable, Equatable, Movable):
                 raise ConfigError.invalid("bounds." + keys[i], "is 0; every bound is from 1 up")
         if self.max_unpacked_bytes < self.max_package_bytes:
             raise ConfigError.invalid("bounds.max_unpacked_bytes", "is less than max_package_bytes")
-        if self.fetch_timeout_secs > UInt64.MAX // MIN_FETCH_BYTES_PER_SEC:
+        if self.fetch_timeout_secs > UInt64.max // MIN_FETCH_BYTES_PER_SEC:
             raise ConfigError.invalid(
                 "bounds.fetch_timeout_secs",
                 "is too large: the bytes it allows at 256 KiB/s do not fit in 64 bits",

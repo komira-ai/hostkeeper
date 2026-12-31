@@ -95,6 +95,9 @@ pub const FILE_DESCRIPTOR_SET: &[u8] =
 /// The command table `hk` and the UI client are generated from, itself generated from the descriptors.
 pub mod ctl;
 
+/// The command table written as the Mojo module of the Mojo `hk`, from a table of commands.
+pub mod ctl_mojo;
+
 /// The operator API's descriptor set, made from [`FILE_DESCRIPTOR_SET`]: what the reference pages
 /// of `hostkeeper.operator.v1` are written from.
 pub mod api_set;
