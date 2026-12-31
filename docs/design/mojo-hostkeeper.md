@@ -13,7 +13,8 @@ their stand-in coordinator in the test-only `src/hostkeeper_testkit`, section 4,
 4, "What step H19 settled"), step H28's package and program (`src/hostkeeper_hk` and the test-only
 `src/hostkeeper_hk_e2e`, section 4, "What step H28 settled"), step H6's package (`src/hostkeeper_decide`, section 4,
 "What step H6 settled"), step H8's packages (`src/hostkeeper_coordinator_store` and the test-only
-`src/hostkeeper_testdb`, section 4, "What step H8 settled"), step H10's (`src/hostkeeper_coordinator_enrollment`,
+`src/hostkeeper_testdb`, section 4, "What step H8 settled"), step H9's packages
+(`src/hostkeeper_coordinator_fleet` and `src/hostkeeper_coordinator_groups`, section 4, "What step H9 settled"), step H10's (`src/hostkeeper_coordinator_enrollment`,
 the enrollment store in `src/hostkeeper_enrollment` with its generated records `src/hostkeeper_enrollment_store`, and
 `PgRecords` in `src/hostkeeper_coordinator_store`, section 4, "What step H10 settled"), step H20's package
 (`src/hostkeeper_daemon`, section 4, "What step H20 settled"), step H21's package (`src/hostkeeper_daemon_health`,
@@ -744,6 +745,20 @@ the Mojo text. A release is kept as its JSON text and compared by its canonical 
 no proto3 JSON codec in Mojo. The test-only package `src/hostkeeper_testdb` starts a pinned PostgreSQL build for a test
 program. A golden file of rows (`crates/hostkeeper-coordinator/tests/fixtures/postgres_rows/rows.sql`) holds the two
 stores to the same rows: each store's tests write it and read it back.
+
+**What step H9 settled.** `src/hostkeeper_coordinator_fleet` and `src/hostkeeper_coordinator_groups` port the coordinator's
+module rows of section 2.2 that step H9 names, as they are on main. The two stores of the operations and of the desired
+state, with the audit actions, are the store package's (`OpsStore`, `DesiredStore`). The fleet package holds `Core[B]`:
+the fleet state over the decision's `Fleet`, the two stores, the waits and the clock, and the heartbeat over a `Seams`
+trait whose default does nothing, for the stages later steps own (enrollment, maintenance, health, keys). The groups
+package holds `Coordinator[B]`: the `Core` with the layout store and the state only the groups read. Each `impl
+Coordinator` block of the Rust is a set of free functions over the parts it touches, including the operator handlers,
+which take the generated request and answer the generated response or refusal; their transport is step H11's. A Rust
+closure passed to a change is an open change and its landing, and a closure parameter is a trait. There are no threads:
+what the Rust does on a timer is a tick the caller drives, and every test runs on the manual clock over the fake store.
+The enrolled hosts (step H10) and the outbound reads are seams with fakes. Not ported: the files backend (Decision D5),
+the token table, status, the listeners and the streaming origin route (H11), alert text, maintenance and Xcode (H12),
+and ssh (H13); each test file names the Rust tests it leaves out and why.
 
 **What step H19 settled.** `src/hostkeeper_observe` and `src/hostkeeper_openrc` port their crates; the deviations
 are in each module's header: the observer's ports are type parameters, the runner is komira's `run_with_timeout` (it
