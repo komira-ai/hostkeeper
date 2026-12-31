@@ -52,6 +52,8 @@ from hostkeeper_coordinator_store.beat import HostBeat
 from hostkeeper_coordinator_store.ops_state import OpsState
 from hostkeeper_coordinator_store.verdict_store import Heard
 
+from hostkeeper_decide.desired import Desired
+from hostkeeper_decide.ordered import SMap
 from hostkeeper_decide.fleet import Fleet
 from hostkeeper_decide.host import Node, runs_itself
 from hostkeeper_decide.services import Services
@@ -292,7 +294,12 @@ def reply_to[
             var acked = c.ops.marks(def_.value().name).failure_acked.copy()
             state.keep_verdicts_of(def_.value().name, want.value().version.copy(), acked)
         reconcile(def_.value(), c.ops, c.desired, state, now)
-    seams.step_move(state, basis, host, now)
+    # Only a move reads the desired states, so only a host that is moving is given them.
+    var wanted = SMap[Desired]()
+    if basis.moving:
+        c.keep_releases(state)
+        wanted = c.desired_for(basis.services)
+    seams.step_move(state, basis, host, now, wanted^, c.ops.facts_generation(host.as_str()))
     # The verdicts are durable before the answer acknowledges them, and before any order.
     var out = Replied()
     out.acks = acknowledge(c.verdicts, state, host, heard, names)

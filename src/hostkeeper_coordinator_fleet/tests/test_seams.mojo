@@ -12,6 +12,8 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_wire import Identity
 
+from hostkeeper_decide.desired import Desired
+from hostkeeper_decide.ordered import SMap
 from hostkeeper_decide.services import Services
 from hostkeeper_decide.settings import GroupName
 from hostkeeper_decide.testing import KBF_ENTRY, id, role
@@ -59,7 +61,7 @@ def test_a_coordinator_without_seams_orders_every_host_and_places_it_by_the_file
     assert_false(Bool(seams.group_def(GroupName(_checked="barn"), String("kbf"))))
     assert_false(Bool(seams.group_empty(GroupName(_checked="barn"))))
     var state = FleetState(0, QUIET_START)
-    seams.step_move(state, file, host, 0)
+    seams.step_move(state, file, host, 0, SMap[Desired](), 0)
     seams.settle_maintenance(state, host)
     assert_true(seams.maintenance_next(state, host, True, 0).kind == MaintainNext.FREE)
 

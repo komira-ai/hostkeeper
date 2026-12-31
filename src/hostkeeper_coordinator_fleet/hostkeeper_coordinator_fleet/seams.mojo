@@ -19,6 +19,8 @@
 from hostkeeper_wire import HostId, Identity
 
 from hostkeeper_decide.cluster import ClusterEntry
+from hostkeeper_decide.desired import Desired
+from hostkeeper_decide.ordered import SMap
 from hostkeeper_decide.services import ServiceDef, Services
 from hostkeeper_decide.settings import GroupName
 
@@ -162,8 +164,17 @@ trait Seams(Movable):
         that cannot be read)."""
         ...
 
-    def step_move(mut self, mut state: FleetState, basis: Basis, host: HostId, now: Int):
-        """Takes the next step of the host's move into its group, if it is moving."""
+    def step_move(
+        mut self,
+        mut state: FleetState,
+        basis: Basis,
+        host: HostId,
+        now: Int,
+        desired: SMap[Desired],
+        facts_generation: UInt64,
+    ):
+        """Takes the next step of the host's move into its group, if it is moving: `desired` is the desired state of the
+        packages of `basis`, and `facts_generation` the generation of the host's facts."""
         ...
 
     def settle_maintenance(mut self, mut state: FleetState, host: HostId):
@@ -204,7 +215,15 @@ struct NoSeams(Seams, Copyable, Movable):
     def group_empty(self, group: GroupName) -> Optional[Bool]:
         return Optional[Bool]()
 
-    def step_move(mut self, mut state: FleetState, basis: Basis, host: HostId, now: Int):
+    def step_move(
+        mut self,
+        mut state: FleetState,
+        basis: Basis,
+        host: HostId,
+        now: Int,
+        desired: SMap[Desired],
+        facts_generation: UInt64,
+    ):
         pass
 
     def settle_maintenance(mut self, mut state: FleetState, host: HostId):

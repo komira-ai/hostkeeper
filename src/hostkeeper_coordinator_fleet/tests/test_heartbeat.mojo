@@ -45,6 +45,8 @@ from hostkeeper_coordinator_store.ops_state import OpsState
 from hostkeeper_coordinator_store.verdicts import Held as VerdictsHeld
 
 from hostkeeper_decide.cluster import ClusterEntry
+from hostkeeper_decide.desired import Desired
+from hostkeeper_decide.ordered import SMap
 from hostkeeper_decide.services import ServiceDef, Services
 from hostkeeper_decide.settings import GroupName
 from hostkeeper_decide.testing import beat, id, version
@@ -119,7 +121,15 @@ struct Recording(Seams, Copyable, Movable):
     def group_empty(self, group: GroupName) -> Optional[Bool]:
         return Optional[Bool]()
 
-    def step_move(mut self, mut state: FleetState, basis: Basis, host: HostId, now: Int):
+    def step_move(
+        mut self,
+        mut state: FleetState,
+        basis: Basis,
+        host: HostId,
+        now: Int,
+        desired: SMap[Desired],
+        facts_generation: UInt64,
+    ):
         self.moved += 1
 
     def settle_maintenance(mut self, mut state: FleetState, host: HostId):

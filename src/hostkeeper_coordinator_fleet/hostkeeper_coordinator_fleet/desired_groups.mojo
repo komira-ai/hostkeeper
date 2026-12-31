@@ -14,7 +14,7 @@
 # =============================================================================
 
 from hostkeeper_coordinator_store.backend import Backend
-from hostkeeper_coordinator_store.desired import Desired
+from hostkeeper_coordinator_store.desired import Desired, Held
 from hostkeeper_coordinator_store.desired_store import DesiredStore
 from hostkeeper_coordinator_store.host_groups import GroupName
 from hostkeeper_coordinator_store.registry import Digest, IndexRecord
@@ -25,9 +25,9 @@ from hostkeeper_decide.services import ServiceDef
 from hostkeeper_coordinator_fleet.bridge import group_of
 
 
-def group_desired[B: Backend](store: DesiredStore[B], name: GroupName, package: String) -> Optional[Desired]:
-    """The desired state of `package` in the group `name`; none for a package the group has no desired version for."""
-    var held = store.held_copy()
+def held_group_desired(held: Held, name: GroupName, package: String) -> Optional[Desired]:
+    """The desired state of `package` in the group `name`, over the state `held` a store was copied to; none for a package the
+    group has no desired version for."""
     var group = held.host_groups.groups.get(name.as_str())
     if not group:
         return Optional[Desired]()
@@ -42,6 +42,11 @@ def group_desired[B: Backend](store: DesiredStore[B], name: GroupName, package: 
     var registry = held.digests_of(package)
     out.set_release(registry.get(wanted.value().version))
     return Optional[Desired](out^)
+
+
+def group_desired[B: Backend](store: DesiredStore[B], name: GroupName, package: String) -> Optional[Desired]:
+    """The desired state of `package` in the group `name`; none for a package the group has no desired version for."""
+    return held_group_desired(store.held_copy(), name, package)
 
 
 def of_def[B: Backend](store: DesiredStore[B], def_: ServiceDef) -> Optional[Desired]:

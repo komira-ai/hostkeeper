@@ -176,7 +176,15 @@ struct GroupSeams(Seams, Copyable, Movable):
     def group_empty(self, group: DecideGroup) -> Optional[Bool]:
         return self.empty.copy()
 
-    def step_move(mut self, mut state: FleetState, basis: Basis, host: HostId, now: Int):
+    def step_move(
+        mut self,
+        mut state: FleetState,
+        basis: Basis,
+        host: HostId,
+        now: Int,
+        desired: SMap[Desired],
+        facts_generation: UInt64,
+    ):
         pass
 
     def settle_maintenance(mut self, mut state: FleetState, host: HostId):
