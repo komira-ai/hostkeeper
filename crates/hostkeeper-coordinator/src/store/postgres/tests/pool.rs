@@ -1,7 +1,7 @@
 //! The pool of writing sessions (`--database-pool`; `docs/design/coordinator-multi-instance.md`,
 //! section 4, "Sessions"): each session holds the coordinator's lock shared, writes run side by
-//! side on them, a write waits for a free one, and one session lost stops every write until the
-//! pool is revived.
+//! side on them, a write waits for a free one, a session lost that cannot be opened again stops
+//! every write until the pool is revived, and one that can costs only the write that found it.
 //!
 //! No test reads a clock: two writes meet at a barrier inside their transactions, and a write that
 //! waits for a free session is seen by the pool's count of waits.
@@ -190,10 +190,11 @@ fn a_write_waits_for_a_free_session() {
     );
 }
 
-/// Proves: one session of a pool of three ended at the server is found by the write that takes
-/// it (the writes take the sessions in turn, so one of three writes in a row does); from then on
-/// every write is refused at once, though the other two sessions are up, and the store says it is
-/// lost; a revival opens the lost session again and the store is up, every session holding the
+/// Proves: when the sessions of a pool of three are ended at the server and the database does
+/// not give the coordinator's lock back (another session holds it exclusively), the first write
+/// that takes one finds it gone and is refused as lost, its writer cannot open the session again,
+/// and from then on every write is refused at once and the store says it is lost; once the lock
+/// is free, a revival opens every session again and the store is up, every session holding the
 /// lock shared again, and a write on each of them commits.
 ///
 /// Catches: a store that goes on writing with part of its pool lost (so an instance whose session
@@ -204,28 +205,14 @@ fn one_lost_session_stops_every_write_until_the_pool_is_revived() {
     let db = TestDatabase::new();
     let name = "pool-lost";
     let store = open_named(&db, 3, name);
-    let mut client = db.client();
-    let ended: bool = client
-        .query_one(
-            "SELECT pg_terminate_backend((SELECT pid FROM pg_stat_activity \
-             WHERE application_name = $1 AND datname = current_database() \
-             ORDER BY backend_start LIMIT 1))",
-            &[&name],
-        )
-        .expect("one session is ended")
-        .get(0);
-    assert!(ended);
+    let cut = db.cut();
 
-    let mut lost = None;
-    for n in 0..3 {
-        if let Err(fail) = spend(&store, &format!("before-{n}")) {
-            lost = Some(n);
-            assert!(matches!(fail, WriteFail::Lost(_)), "{fail:?}");
-            break;
-        }
-    }
-    let lost = lost.expect("one of three writes in a row takes the ended session");
+    let fail = spend(&store, "found").expect_err("the write that finds the session gone fails");
+    assert!(matches!(fail, WriteFail::Lost(_)), "{fail:?}");
     assert_eq!(store.health(), Health::Lost);
+    assert!(super::logged(
+        "the database session is lost: nothing is written until it is back"
+    ));
     assert_eq!(
         spend(&store, "while-lost")
             .expect_err("refused at once")
@@ -234,10 +221,12 @@ fn one_lost_session_stops_every_write_until_the_pool_is_revived() {
     );
     assert_eq!(
         db.rows("SELECT count(*) FROM spent_tokens"),
-        vec![vec![Some(lost.to_string())]],
-        "the writes before the loss landed, and none after"
+        vec![vec![Some("0".to_owned())]],
+        "no write landed"
     );
 
+    cut.heal();
+    let mut client = db.client();
     store.revive();
     store.settle().expect("the writers run");
     assert_eq!(store.health(), Health::Up);
@@ -341,7 +330,9 @@ fn a_writer_whose_thread_is_gone_stops_the_store_at_the_next_revival() {
     let store = open_named(&db, 2, "pool-dead");
     let gone: Option<()> = store.on_writer(|_| panic!("a job of the writer panics"));
     assert!(gone.is_none(), "the writer's thread is gone");
-    db.end_sessions();
+    // The sessions end and another session holds the lock, so the live writer cannot open its
+    // session again and the store is lost.
+    let cut = db.cut();
     assert!(matches!(spend(&store, "lost"), Err(WriteFail::Lost(_))));
     assert_eq!(store.health(), Health::Lost);
     store.revive();
@@ -354,6 +345,7 @@ fn a_writer_whose_thread_is_gone_stops_the_store_at_the_next_revival() {
         store.load().expect_err("stopped").to_string(),
         "database:database: the writing session stopped"
     );
+    cut.heal();
 }
 
 /// Proves: a load that takes a writer whose thread is gone, on a store that still says it is up,

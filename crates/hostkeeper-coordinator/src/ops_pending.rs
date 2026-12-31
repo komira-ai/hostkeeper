@@ -118,13 +118,21 @@ impl OpsStore {
     }
 
     /// Holds a memory-first change pending: `before` is the state committed before it, unless one
-    /// was already pending, and `lines` are its audit lines. The marker is written before its
-    /// commit is tried.
-    pub(super) fn hold(&self, before: OpsState, lines: Vec<AuditLine>) {
+    /// was already pending, and `lines` are its audit lines. The marker is written now when
+    /// `marked`; otherwise the caller writes it ([`Self::mark_pending`]) once no transaction is
+    /// open, before its commit is tried in a transaction of its own.
+    pub(super) fn hold(&self, before: OpsState, lines: Vec<AuditLine>, marked: bool) {
         let mut pending = self.pending_lock();
         pending.base.get_or_insert(before);
         pending.lines.extend(lines);
-        self.mark(&mut pending);
+        if marked {
+            self.mark(&mut pending);
+        }
+    }
+
+    /// Writes the marker listing every pending change.
+    pub(super) fn mark_pending(&self) {
+        self.mark(&mut self.pending_lock());
     }
 
     /// Writes the marker listing every pending change. One that cannot be written is logged; the

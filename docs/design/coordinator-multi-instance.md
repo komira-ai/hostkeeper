@@ -123,7 +123,9 @@ session advisory lock on `MIGRATE_KEY` around the runner, each migration its own
 session's `lock_timeout`, and the runner runs on a session that already holds the shared lock (`mod.rs`, `open_session`),
 then a start bumps `lease.epoch` and `holder` once in a transaction of its own; the timeouts are constants in `dsn.rs`
 (statement 5 s, lock 3 s, idle in transaction equal to the statement's), not the flags of section 12, and a lost commit is
-settled once, at the revival, with no retry window.
+settled once, at the revival, with no retry window. A session a write finds gone before its `COMMIT` was sent is opened again
+at once by its writer, so only that write fails and the writes queued behind it run on the new session; only a session lost
+with a `COMMIT` in flight, or one that cannot be opened again, leaves the store lost until a revival.
 
 **Built** (M3, the rest: `store/postgres/pool.rs`, `writer.rs`, `instance.rs`, `migrate.rs`, `0022_instances.sql`,
 `config_database.rs`): the pool, `instances`, each migration's `lock_timeout` with its retry, and the lint rule, as below; the

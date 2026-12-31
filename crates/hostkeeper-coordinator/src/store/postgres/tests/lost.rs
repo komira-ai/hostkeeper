@@ -7,7 +7,7 @@
 use super::{TestDatabase, admin, off_runtime};
 use crate::store::conformance_tests::{lines, rich_ops};
 use crate::store::postgres::Postgres;
-use crate::store::postgres::writer::{Fault, LOCK_KEY, WriteFail};
+use crate::store::postgres::writer::{Fault, WriteFail};
 use crate::store::{Backend, BackendError, Commit, Health};
 
 const LOST: &str = "database:database: the database session is lost";
@@ -49,9 +49,11 @@ fn seqs(db: &TestDatabase) -> Vec<String> {
         .collect()
 }
 
-/// Proves: after the store's sessions are ended every write is refused at once as lost (a commit,
-/// a spend, a load), the store says it is lost, a revival at the next heartbeat opens the session
-/// again, and writes go on, nothing written meanwhile; each commit made one row of the ledger.
+/// Proves: after the store's sessions are ended and cannot be opened again (another session holds
+/// the coordinator's lock exclusively) every write is refused at once as lost (a commit, a spend,
+/// a load), the store says it is lost, a revival that the lock still stops changes nothing, one
+/// after the lock is free opens the session again, and writes go on, nothing written meanwhile;
+/// each commit made one row of the ledger.
 ///
 /// Catches: a write that waits on a dead session, a revival that is never asked for, and a store
 /// that comes back on another epoch.
@@ -70,7 +72,7 @@ fn a_lost_session_is_revived() {
         "a revival of a session that is up does nothing"
     );
 
-    db.end_sessions();
+    let cut = db.cut();
     assert!(
         line(&store, 2).is_err(),
         "the commit finds the session gone"
@@ -83,6 +85,14 @@ fn a_lost_session_is_revived() {
     assert!(!store.unsettled());
 
     let epoch = store.epoch();
+    store.revive();
+    settle(&store);
+    assert_eq!(
+        store.health(),
+        Health::Lost,
+        "a revival cannot open the session while the lock is held"
+    );
+    cut.heal();
     store.revive();
     settle(&store);
     assert_eq!(store.health(), Health::Up);
@@ -98,6 +108,36 @@ fn a_lost_session_is_revived() {
         vec![vec![Some("2".to_owned())]],
         "each commit that landed made a row of the ledger, the refused ones none"
     );
+}
+
+/// Proves: a write that finds its writer's session ended is told it is lost, and the writer opens
+/// a session again on its own thread at once: the store stays up with no revival, the next write
+/// lands, and the refused one wrote nothing.
+///
+/// Catches: a store that stays lost until a revival after one write met a dead session, so every
+/// write behind it is refused although the database is there.
+#[test]
+fn a_write_that_finds_the_session_gone_is_the_only_one_that_fails() {
+    super::logging();
+    let db = TestDatabase::new();
+    // One writer, so the write after the failed one runs on the session the failure opened.
+    let (store, _) = db
+        .open_options(&super::pooled(1), "reopened")
+        .expect("the store opens");
+    line(&store, 1).expect("a commit while up");
+    db.end_sessions();
+    let failed = store
+        .write(|tx| tx.execute("SELECT 1", &[]))
+        .expect_err("the write finds the session gone");
+    assert!(matches!(failed, WriteFail::Lost(_)), "{failed:?}");
+    assert_eq!(store.health(), Health::Up);
+    assert!(super::logged(
+        "the database session was lost and is open again: only the write that found it gone failed"
+    ));
+    line(&store, 2).expect("the next write lands");
+    assert_eq!(store.health(), Health::Up);
+    assert_eq!(seqs(&db), vec!["1", "2"]);
+    assert!(!store.unsettled());
 }
 
 /// Proves: a commit whose `COMMIT` landed but whose answer was lost is refused to its caller, is
@@ -185,8 +225,8 @@ fn a_commit_that_did_not_land_is_settled_as_not_landed() {
     assert_eq!(seqs(&db), vec!["2"]);
 }
 
-/// Proves: a coordinator that started while this one's session was lost, and so raised the epoch,
-/// does not stop it: the revival brings the session back and writes go on beside the other.
+/// Proves: a coordinator that started after this one's session was ended, and so raised the
+/// epoch, does not stop it: the session the writer opened again goes on writing beside the other.
 ///
 /// Catches: a coordinator that exits when another starts, which makes a start-first update stop
 /// the instance that is still serving.
@@ -194,16 +234,20 @@ fn a_commit_that_did_not_land_is_settled_as_not_landed() {
 fn a_store_whose_epoch_was_raised_meanwhile_is_revived() {
     super::logging();
     let db = TestDatabase::new();
-    let (store, _) = db.open("first").expect("the store opens");
+    // One writer, so the commit after the failed one runs on the session opened again.
+    let (store, _) = db
+        .open_options(&super::pooled(1), "first")
+        .expect("the store opens");
     let epoch = store.epoch().expect("an epoch");
     db.end_sessions();
     assert!(line(&store, 1).is_err());
+    assert_eq!(store.health(), Health::Up);
     let (other, _) = db.open("other").expect("another coordinator starts");
     assert_eq!(other.epoch(), Some(epoch + 1));
     store.revive();
     settle(&store);
     assert_eq!(store.health(), Health::Up);
-    line(&store, 2).expect("a commit once revived");
+    line(&store, 2).expect("a commit after the other started");
     line(&other, 3).expect("a commit of the other");
     assert_eq!(seqs(&db), vec!["2", "3"]);
 }
@@ -326,21 +370,14 @@ fn a_revival_that_cannot_be_made_is_tried_again() {
     super::logging();
     let db = TestDatabase::new();
     let (store, _) = db.open("again").expect("the store opens");
-    db.end_sessions();
+    // The sessions end and another session holds the lock, so the store is lost.
+    let cut = db.cut();
     assert!(line(&store, 1).is_err());
-
-    // Another session holds the lock.
-    let mut holder = db.client();
-    holder
-        .execute("SELECT pg_advisory_lock($1)", &[&LOCK_KEY])
-        .expect("the lock is taken");
+    assert_eq!(store.health(), Health::Lost);
     store.revive();
     settle(&store);
     assert_eq!(store.health(), Health::Lost);
-    holder
-        .execute("SELECT pg_advisory_unlock($1)", &[&LOCK_KEY])
-        .expect("the lock is given");
-    drop(holder);
+    cut.heal();
 
     // The database does not take connections.
     let name = db.name().to_owned();
@@ -453,7 +490,7 @@ fn a_stopped_store_answers_that_its_sessions_stopped() {
     let (store, _) = db
         .open_options(&super::pooled(1), "stopped")
         .expect("the store opens");
-    db.end_sessions();
+    let cut = db.cut();
     assert!(line(&store, 1).is_err());
     let direct = store
         .on_writer(|w| w.transact(None, |_| Ok(())))
@@ -467,6 +504,8 @@ fn a_stopped_store_answers_that_its_sessions_stopped() {
             .on_writer(|w| w.session().is_none())
             .expect("the writer")
     );
+    // The second store takes the lock, which the cut holds.
+    cut.heal();
 
     let (second, _) = {
         store.stop();
@@ -539,7 +578,8 @@ fn the_reading_session_is_made_again_after_it_is_lost() {
 }
 
 /// Proves: a session lost while a refused statement is rolled back is lost, not refused: the
-/// caller is told it is lost and the store revives.
+/// caller is told it is lost, the writer opens the session again at once so the store stays up,
+/// and the next write lands.
 ///
 /// Catches: a refusal that keeps a session the server has already ended.
 #[test]
@@ -564,10 +604,9 @@ fn a_session_lost_in_a_rollback_is_lost() {
         })
         .expect_err("the statement fails");
     assert!(matches!(failed, WriteFail::Lost(_)), "{failed:?}");
-    assert_eq!(store.health(), Health::Lost);
-    store.revive();
-    settle(&store);
     assert_eq!(store.health(), Health::Up);
+    line(&store, 1).expect("a commit once the session is open again");
+    assert_eq!(seqs(&db), vec!["1"]);
 }
 
 /// Proves: an ordinary commit deletes the ledger's rows that began more than

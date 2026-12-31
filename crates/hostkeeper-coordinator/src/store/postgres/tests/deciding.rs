@@ -341,13 +341,14 @@ async fn partial_fleet_in_quiet_window_raises_no_halt_and_reverts_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn database_unreachable_orders_nothing() {
     let pair = Pair::new("", "storage", &["s1"]).await;
-    pair.database.end_sessions();
+    let cut = pair.database.cut();
     assert_eq!(
         ask(&pair.a.rig, "s1", "storage", running("1.0")),
         ServiceReply::Nothing
     );
     assert!(pair.orders().is_empty());
     pair.a.store.settle().expect("the writers run");
+    cut.heal();
     pair.a.store.revive();
     pair.a.store.settle().expect("the writers run");
     assert_eq!(

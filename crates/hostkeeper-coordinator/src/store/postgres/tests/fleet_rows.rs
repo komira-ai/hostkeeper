@@ -504,8 +504,9 @@ fn two_sessions_apply_one_hosts_beats_one_after_the_other() {
 /// Proves: the store keeps a heartbeat in the fleet's rows on a writing session, under its own
 /// instance's id; a beat older than the stored one changes nothing; a beat the server refuses is
 /// logged with its host, writes nothing and loses no session; a beat whose session the server
-/// ended loses the store, as any write does, and writes nothing; and a writer with no session
-/// refuses the statement as lost.
+/// ended, while the database does not give the session back (another session holds the
+/// coordinator's lock), loses the store, as any write does, and writes nothing; and a writer with
+/// no session refuses the statement as lost.
 ///
 /// Catches: a beat kept under another instance's id, a refused beat that loses the store or fails
 /// silently, and one whose lost session leaves the store up.
@@ -539,7 +540,7 @@ fn the_store_keeps_each_beat_and_says_what_it_cannot_write() {
         "a refused beat loses no session"
     );
 
-    db.end_sessions();
+    let cut = db.cut();
     store.keep_beat(host("h1", 400, Vec::new()));
     assert_eq!(store.health(), Health::Lost);
     store.keep_beat(host("h1", 500, Vec::new()));
@@ -551,6 +552,7 @@ fn the_store_keeps_each_beat_and_says_what_it_cannot_write() {
         matches!(sessionless, Err(WriteFail::Lost(_))),
         "{sessionless:?}"
     );
+    cut.heal();
 }
 
 /// Proves: a heartbeat a coordinator over the Postgres store answers is kept as the host's row,
