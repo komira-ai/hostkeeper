@@ -3,9 +3,9 @@
 # =============================================================================
 #
 # The port of `replace` of crates/hostkeeper-daemon/src/mac_files.rs, the part the serial console baseline writes its two files
-# with. The Mac's files are step H29's, and the daemon's own copy of this function is `hostkeeper_daemon.file_replace` (step H20,
-# in a package above this one, which this one must not import): this is the few lines the baseline needs, as a stand-in the
-# consolidation of H29 can drop for that one.
+# with. The Mac's own files are written by `hostkeeper_daemon_mac.mac_files`, and the daemon's copy of this function is
+# `hostkeeper_daemon.file_replace` (step H20), both in packages above this one, which this one must not import: this is the few
+# lines the baseline needs, kept here so the package stands below them.
 #
 # `replace(target, bytes, owner, temporary)` makes `target` hold `bytes`, owned by `owner` with mode 0644: a target that is
 # already a regular file of that owner and mode with those bytes is left alone (`False`); something that is not a regular file (a

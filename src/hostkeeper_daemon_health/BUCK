@@ -50,6 +50,7 @@ mojo_library(
         "komira//src/plan_expr:plan_expr",
         "komira//src/plan_ir:plan_ir",
         "komira//src/plan_stats:plan_stats",
+        "komira//src/plist:plist",
         "komira//src/proto_codec:proto_codec",
         "komira//src/protobuf:protobuf",
         "komira//src/retry:retry",
@@ -62,6 +63,7 @@ mojo_library(
         "komira//src/sync:sync",
         "komira//src/toml:toml",
         "komira//src/trace:trace",
+        "komira//src/xml:xml",
         "komira//src/zlib:zlib",
         "//src/hostkeeper_config:hostkeeper_config",
         "//src/hostkeeper_observe:hostkeeper_observe",
@@ -119,6 +121,15 @@ mojo_library(
         "tests/test_kernel_sources_misc.mojo",
         "tests/test_kernel_text.mojo",
         "tests/test_link_seam.mojo",
+        "tests/test_mac_boot_time.mojo",
+        "tests/test_mac_capacity.mojo",
+        "tests/test_mac_disk.mojo",
+        "tests/test_mac_health_panics.mojo",
+        "tests/test_mac_health_shutdown.mojo",
+        "tests/test_mac_health_sources.mojo",
+        "tests/test_mac_panic.mojo",
+        "tests/test_mac_runs.mojo",
+        "tests/test_mac_thermal.mojo",
         "tests/test_rasdaemon.mojo",
         "tests/test_rasdaemon_source.mojo",
         "tests/test_sdr.mojo",
@@ -201,6 +212,27 @@ mojo_library(
         },
         "tests/test_kernel_text.mojo": {
             "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_mac_capacity.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
+        },
+        "tests/test_mac_disk.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
+        },
+        "tests/test_mac_health_panics.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
+        },
+        "tests/test_mac_health_shutdown.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
+        },
+        "tests/test_mac_health_sources.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
+        },
+        "tests/test_mac_panic.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
+        },
+        "tests/test_mac_thermal.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
         },
         "tests/test_rasdaemon.mojo": {
             "fixtures/rasdaemon": "//crates/hostkeeper-daemon:tests/fixtures/rasdaemon",

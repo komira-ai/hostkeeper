@@ -14,8 +14,8 @@
 # is test_a_state_and_its_reason_are_cut_to_their_bounds and test_a_heartbeat_lists_twelve_states_in_the_order_of_their_tokens; and
 # the_health_carries_fewer_records_when_the_states_would_break_its_bound keeps its name.
 #
-# Not ported: the Mac halves (a Mac's four sources: panic reports, capacity, disk, thermal pressure; step H29); a Mac starts nothing
-# here, which is asserted in its place.
+# Not ported: the Mac halves of the Rust's tests, which are test_mac_health_sources.mojo's (a Mac's four sources); here a Mac's
+# worker threads are counted beside the Linux ones.
 #
 # Where the Mojo differs from the Rust: a worker started on `CountingDispatch` is counted by its thread name and never run (the Rust
 # `ManualDispatch::pending`), and one on `InlineDispatch` is run in place, so no test starts a thread that races it; the sleeper is a
@@ -156,9 +156,9 @@ def test_each_source_gets_a_worker_of_its_own() raises:
 
 
 # Proves a Linux host (systemd or OpenRC) reads SMART, hwmon, rasdaemon, the kernel's log and files and the BMC's event log, in that
-# order and each by its token, and a Mac none yet; nothing is read to say so. Catches a source left out of a host, one added to a Mac,
+# order and each by its token, and a Mac none of them (its own four are `mac_health`'s); nothing is read to say so. Catches a source left out of a host, one added to a Mac,
 # or OpenRC taken for another platform.
-def test_a_linux_host_reads_smart_hwmon_rasdaemon_the_kernel_and_the_sel_and_a_mac_nothing_yet() raises:
+def test_a_linux_host_reads_smart_hwmon_rasdaemon_the_kernel_and_the_sel_and_a_mac_its_own_four() raises:
     var boot = KernelBoot("", 0)
     var linux = "smart,hwmon,rasdaemon,journal,sysfs,sel"
     var systemd = for_host(PlatformKind.LINUX, "/nonexistent", "/nonexistent/smartctl", boot)
@@ -169,7 +169,7 @@ def test_a_linux_host_reads_smart_hwmon_rasdaemon_the_kernel_and_the_sel_and_a_m
 
 
 # Proves the host's sources are each started on the dispatch, under the name of their token, and nothing is read before: the keeper
-# lists no state; a Mac starts none yet. Catches a source read on the thread that starts the others, or a worker not started.
+# lists no state; a Mac starts its four. Catches a source read on the thread that starts the others, or a worker not started.
 def test_the_host_sources_are_started_on_the_dispatch_and_read_nothing_before() raises:
     var dir = Scratch.new("sources_at_host")
     var keeper = staying_keeper(dir.path)
@@ -178,7 +178,7 @@ def test_the_host_sources_are_started_on_the_dispatch_and_read_nothing_before() 
     assert_equal(_joined(dispatch.names()), "hk-smart,hk-hwmon,hk-rasdaemon,hk-journal,hk-sysfs,hk-sel")
     var mac = CountingDispatch()
     at_host(PlatformKind.MACOS, keeper, TestUnixClock(NOW), ScriptedSleeper(0), mac)
-    assert_equal(len(mac.names()), 0, "a Mac's sources are step H29's")
+    assert_equal(_joined(mac.names()), "hk-panic,hk-system_profi,hk-diskutil,hk-thermal")
     assert_equal(len(keeper.health().sources), 0, "nothing read yet")
     _ = dir^
 
