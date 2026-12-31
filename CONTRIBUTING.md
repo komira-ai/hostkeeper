@@ -318,7 +318,7 @@ Re-run the failed jobs of the release run once the cause is fixed; the installer
 ### The linux-arm64 beta stage
 
 `release.yml` runs the Linux tests on native arm64 for the newest release of a run, after its
-build and verify and before any of its packages is published: the job `linux-arm64-test`, on
+build and verify and before any deb or rpm of it is published: the job `linux-arm64-test`, on
 `ubuntu-24.04-arm`, holding `contents: read` alone, runs the tests of every crate of the workspace
 through cargo-nextest against a throwaway Postgres, as `ci.yml`'s test shards do on x86_64 (without
 coverage, which `ci.yml` measures). A release is one version for every architecture in one signed

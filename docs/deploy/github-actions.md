@@ -35,7 +35,8 @@ one credential is the OIDC token GitHub issues to the job.
    release waits for `privileged`, which runs beside it: a red run of it opens an issue
    `RELEASE-RED: hostkeeper privileged: ...` (`release-red.yml`) and releases go on.
 3. **Into the repository.** The release's package-channel jobs (`testing-apt-*`), which start
-   once `verify` passed, beside `publish`, put the
+   once `verify` passed, beside `publish`, and once the Linux tests on native arm64
+   (`linux-arm64-test`) passed, put the
    daemon's `.deb` into the repository's `testing` suite. The deploy does not wait for the
    repository: a host ordered before the `.deb` is in the suite defers its `stage`
    (`not_in_repository`, an environment deferral) and tries again on the deferral's schedule.

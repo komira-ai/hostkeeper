@@ -1,7 +1,7 @@
 //! The rules of the linux-arm64 stage of `release.yml` ([`FILE`]): the Linux test suite on the
 //! native arm64 runner, which no pull request runs (AGENTS.md B9; [`super::lint`] refuses a job on a
 //! runner that is not Linux x86_64 in every workflow that runs for a pull request), run here, after
-//! the build, for the newest release of a run, before any package of the release is published.
+//! the build, for the newest release of a run, before any deb or rpm of the release is published.
 //! A release is one version for every architecture in one signed index of each suite, so the
 //! package channels wait for the arm64 tests whole, both architectures: a red arm64 test holds the
 //! apt and rpm packages of the release, and with them the deploy that waits for the `testing`
@@ -56,7 +56,7 @@ pub const SHARDS: [&str; 2] = ["1", "2"];
 pub const CI_JOB: &str = "test-shard";
 /// The jobs that wait for [`JOB`], sorted: the first job of the apt chain and of the rpm chain of
 /// the suite `testing`, and of the apt chain of `testing-fail` (hello's failing build, for both
-/// architectures). Every other job that publishes a package waits for one of them.
+/// architectures). Every other job that writes a deb or an rpm waits for one of them.
 pub const GATED: [&str; 3] = [
     "testing-apt-read",
     "testing-fail-apt-read",
