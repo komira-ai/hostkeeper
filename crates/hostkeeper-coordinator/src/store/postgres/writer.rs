@@ -432,7 +432,6 @@ impl Writer {
             Ok(Revived::Up(session, _)) => {
                 self.session = Some(*session);
                 tracing::warn!(
-                    alert = "store_unreachable",
                     %why,
                     "the database session was lost and is open again: only the write that found it gone failed"
                 );

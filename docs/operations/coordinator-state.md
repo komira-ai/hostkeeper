@@ -316,8 +316,13 @@ package)'s minimum version, marks and plan position), the whole audit log, and t
   session stays, so the next write is made without waiting for a revival (and waits as long
   again while what it waits for is held). The same bounds hold at start, for each
   statement of a migration and of the load.
-- **A lost session.** When a write finds the session gone (the server restarted, the network
-  dropped, a connect ran out), the coordinator orders nothing (its status says it is quiet, and an
+- **A lost session.** When a write finds its session gone before its commit was sent (the server
+  ended it, the network dropped), only that write fails `store_failed`: the server rolled it back,
+  and the coordinator opens the session again at once and takes the lock again, so the writes
+  queued behind it are made on the new session, and the log says
+  `the database session was lost and is open again`. When the session cannot be opened again
+  (the server is down, a connect ran out), or was lost while a commit was in flight, the
+  coordinator orders nothing (its status says it is quiet, and an
   operator's force or abort waits too), refuses every change that lowers protection
   `store_failed`, keeps a change that raises protection (a halt, a bad mark, a pause, an abort) in
   memory, still answers heartbeats, and raises the critical alert `store_unreachable`
