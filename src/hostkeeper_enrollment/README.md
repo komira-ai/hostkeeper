@@ -20,8 +20,8 @@ What it holds, by module:
 - `issue`: `Ca`, which signs a host's client certificate (`issue_host`, at most `HOST_VALIDITY_SECS`) and the
   coordinator's server certificate (`issue_server`, at most `SERVER_VALIDITY_CAP_SECS`) under the profiles of design
   4.4, the clock read once per certificate; a refusal is a `SignError`. Nothing of a request is copied into a
-  certificate but its key. The server certificate names DNS names only: komira's certificate template has no IP
-  subjectAltName yet.
+  certificate but its key. The server certificate names the DNS names asked for and then the IP addresses asked for
+  (hostkeeper_config's `IpAddr`: the addresses a daemon dials the coordinator by), each in the order given.
 - `key`: `CaFiles` (the two paths, which only the refusal texts name) and `CaError`. The CA's key and certificate are
   bytes: `Ca.make` (in `issue`) makes a key and its self-signed certificate (serial 1, valid 20 years) and the caller
   writes `key_pkcs8_der()` (mode 0600) and the bundle's certificate (0644); `Ca.load` takes the bytes the caller read and
@@ -60,8 +60,8 @@ field.
 - The CA's file handling (`Ca::init` and `Ca::open` over the `Fs` port, with the key file's owner, mode and symbolic-link
   check; the `Io`, `KeyNotPrivate`, `Missing`, `Exists` and `BadPath` errors): it comes with komira's trusted open
   (step K57).
-- IP addresses in the server certificate (`ServerNames.ips`): komira's `CertificateTemplate` has no IP subjectAltName
-  yet, so `issue_server` takes DNS names alone. The Rust tests of the address half are not ported.
+- `ServerNames`, the Rust struct of the server certificate's DNS names and IP addresses: `issue_server` takes the two
+  lists as two arguments, so there is no struct with no other use.
 - The `Signer` trait (one implementation, rule R9), and the `subjectKeyIdentifier` and `authorityKeyIdentifier`
   extensions rcgen adds on its own (nothing of this repository reads either; `tests/test_rust_ca.mojo` names them).
 - The Rust `Debug` forms (`KeyHash(..)`, `MacAddress(..)`): a value writes as itself.
@@ -243,14 +243,15 @@ assert_true(read.value().key == host_key)
 ```
 
 A CA that starts from the bytes its caller read (`Ca.load`), and signs the coordinator's server certificate for DNS names
-under the cap; the clock is the caller's (`UnixClock`), here a fixed one. A refusal names the file it is about, and the
+and an IP address under the cap; the clock is the caller's (`UnixClock`), here a fixed one. A refusal names the file it is about, and the
 CA's constants are the ones the Rust crate holds:
 
 ```mojo module
 from std.testing import assert_equal, assert_false, assert_true
 
-from crypto.cert import P256PrivateKey
+from crypto.cert import P256PrivateKey, match_hostname, x509_parse_certificate
 
+from hostkeeper_config.ip import IpAddr
 from hostkeeper_enrollment import (
     CA_COMMON_NAME,
     CA_SERIAL,
@@ -311,8 +312,14 @@ def main() raises:
     var spki = P256PrivateKey.generate().public_key_der()
     var server_key = P256Key.from_spki(Span(spki))
     var dns: List[String] = ["hostkeeper.example", "coordinator.test"]
-    var server = loaded.issue_server(server_key, dns, SERVER_VALIDITY_CAP_SECS, 3)
+    var ips = List[IpAddr]()
+    ips.append(IpAddr.parse("192.0.2.7").value().copy())
+    var server = loaded.issue_server(server_key, dns, ips, SERVER_VALIDITY_CAP_SECS, 3)
     assert_equal(server.serial, UInt64(3))
+    var parsed = x509_parse_certificate(Span(server.der))
+    assert_true(match_hostname(parsed, "coordinator.test"))
+    assert_true(match_hostname(parsed, "192.0.2.7"))
+    assert_false(match_hostname(parsed, "192.0.2.8"))
     assert_equal(server.not_before, UInt64(1_800_000_100))
     assert_equal(server.not_after - server.not_before, SERVER_VALIDITY_CAP_SECS)
     # A server certificate names no host.
@@ -320,14 +327,14 @@ def main() raises:
 
     var over = String()
     try:
-        _ = loaded.issue_server(server_key, dns, SERVER_VALIDITY_CAP_SECS + 1, 4)
+        _ = loaded.issue_server(server_key, dns, ips, SERVER_VALIDITY_CAP_SECS + 1, 4)
     except e:
         over = e.token().value()
     assert_equal(over, "validity_over_cap")
 
     var empty = String()
     try:
-        _ = loaded.issue_server(server_key, List[String](), 3600, 4)
+        _ = loaded.issue_server(server_key, List[String](), ips, 3600, 4)
     except e:
         empty = String(e)
     assert_equal(empty, "a server certificate needs at least one DNS name")
