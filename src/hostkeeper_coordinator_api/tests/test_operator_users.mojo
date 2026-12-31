@@ -2,7 +2,7 @@
 # test_operator_users.mojo -- the `Users` service: what a call makes and refuses, what it audits, what it ends.
 # =============================================================================
 #
-# Owned by group G4 (accounts). Ports the Users tests of crates/hostkeeper-coordinator/src/operator_accounts_tests.rs
+# Ports the Users tests of crates/hostkeeper-coordinator/src/operator_accounts_tests.rs
 # (`a_temporary_password_is_drawn_without_favouring_a_character`, `a_created_user_has_a_temporary_password_good_for_an_hour`,
 # `a_user_cannot_be_made_under_a_name_that_is_not_free`, `no_call_is_served_to_a_caller_who_is_not_an_operator` (the six Users calls),
 # `the_list_of_users_says_what_the_page_shows_and_no_hash`, `disabling_a_user_ends_their_sessions_and_enabling_lets_them_back`,
@@ -14,7 +14,7 @@
 # (`a_call_made_with_a_token_is_audited_by_its_owner_with_the_token_named`). The adapters.rs tests of the Users methods are the status of each
 # refusal below, which the answer carries as `(code, message)`.
 #
-# The Rust checks a sign-in over HTTP (`login_status`, `sign_in`, `session_status`); the login routes are group G5's, so each such check is the
+# The Rust checks a sign-in over HTTP (`login_status`, `sign_in`, `session_status`); the login routes have tests of their own, so each such check is the
 # call the Rust login makes: `Sessions.find` for a session, and `_signs_in` below (the user is enabled, the stored hash verifies, and an initial
 # password is not past its second). Sessions and the limiter read the unix clock, which the rig's `at` moves.
 #

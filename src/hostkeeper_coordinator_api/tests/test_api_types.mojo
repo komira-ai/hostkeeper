@@ -2,7 +2,7 @@
 # test_api_types.mojo -- the shared types: requests, answers, statuses, refusals.
 # =============================================================================
 #
-# Owned by the foundation (group G1). No Rust test covers these types (the Rust has `http::Request` and `tonic::Status`); the tests
+# No Rust test covers these types (the Rust has `http::Request` and `tonic::Status`); the tests
 # pin what the other modules of this package rely on.
 # =============================================================================
 

@@ -10,7 +10,7 @@
 # the listener swaps the pair its `TlsSource` applied into its `ServerTls` (a renewed certificate is served to the next connection; an open one keeps its own).
 #
 # Differences from the Rust, stated:
-#   * HTTP/1.1 only. komira's `HttpServer` hands an HTTP request over TLS to no dispatcher and a gRPC method no peer (listeners.md, gaps G1 to G7), so a connection
+#   * HTTP/1.1 only. komira's `HttpServer` hands an HTTP request over TLS to no dispatcher and a gRPC method no peer (the design page, "What step H11 settled", gaps G1 to G7), so a connection
 #     that negotiates `h2` is closed, the gRPC dispatch functions are tested by calling them, and the h2 rules (16 streams, the age of a connection, a held
 #     `WaitConverged`) are not ported; `MAX_STREAMS` is named and unused.
 #   * One connection is served at a time by the thread that calls `serve_one`; the cap `ListenerConfig.max_connections`, the lanes that serve several, `Hold` and

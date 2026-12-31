@@ -2,7 +2,7 @@
 # test_bearer.mojo -- who a bearer is: an operator of the tokens file, an API token acting as its enabled owner, or nobody.
 # =============================================================================
 #
-# Owned by group G4 (accounts). Ports `Coordinator::operator` (operator_accounts.rs:174) through the tests that reach it in
+# Ports `Coordinator::operator` (operator_accounts.rs:174) through the tests that reach it in
 # operator_accounts_tokens_tests.rs (`a_stored_token_acts_as_its_owner_until_it_is_revoked`: the bearer half) and operator_accounts_owner_tests.rs
 # (`a_token_ends_at_once_when_its_owner_is_disabled_or_deleted`: the bearer half), and the cases of tokens.md 1.8: a disabled or missing owner, a
 # non-name, an empty or absent bearer and CI's token all give `Unauthorized`. The calls that make and revoke the tokens are in test_operator_api_tokens.mojo;

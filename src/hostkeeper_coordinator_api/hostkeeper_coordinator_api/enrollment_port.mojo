@@ -5,7 +5,7 @@
 # `Enrollment[R, C, O, G]` of hostkeeper_coordinator_enrollment has four generic parameters; Mojo has no trait object, so they
 # stop here: `EnrollmentPort[R, C, O, G]` holds the enrollment and implements `Enrolling` (the enrollment's calls, the heartbeat's
 # marks and the host groups' reads and writes) for the `Api` to name. Its copies share one enrollment, which every method uses
-# under one lock (decision 8 of ARCH): the Rust `Arc<Enrollment>`.
+# under one lock: the Rust `Arc<Enrollment>`.
 #
 # Differences from the Rust:
 #   * `approve_matching` finds the record of `host_id` in `records` and hands it to the enrollment, which takes the record where the

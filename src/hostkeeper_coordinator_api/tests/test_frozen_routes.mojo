@@ -2,7 +2,7 @@
 # test_frozen_routes.mojo -- the frozen JSON routes through the entry point of the listeners.
 # =============================================================================
 #
-# Owned by group G10. What this file proves: every recorded sequence of `recorded/sequences` (what kbf's update coordinator answered, step by
+# What this file proves: every recorded sequence of `recorded/sequences` (what kbf's update coordinator answered, step by
 # step), replayed through `route` (the entry point that serves gRPC and the gateway beside the JSON routes) over a coordinator with no
 # enrollment (`BareRig`), answers with the recorded status and the exact recorded body bytes; the sequences that cover the desired, status,
 # convergence, operator and heartbeat routes are among them. Serving gRPC and the gateway moves none of the JSON routes' bytes.

@@ -30,7 +30,7 @@
 # - Rust walks the enum with `E::try_from(n)` until it fails; the Mojo walk is the numbers 0 to 63 whose `json_name()` starts with the
 #   enum's prefix (a number the enum does not have reads as its own number), as the enrollment package's `test_refusals` does.
 # - A number the table does not hold cannot occur in Rust (the match is exhaustive); the Mojo answer is INTERNAL `unspecified`
-#   (ARCH decision 12), pinned by `test_an_unknown_number_is_internal_unspecified`.
+#   (the Rust match is exhaustive), pinned by `test_an_unknown_number_is_internal_unspecified`.
 # - `HardwareRefusal` is in the first Rust test as one of its 11 tables; `MdmRefusal` has no mapping (the service is retired).
 #
 # Every expected pair is written out here, not read from the code under test: the code is the Rust `match` of refusal.rs.

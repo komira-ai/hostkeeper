@@ -2,7 +2,7 @@
 # test_operator_api_tokens.mojo -- the `ApiTokens` service: what a token is made of, what is kept of it, whose bearer it is, and the names it cannot take.
 # =============================================================================
 #
-# Owned by group G4 (accounts). Ports the ApiTokens tests of crates/hostkeeper-coordinator/src/operator_accounts_tests.rs
+# Ports the ApiTokens tests of crates/hostkeeper-coordinator/src/operator_accounts_tests.rs
 # (`no_call_is_served_to_a_caller_who_is_not_an_operator` (the three token calls), `an_unknown_name_is_refused_and_nothing_is_written` (the revoke half),
 # `a_store_or_an_audit_that_cannot_write_refuses_the_change` (the token half), `no_random_bytes_make_no_password_and_no_token` (the token half)),
 # every test of operator_accounts_tokens_tests.rs (`a_created_token_is_shown_once_and_only_its_digest_is_kept`,

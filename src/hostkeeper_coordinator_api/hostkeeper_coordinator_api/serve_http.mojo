@@ -2,8 +2,8 @@
 # serve_http.mojo -- the HTTP/1.1 request reader and response writer of the listener.
 # =============================================================================
 #
-# What hyper does for the Rust coordinator, over komira's TLS (which dispatches no HTTP request over a connection with a client certificate: listeners.md, gaps
-# G1 to G3): `read_request` reads one request from a `ByteStream` (the head up to its blank line, then the body its `Content-Length` gives) into the `ApiRequest`
+# What hyper does for the Rust coordinator, over komira's TLS (which dispatches no HTTP request over a connection with a client certificate: the design page, "What step H11
+# settled", gaps G1 to G3): `read_request` reads one request from a `ByteStream` (the head up to its blank line, then the body its `Content-Length` gives) into the `ApiRequest`
 # that `route` takes, and `write_response` writes an `ApiResponse` as the bytes of its status line, headers and body. Both are bounded: a head over
 # `MAX_HEAD_BYTES` and a body over `MAX_BODY_BYTES` are refused before more of them is read, and what is not a request is refused with the status the Rust
 # answers (400, 413, 431) and a code from the closed set `bad_request`, `payload_too_large`, `request_header_fields_too_large`.

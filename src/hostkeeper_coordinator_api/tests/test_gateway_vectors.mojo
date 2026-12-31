@@ -2,7 +2,7 @@
 # test_gateway_vectors.mojo -- the HTTP/JSON gateway of the operator API, request by request, through the router.
 # =============================================================================
 #
-# Owned by group G10. What this file proves: a POST of `/<package>.<Service>/<Method>` on the private surface is the operator
+# What this file proves: a POST of `/<package>.<Service>/<Method>` on the private surface is the operator
 # service's call and answers the exact bytes of gateway.md 5.1 (status, `content-type`, body); nothing but a POST of a unary
 # method is a gateway path; no answer carries a CORS header; the caller is judged before the body is read; the body limit is
 # exactly 4096 bytes; every refusal is `{"code":"<NAME>","reason":"<token>"}`.

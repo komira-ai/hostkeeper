@@ -2,7 +2,7 @@
 # test_api_rig.mojo -- the rig of testing.mojo: the clocks, the restart, the requests, the enrollment fake.
 # =============================================================================
 #
-# Owned by the foundation (group G1). The rig is what every other test file of this package builds its `Api` with; these tests pin
+# The rig is what every other test file of this package builds its `Api` with; these tests pin
 # what they rely on.
 # =============================================================================
 

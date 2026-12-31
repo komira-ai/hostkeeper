@@ -33,7 +33,7 @@
 # - `an_open_connection_survives_a_reload` is komira's contract of `ServerTls.swap` (a connection made before co-owns the old config), not this
 #   package's; the swap between connections is what is tested here and in test_listen_loopback.
 # - `an_extra_root_admits_its_clients_and_a_reload_keeps_it`, `a_fixed_source_serves_a_replacement_to_new_handshakes` (`replace`), and the ALPN list a
-#   source offers (`Alpn`) are not in the Mojo `TlsSource`: the listener's ALPN is `["h2", "http/1.1"]` whatever the source says (listeners.md 4.1),
+#   source offers (`Alpn`) are not in the Mojo `TlsSource`: the listener's ALPN is `["h2", "http/1.1"]` whatever the source says,
 #   a replacement is a new source, and the enrollment's CA is not an extra root of this source (step H14 writes the merged bundle to the CA file).
 # - `render_metrics` has no caller outside its own tests and is not ported; the counts it printed are asserted through `reloads()`.
 # - The Rust `logs.rs` reads the lines of a look through a subscriber in a child process; the logger has no capture here, so the outcome each look

@@ -2,7 +2,7 @@
 # test_passwords.mojo -- the operator's passwords: the PHC string, verify and rehash, the absent verify, the policy, the cap on hashes.
 # =============================================================================
 #
-# Owned by group G4 (accounts). Ports every test of crates/hostkeeper-coordinator/src/password_tests.rs under its Rust name, except the
+# Ports every test of crates/hostkeeper-coordinator/src/password_tests.rs under its Rust name, except the
 # three that need the Rust crate or its file: `a_hash_of_another_argon2_variant_verifies_and_is_replaced_by_argon2id` and
 # `an_old_argon2_version_is_replaced` (komira's Argon2idHash reads only `$argon2id$v=19$`: the Mojo tests of the stated difference are
 # `a_hash_of_another_argon2_variant_is_wrong_and_spends_one_run` and `an_old_argon2_version_is_wrong_and_spends_one_run`),

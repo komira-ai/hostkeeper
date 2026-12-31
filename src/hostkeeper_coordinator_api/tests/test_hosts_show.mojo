@@ -14,7 +14,7 @@
 # the test makes with `enroll`), and a host is heard by the heartbeat of the fleet's core with no seams; the part of
 # list_and_get_answer_the_host_that_enrolled_and_heartbeated that compares the JSON gateway's answer is test_gateway_methods'.
 # The Rust rows that read the enrollment's own kept record of what a host ran (a_heard_host_without_a_record_of_its_own_shows_what_its_enrollment_kept,
-# an_old_daemons_services_all_run_from_the_archive...) are written over `FakeEnrolling.note_running` (a contract addition: the fake keeps what
+# an_old_daemons_services_all_run_from_the_archive...) are written over `FakeEnrolling.note_running` (the fake keeps what
 # it is told and `unheard` reads it back).
 # =============================================================================
 
@@ -253,7 +253,7 @@ def test_the_list_pages_over_hosts_heard_and_hosts_enrolled() raises:
 
 
 def test_an_enrolled_host_not_heard_since_the_restart_is_listed_with_what_it_ran() raises:
-    """Proves: an enrolled host the restarted coordinator has not heard from is listed with its role and group, not live, with the time of its enrollment's last word of what it ran and that record's services; Get answers it too."""
+    """Proves: an enrolled host the restarted coordinator has not heard from is listed with its role and group, not live and with no heartbeat; Get answers `unknown_host` until the host is heard, as the Rust's `fleet.node` does."""
     var rig = _rig()
     rig.hosts.hosts.enroll(String("d1"), String("storage"), String("edge"))
     var listed = _page(_list(rig, 0)).hosts[0].copy()

@@ -24,7 +24,7 @@
 # and tests of its own: the constants, that a connection is counted open while it is served and not after, that a listener with nobody waiting answers false, and
 # that the body of a POST reaches the handler through the TLS.
 #
-# Not ported, and why (each is a difference stated in listeners.md section 4.4):
+# Not ported, and why (each is a difference stated in the design page, "What step H11 settled"):
 #
 # - The h2 and gRPC tests (`a_client_that_offers_h2_is_served_http2_for_json_routes_and_grpc_calls`, the idle and held HTTP/2 connections, `a_grpc_heartbeat_without_a_
 #   certificate_is_refused_on_the_heartbeat_listener`, the held `WaitConverged` of the stop): komira's `HttpServer` serves no HTTP request over TLS and hands a gRPC method no

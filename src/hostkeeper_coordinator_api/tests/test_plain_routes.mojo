@@ -2,7 +2,7 @@
 # test_plain_routes.mojo -- the plain JSON routes: `/v1/operator`, `/v1/desired`, `/v1/status`, `/v1/convergence`, `/v1/heartbeat` over HTTP.
 # =============================================================================
 #
-# Owned by group G10. What this file proves: `POST /v1/operator` takes the operator token only, checks it before it reads the body, validates
+# What this file proves: `POST /v1/operator` takes the operator token only, checks it before it reads the body, validates
 # the action, persists and audits it, answers with the audit entry and changes nothing a host is told; the exclusions and the labels survive a
 # restart; the audit ring keeps the last 64; a store that cannot write is a 500 `internal` that changes nothing; a halt report stops the orders of
 # its service and only the operator clears it; a bad services list is dropped and counted and the host still updates.

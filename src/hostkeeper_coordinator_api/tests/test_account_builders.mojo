@@ -2,7 +2,7 @@
 # test_account_builders.mojo -- the changes made to the accounts: users and tokens added, edited and removed, and whose bearer a token is.
 # =============================================================================
 #
-# Owned by group G4 (accounts). Ports the builder tests of crates/hostkeeper-coordinator/src/accounts_tests.rs
+# Ports the builder tests of crates/hostkeeper-coordinator/src/accounts_tests.rs
 # (`a_name_is_one_name_of_the_token_grammar_for_a_user_or_a_token`, `a_hash_that_is_not_a_phc_string_is_refused`,
 # `a_token_digest_is_64_lowercase_hex_digits_and_belongs_to_one_token`, `the_last_enabled_user_cannot_be_disabled_or_deleted`,
 # `an_edit_changes_the_record_and_never_the_name`, `an_edit_that_disables_the_last_enabled_user_is_refused`) and every test of

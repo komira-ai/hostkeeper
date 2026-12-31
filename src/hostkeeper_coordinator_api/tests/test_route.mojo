@@ -2,7 +2,7 @@
 # test_route.mojo -- the entry point `route`: the order of its dispatch and the set of routes the private surface answers.
 # =============================================================================
 #
-# Owned by group G10. What this file proves: the private (control) surface answers exactly the routes of `routes/private_routes.txt` less the ones
+# What this file proves: the private (control) surface answers exactly the routes of `routes/private_routes.txt` less the ones
 # this build does not have (the file server `/ui/*`, the console stream and the ssh terminal are H12/H13/H14 and answer 404), and the heartbeat
 # surface answers `POST /v1/heartbeat` alone; every other path is 404 `{"error":"not_found"}` and a known path with another verb is 405
 # `{"error":"method_not_allowed"}`; the operator API is POST-only on the control surface; a gRPC call is dispatched before the gateway, the gateway
@@ -11,7 +11,7 @@
 #
 # Ports `http_tests/ui.rs::the_private_route_set_is_the_committed_one` (re-expressed over `route`: with the file's rows less the unbuilt ones) and
 # `http_tests/ui.rs::no_route_sets_a_cors_header_and_an_options_request_is_refused` (the CORS half). The other tests are new: the dispatch order
-# and `refresh_caches` (ARCH section 3, `route.mojo`).
+# and `refresh_caches` (`route.mojo`).
 #
 # Differences from the Rust: the Rust asks a router with a UI directory, one without, and one without a sign-in; the Mojo `Api` always has a sign-in and
 # no UI, so the set is the file's rows less `/ui/*`, `/console/v1/stream/*` and `/v1/ssh/terminal`. `PROBES` are the Rust's.
@@ -257,7 +257,7 @@ def test_a_grpc_content_type_over_http_2_is_dispatched_before_the_json_routes() 
 # shows the state another coordinator wrote.
 # Catches: a cache that serves a state another coordinator replaced, or a part that is never refreshed.
 def test_refresh_caches_rereads_each_part_the_backend_reports_stale() raises:
-    """Proves: for each of five parts, the backend reports the part stale and the next request re-reads it (`Fake.mark_stale`, `Fake.refreshed`: contract additions)."""
+    """Proves: for each of five parts, the backend reports the part stale and the next request re-reads it (`Fake.mark_stale`, `Fake.refreshed`)."""
     var first = kbf_rig()
     assert_true('"desired":null' in route(first.api, first.request("GET", "/v1/status", Surface(Surface.CONTROL), "", Optional[String](String(OPERATOR)))).text())
     var seen = List[Bool]()

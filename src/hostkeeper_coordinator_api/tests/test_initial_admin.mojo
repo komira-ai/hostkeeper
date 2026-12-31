@@ -2,7 +2,7 @@
 # test_initial_admin.mojo -- the initial-admin file: what a look does to the users and the audit, which files it refuses and with what text.
 # =============================================================================
 #
-# Owned by group G4 (accounts). Ports crates/hostkeeper-coordinator/src/initial_admin_tests.rs under its Rust names, driven through
+# Ports crates/hostkeeper-coordinator/src/initial_admin_tests.rs under its Rust names, driven through
 # `adopt_initial_admin(api)` and `delete_if_adopted(api, user, id)`; the wall clock is the rig's (`rig.unix.set`), a number the test sets.
 #
 # Differences, each a test or a note:

@@ -4,14 +4,13 @@
 # =============================================================================
 #
 # Ports the two methods `Coordinator::turn_of` and `Coordinator::keep_noted` of crates/hostkeeper-coordinator/src/service_enrollment.rs
-# (agent.md 5.3 and section 8, decision 14 of ARCH), which the Rust tests reach through the enrollment's heartbeat tests
+# (the heartbeat's turn over an enrollment), which the Rust tests reach through the enrollment's heartbeat tests
 # (crates/hostkeeper-coordinator/src/enrollment/tests/heartbeat.rs `two_live_daemons_on_one_id_are_duplicate`, and
 # `first_heartbeat_tests.rs`/`first_serving_tests.rs` for the marks). The enrollment here is a recording `Enrolling` (below) that
 # logs every mark the seams make, so what the seams ask of it is asserted by equality of the log; the enrollment's own behaviour
 # is `test_enrollment_port`'s.
 #
-# `EnrolledSeams[E](inner: GroupSeams[E])` is the constructor these tests assume (ARCH: a wrapper of H9's `GroupSeams`; the
-# enrollment is the `inner.hosts` it already holds): see the notes of this file.
+# `EnrolledSeams[E](inner: GroupSeams[E])` wraps H9's `GroupSeams`; the enrollment is the `inner.hosts` it already holds.
 # =============================================================================
 
 from std.memory import ArcPointer

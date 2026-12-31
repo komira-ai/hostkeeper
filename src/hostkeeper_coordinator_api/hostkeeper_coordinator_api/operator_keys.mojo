@@ -13,8 +13,8 @@
 # cannot be read again, or is refused, leaves the sets in use. The reports of the daemons are kept in memory only.
 #
 # Differences from the Rust:
-#   * a copy of `OperatorKeys` shares the keys and the reports (the Rust `Arc`); the foundation's field `lines` holds the key lines of
-#     every set in the file's order and is kept only so that the constructor of the shell keeps its shape;
+#   * a copy of `OperatorKeys` shares the keys and the reports (the Rust `Arc`); the field `lines` holds the key lines of
+#     every set in the file's order, as the constructor `OperatorKeys(lines, source)` takes them;
 #   * the text of a file that is not TOML is komira's parser's, a file that is not UTF-8 is refused as "stream did not contain valid
 #     UTF-8" and one that is missing as "No such file or directory (os error 2)", as the Rust says them;
 #   * the keys of a table are visited in the order of their names, as the Rust's table (a `BTreeMap`) does;

@@ -133,11 +133,11 @@ def _methods_of(service: String, *names: String) -> List[String]:
 
 
 # Proves: the pending table lists exactly the 23 methods of steps H12 (Alerts, Maintenance, Xcode, Hardware) and H13 (Ssh, Console), each
-# is a method of the table, none of the 15 methods of the retired `Mdm` is listed (they answer UNIMPLEMENTED as a service the listener does
+# a method of the table but the streaming `Ssh/Tunnel`, none of the 15 methods of the retired `Mdm` is listed (they answer UNIMPLEMENTED as a service the listener does
 # not serve), and the methods of `HostGroups` and `Hosts` are served, so a path misspelt here or a method the table drops cannot hide.
 # Catches: a method of a later step that is served by accident, a served method listed as pending, or a pending path that is no method.
 def test_the_pending_table_lists_exactly_the_methods_of_steps_h12_and_h13_and_the_retired_mdm() raises:
-    """Proves: the 23 pending paths are exactly those of six services, all in the method table, and Mdm and HostGroups are not."""
+    """Proves: the 23 pending paths are exactly those of six services, all in the method table but the streaming `Ssh/Tunnel`, and Mdm and HostGroups are not."""
     var expected = List[String]()
     for path in _methods_of("Alerts", "List", "Acknowledge", "Rebaseline"):
         expected.append(path.copy())

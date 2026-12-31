@@ -2,7 +2,7 @@
 # test_account_store.mojo -- the accounts held over a backend: a change is durable before memory holds it, and a refused one changes nothing.
 # =============================================================================
 #
-# Owned by group G4 (accounts). Ports the store half of crates/hostkeeper-coordinator/src/accounts_tests.rs:
+# Ports the store half of crates/hostkeeper-coordinator/src/accounts_tests.rs:
 # `a_change_is_durable_before_memory_holds_it_and_a_refused_one_changes_nothing` over the fake backend. The tests of the file store
 # (`the_file_store_writes_a_private_file_beside_the_state_file_and_reads_it_at_start`, `a_file_that_cannot_be_written_leaves_the_accounts_as_they_were`)
 # are not ported: the Mojo store is Postgres only.

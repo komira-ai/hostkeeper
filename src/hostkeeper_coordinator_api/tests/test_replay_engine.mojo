@@ -2,7 +2,7 @@
 # test_replay_engine.mojo -- the engine that replays a recorded sequence against a coordinator, on small inline sequences.
 # =============================================================================
 #
-# Owned by group G10. What this file proves: the engine can fail (T15: a sequence whose recorded answer is not the coordinator's is
+# What this file proves: the engine can fail (T15: a sequence whose recorded answer is not the coordinator's is
 # reported with the file, the step index and the step name, and every differing step is reported, not the first alone); a step with no
 # full answer is refused by name; an unknown call and an unknown key are refused; the status step takes out the agent key before it compares;
 # `{COMMIT}` stands for the build commit; the default credential of each call and its overrides (`ci`, `operator`, `none`, any other text);
@@ -58,7 +58,7 @@ struct KitMinter(CiMinter, Movable):
             return String()
 
     def allow_text(self, services: Optional[List[String]]) -> String:
-        """The allow-list the rig is built over (contract addition): the testkit's, with `services = [...]` when the sequence names them."""
+        """The allow-list the rig is built over: the testkit's, with `services = [...]` when the sequence names them."""
         var text = config_text(STATIC_ISSUER)
         if services:
             var listed = String()
@@ -70,7 +70,7 @@ struct KitMinter(CiMinter, Movable):
         return text^
 
     def jwks(self) -> String:
-        """The keys document the rig's verifier reads (contract addition)."""
+        """The keys document the rig's verifier reads."""
         try:
             var keys = List[TestKey]()
             keys.append(test_keys()[0].copy())

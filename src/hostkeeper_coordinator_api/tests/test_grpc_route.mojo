@@ -2,7 +2,7 @@
 # test_grpc_route.mojo -- what each listener serves, how the router tells a gRPC call from the JSON routes, and the size limits.
 # =============================================================================
 #
-# Owned by group G10. What this file proves: the heartbeat surface serves the agent's service only, the control surface the operator API
+# What this file proves: the heartbeat surface serves the agent's service only, the control surface the operator API
 # only, the daemon's local service neither (each answers UNIMPLEMENTED with no message); a gRPC content type over HTTP/1.1 is a JSON
 # route, and only `application/grpc...` over HTTP/2 is a gRPC call; only a POST of an operator method is a gateway path; a body that does
 # not arrive whole is refused and never waited for; the heartbeat's service limit is one number on both transports, a list over it is

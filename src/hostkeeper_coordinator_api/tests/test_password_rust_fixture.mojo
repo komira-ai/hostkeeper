@@ -2,7 +2,7 @@
 # test_password_rust_fixture.mojo -- a password hash written by Rust verifies.
 # =============================================================================
 #
-# Owned by group G4 (accounts). Reads crates/hostkeeper-coordinator/tests/fixtures/passwords/phc.tsv (staged as fixtures/passwords/phc.tsv by
+# Reads crates/hostkeeper-coordinator/tests/fixtures/passwords/phc.tsv (staged as fixtures/passwords/phc.tsv by
 # `test_data`): the file the Rust tests `password_tests::the_committed_hashes_verify_as_typed` and `a_committed_hash_weaker_than_the_settings_is_replaced`
 # read, whose rows are Argon2id (RFC 9106) of the NFKC form of the password and the vector of komira's README that the Rust `argon2` crate wrote.
 # `password_tests::the_committed_hashes_are_what_the_argon2_crate_writes` (Rust only) recomputes every row with that crate.

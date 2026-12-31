@@ -3,7 +3,7 @@
 # asked.
 # =============================================================================
 #
-# Owned by group G10. What this file proves: on the heartbeat surface a `GET /repositories/<name>/dists|pool/...` from an admitted host of the right group
+# What this file proves: on the heartbeat surface a `GET /repositories/<name>/dists|pool/...` from an admitted host of the right group
 # is 200 with the origin's exact bytes, `Content-Length` and `application/octet-stream`, the origin asked once for the path under the repository's `uri`
 # with the credential file's line; the credential file is read at every request; what a host may not read, a path off the grammar and the origin's own
 # 404 are the same 404 `{"error":"not_found"}` and the origin is not asked; a method other than GET is 405 `method_not_allowed`; no certificate and an

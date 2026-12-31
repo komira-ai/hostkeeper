@@ -18,7 +18,7 @@
 #   a_services_local_halt_reaches_the_reader        (grpc/tests/local_halt.rs)          -> the same name
 #
 # The Rust `beat_map::json` returns the JSON bytes; this package's `beat_map` returns the typed `Heartbeat` read from them
-# (ARCH section 3), and the module also exports `beat_json`, the bytes (a contract addition, see the notes of this file), which the
+# for the agent service, and the module also exports `beat_json`, the bytes, which the
 # JSON assertions below read. A JSON comparison is made on the parsed value with every object's keys sorted, as the Rust compares
 # `serde_json::Value`s: the order in which the keys are written is not a rule of the route.
 # =============================================================================

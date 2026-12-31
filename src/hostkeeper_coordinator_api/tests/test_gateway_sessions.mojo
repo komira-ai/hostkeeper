@@ -2,7 +2,7 @@
 # test_gateway_sessions.mojo -- the session cookie and the accounts through the JSON gateway.
 # =============================================================================
 #
-# Owned by group G10. What this file proves: a gateway call with the cookie of a signed-in browser and its CSRF header is made as the
+# What this file proves: a gateway call with the cookie of a signed-in browser and its CSRF header is made as the
 # signed-in user; a forged one is refused `csrf`; a bearer beside a cookie is the bearer's call alone; a user who must change the
 # password calls nothing; a cookie that names no live session is no credential; an answer to a bearer call never sets a cookie; and
 # users and API tokens are made, listed, disabled and revoked through the gateway under the name of whoever called, with the audit

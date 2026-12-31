@@ -2,7 +2,7 @@
 # test_operator_wires.mojo -- the operator API over its two wires: a call over gRPC and the same call over the JSON gateway are answered alike.
 # =============================================================================
 #
-# Owned by group G10. What this file proves: for the methods of Services, Releases, Rollouts, HostGroups, Repositories and Audit, the call made over gRPC
+# What this file proves: for the methods of Services, Releases, Rollouts, HostGroups, Repositories and Audit, the call made over gRPC
 # (`grpc_call`, the message written from the JSON by `request_message`) and the call made over the gateway (`gateway_answer`, the same JSON) on two
 # coordinators built alike leave the same state (commits, audit lines, the status) and answer the same: an OK is the same JSON (the gRPC answer read back as JSON
 # by `response_json`), a refusal is the same code and the same token (the gateway's `{"code":"<NAME>","reason":"<token>"}` is the gRPC status's name

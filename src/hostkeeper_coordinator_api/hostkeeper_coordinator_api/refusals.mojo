@@ -8,7 +8,7 @@
 # case: `HOSTS_REFUSAL_UNKNOWN_HOST` is NOT_FOUND `unknown_host`. A status carries no detail.
 #
 # A handler raises the NUMBER of its service's enum; `refusal_of(SVC_HOSTS, number)` is the answer. The numbers are those of
-# `hostkeeper_proto`. `UNSPECIFIED` (0) is INTERNAL `unspecified`, and so is every number a table does not hold (ARCH decision 12): the
+# `hostkeeper_proto`. `UNSPECIFIED` (0) is INTERNAL `unspecified`, and so is every number a table does not hold: the
 # Rust match is exhaustive and cannot meet one, so this is the one defined answer where Rust has none. `UNSPECIFIED` has no row of its
 # own, it is that answer.
 #
