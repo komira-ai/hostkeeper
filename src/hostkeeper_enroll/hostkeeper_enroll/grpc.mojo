@@ -5,9 +5,10 @@
 # The port of crates/hostkeeper-enroll/src/grpc.rs onto komira's `grpc` client and `http_client`, to the coordinator's `Enroll`,
 # `Poll` and `Renew` (`hostkeeper.agent.v1.Coordinator`). Which coordinator it talks to is decided in two steps:
 #
-#   1. `presented_ca_der` asks the `CaProbe` for the CA the coordinator's chain ends in (probe.mojo says why a probe stands where the
-#      Rust handshake probe stood: komira's TLS client shows no peer chain). It returns that CA, which the enroller compares with the
-#      pin again. A CA whose SHA-256 is the pin is the only root of every call after it; any other is returned and trusted by nothing.
+#   1. `presented_ca_der` asks the `CaProbe` for the CA the coordinator's chain ends in: in production the `HandshakeProbe`
+#      (`handshake_client`), a TLS handshake that sends nothing, as the Rust probe (probe.mojo). It returns that CA, which the enroller
+#      compares with the pin again. A CA whose SHA-256 is the pin is the only root of every call after it; any other is returned and
+#      trusted by nothing.
 #   2. Every call after it makes a new connection whose TLS trusts that CA alone, so a coordinator whose chain does not end in it
 #      fails the handshake and receives nothing. A call made before the first successful probe, or after a failed one, sends nothing.
 #
@@ -57,7 +58,7 @@ from hostkeeper_enroll.convert import (
     renew_request,
     status_error,
 )
-from hostkeeper_enroll.probe import CaProbe
+from hostkeeper_enroll.probe import CaProbe, HandshakeProbe
 from hostkeeper_enroll.store_types import CurrentPaths
 from hostkeeper_enroll.verify import sha256_hex
 from hostkeeper_enroll.wire import (
@@ -464,3 +465,14 @@ struct GrpcEnroll[P: CaProbe](CoordinatorEnroll, Movable, Writable):
         if not answer.ok:
             return renew_answer_status(answer.code, answer.message)
         return renew_answer_ok(decode_reply[RenewResponse]("Renew", answer.bytes.copy()), request.host_id.copy())
+
+
+def handshake_client(
+    endpoint: String, var pin: Sha256Hex, var current: CurrentPaths, timeout_us: Int64
+) raises GrpcError -> GrpcEnroll[HandshakeProbe]:
+    """The client of production: the `GrpcEnroll` that `new` makes of `endpoint`, `pin`, `current` and `timeout_us`, whose probe is the
+    `HandshakeProbe` of the coordinator `endpoint` names, for the CA whose SHA-256 is `pin`, each of its handshakes bounded by
+    `timeout_us`. Nothing is connected until `presented_ca_der`."""
+    var target = parse_target(endpoint)
+    var probe = HandshakeProbe.new(target.host.copy(), target.port, pin.copy(), timeout_us)
+    return GrpcEnroll[HandshakeProbe](target^, probe^, pin^, current^, timeout_us)
