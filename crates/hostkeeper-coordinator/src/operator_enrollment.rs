@@ -165,14 +165,13 @@ impl Coordinator {
 
     /// The approval of `request`, which names a rack, with the placement it asks for made in the
     /// same step: both are judged first (the placement against the layout as it is, under the
-    /// layout's lock, which the approval runs inside, before the layout's edit is begun), so a
-    /// placement that cannot be made refuses the approval and nothing changes. The placement is
-    /// then made in the layout's edit, on the layout as the edit read it, of the inventory entry
-    /// the approved host id names (the one the approval wrote from the host's claims, when none
-    /// matched it: a place the host held as itself goes to it), else of the host; once it is
-    /// written it is audited as `layout_place`. A placement the layout as read no longer allows,
-    /// or that the store cannot write, leaves the approval standing, logged: place the host from
-    /// the lab view.
+    /// layout's lock, which the approval runs inside), so a placement that cannot be made
+    /// refuses the approval and nothing changes. The placement is of the inventory entry the
+    /// approved host id names (the one the approval wrote from the host's claims, when none
+    /// matched it: a place the host held as itself goes to it), else of the host; it is audited
+    /// as `layout_place`. A placement
+    /// the store then cannot write leaves the approval standing, logged: place the host from the
+    /// lab view.
     fn approve_placed(
         &self,
         by: &(impl AuditBy + ?Sized),
@@ -212,62 +211,52 @@ impl Coordinator {
         };
         let mut refused = None;
         let mut done = None;
-        // The approval is made under the layout's lock, before the layout's edit is begun: it
-        // waits for the fleet's lock and makes edits of its own (the enrollment's, the inventory
-        // record's), each of which may queue for the rollout gate, which the layout's edit holds
-        // from its beginning. Only the placement is made in the edit, on the layout as the edit
-        // read it, and its audit line once it is written.
-        let placed = self.layout().change_after(
-            |held| {
-                place(held, probe.clone())?;
-                let approved = {
-                    let _fleet = self.lock_fleet();
-                    let approved = enrollment.approve(by, request.clone(), known, records);
-                    if let Ok(approved) = &approved {
-                        self.record_approved(approved.host_id.as_str());
-                    }
-                    approved
-                };
-                let approved = approved.map_err(|refusal| {
-                    refused = Some(refusal);
-                    LayoutError::Invalid(String::new())
-                })?;
-                let id = approved.host_id.to_string();
-                done = Some(approved);
-                Ok(id)
-            },
-            |held, id| {
-                let recorded = self
-                    .ops
-                    .read(|state| state.inventory.iter().any(|record| record.host_id == id));
-                let host = Subject {
-                    kind: Kind::Host,
+        let placed = self.layout().change(|held| {
+            place(held, probe.clone())?;
+            let approved = {
+                let _fleet = self.lock_fleet();
+                let approved = enrollment.approve(by, request.clone(), known, records);
+                if let Ok(approved) = &approved {
+                    self.record_approved(approved.host_id.as_str());
+                }
+                approved
+            };
+            let approved = approved.map_err(|refusal| {
+                refused = Some(refusal);
+                LayoutError::Invalid(String::new())
+            })?;
+            let id = approved.host_id.to_string();
+            let recorded = self
+                .ops
+                .read(|state| state.inventory.iter().any(|record| record.host_id == id));
+            let host = Subject {
+                kind: Kind::Host,
+                id: id.clone(),
+            };
+            let (kind, from) = if recorded {
+                // A host placed as itself before it had a record (one approved again with
+                // `replace`) leaves that place for the record's.
+                let record = Subject {
+                    kind: Kind::Inventory,
                     id: id.clone(),
                 };
-                let (kind, from) = if recorded {
-                    // A host placed as itself before it had a record (one approved again with
-                    // `replace`) leaves that place for the record's.
-                    let record = Subject {
-                        kind: Kind::Inventory,
-                        id: id.clone(),
-                    };
-                    (Kind::Inventory, held.with_place_moved(&host, &record))
-                } else {
-                    (Kind::Host, Ok(None))
-                };
-                let subject = Subject { kind, id };
-                let key = subject.key();
-                let made = from.and_then(|from| place(from.as_ref().unwrap_or(held), subject))?;
-                Ok((made.0, key))
-            },
-        );
+                (Kind::Inventory, held.with_place_moved(&host, &record))
+            } else {
+                (Kind::Host, Ok(None))
+            };
+            let subject = Subject { kind, id };
+            let entry = Self::place_entry(by, &subject.key());
+            let audited = self.ops.change(Write::BeforeMemory, entry, |_| {});
+            done = Some(approved);
+            let made = from.and_then(|from| place(from.as_ref().unwrap_or(held), subject))?;
+            Ok((made.0, audited))
+        });
         if let Some(refusal) = refused {
             return Err(refusal);
         }
         match (done, placed) {
-            (Some(approved), Ok(key)) => {
-                let entry = Self::place_entry(by, &key);
-                if let Err(why) = self.ops.change(Write::BeforeMemory, entry, |_| {}) {
+            (Some(approved), Ok(audited)) => {
+                if let Err(why) = audited {
                     tracing::error!(%why, "the audit line of an approval's placement was not written");
                 }
                 Ok(approved)

@@ -21,16 +21,13 @@
 //! or a run past `statement_timeout`) is refused: its transaction is rolled back, the refusal says
 //! what it waited for, and the session stays, so the caller's next write runs on it again.
 //!
-//! A session that a write finds gone before its `COMMIT` was sent costs only that write: the
-//! server rolled its transaction back, so the writer opens the session again at once, on its own
-//! thread, and takes the lock again; the writes queued behind it run on the new session. A session
-//! that cannot be opened again so, and one lost while a `COMMIT` was in flight (whose outcome only
-//! a revival settles), is **lost**: its writer drops it, and from then on every call is answered
-//! at once that the store is lost ([`Link`]), whichever session it would have taken, until a
-//! revival ([`Writer::revive`], asked for at each heartbeat and run on every writer's thread,
-//! never under the caller's locks) opens each session that is gone, or found gone, again and
-//! takes the lock again. The store is up again once no session is lost. Another coordinator having
-//! started meanwhile is normal: there is no leader and nothing to be deposed by.
+//! A session that a write finds gone is **lost**: its writer drops
+//! it, and from then on every call is answered at once that the store is lost ([`Link`]), whichever
+//! session it would have taken, until a revival ([`Writer::revive`], asked for at each heartbeat
+//! and run on every writer's thread, never under the caller's locks) opens each session that is
+//! gone, or found gone, again and takes the lock again. The store is up again once no session is
+//! lost. Another coordinator having started meanwhile is normal: there is no leader and nothing
+//! to be deposed by.
 //!
 //! A writer that ends (the store stopped or dropped) frees the lock before its session closes,
 //! so an exclusive taker succeeds at once.
@@ -422,45 +419,19 @@ impl Writer {
         self.unknown = unknown;
     }
 
-    /// Drops a session found gone by a write that was not committing, whose transaction the
-    /// server therefore rolled back, and opens it again at once on this thread: only that write
-    /// fails, and the writes queued behind it run on the new session. A session that cannot be
-    /// opened again, or whose lock another session holds exclusively, is lost
-    /// ([`Writer::lose`]) until a revival.
-    fn lose_known(&mut self, why: &str) {
-        match self.reopen(None) {
-            Ok(Revived::Up(session, _)) => {
-                self.session = Some(*session);
-                tracing::warn!(
-                    %why,
-                    "the database session was lost and is open again: only the write that found it gone failed"
-                );
-            }
-            Ok(Revived::Held) => self.lose(
-                &format!(
-                    "{why}; opened again, another session holds the coordinator's lock of the \
-                     database exclusively"
-                ),
-                None,
-            ),
-            Err(again) => self.lose(&format!("{why}; opened again: {again}"), None),
-        }
-    }
-
     /// The failure of a statement of a transaction: the session stays for a refusal (after a
-    /// `ROLLBACK`), a wait that ran out among them ([`WAITED`]), and is opened again otherwise
-    /// ([`Writer::lose_known`]).
+    /// `ROLLBACK`), a wait that ran out among them ([`WAITED`]), and is lost otherwise.
     fn failed(&mut self, e: &postgres::Error) -> WriteFail {
         let why = describe(e);
         if ends_session(e) {
-            self.lose_known(&why);
+            self.lose(&why, None);
             return WriteFail::Lost(why);
         }
         self.refused(refusal(e, why))
     }
 
     /// A transaction refused for `why`, its session still there: rolled back, and the session
-    /// opened again when even that fails.
+    /// lost when even that fails.
     fn refused(&mut self, why: String) -> WriteFail {
         let rolled_back = self
             .session
@@ -468,7 +439,7 @@ impl Writer {
             .map_or(Ok(()), |session| session.batch("ROLLBACK"));
         if let Err(e) = rolled_back {
             let why = describe(&e);
-            self.lose_known(&why);
+            self.lose(&why, None);
             return WriteFail::Lost(why);
         }
         WriteFail::Refused(why)
@@ -492,7 +463,7 @@ impl Writer {
         statement(session).map_err(|e| {
             let why = describe(&e);
             if ends_session(&e) {
-                self.lose_known(&why);
+                self.lose(&why, None);
                 WriteFail::Lost(why)
             } else {
                 WriteFail::Refused(refusal(&e, why))

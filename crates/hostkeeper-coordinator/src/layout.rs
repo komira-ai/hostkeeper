@@ -786,27 +786,6 @@ impl LayoutStore {
         Ok(found)
     }
 
-    /// [`Self::change`] with `first` run under the layout's lock before the edit is begun, its
-    /// answer handed to `edit`: no transaction is open while `first` runs, so it may wait for
-    /// another lock or make writes of its own, which an open edit would hold the rollout gate
-    /// across. `edit` runs on the layout as the edit read it.
-    ///
-    /// # Errors
-    /// [`LayoutError`]: `first` or `edit` refused, or the backend did not take the change;
-    /// nothing changed in memory.
-    pub(crate) fn change_after<F, T>(
-        &self,
-        first: impl FnOnce(&Layout) -> Result<F, LayoutError>,
-        edit: impl FnOnce(&Layout, F) -> Result<(Layout, T), LayoutError>,
-    ) -> Result<T, LayoutError> {
-        let mut held = self.held();
-        let found = first(&held)?;
-        let opened = self.begin(&mut held)?;
-        let (next, out) = edit(&held, found)?;
-        self.commit_change(&mut held, opened, next)?;
-        Ok(out)
-    }
-
     /// Begins the edit of a change of the layout ([`Scope::LAYOUT`]), and takes into `held` what
     /// it read afresh.
     ///

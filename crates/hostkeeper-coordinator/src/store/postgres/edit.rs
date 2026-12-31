@@ -361,20 +361,6 @@ pub(crate) fn plan(
 }
 
 impl Open {
-    /// Rolls the edit's transaction back, and returns once its job has: the job answers last
-    /// when its transaction is over. A job that is gone answers nothing.
-    pub(crate) fn abandon(self) {
-        let Open {
-            steps,
-            answers,
-            _lease: lease,
-            ..
-        } = self;
-        drop(steps);
-        let _ = answers.recv();
-        drop(lease);
-    }
-
     /// Records that the caller took `part`, read afresh, into memory: its copy now carries the
     /// version read under the lock.
     pub(crate) fn taken(&mut self, part: Part) {
