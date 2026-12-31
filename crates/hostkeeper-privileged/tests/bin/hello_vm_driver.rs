@@ -4,8 +4,11 @@
 //! their binary, `hello_vm` beside this program, one at a time and by their exact names, with
 //! `--ignored` (they are ignored anywhere else), streams the binary's output, and exits 0 only when
 //! the binary exited 0 and its summary says that every one of them passed: a name that matches no
-//! test fails the run instead of passing it with fewer tests. A program of the tests, outside the
-//! measured set like every file under `tests/`.
+//! test fails the run instead of passing it with fewer tests. The guest runs this program with no
+//! environment, and `dpkg`, which the rig runs to take hello off between the tests, refuses to run
+//! without a `PATH`; so the binary is given root's `PATH` of an Ubuntu host, as `sudo` gives it on
+//! the hosts of `privileged.yml`. A program of the tests, outside the measured set like every file
+//! under `tests/`.
 
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
@@ -20,6 +23,9 @@ const TESTS: [&str; 3] = [
 
 /// The test binary, beside this program.
 const BINARY: &str = "hello_vm";
+
+/// The `PATH` the test binary is given: root's on an Ubuntu host (`secure_path` of its sudoers).
+const ROOT_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -46,6 +52,7 @@ fn run() -> Result<(), String> {
     let mut child = Command::new(&binary)
         .args(["--ignored", "--exact", "--test-threads=1", "--nocapture"])
         .args(TESTS)
+        .env("PATH", ROOT_PATH)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .spawn()

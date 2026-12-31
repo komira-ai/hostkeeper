@@ -213,10 +213,20 @@ impl Drop for HelloOnHost {
             .args(["unhold", SERVICE])
             .stdin(Stdio::null())
             .output();
-        let _ = Command::new("/usr/bin/dpkg")
+        // A purge that fails leaves hello for the next test to refuse, so its reason is said here.
+        match Command::new("/usr/bin/dpkg")
             .args(["--purge", SERVICE])
             .stdin(Stdio::null())
-            .output();
+            .output()
+        {
+            Ok(out) if out.status.success() => {}
+            Ok(out) => eprintln!(
+                "hello's rig: dpkg --purge {SERVICE}: {}: {}",
+                out.status,
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+            Err(e) => eprintln!("hello's rig: dpkg --purge {SERVICE}: {e}"),
+        }
         for slot in SLOTS {
             let _ = fs::remove_file(Path::new(WANTS_DIR).join(unit(slot)));
         }
