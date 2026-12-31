@@ -9,7 +9,8 @@
 # the_token_file_is_held_to_the_secret_file_rule, the_drop_refuses_root_and_a_group_it_cannot_take,
 # a_taken_port_or_an_unusable_address_refuses_the_start, the_coordinator_is_read_once_at_the_start,
 # a_start_says_how_it_runs_and_a_stop_says_it_stopped, router_mode_binds_no_proxy_socket,
-# the_host_ports_stamp_by_the_system_clock), and the Mojo-only checks of the flags' reader and of the shared helpers.
+# the_host_ports_stamp_by_the_system_clock), and the Mojo-only checks of the flags' reader, of the shared helpers
+# and of a CA file that is not UTF-8.
 #
 # Where this differs from the Rust: the coordinator's token is not visible to the fake (komira's gRPC dispatch gives a handler
 # no request header), so the fake's call count stands for "the token was sent": a coordinator whose certificate does not chain
@@ -127,7 +128,7 @@ def test_a_ca_file_that_is_not_utf8_refuses_the_start_naming_it() raises:
     var kit = Kit("start-ca-utf8")
     var ca = kit.ca.copy()
     var not_text: List[UInt8] = [UInt8(0x2D), UInt8(0x2D), UInt8(0xFF), UInt8(0xFE), UInt8(0x0A)]
-    write_bytes(kit.ca, Span(not_text))
+    write_bytes(kit.ca, not_text)
     assert_equal(refusal(proxy_args(kit)), String(ca, ": not UTF-8"))
     assert_equal(kit.fake().calls(), 0)
     kit.alive()

@@ -10,7 +10,8 @@
 # The xz cases need liblzma.so.5 at run time, as the xz codec of komira's `compression` does.
 #
 # New in the Mojo port: a deb whose xz tar grows the reader's buffer, a body that is larger than the reader holds, a member
-# header whose size is no number, a gzip body that stops short, and `Bounded` at its edge.
+# header whose size is no number, a gzip body that stops short, `Bounded` at its edge, and first bytes that are not UTF-8
+# refused as any other file without the `ar` magic.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true

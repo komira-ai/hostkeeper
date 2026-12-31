@@ -19,7 +19,6 @@ from hostkeeper_pxe_seed.menu import GRUB_CFG, LOCAL_DISK_MENU
 
 from hostkeeper_pxe.serve_kit import (
     NOW,
-    RECORDED,
     SHIM_BYTES,
     Client,
     Kit,

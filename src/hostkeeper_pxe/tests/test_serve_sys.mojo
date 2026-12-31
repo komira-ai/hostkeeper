@@ -5,6 +5,7 @@
 # Mojo-only: the Rust crate calls `socket2` and `std::net`. Every socket here is on 127.0.0.1, port 0.
 # =============================================================================
 
+from std.ffi import ErrNo
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from async_rt.reactor.socket_io import try_io_accept
@@ -17,8 +18,6 @@ from async_rt.reactor.socket_setup import (
     socket_tcp_nonblocking,
     wait_readable,
 )
-from libc.owned_fd import OwnedFd
-from libc.udp_socket import Ipv4Address, UdpEndpoint, udp_bind
 
 from hostkeeper_pxe.serve_kit import a_closed_tcp_port
 from hostkeeper_pxe.serve_sys import (
@@ -96,13 +95,18 @@ def test_a_closed_port_and_a_bad_descriptor_fail_with_their_errno() raises:
 
 
 def test_a_socket_binds_to_an_interface_and_the_process_has_an_id() raises:
-    """Proves that a TCP socket binds to the loopback interface by name, and that `current_pid` is the process's own, a
-    positive number. Catches a bind to a device that is not applied, and a process id that is not one."""
+    """Proves that a TCP socket binds to the loopback interface by name (0), that a name no interface has is the kernel's
+    ENODEV, which only a call of `SO_BINDTODEVICE` with the name and its length reaching the kernel gives, and that
+    `current_pid` is the process's own, a positive number. Catches a bind to a device that is not applied (a wrong option, a
+    wrong level, or a length that cuts the name), and a process id that is not one."""
     var fd = socket_tcp_nonblocking()
-    var rc = bind_to_device(fd, "lo")
-    # The call needs a privilege on some hosts; a refusal is the call's errno, never a crash.
-    assert_true(rc == 0 or rc == 1 or rc == 13)
+    # Linux has let a process without CAP_NET_RAW bind a socket that is not yet bound to an interface since 5.7, as
+    # test_serve_sockets.mojo's bind of every socket to `lo` relies on too.
+    assert_equal(bind_to_device(fd, "lo"), 0)
     close_fd(fd)
+    var other = socket_tcp_nonblocking()
+    assert_equal(bind_to_device(other, "hk-no-such-if0"), Int(ErrNo.ENODEV.value))
+    close_fd(other)
     assert_true(current_pid() > 0)
 
 

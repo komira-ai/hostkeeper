@@ -8,7 +8,8 @@
 # the_volume_label_is_cidata, a_machine_the_inventory_does_not_hold_is_refused, a_deb_whose_digest_differs_from_the_seal_is_refused,
 # a_deb_changed_after_the_seal_check_leaves_no_image, the_answer_set_rules_refuse_a_wrong_or_repeated_install,
 # reinstall_sets_aside_the_held_rules_as_serves_does, nothing_is_written_over_what_is_at_the_output,
-# a_refusal_before_the_image_says_why_and_writes_nothing), and Mojo-only tests of the output's file name.
+# a_refusal_before_the_image_says_why_and_writes_nothing), and Mojo-only tests of the output's file name
+# and of a CA file that is not UTF-8.
 #
 # Where this differs from the Rust: the files and the run are `seed_image_kit.Setup`; each change to the fake coordinator reads
 # the records as a list and sets them whole; a refusal after the image's own checks is `Why`, whose text is the line the Rust

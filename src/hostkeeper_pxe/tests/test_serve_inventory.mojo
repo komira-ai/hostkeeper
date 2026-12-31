@@ -8,7 +8,7 @@
 # every_page_of_each_list_is_read_with_the_token, a_refused_call_or_an_unparsable_answer_fails_the_read,
 # a_list_that_never_ends_is_refused, no_answer_or_another_ca_fails_the_read,
 # a_records_platform_is_read_and_one_that_is_not_installable_is_kept_by_host_id), and the Mojo-only checks of the error texts
-# and of the endpoint reader.
+# and of the endpoint reader, and of a CA that is not UTF-8.
 #
 # Where this differs from the Rust: komira's gRPC server hands a handler no request header, so the fake coordinator counts
 # the calls and records the page tokens, and the bearer token is asserted on what the client sends each call with
