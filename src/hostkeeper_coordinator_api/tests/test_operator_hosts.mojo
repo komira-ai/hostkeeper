@@ -31,6 +31,8 @@ from hostkeeper_proto.operator import (
     IncludeResponse,
     RetireRequest,
     RetireResponse,
+    GetHostRequest,
+    GetHostResponse,
     SetLabelsRequest,
     SetLabelsResponse,
 )
@@ -231,7 +233,8 @@ def test_exclude_and_include_are_answered_with_the_entry_the_audit_numbered() ra
 
 
 def test_set_labels_answers_the_entry_and_keeps_the_labels() raises:
-    """Proves: SetLabels of a heard host answers the entry of its `set_labels` line, naming the host."""
+    """Proves: SetLabels of a heard host answers the entry of its `set_labels` line, naming the host, and `Hosts.Get` then shows the
+    labels it set."""
     var rig = _rig()
     assert_true(_heartbeat(rig, "d1", _web_at("1.0", False)).answer.reply == ServiceReply.nothing())
     var labels = Dict[String, String]()
@@ -242,6 +245,11 @@ def test_set_labels_answers_the_entry_and_keeps_the_labels() raises:
     assert_equal(entry.action, "set_labels")
     assert_equal(entry.node_id.value(), "d1")
     assert_equal(len(_lines(rig, "set_labels")), 1)
+    var got = _as_operator(rig, "Get", GetHostRequest(String("d1")))
+    assert_equal(got.status, GrpcStatus.ok())
+    var shown = decode_proto[GetHostResponse](got.body.copy()).host.value().copy()
+    assert_equal(len(shown.labels), 1)
+    assert_equal(shown.labels.get("rack").value(), "r7")
 
 
 def test_retire_and_reject_answer_by_grpc_and_the_gateway() raises:

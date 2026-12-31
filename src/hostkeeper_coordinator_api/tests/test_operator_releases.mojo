@@ -746,12 +746,15 @@ def test_a_wait_outside_its_bounds_or_for_an_unknown_service_is_refused_by_name(
 
 # Catches: a wait that takes only the operator's token, one that takes a token past its `exp`, and one that does not spend the token.
 def test_a_ci_token_is_admitted_and_a_wait_outlives_its_exp() raises:
-    """Proves: a live CI token waits (DEADLINE at once), the same token again is a replay, and an expired token is unauthorized."""
+    """Proves: a live CI token waits (DEADLINE at once), the same token id again is refused as a replay (`unauthorized`), and a token
+    past its `exp` is unauthorized."""
     var rig = _rig()
     _at(rig.api, "s1", "storage", "1.0")
     var message = _waiting("kbf", "2.0", 1800)
     var live = operator_grpc(rig.api, String(WAIT_CONVERGED), _grpc(String(WAIT_CONVERGED), message, _ci("jti-wait-live")))
     _ends(live, DEADLINE, IN_PROGRESS_STATE)
+    var replayed = operator_grpc(rig.api, String(WAIT_CONVERGED), _grpc(String(WAIT_CONVERGED), message, _ci("jti-wait-live")))
+    _refused(replayed, GRPC_UNAUTHENTICATED, "unauthorized")
     rig.ci_clock.set(NOW + 300 + 600)
     var late = operator_grpc(rig.api, String(WAIT_CONVERGED), _grpc(String(WAIT_CONVERGED), message, _ci("jti-wait-late")))
     _refused(late, GRPC_UNAUTHENTICATED, "unauthorized")

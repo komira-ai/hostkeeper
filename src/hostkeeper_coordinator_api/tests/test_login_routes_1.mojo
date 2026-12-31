@@ -7,13 +7,16 @@
 # a store or an audit that cannot write, a change that races another, the checks of a session's `POST`, and the initial-admin file a
 # change deletes.
 #
-# Ports, under their Rust names, the 11 tests of `http_tests/password.rs`: `a_password_change_needs_the_current_password_and_counts_a_wrong_one`,
+# Ports, under their Rust names, every test of `http_tests/password.rs`: `a_password_change_needs_the_current_password_and_counts_a_wrong_one`,
 # `a_new_password_that_breaks_the_policy_is_refused_with_the_rule`, `a_password_change_ends_other_sessions_and_keeps_this_one`,
 # `an_initial_password_is_changed_before_its_hour_is_out_and_not_after`, `a_user_who_is_gone_cannot_change_a_password`,
 # `a_change_that_cannot_be_stored_or_audited_changes_nothing`, `a_change_that_raced_another_is_refused`,
 # `a_password_stored_after_the_checks_is_not_overwritten`, `a_password_change_is_a_session_post_and_nothing_else`,
 # `the_first_change_deletes_the_file_that_made_the_password` and
 # `a_change_leaves_a_file_it_did_not_come_from_and_one_that_does_not_read`.
+# The other tests of this file have no Rust counterpart: `a_wrong_current_password_is_refused_before_the_policy_is_read`,
+# `a_password_change_is_audited_with_the_peer_address`, `a_new_password_that_normalises_past_komiras_cap_is_an_internal_error` and
+# `a_user_with_no_initial_id_leaves_the_file`.
 #
 # Differences from the Rust, each tested:
 #   * `a_change_that_cannot_be_stored_or_audited_changes_nothing`: the store that cannot write while the audit can is the hook `Doing`
