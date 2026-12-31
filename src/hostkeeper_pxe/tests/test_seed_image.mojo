@@ -481,6 +481,20 @@ def test_a_refusal_before_the_image_says_why_and_writes_nothing() raises:
     setup.kit.alive()
 
 
+def test_a_ca_file_that_is_not_utf8_is_refused_naming_it() raises:
+    """Proves that a CA file (the settings' `ca-file`) whose bytes are not UTF-8 refuses the image with one line naming the
+    file, that the coordinator is sent no call, and that nothing is written. Catches a CA read as text without a check of its
+    bytes."""
+    var setup = Setup("seed-image-ca-utf8", "")
+    var not_text: List[UInt8] = [UInt8(0x2D), UInt8(0x2D), UInt8(0xFF), UInt8(0xFE), UInt8(0x0A)]
+    write_bytes(setup.kit.ca, not_text)
+    assert_equal(
+        _refusal(setup, "new-1", RECORDED, _args("--platform", "linux-x86_64")), String(setup.kit.ca, ": not UTF-8")
+    )
+    assert_equal(setup.kit.fake().calls(), 0)
+    assert_equal(len(setup.listed()), 0)
+
+
 def test_seed_image_exits_0_once_written_1_when_refused_and_2_when_it_does_not_parse() raises:
     """Proves that `seed-image` exits 0 with one line on standard output once its image is written, 1 with the one line
     `pxe seed-image: <why>` on standard error when it is refused (here, as the image is there already), and 2 for a command

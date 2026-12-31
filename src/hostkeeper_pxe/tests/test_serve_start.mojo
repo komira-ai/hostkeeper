@@ -120,6 +120,19 @@ def test_the_files_read_at_the_start_are_refused_with_their_rule() raises:
     kit.alive()
 
 
+def test_a_ca_file_that_is_not_utf8_refuses_the_start_naming_it() raises:
+    """Proves that a `--ca-file` whose bytes are not UTF-8 refuses the start with one line naming the file, and that the
+    coordinator is sent no call. Catches a CA read as text without a check of its bytes, which reaches the TLS layer as a
+    string that is not one."""
+    var kit = Kit("start-ca-utf8")
+    var ca = kit.ca.copy()
+    var not_text: List[UInt8] = [UInt8(0x2D), UInt8(0x2D), UInt8(0xFF), UInt8(0xFE), UInt8(0x0A)]
+    write_bytes(kit.ca, Span(not_text))
+    assert_equal(refusal(proxy_args(kit)), String(ca, ": not UTF-8"))
+    assert_equal(kit.fake().calls(), 0)
+    kit.alive()
+
+
 def test_extra_partitions_and_kernel_parameters_given_twice_refuse_the_start() raises:
     """Proves that the extra partitions and the kernel parameters are judged as a whole before any file is read or socket
     bound: a GPT label, a mount point or a parameter's name given twice refuses the start with one line naming it, and

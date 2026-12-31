@@ -190,6 +190,18 @@ def test_the_endpoint_is_an_https_authority_and_nothing_more() raises:
     assert_true(bad_token)
 
 
+def test_a_ca_that_is_not_utf8_is_refused_by_the_client() raises:
+    """Proves that a client given a CA whose bytes are not UTF-8 is refused with the TLS error naming the endpoint, before any
+    connection. Catches CA bytes taken as text without a check, which reach the TLS layer as a string that is not one."""
+    var not_text: List[UInt8] = [UInt8(0x2D), UInt8(0x2D), UInt8(0xFF), UInt8(0xFE), UInt8(0x0A)]
+    var why = String()
+    try:
+        _ = Coordinator.new("https://127.0.0.1:1", not_text, TOKEN)
+    except e:
+        why = String(e)
+    assert_equal(why, "--coordinator https://127.0.0.1:1: the CA is not UTF-8")
+
+
 def test_every_page_of_each_list_is_read_with_the_token() raises:
     """Proves that every page of each of the two lists is read, in order, each call with the token as `Bearer <token>`: the
     records, then the pending requests. `Hosts.List` is not called (the fake serves no `Hosts`, so a call of it would fail
