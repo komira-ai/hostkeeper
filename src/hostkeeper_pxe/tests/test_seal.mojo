@@ -85,8 +85,8 @@ def test_a_key_the_reader_does_not_know_is_skipped_and_a_missing_one_is_named() 
     var grown = String(text[byte=: text.byte_length() - 2]) + ',"added_later":{"any":1}}\n'
     assert_true(Seal.parse(grown) == _seal())
     assert_equal(_refusal('{"netboot":{"commit":"a","sha256":"b","source_ref":"c"},"platforms":{},"seal":1,"ubuntu":"u"}'), "missing field `version`")
-    assert_true(_refusal("not json").byte_length() > 0)
-    assert_true(_refusal('{"netboot":1}').byte_length() > 0)
+    assert_equal(_refusal("not json"), "JsonError: malformed literal (expected 'null') at line 1, byte column 1")
+    assert_equal(_refusal('{"netboot":1}'), "invalid type: integer `1`, expected struct SealedNetboot")
     assert_true(_refusal('{"netboot":{"commit":"a","sha256":"b","source_ref":"c"},"platforms":{},"seal":"1","ubuntu":"u","version":"v"}').startswith("invalid type: string"))
 
 

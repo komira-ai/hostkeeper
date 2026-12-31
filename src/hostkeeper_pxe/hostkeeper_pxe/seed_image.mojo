@@ -62,7 +62,7 @@ from hostkeeper_pxe.serve_platforms import linux_of_boot
 from hostkeeper_pxe.serve_sealed import OpenFile, Sealed
 from hostkeeper_pxe.serve_server import menu_mode_of
 from hostkeeper_pxe.serve_sys import current_pid
-from hostkeeper_pxe.serve_text import Why
+from hostkeeper_pxe.serve_text import Why, is_utf8
 from hostkeeper_pxe.settings import Settings, read as read_settings
 from hostkeeper_pxe.volume import Volume, write
 
@@ -291,6 +291,8 @@ def seed_image(flags: SeedImageFlags, owner: UInt32) raises Why -> String:
         ca_pem = read_file(serve.ca_file)
     except e:
         raise shown(serve.ca_file, String(e))
+    if not is_utf8(ca_pem):
+        raise shown(serve.ca_file, "not UTF-8")
     var token: String
     try:
         token = read_token(serve.token_file)

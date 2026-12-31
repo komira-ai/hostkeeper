@@ -68,13 +68,13 @@ struct Settings(Copyable, Equatable, Movable, Writable):
         writer.write("Settings { serve: ", len(self.serve), " arguments, prepare: ", len(self.prepare), " arguments }")
 
 
-def _sorted_keys(table: TomlValue) -> List[String]:
-    """The keys of the table `table`, in byte order."""
-    var keys = List[String]()
+def _sorted_keys(table: TomlValue) raises SettingsError -> List[String]:
+    """The keys of the table `table`, in byte order. Raises, with the TOML reader's reason, when `table` is not a table."""
+    var keys: List[String]
     try:
         keys = table.keys()
-    except:
-        return List[String]()
+    except e:
+        raise SettingsError("the keys of the value cannot be read: " + e.message)
     for i in range(1, len(keys)):
         var key = keys[i].copy()
         var j = i

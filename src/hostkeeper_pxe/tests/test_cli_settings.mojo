@@ -158,11 +158,11 @@ def test_serve_reads_extra_partitions_and_kernel_parameters_from_the_settings_fi
     assert_equal(unreached.calls(), 0)
 
 
-def test_the_flag_of_the_settings_file_is_read_as_the_last_one_named() raises:
-    """Proves that the file named by `--settings` is the last one the command line names, by either spelling, and that a
-    `--settings` with no value after it names none. Catches a settings file read twice or one taken from a flag the line does
-    not hold."""
-    var setup = Setup.new("serve-settings-last")
+def test_the_flag_of_the_settings_file_given_twice_is_refused() raises:
+    """Proves that a command line naming `--settings` twice, once in each spelling (`--settings=<path>` and `--settings
+    <path>`), is refused as a usage error (exit 2, the flag cannot be used multiple times) before any file is read or any
+    step runs. Catches a settings file taken from one of two flags without a word, and one read twice."""
+    var setup = Setup.new("serve-settings-twice")
     var settings = setup.settings.copy()
     var host = host_of(setup.owner)
     var record = Recording()

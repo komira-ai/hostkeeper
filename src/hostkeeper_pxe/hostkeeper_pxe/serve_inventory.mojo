@@ -581,13 +581,17 @@ struct Coordinator(Copyable, Movable):
         """The client of `endpoint` (`https://<host>[:<port>]`), trusting the PEM CA `ca_pem` alone and sending `token`.
         It connects at its first call, and again after a failed one.
 
-        Raises `ConnectError`: the endpoint is not one, or the token cannot be a header."""
+        Raises `ConnectError`: the endpoint is not one, the token cannot be a header, or `ca_pem` is not UTF-8."""
         var authority = parse_endpoint(endpoint)
         if not authority:
             raise ConnectError.bad_endpoint(endpoint)
         if not _bearer_ok(token):
             raise ConnectError.tls(endpoint, String("the token cannot be sent as a header"))
-        var pem = String(unsafe_from_utf8=Span(ca_pem))
+        var pem: String
+        try:
+            pem = String(from_utf8=Span(ca_pem))
+        except:
+            raise ConnectError.tls(endpoint, String("the CA is not UTF-8"))
         return Coordinator(
             endpoint, authority.value().host, authority.value().port, pem, String("Bearer ", token)
         )

@@ -10,7 +10,8 @@
 # The xz cases need liblzma.so.5 at run time, as the xz codec of komira's `compression` does.
 #
 # New in the Mojo port: a deb whose xz tar grows the reader's buffer, a body that is larger than the reader holds, a member
-# header whose size is no number, a gzip body that stops short, and `Bounded` at its edge.
+# header whose size is no number, a gzip body that stops short, `Bounded` at its edge, and first bytes that are not UTF-8
+# refused as any other file without the `ar` magic.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true
@@ -109,6 +110,21 @@ def test_a_file_over_its_cap_is_refused() raises:
     assert_equal(refused.inner.kind, CopyError.TOO_LARGE)
     assert_equal(refused.inner.cap, UInt64(99))
     assert_equal(String(refused), "more than 99 bytes")
+
+
+def test_a_file_whose_first_bytes_are_not_utf8_is_refused_as_no_ar_archive() raises:
+    """Proves that a file whose first eight bytes are not UTF-8 is refused with the bad-magic message, as any other file
+    without the `ar` magic: the magic with its newline replaced by a byte no UTF-8 text holds, a lone continuation byte, and
+    eight 0xFF bytes. Catches a magic check that reads raw bytes as text before comparing them."""
+    var near: List[UInt8] = [
+        UInt8(0x21), UInt8(0x3C), UInt8(0x61), UInt8(0x72), UInt8(0x63), UInt8(0x68), UInt8(0x3E), UInt8(0xFF)
+    ]
+    assert_equal(_malformed(near), "not an ar archive")
+    var continuation: List[UInt8] = [
+        UInt8(0x80), UInt8(0x21), UInt8(0x3C), UInt8(0x61), UInt8(0x72), UInt8(0x63), UInt8(0x68), UInt8(0x3E)
+    ]
+    assert_equal(_malformed(continuation), "not an ar archive")
+    assert_equal(_malformed(List[UInt8](length=8, fill=UInt8(0xFF))), "not an ar archive")
 
 
 def test_a_deb_of_another_form_is_refused() raises:

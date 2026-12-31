@@ -1,10 +1,12 @@
 # =============================================================================
-# test_serve_sys.mojo -- the socket calls of `serve` that komira's `libc` and `async_rt` have no spelling for.
+# test_serve_sys.mojo -- the socket calls of `serve` that komira's `libc` and `async_rt` have no spelling for, and the
+# close of the test kit's HTTP client (`serve_kit.http`) when it raises.
 # =============================================================================
 #
 # Mojo-only: the Rust crate calls `socket2` and `std::net`. Every socket here is on 127.0.0.1, port 0.
 # =============================================================================
 
+from std.ffi import ErrNo
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from async_rt.reactor.socket_io import try_io_accept
@@ -17,10 +19,9 @@ from async_rt.reactor.socket_setup import (
     socket_tcp_nonblocking,
     wait_readable,
 )
-from libc.owned_fd import OwnedFd
-from libc.udp_socket import Ipv4Address, UdpEndpoint, udp_bind
+from libc.udp_socket import Ipv4Address, UdpEndpoint
 
-from hostkeeper_pxe.serve_kit import a_closed_tcp_port
+from hostkeeper_pxe.serve_kit import GUARD_MS, a_closed_tcp_port, http
 from hostkeeper_pxe.serve_sys import (
     bind_to_device,
     current_pid,
@@ -30,6 +31,7 @@ from hostkeeper_pxe.serve_sys import (
     tcp_connect,
     wait_writable,
 )
+from hostkeeper_pxe.testing import bytes_of
 
 comptime LOOPBACK = 0x7F000001
 
@@ -96,14 +98,56 @@ def test_a_closed_port_and_a_bad_descriptor_fail_with_their_errno() raises:
 
 
 def test_a_socket_binds_to_an_interface_and_the_process_has_an_id() raises:
-    """Proves that a TCP socket binds to the loopback interface by name, and that `current_pid` is the process's own, a
-    positive number. Catches a bind to a device that is not applied, and a process id that is not one."""
+    """Proves that a TCP socket binds to the loopback interface by name (0), that a name no interface has is the kernel's
+    ENODEV, which only a call of `SO_BINDTODEVICE` with the name and its length reaching the kernel gives, and that
+    `current_pid` is the process's own, a positive number. Catches a bind to a device that is not applied (a wrong option, a
+    wrong level, or a length that cuts the name), and a process id that is not one."""
     var fd = socket_tcp_nonblocking()
-    var rc = bind_to_device(fd, "lo")
-    # The call needs a privilege on some hosts; a refusal is the call's errno, never a crash.
-    assert_true(rc == 0 or rc == 1 or rc == 13)
+    # Linux has let a process without CAP_NET_RAW bind a socket that is not yet bound to an interface since 5.7, as
+    # test_serve_sockets.mojo's bind of every socket to `lo` relies on too.
+    assert_equal(bind_to_device(fd, "lo"), 0)
     close_fd(fd)
+    var other = socket_tcp_nonblocking()
+    assert_equal(bind_to_device(other, "hk-no-such-if0"), Int(ErrNo.ENODEV.value))
+    close_fd(other)
     assert_true(current_pid() > 0)
+
+
+def test_the_kits_http_client_closes_its_connection_when_it_raises() raises:
+    """Proves that `serve_kit.http` closes its connection when it raises after connecting. Against a listener that takes the
+    request and never answers, the call raises its guard's error. The server's end of that connection then reads the whole
+    request and then the end of the stream, which the kernel gives only once the client's descriptor is closed. Catches a
+    descriptor left open when the call raises: then the server's end never sees the end of the stream and the read stops at
+    its guard. The test waits out the client's guard (`GUARD_MS`) once; no assertion depends on how long anything takes."""
+    var bound = listener()
+    var raised = String()
+    try:
+        _ = http(UdpEndpoint(Ipv4Address.LOOPBACK, UInt16(bound[1])), "GET", "/never")
+    except e:
+        raised = String(e)
+    assert_equal(raised, "the server sent no more and did not close")
+    # The connection waits in the listener's queue: `http` connected, wrote its request and waited for an answer.
+    assert_true(wait_readable(bound[0], -1, GUARD_MS))
+    var accepted = try_io_accept(bound[0])
+    assert_true(accepted.is_ready())
+    var server = Int32(accepted.value())
+    var request = List[UInt8]()
+    var ended = False
+    while wait_readable(server, -1, GUARD_MS):
+        var got = recv_some(server, 4096)
+        if got[1] == 11 or got[1] == 4:
+            continue
+        assert_equal(got[1], 0)
+        if len(got[0]) == 0:
+            ended = True
+            break
+        request.extend(got[0].copy())
+    close_fd(server)
+    close_fd(bound[0])
+    assert_true(ended, "the client's end of the connection is still open")
+    var line = bytes_of("GET /never HTTP/1.1\r\n")
+    assert_true(len(request) > len(line))
+    assert_true(List[UInt8](Span(request)[0 : len(line)]) == line)
 
 
 def main() raises:
