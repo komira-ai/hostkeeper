@@ -247,7 +247,7 @@ def test_an_admitted_call_names_its_caller_and_never_prints_the_bearer() raises:
     assert_false(operator.via_gateway)
     var text = String(operator.caller.operator())
     assert_equal(text, "operator")
-    assert_equal(text.find(String(OPERATOR)), -1)
+    assert_equal(text.find(String(OPERATOR)).or_else(-1), -1)
     var ci = admit_via(rig.api, String(CONVERGE), _request(String(CONVERGE), _ci("jti-admitted")), False)
     assert_equal(ci.caller.kind, Caller.CI)
     var raised = False

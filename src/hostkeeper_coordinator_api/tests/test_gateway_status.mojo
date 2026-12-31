@@ -273,11 +273,11 @@ def test_a_grpc_answer_is_written_as_the_dispatch_seam_wants_it_and_reads_back()
 
 def _table_of(doc: String) raises -> List[String]:
     """The rows `| `NAME` | N |` between the markers of the doc, each as `NAME N`."""
-    var open_at = doc.find("<!-- status-table -->")
+    var open_at = doc.find("<!-- status-table -->").or_else(-1)
     if open_at < 0:
         raise Error("the opening marker is missing")
     var after = String(doc[byte = open_at + 21 : doc.byte_length()])
-    var close_at = after.find("<!-- /status-table -->")
+    var close_at = after.find("<!-- /status-table -->").or_else(-1)
     if close_at < 0:
         raise Error("the closing marker is missing")
     var table = String(after[byte=0:close_at])

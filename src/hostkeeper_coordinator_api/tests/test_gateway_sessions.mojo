@@ -75,11 +75,11 @@ def refusal(code: String, reason: String) -> String:
 
 def between(text: String, start: String, stop: String) -> String:
     """The text of `text` after the first `start` and before the next `stop` (empty when `start` is not there)."""
-    var at = text.find(start)
+    var at = text.find(start).or_else(-1)
     if at < 0:
         return String()
     var from_here = String(text[byte = at + start.byte_length() :])
-    var to = from_here.find(stop)
+    var to = from_here.find(stop).or_else(-1)
     if to < 0:
         return String()
     return String(from_here[byte=:to])
@@ -192,11 +192,11 @@ def names_in(text: String) -> List[String]:
     var out = List[String]()
     var rest = text.copy()
     while True:
-        var at = rest.find('"name":"')
+        var at = rest.find('"name":"').or_else(-1)
         if at < 0:
             break
         var tail = String(rest[byte = at + 8 :])
-        var to = tail.find('"')
+        var to = tail.find('"').or_else(-1)
         out.append(String(tail[byte=:to]))
         rest = String(tail[byte = to :])
     return out^

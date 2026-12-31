@@ -51,9 +51,10 @@ def _is_operator_path(path: String) -> Bool:
     if not path.startswith(prefix):
         return False
     var rest = String(path[byte = prefix.byte_length() : path.byte_length()])
-    var slash = rest.find("/")
-    if slash < 0:
+    var found = rest.find("/")
+    if not found:
         return False
+    var slash = found.value()
     var service = String(rest[byte=0:slash])
     var names = String(_OPERATOR_SERVICES)
     for name in names.split(" "):

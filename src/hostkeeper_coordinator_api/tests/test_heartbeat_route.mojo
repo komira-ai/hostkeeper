@@ -314,7 +314,7 @@ def test_a_host_is_released_only_when_no_update_or_order_of_it_is_in_flight() ra
     var promoting = beat("2.0")
     promoting.promotion_pending = True
     assert_false(final_report(rig.api, s1.copy(), promoting^), "its promotion is pending")
-    assert_true(_heard_names(rig).find("s1") >= 0)
+    assert_true(_heard_names(rig).find("s1").or_else(-1) >= 0)
     assert_true(final_report(rig.api, s1.copy(), beat("2.0")), "nothing in flight")
     assert_equal(_heard_names(rig), "s2")
 

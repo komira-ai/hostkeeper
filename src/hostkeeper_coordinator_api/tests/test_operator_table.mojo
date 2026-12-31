@@ -173,6 +173,7 @@ def test_the_pending_table_lists_exactly_the_methods_of_steps_h12_and_h13_and_th
         assert_false(is_pending(path), path)
     assert_false(is_pending(String(STATUS)))
     assert_false(is_pending(String(PREFIX, "NoSuchService/List")))
+    assert_false(is_pending(String(PREFIX, "Hosts")))
 
 
 # Proves: no served method of the table (the operator API but the pending ones and `Mdm`) answers UNIMPLEMENTED to an empty request with

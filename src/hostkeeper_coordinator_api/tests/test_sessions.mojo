@@ -76,8 +76,8 @@ def test_a_session_is_32_random_bytes_and_a_csrf_token_of_its_own() raises:
     assert_equal(first.view.csrf, first.csrf)
     assert_true(first.id != first.csrf)
     for i in range(43):
-        assert_true(String(_ALPHABET).find(String(first.id[byte=i : i + 1])) >= 0)
-        assert_true(String(_ALPHABET).find(String(first.csrf[byte=i : i + 1])) >= 0)
+        assert_true(String(_ALPHABET).find(String(first.id[byte=i : i + 1])).or_else(-1) >= 0)
+        assert_true(String(_ALPHABET).find(String(first.csrf[byte=i : i + 1])).or_else(-1) >= 0)
     var second = sessions.open("admin", False, _none(), START, random)
     assert_true(first.id != second.id)
     assert_true(first.csrf != second.csrf)

@@ -719,7 +719,7 @@ def test_a_wait_outside_its_bounds_or_for_an_unknown_service_is_refused_by_name(
     var cases = List[List[UInt8]]()
     cases.append(_waiting("kbf", "2.0", 0))
     cases.append(_waiting("kbf", "2.0", 1801))
-    cases.append(_waiting("kbf", "2.0", UInt32.MAX))
+    cases.append(_waiting("kbf", "2.0", UInt32.max))
     var tokens = List[String]()
     tokens.append(String("invalid_wait"))
     tokens.append(String("invalid_wait"))

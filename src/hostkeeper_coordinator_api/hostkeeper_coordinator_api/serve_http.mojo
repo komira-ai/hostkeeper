@@ -181,16 +181,18 @@ def read_request_buffered[S: ByteStream](mut stream: S, mut pending: List[UInt8]
         raise ReadRefused.bad_request()
     var path = target.copy()
     var query = String()
-    var question = target.find("?")
-    if question >= 0:
+    var found = target.find("?")
+    if found:
+        var question = found.value()
         path = text_of(target.as_bytes()[0:question])
         query = text_of(target.as_bytes()[question + 1 : target.byte_length()])
     var headers = List[Header]()
     var length = Optional[Int]()
     for i in range(1, len(lines)):
-        var colon = lines[i].find(":")
-        if colon <= 0:
+        var at = lines[i].find(":")
+        if not at or at.value() == 0:
             raise ReadRefused.bad_request()
+        var colon = at.value()
         var name = text_of(lines[i].as_bytes()[0:colon])
         if not _is_token(name):
             raise ReadRefused.bad_request()

@@ -104,7 +104,7 @@ def test_gateway_converts_between_json_and_messages() raises:
 # as a JSON number.
 def test_enums_presence_and_64_bit_numbers_are_written_as_proto3_json_writes_them() raises:
     """Proves: an enum is its name (`ACTOR_OPERATOR`), an `optional` field set to its default is kept (`"atUnix":"0"`, `"nodeId":""`), and the largest uint64 is the string `18446744073709551615`."""
-    var json = parse_json_value(_exclude_json(_entry(UInt64.MAX, Actor.ACTOR_OPERATOR, "exclude", Optional[String](""), Optional[UInt64](0))))
+    var json = parse_json_value(_exclude_json(_entry(UInt64.max, Actor.ACTOR_OPERATOR, "exclude", Optional[String](""), Optional[UInt64](0))))
     var entry = json.get("entry")
     assert_equal(entry.get("seq").as_string(), "18446744073709551615")
     assert_equal(entry.get("by").as_string(), "ACTOR_OPERATOR")

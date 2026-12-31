@@ -178,7 +178,9 @@ def method_at(index: Int) -> GatewayMethod:
     for line in table.split("\n"):
         if at == index:
             var entry = String(line)
-            var slash = entry.find("/")
+            # Every line of `_TABLE` is `Service/Method`, so the slash is there: the test
+            # `test_every_method_of_the_table_knows_its_index_its_path_and_its_names` reads every line.
+            var slash = entry.find("/").or_else(0)
             var service = String(entry[byte=0:slash])
             var name = String(entry[byte = slash + 1 : entry.byte_length()])
             return GatewayMethod(service, name, String(PACKAGE_PREFIX, entry), index)

@@ -69,12 +69,12 @@ def _read(name: String) raises -> String:
 
 def _word_after(line: String, keyword: String, stop: String) -> String:
     """The text of `line` between `keyword` and the first `stop` after it, or the empty string when `line` has no `keyword`."""
-    var at = line.find(keyword)
+    var at = line.find(keyword).or_else(-1)
     if at < 0:
         return String()
     var start = at + keyword.byte_length()
     var rest = String(line[byte = start : line.byte_length()])
-    var end = rest.find(stop)
+    var end = rest.find(stop).or_else(-1)
     if end < 0:
         return String()
     return String(String(rest[byte=0:end]).strip())
@@ -90,7 +90,7 @@ def _unary_paths_of(text: String) -> List[String]:
         if line.startswith("service "):
             service = _word_after(line, "service ", " ")
         elif line.startswith("rpc "):
-            if line.find("stream ") >= 0:
+            if line.find("stream ").or_else(-1) >= 0:
                 continue
             var name = _word_after(line, "rpc ", "(")
             out.append(String(PACKAGE, service, "/", name))

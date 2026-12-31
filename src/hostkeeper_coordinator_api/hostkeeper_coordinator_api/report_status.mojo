@@ -100,7 +100,7 @@ def shell_word(text: String) -> String:
     for c in text.codepoints():
         var n = Int(c)
         var letter = (n >= 48 and n <= 57) or (n >= 65 and n <= 90) or (n >= 97 and n <= 122)
-        if not (letter or String("._-/:@%+=,").find(String(c)) >= 0):
+        if not (letter or Bool(String("._-/:@%+=,").find(String(c)))):
             plain = False
             break
     if plain:

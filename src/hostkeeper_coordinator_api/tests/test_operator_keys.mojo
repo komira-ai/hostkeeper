@@ -268,7 +268,7 @@ def test_a_file_that_breaks_a_rule_is_refused_naming_the_flag_the_group_and_the_
         var why = _refusal(texts[i])
         assert_equal(why, said[i])
         for s in range(len(secrets)):
-            assert_equal(why.find(secrets[s]), -1)
+            assert_equal(why.find(secrets[s]).or_else(-1), -1)
 
 
 # Catches: a file of another format read as empty, and a refusal that quotes the file.
@@ -277,7 +277,7 @@ def test_text_that_is_not_toml_is_refused() raises:
     var first = _key(1, "ops laptop")
     var said = _refusal(String("host-groups.farm-linux = [", first, "\n"))
     assert_true(said.startswith(String(_FLAG, "not TOML: ")))
-    assert_equal(said.find(first), -1)
+    assert_equal(said.find(first).or_else(-1), -1)
 
 
 # Catches: a size bound off by one, a file refused for its mode, and a refusal that names the path.
@@ -296,7 +296,7 @@ def test_any_mode_is_read_and_the_size_is_bounded() raises:
     except why:
         said = String(why)
     assert_equal(said, String(_FLAG, "262145 bytes, more than the 262144 the file may hold"))
-    assert_equal(said.find(dir.dir), -1)
+    assert_equal(said.find(dir.dir).or_else(-1), -1)
     dir.finish()
 
 

@@ -18,7 +18,7 @@
 #   (`stopped: every connection has ended`) are not read: the logger has no capture here.
 # - `accept_until_stopped` takes a future of accepting and drops it at the stop; a Mojo accept loop is `while not graceful.is_stopped()` on its
 #   lane, and the listener's own stop is tested in test_listen_loopback. The test of the loop condition is written here.
-# - An `Open` is released by ending its life (`_ = guard^`), as a Rust guard is by `drop`.
+# - An `Open` is released by ending its life (`_ = hold^`), as a Rust guard is by `drop`.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -79,11 +79,11 @@ def test_the_stop_reaches_every_waiter_on_any_handle_even_a_late_one() raises:
 def test_a_stop_is_never_taken_back() raises:
     """Proves: a stop only moves from false to true: stopping again leaves it stopped, and ending the connections does not clear it."""
     var graceful = Graceful()
-    var guard = graceful.open()
+    var hold = graceful.open()
     graceful.stop()
     graceful.stop()
     assert_true(graceful.is_stopped())
-    _ = guard^
+    _ = hold^
     assert_true(graceful.is_stopped())
     assert_equal(graceful.count(), 0)
 

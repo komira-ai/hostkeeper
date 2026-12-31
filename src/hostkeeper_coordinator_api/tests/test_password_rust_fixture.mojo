@@ -32,7 +32,7 @@ def _rows() raises -> List[_Row]:
         var one = String(line)
         if one == "" or one.startswith("#"):
             continue
-        var tab = one.find("\t")
+        var tab = one.find("\t").or_else(-1)
         assert_true(tab >= 0, "a row is a password, a tab and a hash")
         rows.append(_Row(String(one[byte=:tab]), String(one[byte = tab + 1 :])))
     return rows^

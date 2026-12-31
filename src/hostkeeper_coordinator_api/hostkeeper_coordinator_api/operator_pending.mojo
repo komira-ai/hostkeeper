@@ -80,9 +80,10 @@ def is_pending(path: String) -> Bool:
     if not path.startswith(prefix):
         return False
     var rest = String(path[byte = prefix.byte_length() : path.byte_length()])
-    var slash = rest.find("/")
-    if slash < 0:
+    var found = rest.find("/")
+    if not found:
         return False
+    var slash = found.value()
     var service = String(rest[byte=0:slash])
     var method = String(rest[byte = slash + 1 : rest.byte_length()])
     var names = _methods_of(service)

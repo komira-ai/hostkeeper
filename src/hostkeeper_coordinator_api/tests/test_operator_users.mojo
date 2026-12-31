@@ -268,7 +268,7 @@ def test_a_temporary_password_is_drawn_without_favouring_a_character() raises:
     assert_equal(String(ALPHABET).byte_length(), 57)
     var look_alikes = String("01IOl")
     for i in range(look_alikes.byte_length()):
-        assert_equal(String(ALPHABET).find(String(look_alikes[byte=i : i + 1])), -1)
+        assert_equal(String(ALPHABET).find(String(look_alikes[byte=i : i + 1])).or_else(-1), -1)
     assert_equal(PASSWORD_CHARS, 24)
     var ascending = _Ascending()
     assert_equal(random_password(ascending).value(), "ABCDEFGHJKLMNPQRSTUVWXYZ")
@@ -291,7 +291,7 @@ def test_a_created_user_has_a_temporary_password_good_for_an_hour() raises:
     var made = decode_proto[CreateUserResponse](answer.body.copy())
     assert_equal(made.password.byte_length(), PASSWORD_CHARS)
     for i in range(made.password.byte_length()):
-        assert_true(String(ALPHABET).find(String(made.password[byte=i : i + 1])) >= 0)
+        assert_true(String(ALPHABET).find(String(made.password[byte=i : i + 1])).or_else(-1) >= 0)
     var info = made.user.value().copy()
     assert_equal(info.name, "carol")
     assert_true(info.enabled)
@@ -302,7 +302,7 @@ def test_a_created_user_has_a_temporary_password_good_for_an_hour() raises:
     assert_equal(info.password_valid_until_unix.value(), START + 10 + HOUR)
     var stored = rig.api.accounts.user("carol").value().copy()
     assert_true(stored.hash.startswith("$argon2id$"))
-    assert_equal(stored.hash.find(made.password), -1)
+    assert_equal(stored.hash.find(made.password).or_else(-1), -1)
     var said = _audit(rig)
     assert_equal(len(said), 1)
     assert_true(_is(said[0], "ops", "user_create", "carol"))

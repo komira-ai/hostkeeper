@@ -247,7 +247,7 @@ def test_the_status_shows_the_agent_a_heartbeat_names_and_the_legacy_one_otherwi
         assert_equal(hosts.element_at(0).get("agent").serialize(), '{"name":"kbf-updater"}')
         assert_equal(hosts.element_at(1).get("agent").serialize(), '{"name":"hostkeeper-updater","version":"0.3.1"}')
         assert_equal(_keys_of(hosts.element_at(0))[1], "agent")
-    assert_true(text.find('"node_id":"d2","agent":{"name":"hostkeeper-updater","version":"0.3.1"},"role":"daemon"') >= 0)
+    assert_true(text.find('"node_id":"d2","agent":{"name":"hostkeeper-updater","version":"0.3.1"},"role":"daemon"').or_else(-1) >= 0)
 
 
 # Catches: the counter's names not reaching the status, and the key written when nothing was dropped.

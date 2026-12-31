@@ -111,8 +111,8 @@ def _refusal_of_file(mut dir: Scratch, path: String) -> String:
 def test_the_tokens_file_names_each_token_and_holds_only_hashes() raises:
     """Proves: ALICE is `alice` and BOB is `bob`; the empty text, `alice`, ALICE with a byte more or less, ALICE upper-cased and the digest of ALICE are none; the file holds neither token."""
     var text = _two("alice", ALICE, "bob", BOB)
-    assert_equal(text.find(ALICE), -1)
-    assert_equal(text.find(BOB), -1)
+    assert_equal(text.find(ALICE).or_else(-1), -1)
+    assert_equal(text.find(BOB).or_else(-1), -1)
     var dir = Scratch()
     var tokens = OperatorTokens.from_file(_put(dir, text))
     assert_equal(_name_of(tokens, ALICE), "alice")
@@ -173,7 +173,7 @@ def test_a_tokens_file_is_read_under_the_rule_of_a_secret_file() raises:
     var missing = dir.path("absent.toml")
     var missing_why = _refusal_of_file(dir, missing)
     assert_true(missing_why.startswith(_FLAG))
-    assert_equal(missing_why.find(dir.dir), -1)
+    assert_equal(missing_why.find(dir.dir).or_else(-1), -1)
     var long = _put(dir, String("#") * 65537)
     assert_equal(_refusal_of_file(dir, long), String(_FLAG, "it is over 65536 bytes"))
     var edge = _put(dir, String("#") * 65536)
@@ -191,7 +191,7 @@ def test_a_tokens_file_is_read_under_the_rule_of_a_secret_file() raises:
     var link_why = _refusal_of_file(dir, link)
     assert_true(link_why.startswith(_FLAG))
     assert_true(link_why != "ok")
-    assert_equal(link_why.find(dir.dir), -1)
+    assert_equal(link_why.find(dir.dir).or_else(-1), -1)
     var read_only = _put(dir, _one("alice", ALICE), 0o400)
     assert_equal(_name_of(OperatorTokens.from_file(read_only), ALICE), "alice")
     fchmodat(at_cwd(), read_only, 0o600)

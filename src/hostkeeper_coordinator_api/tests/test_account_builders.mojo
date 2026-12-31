@@ -316,7 +316,7 @@ def test_a_record_without_an_owner_reads_as_owned_by_its_maker_and_is_written_wi
     assert_equal(held.token("robot").value().created_by, "erin")
     assert_equal(acting_owner(held, "devbox").value().name, "erin")
     assert_equal(acting_owner(held, "robot").value().name, "dana")
-    assert_true(write_text(held.to_json()).find('"devbox":{"sha256":"' + String("a") * 64 + '","owner":"erin"') >= 0)
+    assert_true(write_text(held.to_json()).find('"devbox":{"sha256":"' + String("a") * 64 + '","owner":"erin"').or_else(-1) >= 0)
 
 
 # Proves: a token acts as its owner only while the owner is an enabled user: as no one once the owner is disabled, as the owner again once enabled, a

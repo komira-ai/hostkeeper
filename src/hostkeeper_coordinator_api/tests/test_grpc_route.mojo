@@ -264,10 +264,11 @@ def test_the_private_listener_serves_no_agent_method() raises:
         assert_not_served(rig, path, Surface(Surface.CONTROL), host, operator_token())
 
 
-# Proves: the daemon's local service is served on neither surface, and neither is a service that does not exist or a path with no method.
+# Proves: the daemon's local service is served on neither surface, and neither is a service that does not exist or a path with no method
+# (one with no slash at all, and the operator API's service path with no method after it).
 # Catches: the local admin service reachable over the network.
 def test_the_daemons_local_service_is_served_on_neither_listener() raises:
-    """Proves: six paths, two surfaces, UNIMPLEMENTED with no message."""
+    """Proves: each path, on both surfaces, is UNIMPLEMENTED with no message."""
     var rig = kbf_rig()
     var host = updater("storage", "host-1")
     var paths = List[String]()
@@ -276,6 +277,7 @@ def test_the_daemons_local_service_is_served_on_neither_listener() raises:
     paths.append("/hostkeeper.local.v1.Admin/ClearRecord")
     paths.append("/no.such.v1.Service/Method")
     paths.append("/nomethod")
+    paths.append("/hostkeeper.operator.v1.Releases")
     paths.append("/")
     for path in paths:
         assert_not_served(rig, path, Surface(Surface.HEARTBEAT), host, operator_token())

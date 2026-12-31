@@ -173,7 +173,7 @@ struct LoginLimiter(Movable):
         if self._locked_row(self.rows[at], now):
             return Failure(Failure.COUNTED)
         if self.rows[at].failures >= self.max_failures:
-            var room = UInt64.MAX - now
+            var room = UInt64.max - now
             self.rows[at].locked_until = Optional[UInt64](now + (self.lockout_secs if self.lockout_secs < room else room))
             return Failure(Failure.LOCKED)
         if self.rows[at].failures == 1:

@@ -531,7 +531,7 @@ def test_the_first_load_must_work_but_may_be_expired() raises:
     _put(site.cert, good.cert_pem)
     remove(site.key)
     assert_equal(_start_error(site), TlsError.READ)
-    assert_true(_start_message(site).find("server.key") >= 0)
+    assert_true(_start_message(site).find("server.key").or_else(-1) >= 0)
 
 
 def _start_error(site: _Site) raises -> UInt8:
@@ -666,7 +666,7 @@ def test_a_fixed_source_serves_its_text_and_never_changes() raises:
     except e:
         assert_equal(e.kind, TlsError.PEM)
         named = e.text
-    assert_true(named.find("<certificate>") >= 0, named)
+    assert_true(named.find("<certificate>").or_else(-1) >= 0, named)
     _ = TlsSource.fixed("test", leaf.cert_pem, leaf.key_pem, Optional[String](pki.ca_pem()))
 
 

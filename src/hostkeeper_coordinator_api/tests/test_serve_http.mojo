@@ -164,8 +164,8 @@ def test_a_repeated_header_keeps_every_value() raises:
     var joined = String()
     for value in request.headers_named("cookie"):
         joined += String(value) + "|"
-    assert_true(joined.find("__Host-hk_session=abc") >= 0, joined)
-    assert_true(joined.find("other=1") >= 0, joined)
+    assert_true(joined.find("__Host-hk_session=abc").or_else(-1) >= 0, joined)
+    assert_true(joined.find("other=1").or_else(-1) >= 0, joined)
     assert_equal(request.header("x-empty").value(), "")
 
 
@@ -201,12 +201,13 @@ def test_a_head_over_its_cap_is_refused_431() raises:
 
 # Catches: a reader that guesses at a malformed request and hands a route a body of the wrong length.
 def test_a_malformed_request_is_refused_400() raises:
-    """Proves: what is no request is refused 400 `bad_request`: a request line with no version, a version that is not HTTP/1, a header line with no colon, a non-numeric `Content-Length`, two different `Content-Length` lines, a `transfer-encoding: chunked` body (the reader is `Content-Length` only), a body that ends before its length."""
+    """Proves: what is no request is refused 400 `bad_request`: a request line with no version, a version that is not HTTP/1, a header line with no colon or with nothing before it, a non-numeric `Content-Length`, two different `Content-Length` lines, a `transfer-encoding: chunked` body (the reader is `Content-Length` only), a body that ends before its length."""
     var bad = List[String]()
     bad.append("BROKEN\r\n\r\n")
     bad.append("GET /v1/status\r\n\r\n")
     bad.append("GET /v1/status HTTP/2.0\r\n\r\n")
     bad.append(_head("GET", "/v1/status", "no colon here\r\n"))
+    bad.append(_head("GET", "/v1/status", ": no name\r\n"))
     bad.append(_head("POST", "/v1/desired", "content-length: twelve\r\n"))
     bad.append(_head("POST", "/v1/desired", "content-length: 4\r\ncontent-length: 5\r\n") + "abcde")
     bad.append(_head("POST", "/v1/desired", "transfer-encoding: chunked\r\n") + "4\r\nabcd\r\n0\r\n\r\n")
@@ -232,8 +233,8 @@ def test_a_response_is_written_with_its_status_line_length_and_body() raises:
     """Proves: a response is written as a status line with its reason, its headers, a `content-length` of its body, a blank line and the body: the reasons of the statuses the routes answer, a body of text, a body of none."""
     var json = _text(write_response(ApiResponse.json(200, '{"a":1}')))
     assert_true(json.startswith("HTTP/1.1 200 OK\r\n"), json)
-    assert_true(json.find("content-type: application/json\r\n") >= 0, json)
-    assert_true(json.find("content-length: 7\r\n") >= 0, json)
+    assert_true(json.find("content-type: application/json\r\n").or_else(-1) >= 0, json)
+    assert_true(json.find("content-length: 7\r\n").or_else(-1) >= 0, json)
     assert_true(json.endswith("\r\n\r\n" + '{"a":1}'), json)
     var reasons = List[Tuple[Int, String]]()
     reasons.append((400, "Bad Request"))
@@ -252,7 +253,7 @@ def test_a_response_is_written_with_its_status_line_length_and_body() raises:
         assert_true(written.startswith("HTTP/1.1 " + String(entry[0]) + " " + entry[1] + "\r\n"), written)
     var empty = _text(write_response(ApiResponse(204)))
     assert_true(empty.startswith("HTTP/1.1 204 "), empty)
-    assert_true(empty.find("content-length: 0\r\n") >= 0, empty)
+    assert_true(empty.find("content-length: 0\r\n").or_else(-1) >= 0, empty)
     assert_true(empty.endswith("\r\n\r\n"), empty)
 
 
@@ -263,7 +264,7 @@ def test_a_response_that_names_its_own_length_keeps_it() raises:
     headers.append(Header("content-length", "39"))
     headers.append(Header("content-type", "text/html; charset=utf-8"))
     var head = _text(write_response(ApiResponse(200, headers^)))
-    assert_true(head.find("content-length: 39\r\n") >= 0, head)
+    assert_true(head.find("content-length: 39\r\n").or_else(-1) >= 0, head)
     assert_equal(head.count("content-length"), 1)
     assert_true(head.endswith("\r\n\r\n"), head)
     var own = List[Header]()
@@ -334,7 +335,7 @@ def test_two_requests_on_one_connection_are_each_answered_in_order() raises:
     var written = stream.written_text()
     assert_equal(_answers(written, 200), 1)
     assert_equal(_answers(written, 404), 1)
-    assert_true(written.find("HTTP/1.1 200 ") < written.find("HTTP/1.1 404 "), written)
+    assert_true(written.find("HTTP/1.1 200 ").or_else(-1) < written.find("HTTP/1.1 404 ").or_else(-1), written)
 
 
 # Catches: an address dropped on the way to the request, or invented for a transport with none (the Rust `a_request_carries_the_address_of_its_connection_when_it_has_one`).
@@ -388,7 +389,7 @@ def test_a_stream_that_ends_or_fails_between_requests_ends_the_loop_quietly() ra
     var recorder = Recorder()
     assert_equal(_serve(recorder, ends), 1)
     assert_equal(_answers(ends.written_text(), 200), 1)
-    assert_false(ends.written_text().find("HTTP/1.1 4") >= 0)
+    assert_false(ends.written_text().find("HTTP/1.1 4").or_else(-1) >= 0)
 
     var chunks = List[List[UInt8]]()
     chunks.append(_bytes(_head("GET", "/v1/status")))
