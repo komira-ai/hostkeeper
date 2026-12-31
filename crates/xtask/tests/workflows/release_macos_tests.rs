@@ -236,12 +236,12 @@ fn macos_device_runs_the_macs_privileged_targets_with_one_sudo() {
         &step,
         &format!("{step}      - name: More root\n        run: sudo true\n"),
     );
-    let doc = yaml::load(&second.replace(&step, "")).expect("release.yml parses");
-    let device = entry(&doc, "jobs")
+    let doubled = yaml::load(&second.replace(&step, "")).expect("release.yml parses");
+    let two_sudo = entry(&doubled, "jobs")
         .and_then(|jobs| entry(jobs, DEVICE_JOB))
         .expect("the device job");
     assert_eq!(
-        job_shape_problems(device, &targets, None),
+        job_shape_problems(two_sudo, &targets, None),
         [
             "sudo is named 2 times, not once".to_owned(),
             "2 run as root steps, not one".to_owned()
