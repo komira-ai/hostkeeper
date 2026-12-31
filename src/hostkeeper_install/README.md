@@ -59,8 +59,12 @@ It differs from the Rust in these ways:
 - The drift check's `Seen` is parallel lists, not a map.
 - The scripted Mac's faults are data kinds (`Fault`), not closures.
 - No crypto is written here: the signers' fingerprints are text compared as the Rust compares them.
-- The tests' `every_macos_pkg_failure_reads_as_the_repository_failure_of_its_token` is not ported: `outcome` has that mapping and
-  `test_outcome` holds it.
+- The tests' `every_macos_pkg_failure_reads_as_the_repository_failure_of_its_token` is `test_a_pkg_failure_is_this_installers_with_the_same_token_and_detail`
+  of `test_repo_outcome`: the conversion is `Failure.from_pkg` of `repository_outcome`.
+- Tests with no Rust counterpart hold the measured code to behaviour: `test_text_path` (`_text`, `_path`), `test_sys_errors` (`_sys`),
+  `test_macos_edges`, `test_repo_edges`, and, for the fakes that are measured library code, `test_fakes_edges`,
+  `test_env_edges` and `test_apt_verb_edges`. `test_macos_jobs` and `test_macos_host_errors` are the ports of the Rust `jobs.rs` and
+  `host_errors.rs`; the two stage cases that need a path that is not UTF-8 are not ported, since a Mojo `String` holds only UTF-8.
 - `mac_verify` has no `xattr` or `codesign` implementation: the Rust has none off the Mac either; only the trait and its types.
 
 ## Decisions of the port

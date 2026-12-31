@@ -4,11 +4,13 @@
 # =============================================================================
 #
 # The port of crates/hostkeeper-install/tests/macos_pkg/stage.rs (the tests of `stage`, under the same names; the tests of
-# `Order::of` and `announces` are in `test_macos_order.mojo`), and of the stage tests of `host_errors.rs`.
+# `Order::of` and `announces` are in `test_macos_order.mojo`); the stage test of `host_errors.rs`
+# that can run here is in `test_macos_host_errors.mojo`.
 #
-# Not ported: `every_macos_pkg_failure_reads_as_the_repository_failure_of_its_token`, which holds the conversion of a
-# `macos_pkg` failure to a `repository` failure; the Mojo `repository_outcome.Failure` is made by the daemon from the install
-# `Failure`'s token, not by a conversion of this package.
+# `every_macos_pkg_failure_reads_as_the_repository_failure_of_its_token` is `test_a_pkg_failure_is_this_installers_with_the_same_token_and_detail`
+# of `test_repo_outcome.mojo`: the Mojo `repository_outcome.Failure` is made by `Failure.from_pkg`, which that file tests.
+#
+# Not ported: nothing.
 # Deviations from the Rust: a case table is a loop over a list of names and the case of that number (`_case`).
 #
 # No fixture file is read.

@@ -7,7 +7,8 @@
 #
 # Not ported: the repair of each drift by the next update (`repaired`, which runs `activate` over a hand-made drift) beyond the
 # one case `test_activate_installs_over_a_file_no_receipt_lists_and_over_the_same_identifiers_hand_install` of
-# `test_macos_activate.mojo`, and the drift tests of `host_errors.rs`.
+# `test_macos_activate.mojo`. The drift test of `host_errors.rs` is in
+# `test_macos_host_errors.mojo`.
 #
 # No fixture file is read.
 # =============================================================================

@@ -72,6 +72,12 @@ komira `json`'s parse message). A clock, a launcher and every fake is a handle. 
 values only; no raw pointers. The package owns its external calls (`fsync`, `usleep`, `mkfifo`) in one module, `_sys`;
 everything else is komira's `libc`.
 
+The tests run on Linux and on a Mac (the darwin build of this package). Where a Mac differs, the test says so and keeps its
+assertion: an operating-system error number is the platform's own (`unlink` of a directory is EISDIR on Linux and EPERM on a
+Mac; a directory that is not empty is 39 and 66); no two names of a directory differ only in case (APFS keeps them as one);
+a test that needs a set-user-id, set-group-id or sticky bit on a file (`fakes.keeps_mode_bits`) or a directory whose name is
+not UTF-8 says why it does not run where the file system drops the bit or refuses the name, and runs everywhere else.
+
 ## Examples
 
 A stamp measures the time since it was taken, under the same boot, and nothing once the host has booted again (the clock

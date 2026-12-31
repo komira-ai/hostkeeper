@@ -107,6 +107,7 @@ mojo_library(
         "tests/test_manager.mojo",
         "tests/test_plist.mojo",
         "tests/test_procid.mojo",
+        "tests/test_stdin_process.mojo",
         "tests/test_unit_control.mojo",
     ],
     visibility = ["PUBLIC"],

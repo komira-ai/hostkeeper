@@ -18,6 +18,9 @@ built and tested beside it, and the switch is a later step. Every module is impo
 - `launcher`: `LaunchdLauncher`, the step launcher: each step a transient launchd job, read every `POLL_MS` until it ends, booted
   out at its bound. Time is the `Pace` port, so a test moves it by sleeping on a fake.
 - `postinstall`: the script of the installer pkg.
+- `stdin_process`: `StdinRun`, the runner of a program whose standard input is a pipe (a password goes there, never in an argument),
+  its real runner `StdinProcess`, `run_ok` (an exit other than 0 is an error naming the step and the code alone) and the scripted
+  `FakeStdinRun`.
 - `testing`: what the tests stand on: `FakeLaunchctl`, `FakeLaunchd` (a stateful launchd), `FakePace`, `KeptLog`, `FakePidInfo` and
   `FakeFileIdentity`.
 - `device_check`: the checks of the device program `launchd_device`, which release.yml's job `macos-device` runs as root on a Mac.
@@ -37,8 +40,12 @@ Where a module's header says more, it is there. The decisions that recur:
 - `FakeLaunchd` stands where the Rust tests' `SimLaunchd` did; its jobs end after a number of prints, with an `Ending`.
 - Errors are structs with a `kind` and the fields of every case.
 
-Not ported: `platform` (it is `hostkeeper_config.platform`) and `stdin_process` (`StdinRun`, `StdinProcess`, `run_ok`: only the
-macOS maintenance and update-account code of the daemon calls it, and that code is not ported yet).
+- `StdinProcess` (the runner of a program with input, in `stdin_process`) gives its child the same one variable `PATH`, writes the
+  input from the caller's own thread where the Rust writes it from a thread of its own (a child that neither reads a long input nor
+  ends holds the write; the inputs are passwords), and kills a process group at the deadline. `FakeStdinRun` and `StdinCall` are in
+  `stdin_process`, not in `testing`.
+
+Not ported: `platform` (it is `hostkeeper_config.platform`).
 
 ## Examples
 

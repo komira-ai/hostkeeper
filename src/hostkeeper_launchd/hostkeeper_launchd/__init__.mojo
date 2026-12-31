@@ -9,6 +9,7 @@
 - `unit_control`: `LaunchdUnitControl`, the linking side's `UnitControl` over `launchctl`.
 - `launcher`: `LaunchdLauncher`, the `StepLauncher` that runs each step as a transient launchd job.
 - `postinstall`: the installer package's postinstall script.
+- `stdin_process`: `StdinRun`, `StdinProcess` (a program with input on its standard input), `run_ok` and `FakeStdinRun`.
 - `testing`: the fakes (`FakeLaunchctl`, `FakeLaunchd`, `FakePace`, `KeptLog`, `FakePidInfo`, `FakeFileIdentity`).
 - `device_check`: the checks of the device program `launchd_device`.
 """

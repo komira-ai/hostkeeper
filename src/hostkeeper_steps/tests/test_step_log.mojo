@@ -13,10 +13,10 @@ from std.memory import ArcPointer
 from std.sys import argv, exit
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from runtime_paths import executable_path
 from supervisor import ChildSpec, run_with_timeout
 from sync import SpinMutex
 
-from hostkeeper_steps._sys import readlink
 
 from hostkeeper_steps.capture import Ring
 from hostkeeper_steps.step_log import Captured, NoLog, StepLog
@@ -152,7 +152,7 @@ def _no_log_child():
 # hands `NoLog` three captures through a caller and directly, writes nothing to its standard output or standard error and
 # exits 0. Catches a no-log port that prints, or fails on, what it is given.
 def test_no_log_logs_nothing() raises:
-    var spec = ChildSpec(readlink("/proc/self/exe"))
+    var spec = ChildSpec(executable_path())
     spec.with_arg(_NO_LOG_CHILD)
     var done = run_with_timeout(spec^, 60_000, 4096)
     assert_false(done.timed_out)

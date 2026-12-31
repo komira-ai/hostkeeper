@@ -3,8 +3,8 @@
 # rollback, a resume, a repair of drift, and the failures.
 # =============================================================================
 #
-# The port of crates/hostkeeper-install/tests/macos_pkg/activate.rs (under the same names) and of the activate tests of
-# `host_errors.rs`.
+# The port of crates/hostkeeper-install/tests/macos_pkg/activate.rs (under the same names); the activate tests of
+# `host_errors.rs` are in `test_macos_host_errors.mojo`.
 #
 # Deviations from the Rust: a table of cases is a loop over a list of names and the case of that number; the fake Mac's `edit`
 # of a package is `add` of the package changed.

@@ -12,6 +12,7 @@
 from libc.owned_fd import OwnedFd
 from libc.path_calls import FileKind
 from runtime_paths import test_tmpdir
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import (
@@ -46,6 +47,15 @@ from hostkeeper_steps._sys import (
     write_private,
 )
 
+
+
+def _os(linux: Int, macos: Int) -> Int:
+    """The operating-system error number on this platform: `linux` there, `macos` on a Mac (removing a directory with `unlink`
+    is EISDIR on Linux and EPERM on a Mac; a directory that is not empty is ENOTEMPTY, 39 and 66)."""
+    comptime if CompilationTarget.is_macos():
+        return macos
+    else:
+        return linux
 
 def _scratch(name: String) raises -> String:
     """A new empty directory of the test, `name` below the test run's scratch directory."""
@@ -374,7 +384,7 @@ def test_unlink_removes_the_name_and_unlink_if_there_forgives_a_missing_one() ra
         failed = True
         directory = e.copy()
     assert_true(failed)
-    assert_equal(directory, IoError.os(21))
+    assert_equal(directory, IoError.os(_os(21, 1)))
 
 
 # Proves mkdir makes a directory whose parent is there and refuses one that
@@ -467,11 +477,11 @@ def test_chmod_sets_exactly_the_mode() raises:
 # file. Catches an order that is the directory's own.
 def test_list_names_are_in_byte_order() raises:
     var dir = _scratch("list")
-    for name in ["b", "a", "B", "ab", "a.tmp", ".hidden"]:
+    for name in ["c", "a", "B", "ab", "a.tmp", ".hidden"]:
         _put(join(dir, name), "x")
     symlink("a", join(dir, "current"))
     var names = list_names(dir)
-    var want: List[String] = [".hidden", "B", "a", "a.tmp", "ab", "b", "current"]
+    var want: List[String] = [".hidden", "B", "a", "a.tmp", "ab", "c", "current"]
     assert_equal(len(names), len(want))
     for i in range(len(want)):
         assert_equal(names[i], want[i])
@@ -487,7 +497,7 @@ def test_list_names_are_in_byte_order() raises:
     var file = IoError.other("not taken")
     failed = False
     try:
-        _ = list_names(join(dir, "b"))
+        _ = list_names(join(dir, "c"))
     except e:
         failed = True
         file = e.copy()
@@ -632,7 +642,7 @@ def test_a_write_that_fails_names_the_file() raises:
 
 
 # Proves removing a directory that is not there is NotFound (os error 2) and one that holds something is ENOTEMPTY (os error
-# 39), and the directory is kept. Catches a directory removal that reports success or empties what it was not asked to.
+# 39, 66 on a Mac), and the directory is kept. Catches a directory removal that reports success or empties what it was not asked to.
 def test_rmdir_refuses_a_missing_or_a_full_directory() raises:
     var dir = _scratch("rmdir")
     var absent = IoError.other("not taken")
@@ -654,7 +664,7 @@ def test_rmdir_refuses_a_missing_or_a_full_directory() raises:
         failed = True
         full = e.copy()
     assert_true(failed)
-    assert_equal(full, IoError.os(39))
+    assert_equal(full, IoError.os(_os(39, 66)))
     assert_equal(_got(join(dir, "full/file")), "x")
     mkdir(join(dir, "empty"))
     _rmdir(join(dir, "empty"))

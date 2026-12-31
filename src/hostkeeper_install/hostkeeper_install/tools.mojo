@@ -8,7 +8,7 @@
 # Deviations from the Rust: there is no `hostkeeper-launchd` in Mojo, so `ToolOutput` and `ToolError` (the Rust aliases of its
 # `LaunchctlOutput` and `LaunchctlError`) are structs here, with `OUTPUT_MAX` of `launchctl.rs`; `ToolError` is one struct with
 # a kind and the Rust `Display` text. The deadline is whole seconds (`deadline_secs`). `Tools` is a trait the installers' steps
-# are generic over; the macOS `HostTools` is step H29.
+# are generic over; the macOS `HostTools` is in `host_tools.mojo`.
 # =============================================================================
 
 from hostkeeper_install._text import trim, utf8_lossy

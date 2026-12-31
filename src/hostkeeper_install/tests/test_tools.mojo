@@ -12,7 +12,7 @@
 # New in the Mojo port: the text of each `ToolError` (the two words of `launchctl.rs`), the
 # output `ToolOutput.success`, a last line of standard output that is not UTF-8 (read lossy),
 # and the `Tools` port with a script of its own, so that a caller of it has a type to stand
-# on. The macOS `HostTools` is step H29.
+# on. The macOS `HostTools` is in `host_tools.mojo`, tested in `test_macos_host_tools.mojo`.
 #
 # No fixture file is read.
 # =============================================================================

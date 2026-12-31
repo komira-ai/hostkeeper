@@ -11,6 +11,7 @@
 # =============================================================================
 
 from runtime_paths import test_tmpdir
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_hook import Step, VerdictKind
@@ -65,6 +66,10 @@ def test_an_order_with_unusable_names_is_refused() raises:
 # such a path. Catches a release path that is not UTF-8 reaching the params file and the artifact argument, which must be the same
 # string.
 def test_an_order_with_a_release_path_that_is_not_utf8_is_refused() raises:
+    comptime if CompilationTarget.is_macos():
+        # A Mac's file system (APFS) refuses a name that is not UTF-8, so no such directory can be made there.
+        print("skipped: a Mac cannot make a directory whose name is not UTF-8")
+        return
     var rig = _rig("bad_path")
     if rig.place_is_open():
         return
