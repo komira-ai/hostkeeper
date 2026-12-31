@@ -123,7 +123,7 @@ def test_the_retry_doubles_from_five_minutes_and_stays_at_the_hour() raises:
     assert_equal(retry_secs(5), LOOK_SECS)
     assert_equal(retry_secs(6), LOOK_SECS)
     assert_equal(retry_secs(64), LOOK_SECS)
-    assert_equal(retry_secs(UInt32.MAX), LOOK_SECS)
+    assert_equal(retry_secs(UInt32.max), LOOK_SECS)
 
 
 def main() raises:

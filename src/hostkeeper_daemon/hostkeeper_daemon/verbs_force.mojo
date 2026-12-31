@@ -109,15 +109,15 @@ def run[P: DaemonPorts](ctx: Ctx[P], order: Forced) -> Reply:
     # The same force under way is a resend that runs nothing; another force is `busy`. A hooked order, or a step that could not
     # be stopped (a force's boot step among them), is stopped below, or its lock taken over. The record is read once the lock is
     # had, so that a resend arriving just as the force ends reads its verdict.
-    var guard = Optional[ServiceGuard]()
+    var hold = Optional[ServiceGuard]()
     try:
-        guard = Optional[ServiceGuard](ctx.locks.take(service, package.copy()))
+        hold = Optional[ServiceGuard](ctx.locks.take(service, package.copy()))
     except held:
         if held.is_force() and not held.stuck:
             return while_held(service, held, Holder.of_package(package))
     var last: Optional[Record]
     try:
-        last = _judged(ctx, order, guard)
+        last = _judged(ctx, order, hold)
     except reply:
         return reply^
     # The try rules let through a force record with no verdict only for this very order.
@@ -126,18 +126,18 @@ def run[P: DaemonPorts](ctx: Ctx[P], order: Forced) -> Reply:
         var force = rec.force.value().copy()
         var taken: ServiceGuard
         try:
-            taken = locked(ctx, service, package, guard^)
+            taken = locked(ctx, service, package, hold^)
         except reply:
             return reply^
         return resume_with(ctx, taken^, service, rec^, force^, package, order.package.entry)
-    return fresh(ctx, order, held_halt, package, guard^)
+    return fresh(ctx, order, held_halt, package, hold^)
 
 
 def _judged[
     P: DaemonPorts
-](ctx: Ctx[P], order: Forced, guard: Optional[ServiceGuard]) raises Reply -> Optional[Record]:
+](ctx: Ctx[P], order: Forced, hold: Optional[ServiceGuard]) raises Reply -> Optional[Record]:
     """The checks of a force that are made with the lock held, when it was had: the service's step record and the try rules
-    over it, the order's entry, and the entry's checks. Returns the record. `guard` is borrowed, so that it is held until the
+    over it, the order's entry, and the entry's checks. Returns the record. `hold` is borrowed, so that it is held until the
     checks are over."""
     ref service = order.package.service
     var last = last_record(ctx, service)
@@ -211,7 +211,7 @@ def fresh[
     order: Forced,
     held_halt: UInt64,
     package: Package,
-    var guard: Optional[ServiceGuard],
+    var hold: Optional[ServiceGuard],
 ) -> Reply:
     """A force with no record of its own yet: steps 1 to 3, the halt, steps 4 to 6, then the switch."""
     ref service = order.package.service
@@ -219,7 +219,7 @@ def fresh[
         var target = obtain(ctx, service, order.package.version, order.package.digest, order.package.entry)
         if order.halt_generation > held_halt:
             lift_halt(ctx, service)
-        var held = locked(ctx, service, package, guard^)
+        var held = locked(ctx, service, package, hold^)
         var journaled = begin(ctx, Journal.of(order), target)
         return run_switch(ctx, held^, journaled.rec.copy(), journaled.force.copy(), target)
     except reply:
@@ -230,7 +230,7 @@ def resume_with[
     P: DaemonPorts
 ](
     ctx: Ctx[P],
-    var guard: ServiceGuard,
+    var hold: ServiceGuard,
     service: ServiceName,
     var rec: Record,
     var force: ForceRecord,
@@ -242,7 +242,7 @@ def resume_with[
     directory is gone or no longer whole."""
     try:
         var target = obtain(ctx, service, package.version, package.digest, entry)
-        return run_switch(ctx, guard^, rec^, force^, target)
+        return run_switch(ctx, hold^, rec^, force^, target)
     except reply:
         return reply^
 

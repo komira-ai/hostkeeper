@@ -203,7 +203,7 @@ def test_failed_kernel_upgrade_is_reported() raises:
 
 
 def test_at_host_builds_both_ports() raises:
-    assert_equal(dnf_at_host(UInt64.MAX).name(), "dnf")
+    assert_equal(dnf_at_host(UInt64.max).name(), "dnf")
     assert_equal(dnf_at_host(300).name(), "dnf")
 
 

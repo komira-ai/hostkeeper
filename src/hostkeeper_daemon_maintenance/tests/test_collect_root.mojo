@@ -40,7 +40,7 @@ def _dir(name: String) raises -> String:
 
 def _put(dir: String, path: String, text: String) raises:
     """The file `path` (relative to `dir`) with `text`, its directory made."""
-    var at = path.rfind("/")
+    var at = path.rfind("/").or_else(-1)
     var parent = join(dir, String(path[byte = 0:at]))
     mkdir_p(parent)
     write_atomic(parent, String(path[byte = at + 1 :]), text.as_bytes())

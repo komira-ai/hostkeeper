@@ -436,14 +436,14 @@ def test_a_stage_is_claimed_by_a_compare_and_set_on_the_plans_row(server: TestSe
     )
     var too_big = False
     try:
-        _ = claim(store.core(), seat, _claim(Optional[String](), Optional[UInt64](1), UInt64.MAX))
+        _ = claim(store.core(), seat, _claim(Optional[String](), Optional[UInt64](1), UInt64.max))
     except e:
         too_big = True
         assert_true("is above the largest counter the database keeps" in String(e))
     assert_true(too_big)
     var too_far = False
     try:
-        _ = claim(store.core(), seat, _claim(Optional[String](), Optional[UInt64](UInt64.MAX), 1))
+        _ = claim(store.core(), seat, _claim(Optional[String](), Optional[UInt64](UInt64.max), 1))
     except e:
         too_far = True
     assert_true(too_far)
@@ -534,7 +534,7 @@ def test_an_edit_joined_to_a_decision_that_ended_or_asked_too_much_is_refused(se
         assert_true("the change writes the part ops its edit does not hold" in String(e))
     assert_true(outside)
     var past = AuditEntry.new("alice", "x")
-    past.seq = UInt64(Int64.MAX)
+    past.seq = UInt64(Int64.max)
     var too_far = Commit()
     too_far.audit.append(AuditLine.of(past^, AT))
     var beyond = False

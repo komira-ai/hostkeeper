@@ -135,16 +135,18 @@ def _octal4(mode: Int) -> String:
     if rest == 0:
         digits = String("0")
     while rest > 0:
-        digits = String(rest % 8) + digits
+        var shifted = String(rest % 8) + digits
+        digits = shifted^
         rest = rest // 8
     while digits.byte_length() < 4:
-        digits = String("0") + digits
+        var padded = String("0") + digits
+        digits = padded^
     return digits^
 
 
 def _file_name(path: String) -> String:
     """The last component of `path` (`Path::file_name`)."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut < 0:
         return path.copy()
     return String(path[byte = cut + 1 :])

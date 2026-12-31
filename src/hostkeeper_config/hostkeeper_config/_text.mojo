@@ -59,7 +59,8 @@ def hex_lower(value: Int) -> String:
     var rest = value
     while rest > 0:
         var digit = rest % 16
-        out = String(digits[byte=digit : digit + 1]) + out
+        var prefixed = String(digits[byte=digit : digit + 1]) + out
+        out = prefixed^
         rest = rest // 16
     return out^
 
@@ -117,7 +118,7 @@ def parse_u64(digits: String) -> Optional[UInt64]:
         if not is_digit(byte):
             return Optional[UInt64]()
         var digit = UInt64(byte - 48)
-        if value > (UInt64.MAX - digit) // 10:
+        if value > (UInt64.max - digit) // 10:
             return Optional[UInt64]()
         value = value * 10 + digit
     return Optional[UInt64](value)

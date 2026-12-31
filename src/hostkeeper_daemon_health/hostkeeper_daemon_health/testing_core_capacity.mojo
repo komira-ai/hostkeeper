@@ -35,8 +35,8 @@ def plant(root: String, text: String) raises:
         var row = rows[i].copy()
         if row.byte_length() == 0 or row.startswith("#"):
             continue
-        var first = row.find(" ")
-        var second = row.find(" ", first + 1)
+        var first = row.find(" ").or_else(-1)
+        var second = row.find(" ", first + 1).or_else(-1)
         var kind = String(row[byte=:first])
         var path = String(row[byte = first + 1 :]) if second < 0 else String(row[byte = first + 1 : second])
         var rest = String() if second < 0 else String(row[byte = second + 1 :])

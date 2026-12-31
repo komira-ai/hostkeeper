@@ -102,7 +102,7 @@ def exists(path: String) raises -> Bool:
 
 def put_file(path: String, text: String) raises:
     """The file `path` holding `text`, its directories made."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut > 0:
         mkdir_p(String(path[byte=0:cut]))
     var bytes = bytes_of(text)

@@ -116,7 +116,7 @@ def test_the_sections_join_in_order_with_the_due_items_ordered_and_capped() rais
     )
     for n in range(9):
         rest.append(_linux("pkg-" + String(n)))
-    var third = Section(new_host(), List[InstalledXcode](), None, rest^, UInt32.MAX)
+    var third = Section(new_host(), List[InstalledXcode](), None, rest^, UInt32.max)
     var r = simple(
         ScriptedSet.of3(
             ScriptedCollector.answering("first", first^, calls),
@@ -162,7 +162,7 @@ def test_the_sections_join_in_order_with_the_due_items_ordered_and_capped() rais
     expected.due = due^
     expected.due_left_out = 3
     expected.looked_unix = START
-    expected.unparsed_lines = UInt32.MAX
+    expected.unparsed_lines = UInt32.max
     expect_report(r.sink.report(), expected)
     assert_equal(r.log.lines(), _one("maintenance: looked: 15 due, 4294967295 unparsed lines"))
 

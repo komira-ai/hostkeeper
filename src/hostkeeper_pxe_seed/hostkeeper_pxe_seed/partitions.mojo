@@ -172,7 +172,7 @@ def _size_bytes(text: String) -> Optional[UInt64]:
         return Optional[UInt64]()
     var value = count.value()
     # `checked_mul`: the product must fit in 64 bits.
-    if value > UInt64.MAX // unit:
+    if value > UInt64.max // unit:
         return Optional[UInt64]()
     return Optional[UInt64](value * unit)
 

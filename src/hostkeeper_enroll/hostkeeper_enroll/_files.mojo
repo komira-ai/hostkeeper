@@ -137,7 +137,7 @@ def is_file(path: String) -> Bool:
 
 def parent_of(path: String) -> String:
     """The directory part of `path`: `/` for a name at the root, `.` for a bare name."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut < 0:
         return String(".")
     if cut == 0:
@@ -159,7 +159,7 @@ def parse_u64(text: String) -> Optional[UInt64]:
         if c < UInt8(ord("0")) or c > UInt8(ord("9")):
             return Optional[UInt64]()
         var d = UInt64(c - UInt8(ord("0")))
-        if value > (UInt64.MAX - d) // 10:
+        if value > (UInt64.max - d) // 10:
             return Optional[UInt64]()
         value = value * 10 + d
     return Optional[UInt64](value)

@@ -213,11 +213,11 @@ def bucket_from_value(value: JsonValue) raises JsonShape -> Bucket:
     """The bucket `value` holds, read as `#[serde(default)]` reads a `Bucket`."""
     _object_of(value, "struct Bucket")
     var bucket = Bucket()
-    bucket.hour = _u64_or(value, "hour", "u64", UInt64.MAX)
-    bucket.erased = UInt32(_u64_or(value, "erased", "u32", UInt64(UInt32.MAX)))
-    bucket.first_id = UInt16(_u64_or(value, "first_id", "u16", UInt64(UInt16.MAX)))
-    bucket.count = _u64_or(value, "count", "u64", UInt64.MAX)
-    bucket.time_unix = _u64_or(value, "time_unix", "u64", UInt64.MAX)
+    bucket.hour = _u64_or(value, "hour", "u64", UInt64.max)
+    bucket.erased = UInt32(_u64_or(value, "erased", "u32", UInt64(UInt32.max)))
+    bucket.first_id = UInt16(_u64_or(value, "first_id", "u16", UInt64(UInt16.max)))
+    bucket.count = _u64_or(value, "count", "u64", UInt64.max)
+    bucket.time_unix = _u64_or(value, "time_unix", "u64", UInt64.max)
     var component = _member(value, "component")
     if component:
         var number = component.value().copy()
@@ -392,12 +392,12 @@ struct SelMark(Copyable, Equatable, Movable):
             if sel_read.value().kind != JSON_BOOL:
                 raise JsonShape.invalid_type(sel_read.value(), "a boolean")
             mark.sel_read = sel_read.value().bool_val
-        mark.entries = UInt16(_u64_or(value, "entries", "u16", UInt64(UInt16.MAX)))
-        mark.added = UInt32(_u64_or(value, "added", "u32", UInt64(UInt32.MAX)))
-        mark.erased = UInt32(_u64_or(value, "erased", "u32", UInt64(UInt32.MAX)))
+        mark.entries = UInt16(_u64_or(value, "entries", "u16", UInt64(UInt16.max)))
+        mark.added = UInt32(_u64_or(value, "added", "u32", UInt64(UInt32.max)))
+        mark.erased = UInt32(_u64_or(value, "erased", "u32", UInt64(UInt32.max)))
         var last_id = _member(value, "last_id")
         if last_id and last_id.value().kind != JSON_NULL:
-            mark.last_id = Optional[UInt16](UInt16(_unsigned(last_id.value(), "u16", UInt64(UInt16.MAX))))
+            mark.last_id = Optional[UInt16](UInt16(_unsigned(last_id.value(), "u16", UInt64(UInt16.max))))
         var open = _member(value, "open")
         if open:
             var map = open.value().copy()

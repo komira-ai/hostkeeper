@@ -290,7 +290,7 @@ def _digits(value: JsonValue) -> Bool:
 
 
 def read_u64(value: JsonValue) raises JsonError -> UInt64:
-    """`value` as a `u64`: a JSON number of digits alone, at most `UInt64.MAX`. serde reads a negative integer as an
+    """`value` as a `u64`: a JSON number of digits alone, at most `UInt64.max`. serde reads a negative integer as an
     `i64` (an invalid value of a `u64`) and a fraction, an exponent or a number past `u64` as a float (an invalid
     type)."""
     if value.is_number() and value.is_integral_number() and value.text.byte_length() > 0 and value.text.as_bytes()[0] == 45:
@@ -304,7 +304,7 @@ def read_u64(value: JsonValue) raises JsonError -> UInt64:
 
 
 def read_u32(value: JsonValue) raises JsonError -> UInt32:
-    """`value` as a `u32`: a `u64` (`read_u64`) of at most `UInt32.MAX`; the refusals say `u32`."""
+    """`value` as a `u32`: a `u64` (`read_u64`) of at most `UInt32.max`; the refusals say `u32`."""
     var wide: UInt64
     try:
         wide = read_u64(value)

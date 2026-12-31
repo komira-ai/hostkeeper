@@ -28,7 +28,7 @@ def make_dirs(path: String) raises IoError:
     exists as a directory is done, and one that exists as anything else is `AlreadyExists`."""
     if _is_dir(path):
         return
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut > 0:
         make_dirs(String(path[byte=:cut]))
     var made: MkdirAnswer

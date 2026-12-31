@@ -95,20 +95,20 @@ def _failed(class_: Class, reason: String) -> Reply:
 def run[P: DaemonPorts](ctx: Ctx[P], verb: HookedVerb, var order: Hooked) -> Reply:
     """An `update`, an `install` or a `force_rollback` (`verb`) of the service `hostkeeper`, under its lock: a lock held by
     another order answers as `verbs_update.while_held` does; a reply that says `UNSTOPPED` keeps the lock for good."""
-    var guard: ServiceGuard
+    var hold: ServiceGuard
     try:
-        guard = take_package(ctx, verb, order)
+        hold = take_package(ctx, verb, order)
     except held:
         return held^
     var reply: Reply
     try:
-        reply = _steps(ctx, verb, order, guard)
+        reply = _steps(ctx, verb, order, hold)
     except refused:
         reply = refused^
-    return settle_guard(guard^, reply^)
+    return settle_guard(hold^, reply^)
 
 
-def _steps[P: DaemonPorts](ctx: Ctx[P], verb: HookedVerb, order: Hooked, guard: ServiceGuard) raises Reply -> Reply:
+def _steps[P: DaemonPorts](ctx: Ctx[P], verb: HookedVerb, order: Hooked, hold: ServiceGuard) raises Reply -> Reply:
     """The steps of a self-update, in the order of the module's list; an `Err` of the Rust is the raised reply."""
     var service = order.service.copy()
     var version = order.version.as_str()
@@ -129,7 +129,7 @@ def _steps[P: DaemonPorts](ctx: Ctx[P], verb: HookedVerb, order: Hooked, guard: 
     if last and last.value().progress.awaiting_restart:
         return _waiting_for(last.value().progress.awaiting_restart.value(), version)
     if last and last.value().progress.activate:
-        return _activate_waiting(ctx, guard, service, last.value().progress.activate.value(), version)
+        return _activate_waiting(ctx, hold, service, last.value().progress.activate.value(), version)
     var replied = answer(verb, order, last)
     if replied:
         return replied.take()
@@ -141,7 +141,7 @@ def _steps[P: DaemonPorts](ctx: Ctx[P], verb: HookedVerb, order: Hooked, guard: 
     except e:
         raise Reply.refused(Refusal.STORE_FAILED, String(e))
     var runner = ctx.runner(service)
-    var step = guard.step(ctx.step_lock)
+    var step = hold.step(ctx.step_lock)
     _others_idle(ctx, service)
     var binary = release_binary(prepared.entry)
     try:
@@ -207,7 +207,7 @@ def _note_waiting(stores: StoreSeam):
     if stores.kind != StoreSeam.PARKING or not stores.log:
         return
     try:
-        if read_text(stores.record_path).find("awaiting_restart") >= 0:
+        if read_text(stores.record_path).find("awaiting_restart").or_else(-1) >= 0:
             stores.log.value().add("awaiting")
     except:
         pass
@@ -232,7 +232,7 @@ def _below_installer[P: DaemonPorts](ctx: Ctx[P], version: String) raises Reply 
 def _activate_waiting[
     P: DaemonPorts
 ](
-    ctx: Ctx[P], guard: ServiceGuard, service: ServiceName, pending: PendingActivate, version: String
+    ctx: Ctx[P], hold: ServiceGuard, service: ServiceName, pending: PendingActivate, version: String
 ) raises Reply -> Reply:
     """The answer while the `activate` of hostkeeper's own package at `pending.version` waits: an order for that version tries it
     again now, under the step lock, and is answered with how it went; any other is `busy`."""
@@ -241,7 +241,7 @@ def _activate_waiting[
             Refusal.BUSY,
             String(SELF_SERVICE) + " waits for the activate of its package " + pending.version,
         )
-    var step = guard.step(ctx.step_lock)
+    var step = hold.step(ctx.step_lock)
     var out = _activated(ctx, service)
     step^.release()
     return out^

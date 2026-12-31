@@ -113,7 +113,7 @@ def apply(
             if contains(recorded, link) and _points_at(path, target):
                 insert_sorted(owned, link)
         else:
-            var cut = path.rfind("/")
+            var cut = path.rfind("/").or_else(-1)
             if cut > 0:
                 mkdir_p(String(path[byte=:cut]), 0o755)
             symlink(target, path)

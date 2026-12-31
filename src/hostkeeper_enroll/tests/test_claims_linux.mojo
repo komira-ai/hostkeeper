@@ -265,8 +265,8 @@ def test_a_source_keeps_the_files_and_the_reader_it_was_given() raises:
     assert_true(with_first.has_ipmi())
     var elsewhere = LinuxClaims[FakeBmc].new(String("/a"), String("/b"), String("/c"), String("/d"))
     assert_false(elsewhere == host)
-    assert_true(String(host).find("ipmi: false") >= 0)
-    assert_true(String(with_first).find("ipmi: true") >= 0)
+    assert_true(String(host).find("ipmi: false").or_else(-1) >= 0)
+    assert_true(String(with_first).find("ipmi: true").or_else(-1) >= 0)
 
 
 # Proves Linux claims are trimmed, sorted, without duplicates and without loopback, an interface without an address file
@@ -316,7 +316,7 @@ def test_the_host_claims_are_read_from_the_host_files() raises:
     paths.append("/sys/class/dmi/id/product_uuid")
     paths.append("/sys/class/net")
     for i in range(len(paths)):
-        assert_true(host.find(String('"') + paths[i] + '"') >= 0)
+        assert_true(host.find(String('"') + paths[i] + '"').or_else(-1) >= 0)
     assert_true(LinuxClaims[NoIpmi].host() == LinuxClaims[NoIpmi].host())
 
 

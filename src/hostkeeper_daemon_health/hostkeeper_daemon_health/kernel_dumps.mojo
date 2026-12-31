@@ -81,9 +81,11 @@ def tail(path: String) raises IoError -> String:
             break
         kept.extend(Span(chunk))
         if len(kept) > 2 * PSTORE_FILE_MAX:
-            kept = List[UInt8](Span(kept)[len(kept) - PSTORE_FILE_MAX : len(kept)])
+            var tail = List[UInt8](Span(kept)[len(kept) - PSTORE_FILE_MAX : len(kept)])
+            kept = tail^
     if len(kept) > PSTORE_FILE_MAX:
-        kept = List[UInt8](Span(kept)[len(kept) - PSTORE_FILE_MAX : len(kept)])
+        var tail = List[UInt8](Span(kept)[len(kept) - PSTORE_FILE_MAX : len(kept)])
+        kept = tail^
     return utf8_lossy(Span(kept))
 
 

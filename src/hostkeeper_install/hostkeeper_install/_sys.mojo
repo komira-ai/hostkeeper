@@ -49,7 +49,7 @@ from libc.owned_fd import OwnedFd
 from libc.path_calls import FileKind, FileStat, readlink as _readlink
 from libc.sys_error import SysError
 from std.ffi import external_call, get_errno
-from std.io import FileDescriptor
+from std.io import RawFileDescriptor
 from std.sys.info import CompilationTarget
 
 from hostkeeper_steps._sys import IoError
@@ -146,7 +146,7 @@ def mkdir_p(path: String, mode: Int = 0o777) raises IoError:
     `fs::DirBuilder::recursive(true).mode(mode)`."""
     if lstat(path):
         return
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut > 0:
         mkdir_p(String(path[byte=:cut]), mode)
     try:
@@ -349,7 +349,7 @@ def fstat_fd(fd: OwnedFd) raises IoError -> FileStat:
 def read_up_to(fd: OwnedFd, cap: UInt64) raises IoError -> List[UInt8]:
     """At most `cap` bytes of `fd`, read to the end of the file or the cap: `Read::take(cap).read_to_end`."""
     var out = List[UInt8]()
-    var source = FileDescriptor(Int(fd.raw()))
+    var source = RawFileDescriptor(fd.raw())
     while UInt64(len(out)) < cap:
         var room = cap - UInt64(len(out))
         var ask = _CHUNK
@@ -398,6 +398,6 @@ def mkfifo(path: String, mode: Int) raises IoError:
     # FFI-BOUNDARY: mkfifo(3) takes the NUL-terminated path and the mode by value; `p` owns the path's buffer, which this
     # function frees, and the call keeps no pointer.
     # SAFETY: `p` owns the NUL-terminated buffer and outlives the synchronous call.
-    var rc = external_call["mkfifo", Int32](p.as_c_string_slice().unsafe_ptr(), UInt32(mode))
+    var rc = external_call["mkfifo", Int32](p.as_c_string_span().ptr(), UInt32(mode))
     if Int(rc) != 0:
         raise IoError.os(Int(get_errno().value))

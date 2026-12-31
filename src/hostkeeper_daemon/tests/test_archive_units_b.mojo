@@ -135,7 +135,7 @@ def test_an_install_that_defers_puts_the_archives_links_back() raises:
 def test_a_put_back_that_fails_is_said_in_the_detail() raises:
     var twin = moved_hostkeeper("units-put-back-twin")
     twin.host.set_busy("install", 1000)
-    var counted = activate_through(twin, failing(twin, UInt64.MAX))
+    var counted = activate_through(twin, failing(twin, UInt64.max))
     var writes = counted[1]
     var nr = moved_hostkeeper("units-put-back-fails")
     nr.host.set_busy("install", 1000)
@@ -157,7 +157,7 @@ def test_a_put_back_that_fails_is_said_in_the_detail() raises:
 # or `current` switched after it.
 def test_a_forget_that_fails_switches_nothing_and_is_tried_again() raises:
     var twin = moved_hostkeeper("units-forget-twin")
-    var counted = activate_through(twin, failing(twin, UInt64.MAX))
+    var counted = activate_through(twin, failing(twin, UInt64.max))
     expect_ended(counted[0], OwnActivate.ended(Activated.succeeded(Optional[String]())))
     var writes = counted[1]
     var nr = moved_hostkeeper("units-forget-fails")

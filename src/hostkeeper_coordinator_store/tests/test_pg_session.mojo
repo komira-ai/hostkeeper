@@ -186,7 +186,7 @@ def test_a_refused_connection_is_not_up_and_names_no_password(server: TestServer
     assert_equal(parsed.value().severity, "FATAL")
     assert_true(parsed.value().code == "28P01" or parsed.value().code == "28000")
     assert_false(not_up(login.text))
-    assert_equal(String(login).find(String(PASSWORD)), -1)
+    assert_equal(String(login).find(String(PASSWORD)).or_else(-1), -1)
 
     var other = _dial(server, "pgs_refuse", TIMEOUTS)
     other.config.database = "nodb"
@@ -380,7 +380,7 @@ def test_a_database_where_nothing_listens_is_not_up(mut server: TestServer) rais
     var fail = _connect_fail(dial)
     assert_true(fail.kind == FailKind.PG)
     assert_true(not_up(fail.text), fail.text)
-    assert_equal(String(fail).find(String(PASSWORD)), -1)
+    assert_equal(String(fail).find(String(PASSWORD)).or_else(-1), -1)
 
 
 def main() raises:

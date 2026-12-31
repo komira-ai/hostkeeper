@@ -252,8 +252,8 @@ def _entry_of(table: TomlValue) raises ConfigError -> OidcConfig:
     if (
         not issuer.startswith("https://")
         or issuer.endswith("/")
-        or issuer.find("?") >= 0
-        or issuer.find("#") >= 0
+        or issuer.find("?").or_else(-1) >= 0
+        or issuer.find("#").or_else(-1) >= 0
     ):
         raise ConfigError.invalid("issuer must be an https:// URL with no trailing slash, query or fragment")
     var audience = _need(raw_audience, "audience")

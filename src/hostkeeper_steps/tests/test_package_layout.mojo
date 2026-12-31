@@ -111,7 +111,7 @@ def _package(name: String) raises -> Layout:
 def _base(layout: Layout) -> String:
     """The scratch directory the layout's directory is in."""
     var dir = layout.dir()
-    return String(dir[byte = 0 : dir.rfind("/")])
+    return String(dir[byte = 0 : dir.rfind("/").or_else(-1)])
 
 
 def _links(layout: Layout) raises -> String:

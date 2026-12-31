@@ -340,7 +340,7 @@ def token_request(header: String) -> Optional[TokenRequest]:
             skip += 1
         var tail = String(rest[byte=skip:])
         rest = tail^
-        var eq = rest.find("=")
+        var eq = rest.find("=").or_else(-1)
         if eq < 0:
             break
         var key = String(rest[byte=0:eq]).strip().lower()
@@ -352,7 +352,7 @@ def token_request(header: String) -> Optional[TokenRequest]:
             value = parts[0].copy()
             remainder = parts[1].copy()
         else:
-            var comma = after.find(",")
+            var comma = after.find(",").or_else(-1)
             if comma < 0:
                 value = after.copy()
                 remainder = String()
@@ -376,12 +376,12 @@ def resolve(base: String, location: String) -> Optional[String]:
     """The URL a `Location` names, from the URL `base` it came with: an absolute `https://` URL, a scheme-relative one, an
     absolute path or a path relative to `base`'s directory. The fragment is dropped. None when the result is not an `https://`
     URL."""
-    var cut = location.find("#")
+    var cut = location.find("#").or_else(-1)
     var text = location.copy()
     if cut >= 0:
         text = String(location[byte=0:cut])
     var absolute = False
-    var scheme_end = text.find("://")
+    var scheme_end = text.find("://").or_else(-1)
     if scheme_end >= 0:
         absolute = True
         var tb = text.as_bytes()
@@ -400,7 +400,7 @@ def resolve(base: String, location: String) -> Optional[String]:
     elif text.startswith("//"):
         target = "https://" + String(text[byte=2:])
     else:
-        var at = base.find("://")
+        var at = base.find("://").or_else(-1)
         if at <= 0:
             return None
         var bb = base.as_bytes()
@@ -416,7 +416,7 @@ def resolve(base: String, location: String) -> Optional[String]:
             path_end += 1
         var path = String(base[byte=end:path_end])
         var directory = String()
-        var slash = path.rfind("/")
+        var slash = path.rfind("/").or_else(-1)
         if slash >= 0:
             directory = String(path[byte=0:slash])
         if text.startswith("/"):

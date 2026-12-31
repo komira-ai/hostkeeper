@@ -142,7 +142,7 @@ struct ArgvRunner(CommandRunner, Copyable, Movable):
         var text = List[String]()
         for call in self.calls():
             var program = call[0]
-            var slash = program.rfind("/")
+            var slash = program.rfind("/").or_else(-1)
             if slash >= 0:
                 var rest = String(program[byte = slash + 1 :])
                 program = rest^

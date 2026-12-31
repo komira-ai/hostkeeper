@@ -180,8 +180,8 @@ def test_the_unix_clock_set_is_the_one_read() raises:
     assert_equal(copy.unix_secs(), UInt64(5000))
     assert_equal(source.unix_secs(), UInt64(1007))
 
-    copy.set_unix_clock(UnixSource.manual(UInt64.MAX))
-    assert_equal(runs.unix_secs(), UInt64.MAX)
+    copy.set_unix_clock(UnixSource.manual(UInt64.max))
+    assert_equal(runs.unix_secs(), UInt64.max)
 
 
 def test_params_path_joins_the_file_name() raises:

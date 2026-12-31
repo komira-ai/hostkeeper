@@ -396,7 +396,7 @@ def build_update_order(
     if timeouts.prepare:
         prepare_secs = timeouts.prepare.value()
     # No ceiling: the watcher runs until `verify` passes without the flag, or fails.
-    var ceiling = UInt64.MAX
+    var ceiling = UInt64.max
     if hook.promotion_ceiling_secs:
         ceiling = hook.promotion_ceiling_secs.value()
     var bounds = Bounds(

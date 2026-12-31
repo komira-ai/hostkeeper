@@ -77,7 +77,7 @@ def installed_apt(path: String) -> Optional[String]:
             status = False
             version = None
             continue
-        var cut = line.find(": ")
+        var cut = line.find(": ").or_else(-1)
         if cut < 0:
             continue
         var key = String(line[byte=:cut])

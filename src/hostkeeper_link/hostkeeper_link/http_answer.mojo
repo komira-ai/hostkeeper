@@ -193,7 +193,7 @@ def answer_of(raw: Span[UInt8, _]) raises LinkError -> Answer:
         raise _malformed()
     var lengths = List[String]()
     for i in range(1, len(lines)):
-        var colon = lines[i].find(":")
+        var colon = lines[i].find(":").or_else(-1)
         if colon < 0:
             raise _malformed()
         var name = String(lines[i][byte = 0 : colon]).lower()

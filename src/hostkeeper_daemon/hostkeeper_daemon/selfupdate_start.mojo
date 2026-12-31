@@ -13,7 +13,7 @@
 #   * The `clear` closure of `settle_self_update` is the struct `ClearUpdaterOld[P]`, a `BeforeConfirm`: for every service it
 #     removes a `Deferred` record of an old updater (`updater_old`, `daemon_too_old`), and a record that cannot be cleared is an
 #     alert (`self_update_unsettled`), never an error.
-#   * The guard of the service and the step guard are released explicitly (`step^.release()`, `guard^.release()`) after the
+#   * The guard of the service and the step guard are released explicitly (`step^.release()`, `hold^.release()`) after the
 #     `activate`, as Mojo ends a value at its last use, not at the end of the scope.
 # =============================================================================
 
@@ -103,15 +103,15 @@ def activate_own_package[P: DaemonPorts](ctx: Ctx[P]) -> Optional[OwnActivate]:
     if not own:
         return None
     var service = own.take()
-    var guard: ServiceGuard
+    var hold: ServiceGuard
     try:
-        guard = ctx.locks.take_for(service, Holder.own_activate())
+        hold = ctx.locks.take_for(service, Holder.own_activate())
     except held:
         return Optional[OwnActivate](
             OwnActivate.deferred(Refusal.BUSY.token(), service.as_str() + " is locked by " + String(held.holder))
         )
-    var step = guard.step(ctx.step_lock)
+    var step = hold.step(ctx.step_lock)
     var out = activate_pending(ctx, service)
     step^.release()
-    guard^.release()
+    hold^.release()
     return out^

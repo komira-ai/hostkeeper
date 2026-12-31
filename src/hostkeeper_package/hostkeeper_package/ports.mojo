@@ -234,7 +234,7 @@ def url_origin(url: String) -> Optional[String]:
     text that is not a URL."""
     var bytes = url.as_bytes()
     var n = len(bytes)
-    var at = url.find("://")
+    var at = url.find("://").or_else(-1)
     if at <= 0:
         return None
     var scheme = String(url[byte=0:at]).lower()
@@ -255,7 +255,7 @@ def url_origin(url: String) -> Optional[String]:
     var host = authority.copy()
     var port = String("")
     if authority.startswith("["):
-        var close = authority.find("]")
+        var close = authority.find("]").or_else(-1)
         if close < 0:
             return None
         host = String(authority[byte=0 : close + 1])
@@ -265,7 +265,7 @@ def url_origin(url: String) -> Optional[String]:
                 return None
             port = String(tail[byte=1:])
     else:
-        var cut = authority.rfind(":")
+        var cut = authority.rfind(":").or_else(-1)
         if cut >= 0:
             host = String(authority[byte=0:cut])
             port = String(authority[byte = cut + 1 :])

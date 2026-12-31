@@ -175,7 +175,7 @@ struct Endpoint(Copyable, Movable):
         var rest = text.copy()
         if text.startswith("https://"):
             rest = String(text[byte = 8 : text.byte_length()])
-        var slash = rest.find("/")
+        var slash = rest.find("/").or_else(-1)
         var authority = rest.copy()
         var path = String()
         if slash >= 0:
@@ -219,10 +219,10 @@ def pem_blocks(text: String) -> List[String]:
     var out = List[String]()
     var at = 0
     while True:
-        var begin = text.find(String(_BEGIN), at)
+        var begin = text.find(String(_BEGIN), at).or_else(-1)
         if begin < 0:
             break
-        var end = text.find(String(_END), begin + _BEGIN.byte_length())
+        var end = text.find(String(_END), begin + _BEGIN.byte_length()).or_else(-1)
         if end < 0:
             break
         var stop = end + _END.byte_length()

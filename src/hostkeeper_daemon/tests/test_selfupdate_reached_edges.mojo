@@ -66,7 +66,7 @@ def test_a_pending_activate_that_cannot_be_recorded_is_refused_store_failed() ra
     var reply = daemon.order(install_hk(V1, pin, 1))
     assert_equal(reply.kind, Reply.REFUSED)
     assert_equal(reply.cause, Refusal.STORE_FAILED)
-    assert_true(read_text(record).find('"activate"') >= 0, "the record waits for the activate")
+    assert_true(read_text(record).find('"activate"').or_else(-1) >= 0, "the record waits for the activate")
     assert_false(Bool(nr.host.installed(HK)))
     _ = nr^
 

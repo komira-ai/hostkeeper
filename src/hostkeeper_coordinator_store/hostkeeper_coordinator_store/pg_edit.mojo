@@ -573,7 +573,7 @@ struct PgOpen(OpenEdit):
         var next = Optional[Int64]()
         if len(change.audit) > 0:
             var last = change.audit[len(change.audit) - 1].seq
-            var after = last + 1 if last < UInt64.MAX else last
+            var after = last + 1 if last < UInt64.max else last
             try:
                 next = Optional[Int64](int_of(after))
             except e:

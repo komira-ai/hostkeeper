@@ -96,7 +96,7 @@ def test_a_heartbeat_without_agent_counts_as_the_legacy_agent() raises:
     assert_equal(beat.agent_name(), "kbf-updater")
     assert_equal(beat.agent_name(), String(LEGACY_AGENT_NAME))
     assert_false(Bool(beat.agent_version()))
-    assert_equal(beat.write().find('"agent"'), -1)
+    assert_equal(beat.write().find('"agent"').or_else(-1), -1)
 
 
 def test_a_named_agent_is_read_and_written_back() raises:
@@ -263,9 +263,9 @@ def test_a_heartbeat_without_them_reads_with_all_three_absent_and_is_written_wit
     assert_false(Bool(read.cert_not_after_unix))
     assert_false(Bool(read.last_renew_error))
     var written = read.write()
-    assert_equal(written.find("sent_unix"), -1)
-    assert_equal(written.find("cert_not_after_unix"), -1)
-    assert_equal(written.find("last_renew_error"), -1)
+    assert_equal(written.find("sent_unix").or_else(-1), -1)
+    assert_equal(written.find("cert_not_after_unix").or_else(-1), -1)
+    assert_equal(written.find("last_renew_error").or_else(-1), -1)
 
 
 def test_the_previous_release_reads_a_heartbeat_with_the_three_fields() raises:
@@ -331,7 +331,7 @@ def test_an_absent_maintenance_reads_as_none_and_is_not_written() raises:
     var read = read_heartbeat(_bytes_of(_with("")), Optional[String]())
     assert_false(Bool(read.extras_dropped))
     assert_false(Bool(read.beat.maintenance))
-    assert_equal(read.beat.write().find("maintenance"), -1)
+    assert_equal(read.beat.write().find("maintenance").or_else(-1), -1)
 
 
 def test_a_maintenance_text_is_kept_and_written_back_unchanged() raises:

@@ -95,14 +95,14 @@ def _twos_complement(value: Int64) -> UInt64:
     """The 64 bits of `value`: the bits a C `long` of that value holds."""
     if value >= 0:
         return UInt64(value)
-    return UInt64.MAX - UInt64(-(value + 1))
+    return UInt64.max - UInt64(-(value + 1))
 
 
 def _signed(bits: UInt64) -> Int64:
     """The `long` the 64 bits `bits` hold."""
-    if bits <= UInt64(Int64.MAX):
+    if bits <= UInt64(Int64.max):
         return Int64(bits)
-    return -Int64(UInt64.MAX - bits) - 1
+    return -Int64(UInt64.max - bits) - 1
 
 
 struct IpmiRequest(Copyable, Equatable, Movable, Writable):

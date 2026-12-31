@@ -67,7 +67,7 @@ def _repeat(text: String, count: Int) -> String:
 def _with(frm: String, to: String) raises -> String:
     """EXAMPLE with `frm` written as `to`. Raises when `frm` is not in it, so a case cannot pass by changing nothing."""
     var example = String(EXAMPLE)
-    var at = example.find(frm)
+    var at = example.find(frm).or_else(-1)
     if at < 0:
         raise Error(String(frm) + " is not in the example")
     return _slice(example, 0, at) + to + _from(example, at + frm.byte_length())
@@ -136,7 +136,7 @@ def _fetch(max_package_bytes: UInt64, fetch_timeout_secs: UInt64) -> Bounds:
     """The bounds of the example, with `max_package_bytes` and `fetch_timeout_secs` set and the unpacked bound at its largest."""
     var bounds = Bounds()
     bounds.max_package_bytes = max_package_bytes
-    bounds.max_unpacked_bytes = UInt64.MAX
+    bounds.max_unpacked_bytes = UInt64.max
     bounds.fetch_timeout_secs = fetch_timeout_secs
     return bounds^
 
@@ -191,7 +191,7 @@ def test_a_config_the_previous_release_required_to_carry_release_channel_still_l
 # another field with it.
 def test_a_config_without_release_channel_loads_and_differs_only_in_that_field() raises:
     var without = _without_lines_starting("release_channel")
-    assert_false(without.find("release_channel") >= 0)
+    assert_false(without.find("release_channel").or_else(-1) >= 0)
     var new = _load(without)
     var old = _load(EXAMPLE)
     assert_false(Bool(new.release_channel))
@@ -204,7 +204,7 @@ def test_a_config_without_release_channel_loads_and_differs_only_in_that_field()
 # true. Catches a default of false, which would let a Mac sleep after an update
 # of its config.
 def test_keep_awake_defaults_to_on() raises:
-    assert_false(String(EXAMPLE).find("keep_awake") >= 0)
+    assert_false(String(EXAMPLE).find("keep_awake").or_else(-1) >= 0)
     assert_true(_load(EXAMPLE).keep_awake)
 
 
@@ -225,7 +225,7 @@ def test_keep_awake_is_read_as_written() raises:
 # config written for an earlier release writes nothing of the serial console
 # baseline. Catches a default port.
 def test_serial_console_is_absent_by_default() raises:
-    assert_false(String(EXAMPLE).find("serial_console") >= 0)
+    assert_false(String(EXAMPLE).find("serial_console").or_else(-1) >= 0)
     assert_false(Bool(_load(EXAMPLE).serial_console))
 
 
@@ -242,7 +242,7 @@ def test_serial_console_is_read_as_written() raises:
 # A config that leaves `coordinator_ip` out gives the coordinator no address
 # beside its name. Catches a default address.
 def test_coordinator_ip_is_absent_by_default() raises:
-    assert_false(String(EXAMPLE).find("coordinator_ip") >= 0)
+    assert_false(String(EXAMPLE).find("coordinator_ip").or_else(-1) >= 0)
     assert_false(Bool(_load(EXAMPLE).coordinator_ip))
 
 
@@ -308,7 +308,7 @@ def test_design_example_loads_with_every_value() raises:
 # `[bounds]` that drops the defaults of the keys it leaves out.
 def test_bounds_defaults_apply_when_bounds_table_absent() raises:
     var example = String(EXAMPLE)
-    var start = example.find("[bounds]")
+    var start = example.find("[bounds]").or_else(-1)
     assert_true(start >= 0)
     var head = _slice(example, 0, start)
     var config = _load(head)

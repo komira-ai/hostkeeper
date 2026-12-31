@@ -166,7 +166,7 @@ def test_a_registry_is_its_rows_and_the_rows_read_back_as_it() raises:
     assert_true(repositories_of(rows.repositories, rows.generation) == held)
 
     var huge = Registry()
-    huge.generation = UInt64.MAX
+    huge.generation = UInt64.max
     var refused = String()
     try:
         _ = repositories_rows(huge)

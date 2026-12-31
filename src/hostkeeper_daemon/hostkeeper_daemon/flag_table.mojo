@@ -333,7 +333,7 @@ def read_flags(
             raise UsageError.help(help_of(help_path, True))
         if not word.startswith("--") or word.byte_length() == 2:
             raise UsageError.unexpected_argument(word, usage)
-        var eq = word.find("=")
+        var eq = word.find("=").or_else(-1)
         var name = word.copy()
         if eq >= 0:
             name = String(word[byte=0:eq])

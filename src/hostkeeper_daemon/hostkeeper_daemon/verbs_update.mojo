@@ -83,17 +83,17 @@ def hooked[P: DaemonPorts](ctx: Ctx[P], verb: HookedVerb, order: Hooked) -> Repl
     """A hooked order of `verb`: `steps` of `order` under its service's lock, taken for `verb` and the order's package and never
     waited for: another package's order is `busy`, the same package's a resend that runs nothing. A step that could not be
     stopped keeps the lock."""
-    var guard: ServiceGuard
+    var hold: ServiceGuard
     try:
-        guard = take_package(ctx, verb, order)
+        hold = take_package(ctx, verb, order)
     except held:
         return held^
     var reply: Reply
     try:
-        reply = steps(ctx, verb, order, guard)
+        reply = steps(ctx, verb, order, hold)
     except refused:
         reply = refused^
-    return settle_guard(guard^, reply^)
+    return settle_guard(hold^, reply^)
 
 
 def take_package[P: DaemonPorts](ctx: Ctx[P], verb: HookedVerb, order: Hooked) raises Reply -> ServiceGuard:
@@ -106,14 +106,14 @@ def take_package[P: DaemonPorts](ctx: Ctx[P], verb: HookedVerb, order: Hooked) r
         raise while_held(order.service, held, Holder.of_package(package))
 
 
-def settle_guard(var guard: ServiceGuard, var reply: Reply) -> Reply:
+def settle_guard(var hold: ServiceGuard, var reply: Reply) -> Reply:
     """What is done with the service's lock once `reply` is known (the second half of `locked`): a step that could not be stopped
     keeps it, and the service stays locked until `abort` clears it; any other reply lets it go. Returns `reply`."""
     var cause = reply.refusal()
     if cause and cause.value() == Refusal.UNSTOPPED:
-        guard^.keep()
+        hold^.keep()
     else:
-        guard^.release()
+        hold^.release()
     return reply^
 
 
@@ -150,7 +150,7 @@ def last_record[P: DaemonPorts](ctx: Ctx[P], service: ServiceName) raises Reply 
 
 def steps[
     P: DaemonPorts
-](ctx: Ctx[P], verb: HookedVerb, order: Hooked, guard: ServiceGuard) raises Reply -> Reply:
+](ctx: Ctx[P], verb: HookedVerb, order: Hooked, hold: ServiceGuard) raises Reply -> Reply:
     """The steps of `order`, in the order of the module's list; a raised reply is the order's reply. The step lock is held from
     the runner's start to the end of the reply."""
     var service = order.service.copy()
@@ -170,10 +170,10 @@ def steps[
     except e:
         raise Reply.refused(Refusal.STORE_FAILED, String(e))
     var runner = ctx.runner(service)
-    var step = guard.step(ctx.step_lock)
+    var step = hold.step(ctx.step_lock)
     var reply: Reply
     try:
-        reply = _run_locked(ctx, guard, service, order, prepared, runner)
+        reply = _run_locked(ctx, hold, service, order, prepared, runner)
     except refused:
         reply = refused^
     step^.release()
@@ -184,7 +184,7 @@ def _run_locked[
     P: DaemonPorts
 ](
     ctx: Ctx[P],
-    guard: ServiceGuard,
+    hold: ServiceGuard,
     service: ServiceName,
     order: Hooked,
     prepared: Prepared,
@@ -207,7 +207,7 @@ def _run_locked[
         return repaired(ctx, service, interrupted(error))
     if ended.verdict.kind == VerdictKind.SUCCEEDED:
         var watching = ended.verdict.promotion_pending
-        _ = confirmed_switch(ctx, guard, service, order.version)
+        _ = confirmed_switch(ctx, hold, service, order.version)
         if watching:
             try:
                 ended = runner[].run(prepared.update)

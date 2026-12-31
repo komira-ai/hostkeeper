@@ -82,7 +82,7 @@ def _unreadable(text: String) raises:
 
 
 def _replace(text: String, frm: String, to: String) raises -> String:
-    var at = text.find(frm)
+    var at = text.find(frm).or_else(-1)
     if at < 0:
         raise Error(frm + " is not in the text")
     var bytes = text.byte_length()

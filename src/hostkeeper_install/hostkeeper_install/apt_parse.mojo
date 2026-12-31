@@ -138,7 +138,7 @@ def update(output: ToolOutput) raises Failure:
 def _field(stanza: String, key: String) -> Optional[String]:
     """The value of `key` in a stanza's lines."""
     for line in lines(stanza):
-        var cut = line.find(":")
+        var cut = line.find(":").or_else(-1)
         if cut >= 0 and String(line[byte=:cut]) == key:
             return Optional[String](trim(String(line[byte = cut + 1 :])))
     return None
@@ -222,7 +222,7 @@ def _touched(text: String) -> List[String]:
         var verb = String(words[0])
         if verb == "Inst" or verb == "Conf" or verb == "Remv" or verb == "Purg":
             var name = String(words[1])
-            var colon = name.find(":")
+            var colon = name.find(":").or_else(-1)
             if colon >= 0:
                 var bare = String(name[byte=:colon])
                 names.append(bare^)
@@ -290,7 +290,7 @@ def installed(output: ToolOutput) raises Failure -> Optional[Installed]:
         line = rows[0].copy()
     var version = line.copy()
     var status = String()
-    var tab = line.find("\t")
+    var tab = line.find("\t").or_else(-1)
     if tab >= 0:
         version = String(line[byte=:tab])
         status = String(line[byte = tab + 1 :])

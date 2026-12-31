@@ -74,7 +74,7 @@ def parse_child_pid(text: String) -> Optional[UInt32]:
     if text.byte_length() > 0 and text.as_bytes()[text.byte_length() - 1] == UInt8(10):
         digits = slice(text, 0, text.byte_length() - 1)
     var number = parse_u64(digits)
-    if not number or number.value() == 0 or number.value() > UInt64(UInt32.MAX):
+    if not number or number.value() == 0 or number.value() > UInt64(UInt32.max):
         return Optional[UInt32]()
     return Optional[UInt32](UInt32(number.value()))
 

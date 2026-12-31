@@ -6,7 +6,7 @@
 #
 # The port of the last ten tests of crates/hostkeeper-daemon/tests/maintain_edges.rs that do not need the heartbeat's link (the
 # first ten are test_maintain_edges_a.mojo; the runner of an order, `DaemonMaintain`, is H18's and its one test is not ported):
-#   * test_a_drain_deadline_past_the_end_of_time_is_told_as_the_largest_deadline: with the unix clock at `UInt64.MAX` and a
+#   * test_a_drain_deadline_past_the_end_of_time_is_told_as_the_largest_deadline: with the unix clock at `UInt64.max` and a
 #     deadline of 5 seconds the drain is bounded by 5 seconds and told 9223372036854775807. Catches a deadline that wraps.
 #   * test_a_resumed_turn_without_readable_parameters_halts_at_the_step_that_needs_them: the parameters gone, the `cutover` is not
 #     launched and the turn halts saying the file; garbage halts saying they are unreadable; a drain halts the same way. Catches a
@@ -88,12 +88,12 @@ def _blocked(rig: PlainRig, leaf: String) raises:
     mkdir_p(join(rig.maintenance_dir(), leaf))
 
 
-# Proves that with the unix clock at `UInt64.MAX` and a deadline of 5 seconds the drain is bounded by 5 seconds and told
+# Proves that with the unix clock at `UInt64.max` and a deadline of 5 seconds the drain is bounded by 5 seconds and told
 # 9223372036854775807, the largest deadline a params file holds. Catches a drain deadline that wraps when the clock is at its end.
 def test_a_drain_deadline_past_the_end_of_time_is_told_as_the_largest_deadline() raises:
     var rig = PlainRig.new("edges-deadline-saturates", NoHook())
     draining(rig, "alpha", "1.0.0")
-    var daemon = rig.daemon().with_unix_clock(UnixSource.manual(UInt64.MAX))
+    var daemon = rig.daemon().with_unix_clock(UnixSource.manual(UInt64.max))
     var order = order_of(String(ORDER), 1, terms(linux_kinds(), Optional[UInt64](5)))
     assert_equal(daemon.order(order), succeeded())
     var drain = rig.launcher.additive_ran()[1].copy()

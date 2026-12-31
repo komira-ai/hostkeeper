@@ -293,7 +293,7 @@ struct Database(Movable):
         Raises the read's own errors; `SqliteError.MALFORMED` when a table's row or `CREATE` statement is.
         """
         var tables = Tables()
-        var rows = self.rows_after(1, Int64.MIN, Int.MAX)
+        var rows = self.rows_after(1, Int64.min, Int.max)
         for i in range(len(rows)):
             var row = rows[i].copy()
             if row.get(0) != Value.string("table"):
@@ -303,7 +303,7 @@ struct Database(Movable):
             var sql = row.get(4)
             if name.kind != Value.TEXT or root.kind != Value.INTEGER or sql.kind != Value.TEXT:
                 raise SqliteError.malformed("a table's row of the schema")
-            if root.int_value < 0 or root.int_value > Int64(UInt32.MAX):
+            if root.int_value < 0 or root.int_value > Int64(UInt32.max):
                 raise SqliteError.malformed("a root page")
             var columns = _columns(sql.text)
             if not columns:

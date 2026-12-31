@@ -193,7 +193,7 @@ def _value_of(text: String, key: String) raises ClaimsError -> String:
     if not rest.startswith('"'):
         raise ClaimsError.malformed(key)
     var quoted = String(rest[byte=1 : rest.byte_length()])
-    var close = quoted.find('"')
+    var close = quoted.find('"').or_else(-1)
     if close < 0:
         raise ClaimsError.malformed(key)
     var value = String(quoted[byte=0:close])

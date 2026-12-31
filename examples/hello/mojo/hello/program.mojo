@@ -9,7 +9,7 @@
 # the environment.
 # =============================================================================
 
-from std.io.file_descriptor import FileDescriptor
+from std.sys import stderr, stdout
 
 from cli_flags import CliError
 from cli_flags.error import output_fd
@@ -27,7 +27,7 @@ def run_hook(args: List[String]) -> Int:
     var hook = Hook(ProcessRunner(), HttpProbe(), NoKillPoints())
     var stat = FdStat()
     var end = hook.run(args, stat)
-    print(end.stderr, end="", file=FileDescriptor(2))
+    print(end.stderr, end="", file=stderr)
     print(end.stdout, end="")
     return end.code
 
@@ -47,5 +47,8 @@ def run(args: List[String]) -> Int:
 def report_cli(error: CliError) -> Int:
     """Prints a refused command line (or the version) where `cli_flags` puts
     it and returns its exit status."""
-    print(error.text, end="", file=FileDescriptor(output_fd(error)))
+    if output_fd(error) == 1:
+        print(error.text, end="", file=stdout)
+    else:
+        print(error.text, end="", file=stderr)
     return error.exit_status

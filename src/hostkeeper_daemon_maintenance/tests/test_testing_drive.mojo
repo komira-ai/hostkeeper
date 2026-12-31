@@ -193,13 +193,13 @@ def test_the_params_and_the_seed_are_written_as_the_hook_reads_them() raises:
         _ = seed(join(other, "absent"), turn^)
     except e:
         refused = String(e)
-    assert_true(refused.find("No such file or directory") >= 0, refused)
+    assert_true(refused.find("No such file or directory").or_else(-1) >= 0, refused)
     var failed = String()
     try:
         write_params(join(other, "absent"), "run-1", kinds)
     except e:
         failed = String(e)
-    assert_true(failed.find("No such file or directory") >= 0, failed)
+    assert_true(failed.find("No such file or directory").or_else(-1) >= 0, failed)
 
 
 def main() raises:

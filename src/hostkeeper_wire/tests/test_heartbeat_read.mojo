@@ -372,7 +372,8 @@ def _full_size_beat(with_new: Bool) -> String:
     for i in range(MAX_SERVICES):
         var digits = String(i)
         if i < 10:
-            digits = String("0") + digits
+            var prefixed = String("0") + digits
+            digits = prefixed^
         var entry = String('{"name":"') + _repeat("a", 62) + digits + '",' + _old_fields()
         if with_new:
             entry += _new_facts()

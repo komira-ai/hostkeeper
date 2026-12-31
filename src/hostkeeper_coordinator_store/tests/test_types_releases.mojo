@@ -214,8 +214,8 @@ def test_a_field_this_build_does_not_know_is_kept_as_read() raises:
     assert_true(future != text)
     var read = Release.read(_doc(future))
     assert_equal(write_text(read.to_json()), write_text(canonical_json(_doc(future))))
-    assert_true(write_text(read.to_json()).find("future_list_field") >= 0)
-    assert_true(write_text(read.to_json()).find('"future":"later"') >= 0)
+    assert_true(write_text(read.to_json()).find("future_list_field").or_else(-1) >= 0)
+    assert_true(write_text(read.to_json()).find('"future":"later"').or_else(-1) >= 0)
     # The same release without the extra fields is another release in this build (Rust ignores them in its comparison).
     assert_true(read != Release.read(stored))
 

@@ -201,7 +201,7 @@ struct RealFs(Fs, Copyable, Movable):
             if there:
                 break
             missing.append(at.copy())
-            var cut = at.rfind("/")
+            var cut = at.rfind("/").or_else(-1)
             if cut <= 0:
                 break
             var parent = String(at[byte=:cut])

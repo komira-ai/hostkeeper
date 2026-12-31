@@ -151,18 +151,18 @@ def stage_filled[
         check_name(layout, version)
     except e:
         raise FillError.of_unpack(e)
-    var guard: ServiceLock
+    var hold: ServiceLock
     try:
-        guard = begin(service, fs)
+        hold = begin(service, fs)
     except e:
         raise FillError.of_unpack(e)
     var filled = Filled(String(), False)
     try:
         filled = _locked(order, layout, fs, same, fill)
     except e:
-        _ = guard^
+        _ = hold^
         raise e^
-    _ = guard^
+    _ = hold^
     return filled^
 
 

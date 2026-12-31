@@ -12,8 +12,8 @@
 # =============================================================================
 
 from clock import MonotonicClock, now_unix_ms
-from std.io.file_descriptor import FileDescriptor
 from std.memory import ArcPointer
+from std.sys import stderr
 from sync import Condvar, SpinMutex
 
 comptime WAIT_GUARD_SECS: Int = 120
@@ -154,4 +154,4 @@ struct Log(Copyable, Movable):
         if self._lines:
             self._lines.value().push(said)
         else:
-            print(String("pxe serve: ", said), file=FileDescriptor(2))
+            print(String("pxe serve: ", said), file=stderr)

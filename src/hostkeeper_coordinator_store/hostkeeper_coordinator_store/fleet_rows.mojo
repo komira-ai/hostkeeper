@@ -92,8 +92,8 @@ struct Timing(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
 
 def _secs(secs: UInt64) -> Int64:
     """`i64::try_from(secs).unwrap_or(i64::MAX)`."""
-    if secs > UInt64(Int64.MAX):
-        return Int64.MAX
+    if secs > UInt64(Int64.max):
+        return Int64.max
     return Int64(secs)
 
 

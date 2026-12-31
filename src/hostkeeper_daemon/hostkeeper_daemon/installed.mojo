@@ -43,7 +43,7 @@ def linked_version(packages_dir: String, service: ServiceName, link: String) -> 
     while trimmed.byte_length() > 1 and trimmed.endswith("/"):
         var shorter = String(trimmed[byte = 0 : trimmed.byte_length() - 1])
         trimmed = shorter^
-    var cut = trimmed.rfind("/")
+    var cut = trimmed.rfind("/").or_else(-1)
     var last = trimmed.copy() if cut < 0 else String(trimmed[byte = cut + 1 :])
     if not is_version(last):
         return None

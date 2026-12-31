@@ -121,7 +121,7 @@ struct RestartWindow(Movable):
 
 
 def _add(a: UInt32, b: UInt32) -> UInt32:
-    """`a` plus `b`, at most `UInt32.MAX`."""
+    """`a` plus `b`, at most `UInt32.max`."""
     var sum = UInt64(a) + UInt64(b)
     if sum > UInt64(4294967295):
         return UInt32(4294967295)

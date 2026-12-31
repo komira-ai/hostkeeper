@@ -258,7 +258,7 @@ def test_a_number_over_u64_saturates() raises:
     # A number over the largest u64 saturates to it, so it is later than any
     # number that fits, and a number of exactly the largest u64 is itself.
     # Catches a number that wraps or panics.
-    var largest = UInt64.MAX
+    var largest = UInt64.max
     var huge = _v("99999999999999999999999.1")
     var numbers = huge.release_numbers()
     assert_equal(len(numbers), 2)

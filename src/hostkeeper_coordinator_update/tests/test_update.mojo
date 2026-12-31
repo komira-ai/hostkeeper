@@ -253,7 +253,7 @@ def test_an_older_wanted_version_keeps_its_downloads_when_newer_ones_are_there()
     w.engine.loads_as("hostkeeper-coordinator:0.1.218", config_id())
     var lines = w.update_with(flags)
     for i in range(len(lines)):
-        assert_true(lines[i].find("removed the downloads") < 0, lines[i])
+        assert_true(lines[i].find("removed the downloads").or_else(-1) < 0, lines[i])
     var want_names: List[String] = ["notes", "v0.1.100", "v0.1.218", "v0.1.230", "v0.1.231"]
     assert_strings(dir_names(w.download), want_names)
 

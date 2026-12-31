@@ -44,7 +44,7 @@ def _config_items(user_data: String) raises -> List[List[YamlScalar]]:
         if not all_scalars[i].path.startswith(_CONFIG):
             continue
         var rest = tail(all_scalars[i].path, String(_CONFIG).byte_length())
-        var close = rest.find("].")
+        var close = rest.find("].").or_else(-1)
         if close < 0:
             raise Error(String("an item's key: ", all_scalars[i].path))
         var index = parse_u64(slice(rest, 0, close))
@@ -280,7 +280,7 @@ def test_a_kernel_parameter_has_its_own_grub_defaults_file_applied_at_first_boot
         ),
         "the parameters' file",
     )
-    assert_true(user_data.find("\n    layout:\n      name: direct\n") >= 0)
+    assert_true(user_data.find("\n    layout:\n      name: direct\n").or_else(-1) >= 0)
 
 
 def test_several_kernel_parameters_are_one_line_in_their_order() raises:
@@ -315,7 +315,7 @@ def test_a_node_with_a_console_partitions_and_a_parameter_is_its_golden() raises
     assert_equal(written.files[2].path, "/etc/default/grub.d/99_hostkeeper.cfg")
     assert_equal(written.files[3].path, "/etc/systemd/system/serial-getty@ttyS1.service.d/99_hostkeeper.conf")
     assert_equal(written.files[4].path, String(KERNEL_PARAMETERS_FILE))
-    assert_equal(written.files[2].content.find("fuse"), -1, written.files[2].content)
+    assert_equal(written.files[2].content.find("fuse").or_else(-1), -1, written.files[2].content)
     assert_equal(len(written.runcmd), 3)
     assert_equal(len(written.runcmd[0]), 1)
     assert_equal(written.runcmd[0][0], "update-grub")
