@@ -123,9 +123,9 @@ struct _ForceEdit(MarksEdit):
 
     def edit(mut self, mut marks: ServiceOps):
         var version = self.forcing.version.copy()
-        if marks.force_generation != UInt64.MAX:
+        if marks.force_generation != UInt64.max:
             marks.force_generation += 1
-        if marks.halt_generation != UInt64.MAX:
+        if marks.halt_generation != UInt64.max:
             marks.halt_generation += 1
         if _has(marks.bad, version):
             marks.bad = _without(marks.bad, version)

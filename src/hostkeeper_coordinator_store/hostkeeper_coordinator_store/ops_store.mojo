@@ -121,10 +121,10 @@ struct OpenChange[B: Backend](Movable):
     var _storage_first: Bool
     var _staged: Optional[Staged[Self.B]]
 
-    def __init__(out self, var before: OpsState, var guard: Writing, storage_first: Bool):
+    def __init__(out self, var before: OpsState, var taken: Writing, storage_first: Bool):
         self.state = before.copy()
         self._before = before^
-        self._guard = Optional[Writing](guard^)
+        self._guard = Optional[Writing](taken^)
         self._edit = Optional[Edit[Self.B.Txn]]()
         self._begin_error = Optional[BackendError]()
         self._storage_first = storage_first
@@ -329,8 +329,8 @@ struct OpsStore[B: Backend](Movable):
         """Reads the operations state again when the backend's rows moved on since memory's copy was read. A store with a
         change pending keeps its memory (the change's commit reads it again); a store whose writers' lock is held is not
         waited for."""
-        var guard = self._writing.try_hold(self._who())
-        if not guard:
+        var taken = self._writing.try_hold(self._who())
+        if not taken:
             return
         if not pending_changes(self._cell):
             try:
@@ -343,7 +343,7 @@ struct OpsStore[B: Backend](Movable):
                 warn["the operations state could not be read again", "hostkeeper_coordinator_store.ops"](
                     Field("why", ArgStr(String(e)))
                 )
-        guard.value().release()
+        taken.value().release()
 
     # ---- a change --------------------------------------------------------------------------------
 
@@ -393,18 +393,18 @@ struct OpsStore[B: Backend](Movable):
         the lock is let go."""
         if write.memory_first():
             return self._open_held()
-        var guard = self._writing.hold(self._who())
+        var taken = self._writing.hold(self._who())
         self._interleaved()
         var edit = self._opened(False)
         self._install(edit)
-        var change = OpenChange[Self.B](self.state(), guard^, True)
+        var change = OpenChange[Self.B](self.state(), taken^, True)
         change._edit = Optional[Edit[Self.B.Txn]](edit^)
         return change^
 
     def _open_held(self) -> OpenChange[Self.B]:
         """A memory-first change: with nothing pending made in an edit, on the state as the backend holds it; otherwise, and
         when no edit can be begun, on memory, to be committed with what is pending."""
-        var guard = self._writing.hold(self._who())
+        var taken = self._writing.hold(self._who())
         self._interleaved()
         var edit = Optional[Edit[Self.B.Txn]]()
         var failed = Optional[BackendError]()
@@ -415,7 +415,7 @@ struct OpsStore[B: Backend](Movable):
                 edit = Optional[Edit[Self.B.Txn]](begun^)
             except e:
                 failed = Optional[BackendError](e^)
-        var change = OpenChange[Self.B](self.state(), guard^, False)
+        var change = OpenChange[Self.B](self.state(), taken^, False)
         change._edit = edit^
         change._begin_error = failed^
         return change^
@@ -424,7 +424,7 @@ struct OpsStore[B: Backend](Movable):
         """Begins a storage-first change of the operations state and the desired state `staged`, which moves into the change.
         When the edit read the desired rows afresh (the desired state was staged on an older copy) memory takes them and the
         operations state the edit read, nothing changes, both locks are let go, and `DESIRED_CHANGED` is raised."""
-        var guard = self._writing.hold(self._who())
+        var taken = self._writing.hold(self._who())
         self._interleaved()
         var edit = self._opened(True)
         var fresh = edit.take_desired()
@@ -433,7 +433,7 @@ struct OpsStore[B: Backend](Movable):
             self._install(edit)
             raise OpsError.desired_changed()
         self._install(edit)
-        var change = OpenChange[Self.B](self.state(), guard^, True)
+        var change = OpenChange[Self.B](self.state(), taken^, True)
         change._edit = Optional[Edit[Self.B.Txn]](edit^)
         change._staged = Optional[Staged[Self.B]](staged^)
         return change^
@@ -479,7 +479,7 @@ struct OpsStore[B: Backend](Movable):
     ) raises OpsError -> List[AuditEntry]:
         var next = open.state.copy()
         var before = open._before.copy()
-        var guard = open._take_guard()
+        var taken = open._take_guard()
         var staged = open._take_staged()
         var held = open._take_edit()
         var tx = held.take()
@@ -505,7 +505,7 @@ struct OpsStore[B: Backend](Movable):
             done^.finish()
         for entry in entries:
             announce(entry)
-        guard.release()
+        taken.release()
         return entries^
 
     def _land_held(self, var open: OpenChange[Self.B], mut entries: List[AuditEntry]) -> Optional[OpsError]:
@@ -513,7 +513,7 @@ struct OpsStore[B: Backend](Movable):
         a commit that failed leaves the change pending."""
         var next = open.state.copy()
         var before = open._before.copy()
-        var guard = open._take_guard()
+        var taken = open._take_guard()
         var tx = open._take_edit()
         var failed = open._take_failure()
         var first = Optional[UInt64]()
@@ -543,7 +543,7 @@ struct OpsStore[B: Backend](Movable):
                 "before the next change",
                 "hostkeeper_coordinator_store.ops",
             ](Field("alert", ArgStr(String("halt"))), Field("why", ArgStr(String(committed.value()))))
-        guard.release()
+        taken.release()
         return committed^
 
     def escape(self, var entry: AuditEntry) -> AuditEntry:
@@ -597,7 +597,7 @@ struct OpsStore[B: Backend](Movable):
         """Appends a numbered audit line that changes no operations state (the console's): it takes the next audit number,
         waits for what is pending (and is refused when that fails, as a storage-first change is), and leaves the state, the
         ring and the facts generations as they are. Whatever keeps the line out is `AUDIT_UNAVAILABLE`."""
-        var guard = self._writing.hold(self._who())
+        var taken = self._writing.hold(self._who())
         try:
             self._flush()
         except e:
@@ -628,7 +628,7 @@ struct OpsStore[B: Backend](Movable):
         except e:
             raise _unavailable(ops_of_backend(e^))
         announce(entry)
-        guard.release()
+        taken.release()
         return entry^
 
     # ---- the changes pending ---------------------------------------------------------------------
@@ -696,7 +696,7 @@ struct OpsStore[B: Backend](Movable):
         logged at most once every `UNWRITTEN_LOG_EVERY` seconds."""
         if not halt_unwritten(self._cell):
             return
-        var guard = self._writing.hold(self._who())
+        var taken = self._writing.hold(self._who())
         if pending_changes(self._cell):
             mark(self._cell, self._marker, self._backend[].epoch())
         var failed = Optional[OpsError]()
@@ -720,7 +720,7 @@ struct OpsStore[B: Backend](Movable):
                     "a change is still not written: it stands in memory, and its commit is tried at every heartbeat",
                     "hostkeeper_coordinator_store.ops",
                 ](Field("alert", ArgStr(String("halt"))), Field("why", ArgStr(String(failed.value()))))
-        guard.release()
+        taken.release()
 
     # ---- the decision's seams --------------------------------------------------------------------
 

@@ -123,6 +123,6 @@ struct RecordWindow(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
 
 def _plus(a: UInt64, b: UInt64) -> UInt64:
     """`a + b`, saturating at the largest number."""
-    if UInt64.MAX - a < b:
-        return UInt64.MAX
+    if UInt64.max - a < b:
+        return UInt64.max
     return a + b

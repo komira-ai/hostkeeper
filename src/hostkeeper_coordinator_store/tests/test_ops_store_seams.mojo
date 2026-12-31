@@ -107,10 +107,10 @@ def test_a_refresh_keeps_memory_when_the_read_fails_and_does_not_wait_for_a_chan
 
     fake.heal()
     fake.hold_edits(_fresh_state("n7", 40, 5), Optional[UInt64]())
-    var guard = store.hold_writers(7)
+    var hold = store.hold_writers(7)
     store.refresh()
     assert_equal(_nodes(store.state()), "n1")
-    guard.release()
+    hold.release()
     store.refresh()
     assert_equal(_nodes(store.state()), "n7")
 

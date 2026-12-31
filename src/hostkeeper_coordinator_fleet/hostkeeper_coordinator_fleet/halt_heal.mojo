@@ -153,7 +153,7 @@ def lift_heal(
         return past_held(marks, held)
     if not own or own.value() < marks.halt_generation:
         return Optional[Lifted]()
-    if own.value() == UInt64.MAX:
+    if own.value() == UInt64.max:
         return Optional[Lifted]()
     marks.halt_generation = own.value() + 1
     return Optional[Lifted](Lifted(Optional[Halt]()))

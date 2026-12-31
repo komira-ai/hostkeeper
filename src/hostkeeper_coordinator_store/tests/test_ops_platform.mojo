@@ -145,7 +145,7 @@ def test_removing_a_record_drops_its_platform_on_the_next_write() raises:
     open.state.inventory.clear()
     _ = store.land(open^, AuditEntry.new("operator", "record_remove"))
     assert_equal(len(fake.ops().inventory), 0)
-    assert_equal(write_text(fake.ops().to_json()).find("inventory"), -1)
+    assert_equal(write_text(fake.ops().to_json()).find("inventory").or_else(-1), -1)
 
     open = store.open_change(Write.BEFORE_MEMORY)
     open.state.inventory.append(_record("db-2", "0c:c4:7a:00:00:02", Optional[Platform]()))
@@ -162,7 +162,7 @@ def test_the_release_before_reads_the_files_written_with_platforms() raises:
     without.inventory[0].platform = Optional[Platform]()
     var text = write_text(with_platforms.to_json())
     assert_equal(text, write_text(without.to_json()))
-    assert_equal(text.find("platform"), -1)
+    assert_equal(text.find("platform").or_else(-1), -1)
     var read = OpsState.from_json(parse_document(text))
     assert_equal(_hosts(read), "db-1,db-2")
 

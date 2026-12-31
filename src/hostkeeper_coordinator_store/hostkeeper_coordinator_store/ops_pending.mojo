@@ -179,7 +179,7 @@ def unlanded(numbers: List[UInt64], committed: OpsState) -> List[UInt64]:
 
 def dir_of(path: String) -> String:
     """The directory a path is in: `.` for a name with no slash, `/` for one in the root."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut < 0:
         return String(".")
     if cut == 0:

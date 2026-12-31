@@ -132,7 +132,7 @@ struct OriginUrl(Copyable, Equatable, Movable, Writable):
             raise OriginUrlError(OriginUrlError.NOT_BASE, text)
         if text.byte_length() == 0 or _has_blank_or_control(text):
             raise OriginUrlError(OriginUrlError.NOT_URL, text)
-        var split = text.find("://")
+        var split = text.find("://").or_else(-1)
         if split < 0:
             # No scheme: a path (`/debian`) or an authority (`origin.example`), neither of them https.
             raise OriginUrlError(OriginUrlError.NOT_HTTPS, text)
@@ -140,7 +140,7 @@ struct OriginUrl(Copyable, Equatable, Movable, Writable):
         if scheme != "https":
             raise OriginUrlError(OriginUrlError.NOT_HTTPS, text)
         var rest = String(text[byte = split + 3 :])
-        var slash = rest.find("/")
+        var slash = rest.find("/").or_else(-1)
         var authority = rest.copy()
         var path = String("/")
         if slash >= 0:
@@ -153,7 +153,7 @@ struct OriginUrl(Copyable, Equatable, Movable, Writable):
         if authority.startswith("["):
             # An IPv6 address: hyper keeps its brackets, and no certificate is checked for such a name.
             raise OriginUrlError(OriginUrlError.HOST, text)
-        var colon = authority.find(":")
+        var colon = authority.find(":").or_else(-1)
         if colon >= 0:
             host = String(authority[byte=:colon])
             var named = _port_of(String(authority[byte = colon + 1 :]))

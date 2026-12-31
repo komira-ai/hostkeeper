@@ -142,7 +142,7 @@ struct WriteRecord(Copyable, Equatable, Movable):
         if old and old.value().version != to:
             replaced = Optional[Replaced](old.value().copy())
         var generation = self.generation
-        if generation != UInt64.MAX:
+        if generation != UInt64.max:
             generation += 1
         return WriteRecord(generation, replaced^, id^)
 

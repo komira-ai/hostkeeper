@@ -350,7 +350,7 @@ struct DesiredStore[B: Backend](Movable):
                 if old.value().version != desired.version:
                     replaced = Optional[Version](old.value().version.copy())
                 generation = old.value().generation
-                if generation != UInt64.MAX:
+                if generation != UInt64.max:
                     generation += 1
             var write_id = Optional[String]()
             if ask.write_id:
@@ -385,7 +385,7 @@ struct DesiredStore[B: Backend](Movable):
                 var one = wanted.take()
                 one.replaced_version = Optional[Version](one.version.copy())
                 one.version = version.copy()
-                if one.generation != UInt64.MAX:
+                if one.generation != UInt64.max:
                     one.generation += 1
                 one.write_id = Optional[String]()
                 _ = group.desired.insert(package, one^)
@@ -439,7 +439,7 @@ struct DesiredStore[B: Backend](Movable):
     def _staging(self) -> Staged[Self.B]:
         """The change staged under the writers' lock in an edit begun there (`Scope.DESIRED`): what the edit read afresh is
         taken into memory first."""
-        var guard = self._writing.hold(self._who())
+        var hold = self._writing.hold(self._who())
         var edit = Optional[Edit[Self.B.Txn]]()
         var failed = Optional[BackendError]()
         try:
@@ -452,13 +452,13 @@ struct DesiredStore[B: Backend](Movable):
             edit = Optional[Edit[Self.B.Txn]](begun^)
         except e:
             failed = Optional[BackendError](e^)
-        return Staged[Self.B](self._cell.copy(), guard^, self._held(), edit^, failed^)
+        return Staged[Self.B](self._cell.copy(), hold^, self._held(), edit^, failed^)
 
     def _staging_with_ops(self) -> Staged[Self.B]:
         """The change staged under the writers' lock on memory, its edit left to the operations store."""
-        var guard = self._writing.hold(self._who())
+        var hold = self._writing.hold(self._who())
         return Staged[Self.B](
-            self._cell.copy(), guard^, self._held(), Optional[Edit[Self.B.Txn]](), Optional[BackendError]()
+            self._cell.copy(), hold^, self._held(), Optional[Edit[Self.B.Txn]](), Optional[BackendError]()
         )
 
     def commit_staged(self, var staged: Staged[Self.B]) raises StoreError -> Recorded:
@@ -496,8 +496,8 @@ struct DesiredStore[B: Backend](Movable):
     def refresh(self):
         """Reads the desired state again when the backend's rows moved on since memory's copy was read, unless a change
         holds the writers' lock (it reads its part afresh itself)."""
-        var guard = self._writing.try_hold(self._who())
-        if not guard:
+        var hold = self._writing.try_hold(self._who())
+        if not hold:
             return
         try:
             var fresh = self._backend[].reload(Part.DESIRED)
@@ -509,7 +509,7 @@ struct DesiredStore[B: Backend](Movable):
             warn["the desired state could not be read again", "hostkeeper_coordinator_store.desired_store"](
                 Field("why", ArgStr(String(e)))
             )
-        guard.value().release()
+        hold.value().release()
 
     # ---- the decision's seams --------------------------------------------------------------------
 

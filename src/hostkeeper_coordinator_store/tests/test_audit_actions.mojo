@@ -217,8 +217,8 @@ def test_a_line_made_with_an_api_token_is_by_the_owner_and_names_the_token_last(
     assert_equal(old.by, "alice")
     assert_equal(old.detail.reason.value(), "disk")
     var ring = write_text(store.state().to_json())
-    assert_true(ring.find('"by":"alice"') >= 0)
-    assert_equal(ring.find("api_token"), -1)
+    assert_true(ring.find('"by":"alice"').or_else(-1) >= 0)
+    assert_equal(ring.find("api_token").or_else(-1), -1)
 
 
 # Proves: the actions of the design's audit table are these exact strings, one for each.

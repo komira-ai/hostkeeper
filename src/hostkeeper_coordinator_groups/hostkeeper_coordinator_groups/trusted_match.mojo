@@ -49,7 +49,7 @@ def _starts(publisher: TrustedPublisher, workflow_ref: Optional[String]) -> Bool
     if not workflow_ref:
         return False
     var text = workflow_ref.value()
-    var at = text.find("@")
+    var at = text.find("@").or_else(-1)
     if at < 0:
         return False
     return String(text[byte=:at]) == String(publisher.repository, "/", publisher.workflow)
