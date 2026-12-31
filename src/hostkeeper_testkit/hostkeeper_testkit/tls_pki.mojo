@@ -21,6 +21,7 @@ from crypto.cert import CertificateTemplate, KeyUsage, P256PrivateKey, certifica
 from encoding import pem_encode
 from libc.at_calls import OpenFlags, at_cwd, openat
 from libc.fd_write_all import write_all_fd
+from libc.file_calls import fchmod
 from libc.owned_fd import OwnedFd
 
 from hostkeeper_enrollment import (
@@ -72,9 +73,14 @@ struct PairFiles(Copyable, Movable):
 
 
 def _write_file(path: String, text: String, mode: Int) raises:
-    """Writes `text` to the file `path` (mode `mode` when created), replacing it; raises when it cannot be."""
+    """Writes `text` to the file `path`, replacing it, and sets its mode to `mode` with fchmod on the open descriptor, so
+    a file that already existed gets `mode` too and the umask does not change it; raises when it cannot be."""
     var flags = OpenFlags.WRITE_ONLY | OpenFlags.CREATE | OpenFlags.TRUNCATE
     var fd = _open_file(path, flags, mode)
+    try:
+        fchmod(fd.raw(), mode)
+    except e:
+        raise Error("stand-in: the mode of the file " + path + " could not be set: " + String(e))
     try:
         _ = write_all_fd(fd.raw(), text.as_bytes(), "stand-in: the file")
     except e:
@@ -179,7 +185,7 @@ struct TestPki(Movable):
 
     def write_pair(self, pair: HostPair, dir: String, stem: String) raises -> PairFiles:
         """Writes `pair` to `<stem>-cert.pem` and `<stem>-key.pem` of the existing directory `dir` (the key file mode
-        0600), replacing files of those names."""
+        0600, the certificate file 0644, whether or not the files existed), replacing files of those names."""
         var cert_path = dir + "/" + stem + "-cert.pem"
         var key_path = dir + "/" + stem + "-key.pem"
         _write_file(cert_path, pair.cert_pem, 0o644)

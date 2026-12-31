@@ -30,6 +30,7 @@ from async_rt.cancellation.token import CancellationToken
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from clock import now_ns
+from crypto import zeroize_list
 from crypto.cert import P256PrivateKey
 from encoding import pem_decode, pem_encode
 from grpc import CallOptions, GrpcClient, ProtocolGrpcProto, parse_grpc_error_message, parse_grpc_status_code
@@ -350,7 +351,12 @@ struct GrpcEnroll[P: CaProbe](CoordinatorEnroll, Movable, Writable):
 
     def _connector(self, ca_der: Span[UInt8, _], identity: Optional[CurrentPaths]) raises TransportError -> _Tls:
         """The connector of a call: `ca_der` as the only root, HTTP/2, and the host's certificate and key when `identity` names their
-        files. Both files are read and checked to be a pair before the connector exists."""
+        files. Both files are read and checked to be a pair before the connector exists.
+
+        The host key's DER, read from its file, is wiped (`zeroize_list`) on every path once it has been parsed or refused. Its
+        PEM is only dropped (the `String` is reassigned empty) as soon as `load_cert` has copied it, or when the setup fails:
+        Mojo cannot zero the heap buffer of a `String`, so that buffer is not wiped. s2n, inside the TLS config, holds its own
+        copy of the key, which this function does not touch."""
         var ca_pem: String
         try:
             ca_pem = pem_encode("CERTIFICATE", ca_der)
@@ -376,13 +382,17 @@ struct GrpcEnroll[P: CaProbe](CoordinatorEnroll, Movable, Writable):
                     raise Error("the host key is not the key of the host certificate")
                 key_pem = key.pkcs8_pem()
             except e:
+                zeroize_list(key_der)
+                key_pem = String()
                 raise self._setup_failed(String(e))
+            zeroize_list(key_der)
         try:
             var config = default_client_tls_config(True)
             config.wipe_trust()
             config.add_trust_pem(ca_pem)
             if identity:
                 config.load_cert(cert_pem, key_pem)
+                key_pem = String()
             var alpn = List[String]()
             alpn.append("h2")
             config.set_alpn_protocols(alpn)
@@ -390,6 +400,7 @@ struct GrpcEnroll[P: CaProbe](CoordinatorEnroll, Movable, Writable):
             connector.set_handshake_deadline_us(self.timeout_us)
             return connector^
         except e:
+            key_pem = String()
             raise self._setup_failed(String(e))
 
     def _unary(

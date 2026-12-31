@@ -27,12 +27,13 @@ from hostkeeper_enroll.renewal import Renewal, RenewalState
 from hostkeeper_enroll.wire import HostId, RequestId
 
 
-def _run(world: World, mut enroller: WorldEnroller, steps: Int, var actions: List[Action]) -> ScriptedHooks:
+def _run(world: World, mut enroller: WorldEnroller, steps: Int, var actions: List[Action]) raises -> ScriptedHooks:
     """Runs the loop of `enroller` for `steps` steps, making `actions` before the steps they name, and returns the hooks
-    with everything the loop reported."""
+    with everything the loop reported; raises when an action could not be made."""
     var renewal = RenewalState()
     var hooks = ScriptedHooks(world, steps, actions^, renewal.copy())
     enroller.run_loop(hooks, renewal)
+    hooks.check()
     return hooks^
 
 
