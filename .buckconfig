@@ -59,6 +59,8 @@
 # src/hostkeeper_daemon), and whose `libc` and `async_rt` hold UDP sockets with broadcast and a bound interface
 # (K56: DHCP and TFTP of src/hostkeeper_pxe), and whose `crypto` names IP addresses in a certificate's
 # subjectAltName (komira-ai/komira#2980: the coordinator's server certificate, src/hostkeeper_enrollment), and whose
+# `http_core` reads the certificate chain a server presented (`UnverifiedChainProbe`, `server_cert_chain`,
+# komira-ai/komira#3021: the enroller's probe of the coordinator's CA, src/hostkeeper_enroll), and whose
 # `http_server` serves each connection on a non-blocking socket, so a write larger than the socket's buffer parks
 # until the peer reads on macOS too (komira-ai/komira#3033: its tests in the closure of the Mac's programs).
 # Only the buildrules pin above is read (buildrules is one cell, and the root's pin wins), so it follows komira's own.

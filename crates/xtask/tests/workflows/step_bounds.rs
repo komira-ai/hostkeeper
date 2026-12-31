@@ -49,7 +49,7 @@ pub const UNCACHED: [Uncached; 1] = [Uncached {
 /// The cell `.buckconfig` pins by commit whose build is sized from its uncached run.
 const PINNED_CELL: &str = "buildrules//";
 
-/// The workflows the rule holds: the black-box suites' build on the farm, the farm lane and the
+/// The workflows the rule holds: the black-box suites' test on the farm, the farm lane and the
 /// macOS build on a farm Mac.
 pub const FILES: [&str; 3] = [
     super::blackbox::FILE,
