@@ -38,8 +38,10 @@ cargo_package(
         name = path,
         src = path,
         mode = "reference",
-        # src/hostkeeper_wire reads agent.proto in a test (its `test_data`): the bounds of the operator keys.
+        # src/hostkeeper_wire reads agent.proto in a test (its `test_data`): the bounds of the operator keys; src/hostkeeper_coordinator_api
+        # reads the operator protos in a test, which holds its method table to their `rpc` lines.
         visibility = [
+            "//src/hostkeeper_coordinator_api:",
             "//src/hostkeeper_proto:",
             "//src/hostkeeper_wire:",
         ],

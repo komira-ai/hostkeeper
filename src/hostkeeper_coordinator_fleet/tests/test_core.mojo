@@ -333,6 +333,25 @@ def test_a_dropped_fact_is_counted_by_name() raises:
     assert_equal(rig.core.extras_dropped("step"), 2)
 
 
+# Proves: the whole map of dropped facts is every fact counted so far with its count, the names in order, and a copy: counting again
+# does not change a map already read.
+# Catches: a status route that reads the counts one name at a time and misses a fact it did not know to ask for.
+def test_every_dropped_fact_is_listed_with_its_count() raises:
+    """The dropped facts are listed whole."""
+    var rig = kbf_rig()
+    assert_equal(len(rig.core.extras_counts()), 0)
+    _ = _noted(rig, "a1", _facts("step", "commit"))
+    _ = _noted(rig, "a2", _facts("step"))
+    var counts = rig.core.extras_counts()
+    assert_equal(counts.keys()[0], "commit")
+    assert_equal(counts.keys()[1], "step")
+    assert_equal(counts.get("step").value(), 2)
+    assert_equal(counts.get("commit").value(), 1)
+    _ = _noted(rig, "a3", _facts("step"))
+    assert_equal(counts.get("step").value(), 2)
+    assert_equal(rig.core.extras_counts().get("step").value(), 3)
+
+
 # Proves: a host and fact log once an hour: the same again does not, another fact of the host and another host's do, the first
 # logs again an hour after the first and not a second before, and every call is counted.
 # Catches: the warn on every beat of a host that keeps sending a bad fact.
