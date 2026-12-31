@@ -49,7 +49,11 @@ the one step that reads it.
     until the fleet has converged on the version, the service is halted, another version is set,
     or `max_polls` times 10 seconds have passed, in held calls of `Releases.WaitConverged` of at
     most 60 seconds each, each with a token of its own ([The calls](#the-calls)). The step's log
-    shows what the wait waits on each time it changes.
+    shows what the wait waits on each time it changes. It also runs after a set refused with a
+    token, or a read of another version, when step 11 answered; the coordinator then answers its
+    first call at once with `superseded` (the desired version is not the one waited for), unless
+    the version asked for is already desired, and the job still ends with the refusal or
+    `not_stored`.
 13. Whatever happened before it: write the job's outputs from what the calls left
     ([Outputs](#outputs)), and fail the job unless the reason is `converged` or `not_waited`.
 
@@ -544,7 +548,7 @@ for that audience, print `::add-mask::<token>` so the log never shows it, and se
 coordinator in the request's header. The coordinator accepts each token once, so each call asks for its
 own. The answer goes to the file of `--response-file`, so that stdout carries only the mask line,
 and the workflow sends each call's diagnostics to a file of its own (`2>`), which the outputs step
-reads (the read of step 11 writes its own file, which no step reads). The set's diagnostics also go to its step's own log, through `tee` (`2> >(tee <file> >&2)`),
+reads (the read of step 11 writes its own file, which no step reads). The set's and the read's diagnostics also go to their steps' own logs, through `tee` (`2> >(tee <file> >&2)`),
 and the step ends with hk's exit code, so a red set step names the cause: the coordinator's code
 (`hk: the coordinator answered FAILED_PRECONDITION`) and the `refused: <token>` line, or `no
 answer`. The set:

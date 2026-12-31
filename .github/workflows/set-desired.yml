@@ -53,15 +53,20 @@
 # end. All three pass
 # `--host-group` only when the `host_group` input is not empty: hk writes every flag it is
 # given into the request, and a coordinator older than its client refuses a field it does not
-# know, so an empty input sends the bytes it sent before the input existed. A set that got no
-# answer is not a failure when the confirm reads the version asked for as the desired one: the
-# job goes on as for a set that was stored; when the confirm answers another version or none the
-# reason is `not_stored`, and when it has no answer either, `no_answer` (a set refused with a
-# token stays that refusal whatever the confirm reads). hk keeps the
+# know, so an empty input sends the bytes it sent before the input existed. hk keeps the
 # token in memory and sends it in the request's header: no file holds it, no argument
 # list and no other step's environment. Each call runs with `continue-on-error`, its answer in
 # a file (`--response-file`) and its diagnostics in another, so that the last step, which runs
 # whatever happened before it, reads them with one jq program and writes the job's outputs.
+#
+# A set that got no answer is not a failure when the confirm reads the version asked for as the
+# desired one: the job goes on as for a set that was stored. When the confirm answers another
+# version or none the reason is `not_stored`, and when it has no answer either, `no_answer`. A
+# set refused with a token stays that refusal whatever the confirm reads. The wait runs whenever
+# the confirm answered, so it also runs after such a refusal or a read of another version; the
+# coordinator then answers its first call at once with `superseded` (the desired version is not
+# the one waited for), unless the version asked for is already desired, and the job still ends
+# with the refusal or `not_stored`.
 #
 # The names of the release's asset and tag are written once, in the job's `env`.
 name: set-desired
