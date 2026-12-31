@@ -16,7 +16,12 @@
 #   server_renewal.rs a_file_the_tick_cannot_read_is_an_error_and_a_missing_one_is_made_again
 #                                                                           -> test_a_missing_or_unreadable_file_is_made_again
 #   server_names.rs a_start_makes_the_certificate_again_when_its_names_differ_from_the_flags
-#                                                                           -> test_a_certificate_is_made_again_when_its_names_differ_from_the_flags (DNS names only)
+#                                                                           -> test_a_certificate_is_made_again_when_its_names_differ_from_the_flags
+#   server_names.rs the_tick_makes_again_a_file_whose_names_differ_from_the_flags
+#                                                                           -> test_a_file_whose_names_differ_from_the_flags_is_made_again
+#
+# with one case more: test_a_certificate_whose_addresses_differ_from_the_flags_is_replaced (an address changed, its other form,
+# and the same addresses in another order or twice, which are kept).
 #
 # Not ported, and why:
 #
@@ -24,9 +29,9 @@
 #   certificate_and_the_listener_serves_it: the file write, its mode, its temporary file, the status and the TLS listener's reload are
 #   the file system's and the listener's (step H11); `keep` writes nothing. The failure a `keep` can have is its serial: it is
 #   tested (a serial that cannot be taken is an error and changes nothing).
-# - server_names.rs the_tick_makes_again_a_file_whose_names_differ_from_the_flags and a_server_file_shows_its_path_and_its_names: the
-#   tick's log and status, the file's path and Debug text; and every address row of server_names.rs (IP subjectAltNames, which
-#   komira's certificate template lacks).
+# - The log lines and status of server_names.rs the_tick_makes_again_a_file_whose_names_differ_from_the_flags (the log has no capture
+#   sink, and the status is the listener's), and a_server_file_shows_its_path_and_its_names: the file's path and Debug text are the
+#   listener's; what is left of it, the DNS names and addresses a `ServerFile` is for, is asserted by the names tests.
 # - The Rust "a path that is a directory" case (an unreadable file) is a file-system error; the Mojo `keep` is given the bytes, so
 #   what is left to test of "a file the tick cannot make sense of" is a file with no certificate in it.
 #
@@ -37,17 +42,21 @@
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from crypto.cert import (
+    CertificateTemplate,
     DnAttribute,
     DerTime,
+    P256PrivateKey,
     X509Certificate,
+    certificate_self_sign,
     der_parse_tlv,
     match_hostname,
     x509_find_extension,
     x509_parse_certificate,
 )
-from encoding import pem_decode
+from encoding import pem_decode, pem_encode
 from proto_codec import decode_proto, encode_proto
 
+from hostkeeper_config.ip import IpAddr
 from hostkeeper_coordinator_enrollment.enrollment import Enrollment, Method
 from hostkeeper_coordinator_enrollment.errors import RpcError
 from hostkeeper_coordinator_enrollment.ops import MemoryOps
@@ -361,8 +370,24 @@ def _leaf(pem: List[UInt8]) raises -> X509Certificate:
 def _keep(
     mut rig: TestRig, current: Optional[List[UInt8]], names: List[String], now: UInt64
 ) raises -> ServerFile:
+    return _keep_for(rig, current, names, List[IpAddr](), now)
+
+
+def _keep_for(
+    mut rig: TestRig, current: Optional[List[UInt8]], names: List[String], ips: List[IpAddr], now: UInt64
+) raises -> ServerFile:
     rig.clock.set(now)
-    return ServerFile.keep(current.copy(), names, rig.enrollment.ca, rig.enrollment.store, now)
+    return ServerFile.keep(current.copy(), names, ips, rig.enrollment.ca, rig.enrollment.store, now)
+
+
+def _ips_of(*texts: String) raises -> List[IpAddr]:
+    var out = List[IpAddr]()
+    for text in texts:
+        var ip = IpAddr.parse(text)
+        if not ip:
+            raise Error(String("not an address: ") + text)
+        out.append(ip.value().copy())
+    return out^
 
 
 def _names_of(*names: String) -> List[String]:
@@ -372,8 +397,9 @@ def _names_of(*names: String) -> List[String]:
     return out^
 
 
-def _dns_names(cert: X509Certificate) raises -> List[String]:
-    """The subjectAltNames of the certificate, in its order, as `dns:<name>` (anything else as `other:`)."""
+def _alt_names(cert: X509Certificate) raises -> List[String]:
+    """The subjectAltNames of the certificate, in its order, as `dns:<name>` and `ip:<address>` (the address as Rust's `IpAddr`
+    displays it; anything else as `other:`)."""
     var oid: List[UInt32] = [2, 5, 29, 17]
     var out = List[String]()
     var at = x509_find_extension(cert, oid)
@@ -389,6 +415,11 @@ def _dns_names(cert: X509Certificate) raises -> List[String]:
             text += chr(Int(value[i]))
         if name.tag.tag_number == UInt32(2):
             out.append(String("dns:") + text)
+        elif name.tag.tag_number == UInt32(7):
+            var octets = List[UInt8]()
+            for i in range(name.value_pos, name.value_pos + name.value_len):
+                octets.append(value[i])
+            out.append(String("ip:") + String(IpAddr(len(octets) == 4, octets^)))
         else:
             out.append(String("other:") + text)
         pos = name.end_pos
@@ -471,39 +502,172 @@ def test_a_missing_or_unreadable_file_is_made_again() raises:
     assert_equal(after.not_after, NOW + SERVER_VALIDITY_CAP_SECS)
 
 
+def _assert_names(cert: X509Certificate, want: List[String], what: String) raises:
+    var got = _alt_names(cert)
+    assert_equal(len(got), len(want), what)
+    for n in range(len(want)):
+        assert_equal(got[n], want[n], what)
+
+
+def _want(names: List[String], ips: List[IpAddr]) -> List[String]:
+    """The subjectAltNames a certificate made for `names` and `ips` holds: the DNS names, then the addresses, in their order."""
+    var out = List[String]()
+    for i in range(len(names)):
+        out.append(String("dns:") + names[i])
+    for i in range(len(ips)):
+        out.append(String("ip:") + String(ips[i]))
+    return out^
+
+
 # Proves: a file made for the same DNS names, in whatever order, is kept byte for byte even though its validity is far from due; a
-# file whose names differ from the flags (a name added, one changed, one dropped) is made again whatever is left of its validity, and
-# the new certificate names exactly the flags' names in their order; and the certificate made is then kept.
-# Catches: a changed name list that takes effect only when someone deletes the file (the old certificate would be served to a host
-# that dials the new name and refuses it), and a certificate made again at every start because its names were compared in order.
+# file whose names differ from the flags (the LAN listener's address added, changed to an IPv6 one or dropped; a DNS name added,
+# changed or dropped) is made again whatever is left of its validity, and the new certificate names exactly the flags' DNS names and
+# then their address, in their order (the Rust rows and expected values: `dns:a.example`, `dns:b.example`, `ip:192.0.2.7`); the
+# certificate made is then kept, and the `ServerFile` answered is for the flags' names and addresses.
+# Catches: a changed name list that takes effect only when someone deletes the file (the old certificate, without the LAN address,
+# would be served to a host that dials the address and refuses it), an address named as a DNS name, and a certificate made again at
+# every start because its names were compared in order.
 def test_a_certificate_is_made_again_when_its_names_differ_from_the_flags() raises:
     var rig = TestRig.memory()
     var first = _keep(rig, Optional[List[UInt8]](), _names_of("a.example", "b.example"), NOW)
-    var listed = _dns_names(_leaf(first.pem))
-    assert_equal(len(listed), 2)
-    assert_equal(listed[0], "dns:a.example")
-    assert_equal(listed[1], "dns:b.example")
+    _assert_names(_leaf(first.pem), _names_of("dns:a.example", "dns:b.example"), "first")
 
     var reordered = _keep(
         rig, Optional[List[UInt8]](first.pem.copy()), _names_of("b.example", "a.example"), NOW
     )
     assert_true(reordered.pem == first.pem, "the same names in another order")
+    assert_false(reordered.renewed)
 
     var previous = first.pem.copy()
+    var names = List[List[String]]()
+    var ips = List[List[IpAddr]]()
     var wants = List[List[String]]()
-    wants.append(_names_of("a.example", "b.example", "c.example"))
-    wants.append(_names_of("a.example", "c.example"))
-    wants.append(_names_of("d.example"))
-    for i in range(len(wants)):
-        var made = _keep(rig, Optional[List[UInt8]](previous.copy()), wants[i], NOW)
-        assert_true(made.pem != previous, "made again for the names " + String(i))
-        var got = _dns_names(_leaf(made.pem))
-        assert_equal(len(got), len(wants[i]))
-        for n in range(len(wants[i])):
-            assert_equal(got[n], String("dns:") + wants[i][n])
-        var kept = _keep(rig, Optional[List[UInt8]](made.pem.copy()), wants[i], NOW)
-        assert_true(kept.pem == made.pem, "kept for the names " + String(i))
+    names.append(_names_of("a.example", "b.example"))
+    ips.append(_ips_of("192.0.2.7"))
+    wants.append(_names_of("dns:a.example", "dns:b.example", "ip:192.0.2.7"))
+    names.append(_names_of("a.example", "b.example"))
+    ips.append(_ips_of("2001:db8::7"))
+    wants.append(_names_of("dns:a.example", "dns:b.example", "ip:2001:db8::7"))
+    names.append(_names_of("a.example", "b.example"))
+    ips.append(List[IpAddr]())
+    wants.append(_names_of("dns:a.example", "dns:b.example"))
+    names.append(_names_of("a.example", "c.example"))
+    ips.append(List[IpAddr]())
+    wants.append(_names_of("dns:a.example", "dns:c.example"))
+    names.append(_names_of("a.example", "b.example", "c.example"))
+    ips.append(List[IpAddr]())
+    wants.append(_names_of("dns:a.example", "dns:b.example", "dns:c.example"))
+    names.append(_names_of("a.example", "c.example"))
+    ips.append(List[IpAddr]())
+    wants.append(_names_of("dns:a.example", "dns:c.example"))
+    names.append(_names_of("d.example"))
+    ips.append(List[IpAddr]())
+    wants.append(_names_of("dns:d.example"))
+    for i in range(len(names)):
+        var what = String("row ") + String(i)
+        var made = _keep_for(rig, Optional[List[UInt8]](previous.copy()), names[i], ips[i], NOW)
+        assert_true(made.pem != previous, "made again for " + what)
+        assert_true(made.renewed, what)
+        _assert_names(_leaf(made.pem), wants[i], what)
+        assert_true(made.names == names[i], what)
+        assert_true(made.ips == ips[i], what)
+        var kept = _keep_for(rig, Optional[List[UInt8]](made.pem.copy()), names[i], ips[i], NOW)
+        assert_true(kept.pem == made.pem, "kept for " + what)
+        assert_false(kept.renewed, what)
         previous = made.pem.copy()
+
+
+# Proves: a file made for a DNS name and an address is made again, whatever is left of its validity, when the address asked for is
+# another (192.0.2.8 for 192.0.2.7), the same address in its other form (the IPv4-mapped IPv6 `::ffff:192.0.2.7`, 16 bytes against
+# 4), or one address more; the new certificate names the addresses asked for; and a file made for two addresses is kept when they
+# are asked for in the other order, or one of them twice beside the other (the names are compared as sets).
+# Catches: a held certificate kept because its DNS names match while its address is not the one hosts dial, an address compared by
+# its text or by its last four bytes, and a certificate made again at every look because its addresses were compared in order or
+# as a list.
+def test_a_certificate_whose_addresses_differ_from_the_flags_is_replaced() raises:
+    var rig = TestRig.memory()
+    var dns = _names_of(SERVER_NAME)
+    var first = _keep_for(rig, Optional[List[UInt8]](), dns, _ips_of("192.0.2.7"), NOW)
+    var held = first.pem.copy()
+
+    var others = List[List[IpAddr]]()
+    others.append(_ips_of("192.0.2.8"))
+    others.append(_ips_of("::ffff:192.0.2.7"))
+    others.append(_ips_of("192.0.2.7", "2001:db8::7"))
+    for i in range(len(others)):
+        var what = String("addresses ") + String(i)
+        var made = _keep_for(rig, Optional[List[UInt8]](held.copy()), dns, others[i], NOW)
+        assert_true(made.renewed, what)
+        assert_true(made.pem != held, what)
+        _assert_names(_leaf(made.pem), _want(dns, others[i]), what)
+
+    var both = _keep_for(rig, Optional[List[UInt8]](), dns, _ips_of("192.0.2.7", "2001:db8::7"), NOW)
+    var swapped = _keep_for(rig, Optional[List[UInt8]](both.pem.copy()), dns, _ips_of("2001:db8::7", "192.0.2.7"), NOW)
+    assert_false(swapped.renewed, "the same addresses in another order")
+    assert_true(swapped.pem == both.pem)
+    var twice = _keep_for(
+        rig, Optional[List[UInt8]](both.pem.copy()), dns, _ips_of("192.0.2.7", "2001:db8::7", "192.0.2.7"), NOW
+    )
+    assert_false(twice.renewed, "one address twice")
+    assert_true(twice.pem == both.pem)
+
+
+def _foreign_file(dns: List[String], ips: List[IpAddr], uris: List[String]) raises -> List[UInt8]:
+    """A server certificate file whose certificate is valid for the whole of the tests' time, self-signed, naming the URIs
+    `uris`, the DNS names `dns` and the addresses `ips` (none at all: no subjectAltName extension)."""
+    var key = P256PrivateKey.generate()
+    var template = CertificateTemplate(UInt64(2), Int64(NOW) - Int64(DAY), Int64(NOW) + Int64(3650 * DAY), String("foreign"))
+    for i in range(len(uris)):
+        template.uri_names.append(uris[i])
+    for i in range(len(dns)):
+        template.dns_names.append(dns[i])
+    for i in range(len(ips)):
+        template.ip_addresses.append(ips[i].octets())
+    var certificate = certificate_self_sign(template, key)
+    var pkcs8 = key.pkcs8_der()
+    return _bytes(pem_encode("CERTIFICATE", Span(certificate)) + pem_encode("PRIVATE KEY", Span(pkcs8)))
+
+
+# Proves: a look makes the file again when the certificate in it names other names than the flags, though its validity is far from
+# due: one made for the DNS names alone (the LAN address left out), one that names a URI besides the right names, one with no
+# subjectAltName at all, and one that names the address as a DNS name instead of an IP address. After each, the certificate names
+# exactly the flags' DNS name and address (the Rust expected values: `dns:coordinator.example`, `ip:192.0.2.7`), and the next look
+# keeps it; a self-signed file that names exactly those names is kept.
+# Catches: a look that reads the validity alone, so that a file put back from before the LAN listener (a restore, a copy) is served
+# until it is due, two months on; a URI or an address spelled as a DNS name passed over as names the flags allow.
+def test_a_file_whose_names_differ_from_the_flags_is_made_again() raises:
+    var rig = TestRig.memory()
+    var dns = _names_of(SERVER_NAME)
+    var ips = _ips_of("192.0.2.7")
+    var want = _names_of(String("dns:") + SERVER_NAME, "ip:192.0.2.7")
+    var started = _keep_for(rig, Optional[List[UInt8]](), dns, ips, NOW)
+    _assert_names(_leaf(started.pem), want, "at the start")
+
+    var files = List[List[UInt8]]()
+    var whats = List[String]()
+    whats.append("DNS names alone")
+    files.append(_keep(rig, Optional[List[UInt8]](), dns, NOW).pem.copy())
+    whats.append("a URI besides")
+    files.append(_foreign_file(dns, ips, _names_of("spiffe://example/coordinator")))
+    whats.append("no names")
+    files.append(_foreign_file(List[String](), List[IpAddr](), List[String]()))
+    whats.append("the address as a DNS name")
+    files.append(_foreign_file(_names_of(SERVER_NAME, "192.0.2.7"), List[IpAddr](), List[String]()))
+    for i in range(len(files)):
+        var made = _keep_for(rig, Optional[List[UInt8]](files[i].copy()), dns, ips, NOW)
+        assert_true(made.renewed, whats[i])
+        assert_true(made.pem != files[i], whats[i])
+        _assert_names(_leaf(made.pem), want, whats[i])
+        var kept = _keep_for(rig, Optional[List[UInt8]](made.pem.copy()), dns, ips, NOW)
+        assert_false(kept.renewed, whats[i] + ": kept at the next look")
+        assert_true(kept.pem == made.pem, whats[i])
+
+    # A foreign file that names exactly the flags' names is kept, as the Rust keeps it: the names and the validity decide, not
+    # the issuer, so each file above was made again because of its names.
+    var same = _foreign_file(dns, ips, List[String]())
+    var kept_same = _keep_for(rig, Optional[List[UInt8]](same.copy()), dns, ips, NOW)
+    assert_false(kept_same.renewed)
+    assert_true(kept_same.pem == same)
 
 
 def main() raises:

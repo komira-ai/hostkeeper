@@ -26,6 +26,7 @@ from http_core.transport.grpc_emit import (
     GrpcStreamDispatch,
     GrpcStreamResponse,
 )
+from http_core.transport.grpc_metadata import GrpcMetadata
 from http_server.routing import Router
 from http_server.server import HttpServer, HttpServerConfig
 from proto_codec import decode_proto, encode_proto
@@ -248,7 +249,9 @@ struct _Service(GrpcDispatch, GrpcStreamDispatch, Movable, Deinitable):
             next = String(to_at)
         return -1
 
-    def dispatch_grpc(mut self, path: String, content_type: String, request_body: List[UInt8]) -> GrpcResponse:
+    def dispatch_grpc(
+        mut self, path: String, content_type: String, metadata: GrpcMetadata, request_body: List[UInt8]
+    ) -> GrpcResponse:
         try:
             if path == _LIST_RECORDS_PATH:
                 var request = decode_proto[ListRecordsRequest](_first_message(request_body))
@@ -306,7 +309,7 @@ struct _Service(GrpcDispatch, GrpcStreamDispatch, Movable, Deinitable):
         return GRPC_KIND_UNARY
 
     def dispatch_grpc_stream(
-        mut self, path: String, content_type: String, kind: UInt8, request_body: List[UInt8]
+        mut self, path: String, content_type: String, kind: UInt8, metadata: GrpcMetadata, request_body: List[UInt8]
     ) -> GrpcStreamResponse:
         return GrpcStreamResponse.unimplemented()
 

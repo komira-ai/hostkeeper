@@ -614,10 +614,10 @@ The durable store (`enroll`, with its `Records` port) moves with step H10, whose
 renewal); its file records (`FileRecords`, `fs`) are the file store the Mojo coordinator does not serve (Decision D5).
 As in H3, nothing reads a file before komira's trusted open (K57): `Ca.load` takes the bytes of the CA's key and
 certificate files with their paths, holding them to `Ca::open`'s checks after the read, and `Ca.make` gives the bytes
-`Ca::init` writes. Two things of the Rust certificates are not in the Mojo ones, because komira's
-`CertificateTemplate` does not write them: the subject and authority key identifiers that rcgen adds (no reader of a
-host or server certificate needs them for a chain of one CA), and the IP addresses of the server certificate, so
-`issue_server` takes DNS names only until komira's template carries an IP subjectAltName. The CA fixtures in
+`Ca::init` writes. One thing of the Rust certificates is not in the Mojo ones, because komira's
+`CertificateTemplate` does not write it: the subject and authority key identifiers that rcgen adds (no reader of a
+host or server certificate needs them for a chain of one CA). `issue_server` takes the DNS names and the IP addresses
+of the server certificate, as the Rust one does (komira's template names IP addresses since komira-ai/komira#2980). The CA fixtures in
 `crates/hostkeeper-enrollment/tests/fixtures/ca` were written by the Rust crate, which holds them to what it writes
 (`tests/reads.rs`); the Mojo tests load that CA and compare the certificates they issue with the Rust ones field by
 field. `src/hostkeeper_oidc` ports `crates/hostkeeper-oidc` with every refusal's name and text; it is synchronous (a
@@ -757,7 +757,10 @@ approve by inventory record, pending list, reject and expiry, the nonces and the
 (bytes in, bytes out). The ops store and the host groups come with later steps, so the package takes the ops it needs
 through a port with an in-memory implementation, and an approval takes the held groups as an argument. The operator
 service that wires enrollment into the coordinator (`operator_enrollment.rs`) is not ported: it needs the coordinator.
-komira's certificate template has no IP address name, so the server certificate names DNS names only. komira's binary
+The server certificate file is kept only while its certificate names exactly the DNS names and the IP addresses it is asked
+for, compared as sets, as the Rust `ServerFile` keeps it; step H14 gives it the Rust coordinator's names: the DNS names of
+`--server-name` and then each `--lan-name` not among them, and the one address of `--lan-address`, or else of `--lan-listen`,
+an IPv4 address written as IPv6 given as the IPv4 one. komira's binary
 protobuf encoder writes a field at its default where prost leaves it out; the two read each other's bytes, and the tests
 compare records without those fields. A golden file of rows
 (`crates/hostkeeper-coordinator/tests/fixtures/enrollment_rows/rows.sql`), written by the Rust coordinator for a host it

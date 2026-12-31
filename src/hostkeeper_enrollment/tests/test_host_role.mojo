@@ -25,6 +25,7 @@ from crypto.cert import (
     x509_parse_certificate,
 )
 
+from hostkeeper_config.ip import IpAddr
 from hostkeeper_enrollment.issue import (
     Ca,
     DEFAULT_HOST_ROLE_URI_PREFIX,
@@ -121,7 +122,7 @@ def test_every_host_certificate_names_the_fixed_host_role() raises:
     _expect_names(issued.der, "uri:urn:hostkeeper:host-role:host", "dns:db-7")
     var dns = List[String]()
     dns.append("coordinator.example")
-    var server = ca.issue_server(_key(), dns, SERVER_VALIDITY_CAP_SECS, 6)
+    var server = ca.issue_server(_key(), dns, List[IpAddr](), SERVER_VALIDITY_CAP_SECS, 6)
     var server_names = _alt_names(_parse(server.der))
     assert_equal(len(server_names), 1)
     assert_equal(server_names[0], "dns:coordinator.example")
@@ -152,7 +153,7 @@ def test_a_host_role_prefix_that_is_not_ascii_signs_no_host_certificate() raises
     )
     var dns = List[String]()
     dns.append("coordinator.example")
-    var server = ca.issue_server(_key(), dns, SERVER_VALIDITY_CAP_SECS, 6)
+    var server = ca.issue_server(_key(), dns, List[IpAddr](), SERVER_VALIDITY_CAP_SECS, 6)
     assert_true(len(server.der) > 0)
 
 
