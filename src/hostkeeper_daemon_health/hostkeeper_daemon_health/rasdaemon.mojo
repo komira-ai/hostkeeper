@@ -309,16 +309,16 @@ def parse_i64(text: String) -> Optional[Int64]:
         if b < UInt8(ord("0")) or b > UInt8(ord("9")):
             return None
         var digit = UInt64(b - UInt8(ord("0")))
-        if magnitude > (UInt64.MAX - digit) // 10:
+        if magnitude > (UInt64.max - digit) // 10:
             return None
         magnitude = magnitude * 10 + digit
     if negative:
         if magnitude > (UInt64(1) << 63):
             return None
         if magnitude == (UInt64(1) << 63):
-            return Optional[Int64](Int64.MIN)
+            return Optional[Int64](Int64.min)
         return Optional[Int64](-Int64(magnitude))
-    if magnitude > UInt64(Int64.MAX):
+    if magnitude > UInt64(Int64.max):
         return None
     return Optional[Int64](Int64(magnitude))
 
@@ -605,7 +605,7 @@ def count_in(mut pending: List[Pending], added: Pending):
         if pending[i].table == added.table and pending[i].subject == added.subject and pending[i].hour == added.hour:
             var sum = pending[i].count + added.count
             if sum < pending[i].count:
-                sum = UInt64.MAX
+                sum = UInt64.max
             pending[i].count = sum
             pending[i].raw = added.raw.copy()
             return
@@ -653,7 +653,7 @@ def _scan(
         except e:
             notes.append("rasdaemon: its mark does not parse (" + String(e) + "); read from the first rows")
             cursor = Mark()
-    var budget = Int.MAX
+    var budget = Int.max
     if mark:
         budget = MAX_ROWS
     var events = List[HardwareEvent]()

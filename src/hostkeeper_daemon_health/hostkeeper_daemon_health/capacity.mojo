@@ -244,7 +244,7 @@ def parse_cpu_list(list: String) -> UInt32:
     for i in range(len(parts)):
         var first = parts[i].copy()
         var last = parts[i].copy()
-        var dash = parts[i].find("-")
+        var dash = parts[i].find("-").or_else(-1)
         if dash >= 0:
             first = String(parts[i][byte=:dash])
             last = String(parts[i][byte = dash + 1 :])

@@ -49,7 +49,7 @@ def _released(mut world: World, service: String, scope: Optional[ProtoScope], re
 def _on(*specs: String) -> List[Tuple[String, String]]:
     var out = List[Tuple[String, String]]()
     for spec in specs:
-        var at = String(spec).find("@")
+        var at = String(spec).find("@").or_else(-1)
         out.append((String(String(spec)[byte = 0:at]), String(String(spec)[byte = at + 1 :])))
     return out^
 

@@ -62,11 +62,11 @@ def test_a_lock_wait_is_added_to_a_deadline_and_saturates() raises:
     assert_equal(with_lock(3600, 300), UInt64(3900))
     assert_equal(with_lock(600, 0), UInt64(600))
     assert_equal(with_lock(0, 0), UInt64(0))
-    assert_equal(with_lock(UInt64.MAX - 1, 1), UInt64.MAX)
-    assert_equal(with_lock(UInt64.MAX, 1), UInt64.MAX)
-    assert_equal(with_lock(UInt64.MAX - 1, 2), UInt64.MAX)
-    assert_equal(with_lock(3600, UInt64.MAX), UInt64.MAX)
-    assert_equal(with_lock(UInt64.MAX, UInt64.MAX), UInt64.MAX)
+    assert_equal(with_lock(UInt64.max - 1, 1), UInt64.max)
+    assert_equal(with_lock(UInt64.max, 1), UInt64.max)
+    assert_equal(with_lock(UInt64.max - 1, 2), UInt64.max)
+    assert_equal(with_lock(3600, UInt64.max), UInt64.max)
+    assert_equal(with_lock(UInt64.max, UInt64.max), UInt64.max)
 
 
 def test_the_seven_reasons_and_three_deadlines_are_the_documented_ones() raises:
@@ -91,10 +91,10 @@ def test_an_upgrade_compares_and_writes_its_scope_and_packages() raises:
     assert_true(upgrade != Upgrade(LinuxScope(LinuxScope.ALL), own.copy()))
     assert_true(upgrade != Upgrade(LinuxScope(LinuxScope.SECURITY), other^))
     var text = String(upgrade)
-    assert_true(text.find("Security") >= 0, text)
-    assert_true(text.find("hostkeeper") >= 0, text)
-    assert_true(text.find("tierstore") >= 0, text)
-    assert_true(String(Upgrade(LinuxScope(LinuxScope.ALL), List[String]())).find("All") >= 0)
+    assert_true(text.find("Security").or_else(-1) >= 0, text)
+    assert_true(text.find("hostkeeper").or_else(-1) >= 0, text)
+    assert_true(text.find("tierstore").or_else(-1) >= 0, text)
+    assert_true(String(Upgrade(LinuxScope(LinuxScope.ALL), List[String]())).find("All").or_else(-1) >= 0)
 
 
 def main() raises:

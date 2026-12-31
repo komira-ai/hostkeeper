@@ -58,13 +58,15 @@
 # `async_rt` starts a named thread that is joined (`NamedThread`: the daemon's watchers, dead-man and loops,
 # src/hostkeeper_daemon), and whose `libc` and `async_rt` hold UDP sockets with broadcast and a bound interface
 # (K56: DHCP and TFTP of src/hostkeeper_pxe), and whose `crypto` names IP addresses in a certificate's
-# subjectAltName (komira-ai/komira#2980: the coordinator's server certificate, src/hostkeeper_enrollment).
+# subjectAltName (komira-ai/komira#2980: the coordinator's server certificate, src/hostkeeper_enrollment), and whose
+# `http_core` reads the certificate chain a server presented (`UnverifiedChainProbe`, `server_cert_chain`,
+# komira-ai/komira#3021: the enroller's probe of the coordinator's CA, src/hostkeeper_enroll).
 # Only the buildrules pin above is read (buildrules is one cell, and the root's pin wins), so it follows komira's own.
 # A bump is one change: this line, the buildrules pin when komira's moved, and toolchains/mojo_pins.bzl and
 # mopm_pins.bzl from komira's tools/build/cells/toolchains/ at the new commit.
 [external_cell_komira]
   git_origin = https://github.com/komira-ai/komira.git
-  commit_hash = d92a2d9dc10ed234dad4c53fed716fd3d1a5f624
+  commit_hash = f3aba56f53ab6ec2f4a42ab6b2f1a3cd8cc768c8
 
 # The farm's linux x86_64 worker property set, for buildrules, which reads it from this (the root)
 # cell. In CI, komira's farm-connect action (.github/workflows/farm.yml) writes it under

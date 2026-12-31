@@ -165,7 +165,7 @@ def _release_numbers_of(text: String) -> List[UInt64]:
         if not _is_digit(byte) and byte != _DOT:
             break
         end += 1
-    var largest = UInt64.MAX
+    var largest = UInt64.max
     var numbers = List[UInt64]()
     var current = UInt64(0)
     var started = False

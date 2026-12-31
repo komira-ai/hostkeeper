@@ -80,7 +80,7 @@ def test_a_page_is_the_limit_asked_capped_and_zero_is_the_cap() raises:
     assert_equal(page_size(1), 1)
     assert_equal(page_size(256), 256)
     assert_equal(page_size(257), 256)
-    assert_equal(page_size(UInt32.MAX), 256)
+    assert_equal(page_size(UInt32.max), 256)
 
 
 # Proves: `List` answers each group by name with its body, policy, generation, the number of enrolled hosts in it (those moving

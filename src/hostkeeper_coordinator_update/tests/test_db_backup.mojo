@@ -80,10 +80,12 @@ def _octal4(mode: Int) -> String:
     var digits = String()
     var rest = mode
     while rest > 0:
-        digits = String(chr(48 + rest % 8)) + digits
+        var prefixed = String(chr(48 + rest % 8)) + digits
+        digits = prefixed^
         rest = rest // 8
     while digits.byte_length() < 4:
-        digits = "0" + digits
+        var prefixed = "0" + digits
+        digits = prefixed^
     return digits^
 
 

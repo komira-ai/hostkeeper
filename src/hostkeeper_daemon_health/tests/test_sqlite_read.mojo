@@ -155,7 +155,7 @@ def test_a_deep_table_reads_as_sqlite_holds_it() raises:
     var root = table_root(db, "t")
     var tables = db.tables()
     assert_strings(tables.get("t").value().columns, strings("id", "a", "b"))
-    assert_rows(db.rows_after(root, 0, Int.MAX), _deep_rows(1, 3000))
+    assert_rows(db.rows_after(root, 0, Int.max), _deep_rows(1, 3000))
     assert_rows(db.rows_after(root, 1500, 10), _deep_rows(1501, 1510))
     var limits = List[Int]()
     limits.append(1)
@@ -187,7 +187,7 @@ def test_every_serial_type_reads_back() raises:
     )
     var db = opened(path)
     var root = table_root(db, "v")
-    var rows = db.rows_after(root, Int64.MIN, 10)
+    var rows = db.rows_after(root, Int64.min, 10)
     assert_equal(len(rows), 2)
     assert_equal(rows[0].rowid, Int64(-1))
     assert_equal(rows[0].get(0), _text("negative"))
@@ -206,7 +206,7 @@ def test_every_serial_type_reads_back() raises:
             Value.integer(100000),
             Value.integer(10000000),
             Value.integer(1099511627776),
-            Value.integer(Int64.MIN),
+            Value.integer(Int64.min),
             Value.real(1.5),
             _text("text"),
             Value.bytes(blob),
@@ -246,7 +246,7 @@ def test_payloads_spilled_to_overflow_pages_read_whole() raises:
     var path = written[SqlWriter](dir, "overflow.db", sql)
     var db = opened(path)
     var root = table_root(db, "o")
-    var rows = db.rows_after(root, 0, Int.MAX)
+    var rows = db.rows_after(root, 0, Int.max)
     assert_equal(len(rows), len(lengths))
     for i in range(len(lengths)):
         assert_equal(rows[i].values[0], _text(repeated("y", lengths[i])))
@@ -372,7 +372,7 @@ def test_a_read_counts_only_when_no_write_crossed_it() raises:
     assert_equal(steady_failure(db, own), SqliteError.malformed("a page number past the file"))
 
     var grow = Probe[SqlWriter](MODE_COUNT, root, path)
-    grow.limit = Int.MAX
+    grow.limit = Int.max
     var inserts = (
         "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200) "
         + "INSERT INTO t SELECT replace(hex(zeroblob(150)), '0', 'g') FROM n"
@@ -380,7 +380,7 @@ def test_a_read_counts_only_when_no_write_crossed_it() raises:
     run_script(grow.writer, inserts)
     steady(db, grow)
     assert_equal(grow.rows, 206)
-    assert_equal(len(steady_rows_after(db, root, 0, Int.MAX)), 206)
+    assert_equal(len(steady_rows_after(db, root, 0, Int.max)), 206)
     assert_equal(steady_max_rowid(db, root).value(), Int64(206))
     assert_equal(len(steady_tables(db).items), 1)
 
@@ -478,7 +478,7 @@ def test_a_database_being_written_is_read_without_a_lock() raises:
     var header = read_file(journal)
     for i in range(8):
         assert_equal(header[i], UInt8(0), "the journal's magic is not written until the journal is synced")
-    var seen = steady_rows_after(db, root, 0, Int.MAX)
+    var seen = steady_rows_after(db, root, 0, Int.max)
     assert_equal(len(seen), 2)
     assert_equal(seen[0].get(1), _text("one"))
     assert_equal(seen[1].get(1), _text("two"))
@@ -486,7 +486,7 @@ def test_a_database_being_written_is_read_without_a_lock() raises:
 
     writer.commit()
     assert_false(exists(journal), "the commit ended the journal: it was not held back")
-    var after = steady_rows_after(db, root, 0, Int.MAX)
+    var after = steady_rows_after(db, root, 0, Int.max)
     assert_equal(len(after), 3)
     assert_equal(after[2].get(1), _text("three"))
 
@@ -494,7 +494,7 @@ def test_a_database_being_written_is_read_without_a_lock() raises:
     writer.exec("INSERT INTO t (a) VALUES ('four')")
     writer.exec("DELETE FROM t WHERE a = 'one'")
     writer.commit()
-    var last = steady_rows_after(db, root, 0, Int.MAX)
+    var last = steady_rows_after(db, root, 0, Int.max)
     assert_equal(len(last), 3)
     assert_equal(last[0].get(1), _text("two"))
     assert_equal(last[2].get(1), _text("four"))
@@ -530,7 +530,7 @@ def test_a_write_that_spilled_its_journal_reads_busy() raises:
     assert_false(exists(journal_of(path)))
     steady(db, probe)
     assert_equal(probe.reads, 1)
-    assert_equal(len(steady_rows_after(db, root, 0, Int.MAX)), 3001)
+    assert_equal(len(steady_rows_after(db, root, 0, Int.max)), 3001)
     _ = dir^
 
 

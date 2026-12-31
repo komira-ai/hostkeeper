@@ -316,7 +316,7 @@ def test_audit_numbers_beyond_what_the_database_keeps_are_refused(server: TestSe
     var store = _store(server, "ed_big")
     var huge = Commit()
     var entry = AuditEntry.new("alice", "console_open")
-    entry.seq = UInt64.MAX
+    entry.seq = UInt64.max
     huge.audit.append(AuditLine.of(entry^, AT))
     var plan_refused = False
     try:
@@ -326,7 +326,7 @@ def test_audit_numbers_beyond_what_the_database_keeps_are_refused(server: TestSe
     assert_true(plan_refused)
     var last = Commit()
     var fits = AuditEntry.new("alice", "console_open")
-    fits.seq = UInt64(Int64.MAX)
+    fits.seq = UInt64(Int64.max)
     last.audit.append(AuditLine.of(fits^, AT))
     var commit_refused = False
     try:
@@ -584,7 +584,7 @@ def test_a_database_that_cannot_be_read_refuses_each_request_with_the_servers_wo
     assert_true('relation "spent_tokens" does not exist' in spend_text)
     var big = String()
     try:
-        store.spend("a", UInt64.MAX, 100)
+        store.spend("a", UInt64.max, 100)
     except e:
         big = String(e)
     assert_true("is above the largest counter the database keeps" in big)

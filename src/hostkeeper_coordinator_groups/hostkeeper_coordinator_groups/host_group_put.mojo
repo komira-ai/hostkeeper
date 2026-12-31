@@ -213,7 +213,7 @@ def _put_locked[
     var generation = UInt64(1)
     if old:
         generation = old.value().generation
-        if generation < UInt64.MAX:
+        if generation < UInt64.max:
             generation += 1
     var kept = OrderedMap[GroupDesired]()
     if old:

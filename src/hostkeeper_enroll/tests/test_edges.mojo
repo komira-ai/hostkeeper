@@ -12,7 +12,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_raises, as
 
 from runtime_paths import test_tmpdir
 
-from hostkeeper_steps._sys import IoError, chmod, join, mkdir, mkdir_p, symlink, unlink
+from hostkeeper_steps._sys import IoError, chmod, geteuid, join, mkdir, mkdir_p, symlink, unlink
 from hostkeeper_steps.fakes import FakeClock, scratch
 
 from hostkeeper_enroll._certs import pem_certificates, raw_cert
@@ -30,10 +30,12 @@ from hostkeeper_enroll.enroller import Enroller
 from hostkeeper_enroll.enroller_types import EnrollError, Outcome
 from hostkeeper_enroll.grpc import parse_target
 from hostkeeper_enroll.fakes import (
+    Action,
     FakeManaged,
     HOST,
     SharedClaims,
     ScriptedEntropy,
+    ScriptedHooks,
     KeyWriteFails,
     World,
     failure,
@@ -53,6 +55,7 @@ from hostkeeper_enroll.fakes_coordinator import (
     not_after_of,
 )
 from hostkeeper_enroll.key import HostKey
+from hostkeeper_enroll.renewal import RenewalState
 from hostkeeper_enroll.store import PkiDir
 from hostkeeper_enroll.store_types import Fault, FaultGate, KeyFrom, StoreError
 from hostkeeper_enroll.trust import TrustError, check_dir
@@ -140,6 +143,18 @@ def test_generation_numbers_and_addresses_are_sorted() raises:
 
 
 # ---- the store's failures ----------------------------------------------------------------------------------------
+# The two tests that make a directory unwritable with `chmod` run as a user that is not root (the build action on the build
+# farm runs them so) and fail under root, which ignores the modes of a directory.
+
+
+def _needs_a_user_that_is_not_root() raises:
+    """Fails when this process is root: root ignores the modes of a directory, so a `chmod` cannot make one unwritable."""
+    var euid = geteuid()
+    if euid == 0:
+        raise Error(
+            "this test cannot hold as root (euid " + String(euid) + "): root ignores the modes of a directory; run it as a"
+            " user that is not root"
+        )
 
 
 def _generation(root: String, number: Int, complete: Bool) raises:
@@ -165,8 +180,10 @@ def test_a_lock_file_that_cannot_be_opened_is_an_io_error() raises:
 
 
 # Proves a pki directory the daemon can no longer write refuses a new pending key and a new generation as I/O errors, and
-# prune and recovery report the directory they cannot change. Catches a write that fails and is taken as done.
+# prune and recovery report the directory they cannot change. Catches a write that fails and is taken as done. It runs as a user
+# that is not root (the farm's build action) and fails under root.
 def test_a_pki_directory_that_cannot_be_written_fails_every_change() raises:
+    _needs_a_user_that_is_not_root()
     var root = join(_dir("edges_readonly"), "pki")
     var store = PkiDir.new(root)
     var lock = store.open()
@@ -201,8 +218,10 @@ def test_a_pki_directory_that_cannot_be_written_fails_every_change() raises:
 
 
 # Proves recovery that cannot remove an incomplete generation, or cannot point `current` at the newest complete one, fails as
-# an I/O error. Catches a recovery that goes on after a step failed.
+# an I/O error. Catches a recovery that goes on after a step failed. It runs as a user that is not root (the farm's build
+# action) and fails under root.
 def test_recovery_that_cannot_change_the_directory_fails() raises:
+    _needs_a_user_that_is_not_root()
     var root = join(_dir("edges_recover_remove"), "pki")
     var store = PkiDir.new(root)
     var lock = store.open()
@@ -436,6 +455,27 @@ def test_the_real_ca_behind_the_fake_refuses_a_host_id_it_cannot_parse() raises:
     coordinator.approve(String("not a host id!"))
     with assert_raises():
         _ = _signed_poll(coordinator, key)
+
+
+# Proves a scripted action that corrupts a file that cannot be written (its directory is missing) ends the loop before that step
+# and `check` raises an error naming the file, and hooks before any action raise nothing. Catches a test's own mistake
+# in naming the file passing as a loop that did what it was told.
+def test_a_corrupt_action_that_cannot_write_its_file_is_an_error() raises:
+    var world = World.new("edges_corrupt_action")
+    var missing = join(join(_dir("edges_corrupt_missing"), "nowhere"), "cert.pem")
+    var actions = List[Action]()
+    actions.append(Action(1, Action.CORRUPT_FILE, missing))
+    var hooks = ScriptedHooks(world, 3, actions^, RenewalState())
+    hooks.check()
+    assert_true(hooks.keep_going())
+    assert_false(hooks.keep_going())
+    assert_false(hooks.keep_going())
+    var text = String()
+    try:
+        hooks.check()
+    except e:
+        text = String(e)
+    assert_true(text.startswith("the action cannot corrupt the file " + missing + ": "))
 
 
 # ---- verify ------------------------------------------------------------------------------------------------------

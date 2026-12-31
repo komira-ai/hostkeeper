@@ -335,7 +335,7 @@ def _read_rollouts(tables: Tables, mut state: OpsState) raises OpsError:
             paused = Optional[Pause](Pause(by.take(), reason.take()))
         var service = at.key(0)
         var version = at.version(0)
-        if entered > UInt64(UInt32.MAX):
+        if entered > UInt64(UInt32.max):
             raise at.no("the stages entered are too many")
         var rollout = Rollout()
         rollout.version = version^

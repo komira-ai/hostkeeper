@@ -36,8 +36,8 @@ def test_the_bounds_are_the_schemas() raises:
     var comments = _comments("schema/agent.proto")
     var one = "The keys, 0 to " + String(MAX_KEYS) + ", each one line"
     var two = "at most " + String(MAX_KEY_BYTES) + " bytes, none twice"
-    assert_true(comments.find(one) >= 0)
-    assert_true(comments.find(two) >= 0)
+    assert_true(comments.find(one).or_else(-1) >= 0)
+    assert_true(comments.find(two).or_else(-1) >= 0)
 
 
 def main() raises:

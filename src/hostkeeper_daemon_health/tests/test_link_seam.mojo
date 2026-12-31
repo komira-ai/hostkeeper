@@ -42,7 +42,7 @@ def test_the_unix_clock_gives_the_whole_seconds_of_its_wall_clock_and_none_befor
     assert_equal(_secs(2000), UInt64(2))
     assert_equal(_secs(1_795_000_000_123), UInt64(1_795_000_000))
     assert_equal(_secs(-1), UInt64(0))
-    assert_equal(_secs(Int64.MIN), UInt64(0))
+    assert_equal(_secs(Int64.min), UInt64(0))
     var system = system_unix_clock()
     assert_true(system.wall.unix_ms() > 0, "the machine's wall clock is after the epoch")
     assert_true(system.unix_secs() > 0, "and its seconds are too")

@@ -136,7 +136,7 @@ def download_bytes(lines: List[String]) -> Optional[UInt64]:
         var size = _archive_size(line)
         if not size:
             return None
-        if sum > UInt64.MAX - size.value():
+        if sum > UInt64.max - size.value():
             return None
         sum += size.value()
     return Optional[UInt64](sum)

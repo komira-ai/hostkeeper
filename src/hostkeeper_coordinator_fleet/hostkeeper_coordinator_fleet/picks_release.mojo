@@ -80,7 +80,7 @@ def _readiness(manifest: JsonValue) -> Optional[EntryReadiness]:
     var given = _number(found.value(), String("maxRestartsPerHour"), String("max_restarts_per_hour"))
     if given:
         most = given.value()
-    if most == 0 or most > UInt64(UInt32.MAX):
+    if most == 0 or most > UInt64(UInt32.max):
         return Optional[EntryReadiness]()
     return Optional[EntryReadiness](EntryReadiness(after.value(), UInt32(most)))
 

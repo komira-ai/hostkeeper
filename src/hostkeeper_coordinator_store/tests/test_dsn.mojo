@@ -189,8 +189,8 @@ def test_a_dsn_file_others_can_read_is_refused() raises:
         var err = _refused_read(paths[i])
         assert_true(err.kind == kinds[i], want[i])
         assert_equal(String(err), want[i])
-        assert_equal(String(err).find(dir), -1, "path in " + String(err))
-        assert_equal(String(err).find(String(PASSWORD)), -1, "password in " + String(err))
+        assert_equal(String(err).find(dir).or_else(-1), -1, "path in " + String(err))
+        assert_equal(String(err).find(String(PASSWORD)).or_else(-1), -1, "password in " + String(err))
     assert_equal(MAX_DSN_BYTES, 4096)
     var names: List[String] = ["open", "ok", "ro", "link", "long", "binary", "empty"]
     for i in range(len(names)):

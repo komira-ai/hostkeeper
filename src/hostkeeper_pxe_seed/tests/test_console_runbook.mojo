@@ -92,7 +92,7 @@ def _words(line: String) -> List[String]:
 
 def _replacen(text: String, old: String, new: String) -> String:
     """`text` with the first `old` in it replaced by `new`, and `text` itself when there is none."""
-    var at = text.find(old)
+    var at = text.find(old).or_else(-1)
     if at < 0:
         return text.copy()
     return String(text[byte=0:at], new, tail(text, at + old.byte_length()))
@@ -338,7 +338,7 @@ def test_a_runbook_with_the_seeds_files_and_commands_passes() raises:
 def test_a_runbook_whose_block_is_sh_no_run_passes() raises:
     """Proves the same runbook with its block fenced `sh no_run`, as the docs site needs a block that runs `sudo`, has no problem either. Catches a check that reads only a fence of `sh` alone, and so finds no file and no command."""
     var doc = _replacen(_good(), "   ```sh\n", "   ```sh no_run\n")
-    assert_true(doc.find("```sh no_run\n") >= 0)
+    assert_true(doc.find("```sh no_run\n").or_else(-1) >= 0)
     _expect_problems(_problems(doc, _baseline()), _none())
 
 

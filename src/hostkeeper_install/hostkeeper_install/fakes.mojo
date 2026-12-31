@@ -251,7 +251,7 @@ struct Matcher(Copyable, Movable):
         if self.path_suffix and not call.path.endswith(self.path_suffix.value()):
             return False
         if self.name_prefix:
-            var cut = call.path.rfind("/")
+            var cut = call.path.rfind("/").or_else(-1)
             if not String(call.path[byte = cut + 1 :]).startswith(self.name_prefix.value()):
                 return False
         if self.path and call.path != self.path.value():

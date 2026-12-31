@@ -13,7 +13,8 @@ their stand-in coordinator in the test-only `src/hostkeeper_testkit`, section 4,
 4, "What step H19 settled"), step H28's package and program (`src/hostkeeper_hk` and the test-only
 `src/hostkeeper_hk_e2e`, section 4, "What step H28 settled"), step H6's package (`src/hostkeeper_decide`, section 4,
 "What step H6 settled"), step H8's packages (`src/hostkeeper_coordinator_store` and the test-only
-`src/hostkeeper_testdb`, section 4, "What step H8 settled"), step H10's (`src/hostkeeper_coordinator_enrollment`,
+`src/hostkeeper_testdb`, section 4, "What step H8 settled"), step H9's packages
+(`src/hostkeeper_coordinator_fleet` and `src/hostkeeper_coordinator_groups`, section 4, "What step H9 settled"), step H10's (`src/hostkeeper_coordinator_enrollment`,
 the enrollment store in `src/hostkeeper_enrollment` with its generated records `src/hostkeeper_enrollment_store`, and
 `PgRecords` in `src/hostkeeper_coordinator_store`, section 4, "What step H10 settled"), step H11's package (`src/hostkeeper_coordinator_api`,
 section 4, "What step H11 settled"), step H20's package
@@ -553,7 +554,14 @@ in the test's own process, on fake units and a fake server (`hello/fakes.mojo`).
 Linux (`crates/hostkeeper-privileged/tests/hello_linux.rs`) installs, updates and rolls back the program its `hello`
 role names (H4's programs by path), by default the Rust build: the privileged jobs build with cargo alone and may not
 reach the farm (rule B10 of this repository), so the Mojo program takes the role only where `programs.toml` names a
-farm-built copy. Until K60, the Mojo program is a dynamic glibc program with its libraries in `lib/` beside it.
+farm-built copy. That run is `//examples/hello/mojo:hello_vm`, part of `//:blackbox`, which a release waits for, where
+the farm books VMs (the organisation's variable `FARM_VM_PROPERTIES`; while it is unset, and in blackbox.yml's farm-down
+mode for a farm outage, the suite tests the contract suites alone): the same
+three scenarios (`tests/linux_hello/`, run by `tests/hello_vm.rs`), as root in a VM of the farm, with the shipped
+`hostkeeper`, the Mojo test build `hello_e2e` (`hello/packaged.mojo`: hello serving the version of the file `version`
+beside it, as `hello-e2e` does for the Rust build) and a programs file beside the test binary (docs/farm.md). Until K60,
+the Mojo program is a dynamic glibc program with its libraries in `lib/` beside it, which the test's `.deb` of hello
+installs at `usr/lib/hello/lib/`.
 
 The Cargo workspace and the Mojo packages build side by side until the last Rust crate is deleted. Cargo stays the build of
 record for the Rust crates (`docs/farm.md`); the Mojo packages build only through Buck2. A pull request builds and tests on
@@ -742,6 +750,20 @@ no proto3 JSON codec in Mojo. The test-only package `src/hostkeeper_testdb` star
 program. A golden file of rows (`crates/hostkeeper-coordinator/tests/fixtures/postgres_rows/rows.sql`) holds the two
 stores to the same rows: each store's tests write it and read it back.
 
+**What step H9 settled.** `src/hostkeeper_coordinator_fleet` and `src/hostkeeper_coordinator_groups` port the coordinator's
+module rows of section 2.2 that step H9 names, as they are on main. The two stores of the operations and of the desired
+state, with the audit actions, are the store package's (`OpsStore`, `DesiredStore`). The fleet package holds `Core[B]`:
+the fleet state over the decision's `Fleet`, the two stores, the waits and the clock, and the heartbeat over a `Seams`
+trait whose default does nothing, for the stages later steps own (enrollment, maintenance, health, keys). The groups
+package holds `Coordinator[B]`: the `Core` with the layout store and the state only the groups read. Each `impl
+Coordinator` block of the Rust is a set of free functions over the parts it touches, including the operator handlers,
+which take the generated request and answer the generated response or refusal; their transport is step H11's. A Rust
+closure passed to a change is an open change and its landing, and a closure parameter is a trait. There are no threads:
+what the Rust does on a timer is a tick the caller drives, and every test runs on the manual clock over the fake store.
+The enrolled hosts (step H10) and the outbound reads are seams with fakes. Not ported: the files backend (Decision D5),
+the token table, status, the listeners and the streaming origin route (H11), alert text, maintenance and Xcode (H12),
+and ssh (H13); each test file names the Rust tests it leaves out and why.
+
 **What step H19 settled.** `src/hostkeeper_observe` and `src/hostkeeper_openrc` port their crates; the deviations
 are in each module's header: the observer's ports are type parameters, the runner is komira's `run_with_timeout` (it
 kills the process group at the deadline and refuses an emptied environment), the health dial is IPv4 alone until K55,
@@ -830,10 +852,15 @@ the operator keys, SSH, the prerequisites, maintenance and the host's health) an
 Remote Login probe and Full Disk Access, whose sources are later steps; nor the executor's thread (`Dispatch` is a
 trait, step H20 wires it). `src/hostkeeper_enroll` ports `crates/hostkeeper-enroll`: the store, the key and its
 request, the signed poll, renewal, the checks of an issued certificate, the host's claims and the Mac's managed
-preferences, and the gRPC client. komira's TLS client gives no peer certificate chain at the pin, so the Rust probe
-(the CA the coordinator presents, checked against the pin) is not ported: the client trusts the certificate of the
-store's `ca.pem` whose SHA-256 is the pin, so a host enrolled by the Rust daemon renews and beats with the Mojo one, and
-a host with no store cannot enroll with it until komira's client gives the chain. komira's TLS client does not check a
+preferences, and the gRPC client. The probe is the Rust probe, over komira's `UnverifiedChainProbe` and
+`server_cert_chain` (komira-ai/komira#3021, which the pin reached after this step): a TLS handshake that checks nothing
+and sends no application data reads the chain the coordinator presents, and its last certificate is the CA. A CA whose
+SHA-256 is not the pin is returned for the enroller to refuse, and nothing is sent; one whose SHA-256 is the pin is
+taken once a second handshake, which trusts it alone and checks the coordinator's certificate for its name, completed,
+and is then the only root of every call. It dials the one IPv4 address komira's resolver gives for the coordinator's
+name, as the calls do, where the Rust probe went on past an address whose chain it refused to the next one of the
+coordinator's reach. Every host, one that has a store and one that never enrolled, is probed so; the tests'
+`FakeProbe` is the only other probe. komira's TLS client does not check a
 server certificate's extended key usage, so a coordinator certificate made for client authentication alone is not
 refused as rustls refuses it; the coordinator's name, its chain to the pinned CA and the client certificate are checked
 as in Rust. The coordinator's name is looked up by komira's `net` in the caller's thread, IPv4 only (K55). The store's

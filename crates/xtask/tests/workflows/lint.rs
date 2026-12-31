@@ -53,7 +53,7 @@
 //! - it is [`pr_device::FILE`] and breaks a rule of its own ([`pr_device::problems`]);
 //! - it is [`blackbox::FILE`] and breaks a rule of its own ([`blackbox::problems`]: its name, its
 //!   one trigger, its one job with no `if:`, its rights, no `continue-on-error` or
-//!   `concurrency`, farm-connect's inputs, and the one build of `//:blackbox` through buck2-farm
+//!   `concurrency`, farm-connect's inputs, and the one test of `//:blackbox` through buck2-farm
 //!   with no `if:`);
 //! - it is [`farm::FILE`] and breaks a rule of its own ([`farm::problems`]: its triggers, its one
 //!   job, its rights, farm-connect's inputs, every buck2 build on the farm through komira's

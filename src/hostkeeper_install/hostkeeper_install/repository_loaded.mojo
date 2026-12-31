@@ -49,7 +49,7 @@ def parse_show(stdout: String) -> UnitLoad:
     """Reads the output of `systemctl show` `SHOW_PROPERTIES`: a line it does not know is skipped."""
     var load = UnitLoad()
     for line in lines(stdout):
-        var cut = line.find("=")
+        var cut = line.find("=").or_else(-1)
         if cut < 0:
             continue
         var key = String(line[byte=:cut])

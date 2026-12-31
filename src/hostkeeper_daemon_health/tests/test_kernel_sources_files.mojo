@@ -269,7 +269,7 @@ def test_a_large_pstore_file_is_read_from_its_end() raises:
     var one = found[0].read()
     host.alive()
     assert_equal(one.text.byte_length(), 262_144)
-    assert_true(one.text.find("A") < 0)
+    assert_true(one.text.find("A").or_else(-1) < 0)
 
 
 # Proves a missing tainted file makes sysfs unreadable while the rest is still read. Catches one missing file that stops the other

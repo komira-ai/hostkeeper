@@ -46,8 +46,8 @@ def kept(view: View) -> StoreRollout:
     var paused = Optional[StorePause]()
     if view.paused:
         paused = Optional[StorePause](StorePause(view.paused.value().by.copy(), view.paused.value().reason.copy()))
-    var entered_count = UInt32.MAX
-    if view.entered < Int(UInt32.MAX):
+    var entered_count = UInt32.max
+    if view.entered < Int(UInt32.max):
         entered_count = UInt32(view.entered)
     return StoreRollout(Optional[Version](view.version.copy()), entered_count, done^, paused^)
 

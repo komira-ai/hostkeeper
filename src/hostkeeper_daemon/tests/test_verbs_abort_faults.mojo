@@ -69,9 +69,9 @@ def _load_error(daemon: TestDaemon) raises -> String:
 def test_an_abort_of_a_runner_with_no_update_to_end_is_refused_nothing_running() raises:
     var rig = StdHost.new("abort-faults-nothing")
     var daemon = _updated(rig)
-    var guard = daemon.ctx.locks.take_for(name("web"), Holder.clear_halt())
+    var hold = daemon.ctx.locks.take_for(name("web"), Holder.clear_halt())
     var refused = _refusal_of_abort(daemon)
-    guard^.release()
+    hold^.release()
     assert_equal(refused, Refused(Refusal.NOTHING_RUNNING, "no step of web is running"))
     assert_equal(len(rig.launcher.stops()), 0, "nothing is stopped")
 
@@ -88,9 +88,9 @@ def test_an_abort_that_cannot_read_the_record_is_refused_store_failed() raises:
     except e:
         text = String(RunError.from_record(e))
     assert_true(text.byte_length() > 0, "the record does not read")
-    var guard = daemon.ctx.locks.take_for(name("web"), Holder.clear_halt())
+    var hold = daemon.ctx.locks.take_for(name("web"), Holder.clear_halt())
     var refused = _refusal_of_abort(daemon)
-    guard^.release()
+    hold^.release()
     assert_equal(refused, Refused(Refusal.STORE_FAILED, text))
     assert_equal(len(rig.launcher.stops()), 0, "nothing is stopped")
 

@@ -183,10 +183,12 @@ def _octal4(value: Int) -> String:
     if rest == 0:
         digits = "0"
     while rest > 0:
-        digits = chr(ord("0") + rest % 8) + digits
+        var prefixed = chr(ord("0") + rest % 8) + digits
+        digits = prefixed^
         rest //= 8
     while digits.byte_length() < 4:
-        digits = "0" + digits
+        var prefixed = "0" + digits
+        digits = prefixed^
     return digits^
 
 
@@ -779,7 +781,7 @@ def _stanzas(text: String) raises Rule -> List[List[_Field]]:
             var field = len(all[last]) - 1
             all[last][field].value += "\n" + trim(line)
             continue
-        var cut = line.find(":")
+        var cut = line.find(":").or_else(-1)
         if cut < 0:
             raise Rule.syntax(index + 1)
         var key = String(line[byte=:cut])

@@ -123,5 +123,5 @@ struct HostBeat(Copyable, Movable):
         var sent = Int64(0)
         if beat.sent_unix:
             var at = beat.sent_unix.value()
-            sent = Int64.MAX if at > UInt64(Int64.MAX) else Int64(at)
+            sent = Int64.max if at > UInt64(Int64.max) else Int64(at)
         return HostBeat(who.host_id.as_str(), who.role.name(), bytes^, sent, services^)

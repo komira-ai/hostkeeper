@@ -463,7 +463,7 @@ def test_a_gap_in_the_beats_sets_the_quiet_time(server: TestServer) raises:
     var never = _beat_in(session, kept, _host("h1", 100, _none()), quiet_left)
     assert_equal(_left(never), 1000)
 
-    var longest = Timing.of(30, UInt64.MAX)
+    var longest = Timing.of(30, UInt64.max)
     assert_equal(longest.quiet, Int64(MAX_QUIET_SECS))
     assert_equal(longest.reorder, 30)
     assert_equal(longest.down_after, 45)
@@ -482,8 +482,8 @@ def test_a_gap_in_the_beats_sets_the_quiet_time(server: TestServer) raises:
 def test_the_times_of_the_flags_are_bounded() raises:
     var small = Timing.of(7, 9)
     assert_equal(String(small), "Timing { down_after: 45, reorder: 7, quiet: 9 }")
-    var huge = Timing.of(UInt64.MAX, UInt64(MAX_QUIET_SECS) + 1)
-    assert_equal(huge.reorder, Int64.MAX)
+    var huge = Timing.of(UInt64.max, UInt64(MAX_QUIET_SECS) + 1)
+    assert_equal(huge.reorder, Int64.max)
     assert_equal(huge.quiet, Int64(MAX_QUIET_SECS))
     assert_true(small != huge)
     assert_true(small == Timing(45, 7, 9))

@@ -43,11 +43,11 @@ def test_the_prune_that_deletes_nothing_keeps_every_version() raises:
         write_private(dir + "/" + versions[i] + "/file", "x".as_bytes())
         write_private(dir + "/" + versions[i] + ".seal", "{}".as_bytes())
     var before = list_names(dir)
-    var guard = ServiceLocks().take(
+    var hold = ServiceLocks().take(
         name("web"), Package(HookedVerb.FORCE_ROLLBACK, Version.parse("3.0.0"), PackageDigest.new(d()).value().copy())
     )
-    var report = LayoutPrune.nothing().prune(Layout.package(dir), Protected(), guard)
-    guard^.release()
+    var report = LayoutPrune.nothing().prune(Layout.package(dir), Protected(), hold)
+    hold^.release()
     assert_true(report == PruneReport())
     assert_equal(len(report.deleted), 0)
     assert_equal(list_names(dir), before)

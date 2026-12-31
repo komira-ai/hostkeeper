@@ -6,11 +6,13 @@
 # The unit tests of crates/hostkeeper-enroll/src/validity.rs, and the conversion
 # of date.mojo, which the certificate readers stand on (komira has none): the
 # civil date of a certificate's `DerTime` becomes the seconds the checks compare.
-# Every clock here is a value the test sets; none reads the host's.
+# Every clock here is a value the test sets, but one: the test of `SystemWallClock` reads the host's clock and checks it
+# against komira's clock and a fixed lower bound.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from clock import now_unix_ms
 from crypto.cert import DerTime
 
 from hostkeeper_enroll.date import days_from_civil, unix_of
@@ -50,16 +52,23 @@ def test_a_time_before_the_epoch_is_zero() raises:
     assert_equal(unix_secs(Int64(0)), UInt64(0))
 
 
-# Proves the system wall clock answers for each of the three sites. Catches the adapter not reaching the host's clock; its
-# value is not asserted, the conversion is tested above with fixed times.
+# 2026-12-01T00:00:00Z as seconds since the unix epoch: a time before the host's clock of any run of this test.
+comptime _NOT_BEFORE_UNIX_SECS = 1796083200
+
+
+# Proves the system wall clock answers for each of the three sites in seconds since the epoch, within a day of komira's own
+# reading of the host's clock and not before 2026-12-01. Catches an adapter that answers 0, milliseconds instead of seconds,
+# or a clock other than the host's.
 def test_the_system_wall_clock_reads() raises:
     var clock = SystemWallClock()
-    var renewal = clock.now_unix_secs(Site.RENEWAL_DUE)
-    var expiry = clock.now_unix_secs(Site.EXPIRED)
-    var leaf = clock.now_unix_secs(Site.LEAF_VALID_NOW)
-    # One clock gives the same day to every site: only a site that read another clock would differ by more.
-    assert_true(Int(leaf) - Int(renewal) < 86400 and Int(renewal) - Int(leaf) < 86400)
-    assert_true(Int(expiry) - Int(renewal) < 86400 and Int(renewal) - Int(expiry) < 86400)
+    var renewal = Int(clock.now_unix_secs(Site.RENEWAL_DUE))
+    var expiry = Int(clock.now_unix_secs(Site.EXPIRED))
+    var leaf = Int(clock.now_unix_secs(Site.LEAF_VALID_NOW))
+    var host = Int(now_unix_ms()) // 1000
+    var seen = String(" (renewal ", renewal, ", expiry ", expiry, ", leaf ", leaf, ", host ", host, ")")
+    for read in [renewal, expiry, leaf]:
+        assert_true(read - host < 86400 and host - read < 86400, "a site reads more than a day from the host's clock" + seen)
+        assert_true(read >= _NOT_BEFORE_UNIX_SECS, "a site reads before 2026-12-01" + seen)
 
 
 # Proves the window of a certificate includes both its ends and renewal is due from its middle on. Catches an off-by-one at

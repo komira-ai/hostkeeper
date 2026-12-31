@@ -102,7 +102,7 @@ def content(platform: LinuxPlatform, part: String, length: Int) -> List[UInt8]:
 def _write(dir: String, name: String, bytes: List[UInt8]) raises -> SealedFile:
     """Writes `bytes` as `name` under `dir`, and what the seal says of it."""
     var path = join(dir, name)
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     mkdir_p(String(path[byte=:cut]))
     write_bytes(path, bytes)
     return SealedFile(UInt64(len(bytes)), name, sha256_hex(bytes))
@@ -314,7 +314,7 @@ def address_in(line: String, label: String) -> Optional[UdpEndpoint]:
 
 def parse_endpoint(text: String) -> Optional[UdpEndpoint]:
     """`a.b.c.d:port` as an endpoint."""
-    var colon = text.rfind(":")
+    var colon = text.rfind(":").or_else(-1)
     if colon < 0:
         return None
     var octets = slice(text, 0, colon).split(".")

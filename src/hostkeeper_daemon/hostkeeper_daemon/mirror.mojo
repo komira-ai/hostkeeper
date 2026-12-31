@@ -123,7 +123,7 @@ def _remove(path: String):
 
 def _parent(path: String) -> String:
     """The parent of the relative `path` (`Path::parent`): everything before the last `/`, empty when it has none."""
-    return String(path[byte = 0 : max(path.rfind("/"), 0)])
+    return String(path[byte = 0 : max(path.rfind("/").or_else(-1), 0)])
 
 
 def _make_dirs(base: String, relative: String) raises IoError:
@@ -313,7 +313,7 @@ struct CoordinatorMirror[F: Fetch](Mirror, Copyable, Movable, Writable):
             _make_dirs(dir, _parent(filename))
         except e:
             raise MirrorError.io(dest + ": " + String(e))
-        var cut = filename.rfind("/")
+        var cut = filename.rfind("/").or_else(-1)
         var base = filename.copy() if cut < 0 else String(filename[byte = cut + 1 :])
         var part = join(join(dir, _parent(filename)), "." + base + ".new")
         _remove(part)

@@ -124,10 +124,10 @@ def test_the_address_is_http_and_names_no_user_query_or_fragment() raises:
     for i in range(len(extra)):
         assert_equal(_error_of(extra[i]).kind, UrlError.EXTRA)
     assert_equal(
-        String(_error_of(String("https://") + "x")), "not an http:// address (the job server serves its metrics in plain HTTP)"
+        String(_error_of("https://x.example")), "not an http:// address (the job server serves its metrics in plain HTTP)"
     )
     assert_equal(
-        String(_error_of(String("http://") + "a@x")), "an address of the job server's metrics names no user, query or fragment"
+        String(_error_of("http://a@x.example")), "an address of the job server's metrics names no user, query or fragment"
     )
 
 

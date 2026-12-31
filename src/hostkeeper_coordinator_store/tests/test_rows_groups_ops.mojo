@@ -156,9 +156,9 @@ def test_a_counter_above_the_largest_the_database_keeps_is_refused_in_the_marks(
         var packages = marks.groups.get("web").value().copy()
         var one = packages.get("tierstore").value().copy()
         if which == 0:
-            one.halt_generation = UInt64.MAX
+            one.halt_generation = UInt64.max
         else:
-            one.force_generation = UInt64.MAX
+            one.force_generation = UInt64.max
         _ = packages.insert("tierstore", one^)
         _ = marks.groups.insert("web", packages^)
         var refused = False
@@ -228,7 +228,7 @@ def test_a_marks_row_this_build_cannot_read_is_refused_naming_its_table_and_key(
         _why("group_services", "web/kbf", "invalid type: integer `5`, expected a sequence"),
     )
     assert_equal(
-        _refusal("group_rollouts", ["web", "kbf"], [Val.null(), Val.integer(Int64(UInt32.MAX) + 1)]),
+        _refusal("group_rollouts", ["web", "kbf"], [Val.null(), Val.integer(Int64(UInt32.max) + 1)]),
         _why("group_rollouts", "web/kbf", "the stages entered are too many"),
     )
     assert_equal(

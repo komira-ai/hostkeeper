@@ -137,7 +137,7 @@ def insert_runs(runs: List[Run], mut tables: Tables) raises StoreError:
 def _small(at: At, i: Int) raises OpsError -> UInt32:
     """The count of column `i` of `at`, which a run host keeps as a `u32`."""
     var n = at.count(i)
-    if n > UInt64(UInt32.MAX):
+    if n > UInt64(UInt32.max):
         raise at.no("a count is above what a host's turn keeps")
     return UInt32(n)
 
@@ -189,7 +189,7 @@ def runs_of(tables: Tables) raises OpsError -> List[Run]:
         var batch_count = _count_or_null(at, 5)
         var batch = Optional[UInt32]()
         if batch_count:
-            if batch_count.value() > UInt64(UInt32.MAX):
+            if batch_count.value() > UInt64(UInt32.max):
                 raise at.no("the batch is too large")
             batch = Optional[UInt32](UInt32(batch_count.value()))
         var run = Run(at.key(0), String(), String(), 0)

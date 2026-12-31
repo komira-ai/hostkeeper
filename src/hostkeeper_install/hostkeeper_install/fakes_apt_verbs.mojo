@@ -117,7 +117,7 @@ def work_of(run: Run) -> String:
 
 def parent_of(path: String) -> String:
     """The path without its last component."""
-    var cut = path.rfind("/")
+    var cut = path.rfind("/").or_else(-1)
     if cut > 0:
         return String(path[byte=:cut])
     return path.copy()
@@ -146,7 +146,7 @@ def uri_of(work: String) -> String:
 def target_of(run: Run) -> Tuple[String, String]:
     """The package and the version of an apt run's last argument, `package=version`."""
     var last = _last(run)
-    var cut = last.find("=")
+    var cut = last.find("=").or_else(-1)
     if cut < 0:
         return (last^, String())
     return (String(last[byte=:cut]), String(last[byte = cut + 1 :]))
@@ -184,7 +184,7 @@ def list_stanzas(work: String) -> List[String]:
 def field(stanza: String, key: String) -> Optional[String]:
     """The value of `key` in `stanza`."""
     for line in _split(stanza, "\n"):
-        var cut = line.find(": ")
+        var cut = line.find(": ").or_else(-1)
         if cut >= 0 and String(line[byte=:cut]) == key:
             return Optional[String](String(line[byte = cut + 2 :]))
     return None
@@ -701,7 +701,7 @@ def _extract_into(deb: Deb, root: String) raises IoError:
         var at = root.copy()
         if entry.path.byte_length() > 0:
             at = join(root, entry.path)
-        var cut = at.rfind("/")
+        var cut = at.rfind("/").or_else(-1)
         if cut > 0:
             mkdir_p(String(at[byte=:cut]))
         if entry.node.kind == Node.FILE:

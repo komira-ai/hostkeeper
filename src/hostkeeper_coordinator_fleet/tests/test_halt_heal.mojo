@@ -186,7 +186,7 @@ def test_a_generation_that_cannot_count_further_is_not_retried() raises:
     """A generation that cannot count further is not retried."""
     var fake = Fake()
     var ops = ops_on_fake(fake, OpsState())
-    var heard = web_holds("1.0", Optional[UpdateResult](halting("2.0", "disk_full")), UInt64.MAX)
+    var heard = web_holds("1.0", Optional[UpdateResult](halting("2.0", "disk_full")), UInt64.max)
     assert_equal(len(_plain(ops, "d1", heard, "3.0")), 0)
     assert_equal(fake.commits(), 0)
 
@@ -357,7 +357,7 @@ def test_a_hosts_own_halt_is_lifted_one_generation_past_it() raises:
     marks.halt_generation = 2
     assert_false(Bool(lift_heal(marks, False, Optional[UInt64](1), Optional[UInt64](1))))
     assert_false(Bool(lift_heal(marks, False, Optional[UInt64](), Optional[UInt64]())))
-    assert_false(Bool(lift_heal(marks, False, Optional[UInt64](UInt64.MAX), Optional[UInt64](UInt64.MAX))))
+    assert_false(Bool(lift_heal(marks, False, Optional[UInt64](UInt64.max), Optional[UInt64](UInt64.max))))
     var lifted = lift_heal(marks, False, Optional[UInt64](5), Optional[UInt64](5))
     assert_false(lifted.value().is_standing())
     assert_equal(marks.halt_generation, UInt64(6))

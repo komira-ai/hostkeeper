@@ -112,7 +112,7 @@ def bound(hook: Hook, caller: Caller) -> UInt64:
         prepare = hook.timeout_secs.prepare.value()
     var sum = cutover + prepare
     if sum < cutover:
-        return UInt64.MAX
+        return UInt64.max
     return sum
 
 

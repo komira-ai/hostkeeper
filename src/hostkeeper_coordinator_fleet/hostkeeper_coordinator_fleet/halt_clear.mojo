@@ -25,7 +25,7 @@ from hostkeeper_coordinator_store.ops_state import ServiceOps
 
 def counted(generation: UInt64) -> UInt64:
     """One more than `generation`, and no more than the greatest generation (`u64::saturating_add(1)`)."""
-    if generation == UInt64.MAX:
+    if generation == UInt64.max:
         return generation
     return generation + 1
 

@@ -81,8 +81,8 @@ def unplaced(at: Int, now: Int, now_unix: Int64) -> Int64:
 
 def _secs(span: Int64) -> Int:
     """A whole number of seconds as an `Int`: one past `Int.MAX` is `Int.MAX`."""
-    if span > Int64(Int.MAX):
-        return Int.MAX
+    if span > Int64(Int.max):
+        return Int.max
     return Int(span)
 
 
@@ -95,8 +95,8 @@ def _try_of(order_try: Int64) -> UInt64:
 
 def _try_row(order_try: UInt64) -> Int64:
     """The try as a row keeps it, at most `Int64.MAX`."""
-    if order_try > UInt64(Int64.MAX):
-        return Int64.MAX
+    if order_try > UInt64(Int64.max):
+        return Int64.max
     return Int64(order_try)
 
 

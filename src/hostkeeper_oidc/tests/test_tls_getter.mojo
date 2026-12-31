@@ -117,7 +117,7 @@ def _handshake(mut conn: TlsConnection) -> Bool:
 def _read_request_head(mut conn: TlsConnection) raises -> String:
     var got = String()
     for _ in range(_SPIN_CAP):
-        if got.find("\r\n\r\n") >= 0:
+        if got.find("\r\n\r\n").or_else(-1) >= 0:
             return got
         var buf = List[UInt8](capacity=4096)
         var r = conn.recv(buf, 4096)
@@ -146,8 +146,8 @@ def _send_all(mut conn: TlsConnection, data: Span[UInt8, _]) -> Bool:
 
 def _target_of(head: String) -> String:
     """The request target of the request line of `head`."""
-    var first = head.find(" ")
-    var second = head.find(" ", first + 1)
+    var first = head.find(" ").or_else(-1)
+    var second = head.find(" ", first + 1).or_else(-1)
     return String(head[byte = first + 1 : second])
 
 
@@ -282,9 +282,9 @@ def test_a_document_is_fetched_with_the_headers_the_rust_source_sent() raises:
     assert_true(served[0].handshake_done)
     var head = served[0].head.lower()
     assert_true(head.startswith("get /doc?x=1 http/1.1\r\n"))
-    assert_true(head.find("\r\nhost: localhost:" + String(port) + "\r\n") >= 0)
-    assert_true(head.find("\r\nuser-agent: hostkeeper-oidc\r\n") >= 0)
-    assert_true(head.find("\r\nconnection: close\r\n") >= 0)
+    assert_true(head.find("\r\nhost: localhost:" + String(port) + "\r\n").or_else(-1) >= 0)
+    assert_true(head.find("\r\nuser-agent: hostkeeper-oidc\r\n").or_else(-1) >= 0)
+    assert_true(head.find("\r\nconnection: close\r\n").or_else(-1) >= 0)
 
 
 # Proves a status that is not a success is a cause naming it with its reason, and a redirect is not followed: a 404, a 503
@@ -356,7 +356,7 @@ def test_a_certificate_from_a_ca_the_client_does_not_trust_is_a_tls_failure() ra
     var given = _getter()
     var refused = _cause_of(given, url)
     assert_equal(refused.kind, FetchCause.TLS)
-    assert_true(String(refused).find("handshake failed") >= 0)
+    assert_true(String(refused).find("handshake failed").or_else(-1) >= 0)
     var bundled = _open(Roots.system())
     assert_equal(_cause_of(bundled, url).kind, FetchCause.TLS)
     var trusting = _open(Roots.given(_FIXTURES + "other_ca.pem"))

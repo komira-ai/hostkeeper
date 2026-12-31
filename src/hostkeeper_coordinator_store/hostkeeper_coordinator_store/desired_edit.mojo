@@ -61,7 +61,7 @@ struct Staged[B: Backend](Movable):
     def __init__(
         out self,
         var cell: ArcPointer[DesiredCell],
-        var guard: Writing,
+        var hold: Writing,
         var before: Held,
         var edit: Optional[Edit[Self.B.Txn]],
         var begin_error: Optional[BackendError],
@@ -69,7 +69,7 @@ struct Staged[B: Backend](Movable):
         self.after = before.copy()
         self.before = before^
         self._cell = cell^
-        self._guard = Optional[Writing](guard^)
+        self._guard = Optional[Writing](hold^)
         self._edit = edit^
         self._begin_error = begin_error^
 

@@ -331,7 +331,7 @@ struct FleetState(Copyable, Movable):
             if failing.target != report.target:
                 failing = Failing(report.target.copy(), now, report.copy())
         if failing.next_is_new or failing.report != report:
-            if failing.failures < UInt32.MAX:
+            if failing.failures < UInt32.max:
                 failing.failures += 1
             failing.at = now
             failing.report = report.copy()

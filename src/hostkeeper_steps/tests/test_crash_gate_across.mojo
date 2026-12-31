@@ -103,7 +103,7 @@ def test_across_after_a_write_leaves_that_write_durable() raises:
     var first = RecordStore(first_dir).with_crash_gate(gate)
     var second = RecordStore(second_dir).with_crash_gate(gate)
     assert_true(_crashed(first, _record("2.0.0")))
-    assert_true(read_text(join(first_dir, RECORD_FILE)).find("2.0.0") >= 0)
+    assert_true(read_text(join(first_dir, RECORD_FILE)).find("2.0.0").or_else(-1) >= 0)
     assert_true(_crashed(second, _record("2.0.0")))
     assert_false(_there(second_dir))
 
@@ -113,7 +113,7 @@ def test_across_after_a_write_leaves_that_write_durable() raises:
     assert_false(_crashed(far, _record("2.0.0")))
     assert_false(_crashed(far, _record("3.0.0")))
     assert_equal(far_gate.before_writes(), 2)
-    assert_true(read_text(join(far_dir, RECORD_FILE)).find("3.0.0") >= 0)
+    assert_true(read_text(join(far_dir, RECORD_FILE)).find("3.0.0").or_else(-1) >= 0)
 
 
 # Proves `after_text` stops the daemon after a write of that record whose text holds the needle, with the write durable, and only
@@ -130,7 +130,7 @@ def test_after_text_stops_after_the_write_that_holds_the_needle() raises:
     assert_false(_crashed(other, _record("3.0.0")))
     assert_true(_there(other_dir))
     assert_true(_crashed(store, _record("3.0.0")))
-    assert_true(read_text(record_path).find("3.0.0") >= 0)
+    assert_true(read_text(record_path).find("3.0.0").or_else(-1) >= 0)
 
 
 def main() raises:

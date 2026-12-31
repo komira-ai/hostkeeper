@@ -7,9 +7,10 @@
 # certificate, so what the client presents is shown on the JSON route in test_pair_replaced, and these tests prove
 # what the link does with the reply, the trust and the failures. Not ported: `the_grpc_link_returns_the_same_reply_as_the_json_link`
 # and `a_verdict_is_acknowledged_in_the_same_way_on_the_json_and_the_grpc_link` (each needs the same state scripted on both
-# stand-ins at once, which the testkit's gRPC model has no shape for), the two tests of the bound of a heartbeat and of a service
-# name the wire cannot carry (they need the facts builders of the loop's tests, which are not part of this package's fakes), and
+# stand-ins at once, which the testkit's gRPC model has no shape for), `the_grpc_link_refuses_a_heartbeat_one_byte_over_the_bound_and_dials_for_one_at_it`
+# (it needs the facts builders of the loop's tests, which are not part of this package's fakes), and
 # `the_grpc_link_uses_the_replaced_certificate_at_the_next_call` (request-side only: the replaced pair is test_pair_replaced's).
+# Ported with a stand-in that answers: `the_grpc_link_refuses_a_service_name_the_wire_cannot_carry`. Mojo only: the lookup failure test.
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -199,9 +200,9 @@ def test_a_grpc_link_is_not_made_for_an_address_it_cannot_dial() raises:
     assert_true(refused)
 
 
-# Proves a name that cannot be looked up is a transport error of the lookup's kind with nothing dialed, and a heartbeat that names a service the wire cannot carry is refused as unsendable. Catches a dial made without an address, or an unsendable
-# heartbeat sent.
-def test_the_grpc_link_dials_nothing_for_a_name_that_cannot_be_looked_up_or_a_heartbeat_that_cannot_be_sent() raises:
+# Proves a name that cannot be looked up is a transport error of the lookup's kind, with nothing dialed. Catches a dial made
+# without an address.
+def test_the_grpc_link_dials_nothing_for_a_name_that_cannot_be_looked_up() raises:
     var dir = scratch(test_tmpdir(), "grpc_no_dial")
     var pki = TestPki()
     var pair = pki.host_pair("web-1")
@@ -212,10 +213,39 @@ def test_the_grpc_link_dials_nothing_for_a_name_that_cannot_be_looked_up_or_a_he
     var failure = _failure(link, _identity(pair))
     assert_true(Bool(failure))
     assert_equal(failure.value(), LinkError.transport(ErrorKind.NOT_FOUND))
+    remove_tree(dir)
+
+
+def _named(name: String) raises -> Heartbeat:
     var services = List[ServiceFacts]()
-    services.append(ServiceFacts(ServiceName.parse("Web_1"), Version.parse("1.0"), Health.HEALTHY))
-    var big = Heartbeat(Platform.LINUX_X86_64, Version.parse("0.9.0"), List[Feature](), services^, UInt64(0))
-    assert_true(Bool(error_of(link, _identity(pair), big)))
+    services.append(ServiceFacts(ServiceName.parse(name), Version.parse("1.0"), Health.HEALTHY))
+    return Heartbeat(Platform.LINUX_X86_64, Version.parse("0.9.0"), List[Feature](), services^, UInt64(0))
+
+
+# Proves a heartbeat that names a service the wire cannot carry is refused as unsendable, by its exact text, and the stand-in
+# sees no second call: the same link, whose lookup answers and whose server is the pinned one, answers the heartbeat that names
+# `web-1` (one call heard), and refuses the one that names `Web_1` with the call count unchanged. Catches an unsendable
+# heartbeat sent, and a refusal that stands in for a failed lookup or dial.
+def test_the_grpc_link_refuses_a_service_name_the_wire_cannot_carry() raises:
+    var rt = lane()
+    var dir = scratch(test_tmpdir(), "grpc_unsendable")
+    var pki = ArcPointer[TestPki](TestPki())
+    var pair = pki[].host_pair("web-1")
+    var serving = serve_grpc(rt, pki[].server_identity(_localhost()), CoordinatorModel(pki))
+    var link = _link(_config(serving.endpoint(), pki[].ca_sha256_hex()), _pki_dir(dir, pki[].ca_pem()))
+    var sent = link.heartbeat(_identity(pair), _named("web-1"))
+    assert_equal(len(sent.features), 0)
+    assert_equal(len(serving.model.calls()), 1)
+    var failure = error_of(link, _identity(pair), _named("Web_1"))
+    assert_true(Bool(failure))
+    assert_equal(
+        String(failure.value()),
+        'the heartbeat is not sent: the service name "Web_1" is not one the JSON heartbeat carries: 1 to 64 bytes of'
+        " a-z, 0-9 and -",
+    )
+    assert_equal(len(serving.model.calls()), 1)
+    _ = serving.finish()
+    rt.shutdown()
     remove_tree(dir)
 
 

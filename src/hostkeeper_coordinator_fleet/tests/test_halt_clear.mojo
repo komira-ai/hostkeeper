@@ -47,7 +47,7 @@ def test_a_generation_counts_up_and_saturates() raises:
     """A generation counts up by one and saturates."""
     assert_equal(counted(0), UInt64(1))
     assert_equal(counted(41), UInt64(42))
-    assert_equal(counted(UInt64.MAX), UInt64.MAX)
+    assert_equal(counted(UInt64.max), UInt64.max)
 
 
 # Proves: lifting a standing halt acknowledges its report and every report kept while it stood, one per host (a host's
@@ -140,8 +140,8 @@ def test_a_clear_issues_one_past_the_generation_issued_and_the_one_held() raises
     assert_equal(both.halt_generation, UInt64(16))
     var top = ServiceOps()
     top.halt_generation = 3
-    _ = past_held(top, Optional[UInt64](UInt64.MAX))
-    assert_equal(top.halt_generation, UInt64.MAX)
+    _ = past_held(top, Optional[UInt64](UInt64.max))
+    assert_equal(top.halt_generation, UInt64.max)
 
 
 # Proves: the entry of a clear is `clear_halt` by the actor, for the service, naming the host that raised the halt (none for

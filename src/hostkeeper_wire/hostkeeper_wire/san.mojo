@@ -89,9 +89,11 @@ def _hex(value: Int) -> String:
     while rest > 0:
         var digit = rest % 16
         if digit < 10:
-            out = chr(48 + digit) + out
+            var prefixed = chr(48 + digit) + out
+            out = prefixed^
         else:
-            out = chr(87 + digit) + out
+            var prefixed = chr(87 + digit) + out
+            out = prefixed^
         rest = rest // 16
     return out^
 

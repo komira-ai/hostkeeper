@@ -162,7 +162,7 @@ def lock_held(code: Optional[Int], text: String) -> Bool:
     """Whether an `apk` run that did not exit 0 found the lock held: it says `LOCKED`."""
     if code and code.value() == 0:
         return False
-    return text.find(LOCKED) >= 0
+    return text.find(LOCKED).or_else(-1) >= 0
 
 
 struct ApkLockHeld(LockHeld):

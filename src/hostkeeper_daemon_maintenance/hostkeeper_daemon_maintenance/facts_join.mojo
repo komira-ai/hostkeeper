@@ -138,7 +138,7 @@ def order_due(var due: List[DueItem]) -> Tuple[List[DueItem], UInt32]:
     var left_out = UInt32(0)
     if len(all) > MAX_DUE:
         var extra = len(all) - MAX_DUE
-        left_out = UInt32.MAX if UInt64(extra) > UInt64(UInt32.MAX) else UInt32(extra)
+        left_out = UInt32.max if UInt64(extra) > UInt64(UInt32.max) else UInt32(extra)
     var kept = List[DueItem]()
     for i in range(min(len(all), MAX_DUE)):
         _clip_item(all[i])

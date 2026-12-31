@@ -174,7 +174,7 @@ def _masked(text: String) -> String:
         if row.byte_length() == 0:
             continue
         if row.startswith("INSERT INTO enrollment_issued "):
-            var at = row.rfind(", '")
+            var at = row.rfind(", '").or_else(-1)
             row = String(row[byte=: at + 2]) + MASK
         out += row + "\n"
     return out^

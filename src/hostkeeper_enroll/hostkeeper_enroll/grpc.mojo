@@ -5,9 +5,10 @@
 # The port of crates/hostkeeper-enroll/src/grpc.rs onto komira's `grpc` client and `http_client`, to the coordinator's `Enroll`,
 # `Poll` and `Renew` (`hostkeeper.agent.v1.Coordinator`). Which coordinator it talks to is decided in two steps:
 #
-#   1. `presented_ca_der` asks the `CaProbe` for the CA the coordinator's chain ends in (probe.mojo says why a probe stands where the
-#      Rust handshake probe stood: komira's TLS client shows no peer chain). It returns that CA, which the enroller compares with the
-#      pin again. A CA whose SHA-256 is the pin is the only root of every call after it; any other is returned and trusted by nothing.
+#   1. `presented_ca_der` asks the `CaProbe` for the CA the coordinator's chain ends in: in production the `HandshakeProbe`
+#      (`handshake_client`), a TLS handshake that sends nothing, as the Rust probe (probe.mojo). It returns that CA, which the enroller
+#      compares with the pin again. A CA whose SHA-256 is the pin is the only root of every call after it; any other is returned and
+#      trusted by nothing.
 #   2. Every call after it makes a new connection whose TLS trusts that CA alone, so a coordinator whose chain does not end in it
 #      fails the handshake and receives nothing. A call made before the first successful probe, or after a failed one, sends nothing.
 #
@@ -30,6 +31,7 @@ from async_rt.cancellation.token import CancellationToken
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from clock import now_ns
+from crypto import zeroize_list
 from crypto.cert import P256PrivateKey
 from encoding import pem_decode, pem_encode
 from grpc import CallOptions, GrpcClient, ProtocolGrpcProto, parse_grpc_error_message, parse_grpc_status_code
@@ -56,7 +58,7 @@ from hostkeeper_enroll.convert import (
     renew_request,
     status_error,
 )
-from hostkeeper_enroll.probe import CaProbe
+from hostkeeper_enroll.probe import CaProbe, HandshakeProbe
 from hostkeeper_enroll.store_types import CurrentPaths
 from hostkeeper_enroll.verify import sha256_hex
 from hostkeeper_enroll.wire import (
@@ -350,7 +352,12 @@ struct GrpcEnroll[P: CaProbe](CoordinatorEnroll, Movable, Writable):
 
     def _connector(self, ca_der: Span[UInt8, _], identity: Optional[CurrentPaths]) raises TransportError -> _Tls:
         """The connector of a call: `ca_der` as the only root, HTTP/2, and the host's certificate and key when `identity` names their
-        files. Both files are read and checked to be a pair before the connector exists."""
+        files. Both files are read and checked to be a pair before the connector exists.
+
+        The host key's DER, read from its file, is wiped (`zeroize_list`) on every path once it has been parsed or refused. Its
+        PEM is only dropped (the `String` is reassigned empty) as soon as `load_cert` has copied it, or when the setup fails:
+        Mojo cannot zero the heap buffer of a `String`, so that buffer is not wiped. s2n, inside the TLS config, holds its own
+        copy of the key, which this function does not touch."""
         var ca_pem: String
         try:
             ca_pem = pem_encode("CERTIFICATE", ca_der)
@@ -376,13 +383,17 @@ struct GrpcEnroll[P: CaProbe](CoordinatorEnroll, Movable, Writable):
                     raise Error("the host key is not the key of the host certificate")
                 key_pem = key.pkcs8_pem()
             except e:
+                zeroize_list(key_der)
+                key_pem = String()
                 raise self._setup_failed(String(e))
+            zeroize_list(key_der)
         try:
             var config = default_client_tls_config(True)
             config.wipe_trust()
             config.add_trust_pem(ca_pem)
             if identity:
                 config.load_cert(cert_pem, key_pem)
+                key_pem = String()
             var alpn = List[String]()
             alpn.append("h2")
             config.set_alpn_protocols(alpn)
@@ -390,6 +401,7 @@ struct GrpcEnroll[P: CaProbe](CoordinatorEnroll, Movable, Writable):
             connector.set_handshake_deadline_us(self.timeout_us)
             return connector^
         except e:
+            key_pem = String()
             raise self._setup_failed(String(e))
 
     def _unary(
@@ -453,3 +465,14 @@ struct GrpcEnroll[P: CaProbe](CoordinatorEnroll, Movable, Writable):
         if not answer.ok:
             return renew_answer_status(answer.code, answer.message)
         return renew_answer_ok(decode_reply[RenewResponse]("Renew", answer.bytes.copy()), request.host_id.copy())
+
+
+def handshake_client(
+    endpoint: String, var pin: Sha256Hex, var current: CurrentPaths, timeout_us: Int64
+) raises GrpcError -> GrpcEnroll[HandshakeProbe]:
+    """The client of production: the `GrpcEnroll` that `new` makes of `endpoint`, `pin`, `current` and `timeout_us`, whose probe is the
+    `HandshakeProbe` of the coordinator `endpoint` names, for the CA whose SHA-256 is `pin`, each of its handshakes bounded by
+    `timeout_us`. Nothing is connected until `presented_ca_der`."""
+    var target = parse_target(endpoint)
+    var probe = HandshakeProbe.new(target.host.copy(), target.port, pin.copy(), timeout_us)
+    return GrpcEnroll[HandshakeProbe](target^, probe^, pin^, current^, timeout_us)

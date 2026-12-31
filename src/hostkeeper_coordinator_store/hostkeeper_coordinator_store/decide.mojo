@@ -529,7 +529,7 @@ struct Joined(Movable):
         var newest = Optional[UInt64]()
         if len(change.audit) > 0:
             var last = change.audit[len(change.audit) - 1].seq
-            var after = last + 1 if last < UInt64.MAX else last
+            var after = last + 1 if last < UInt64.max else last
             try:
                 counter = Optional[Int64](int_of(after))
             except e:

@@ -105,10 +105,12 @@ def _octal4(value: UInt32) -> String:
     if rest == 0:
         digits = "0"
     while rest > 0:
-        digits = String(Int(rest & 7)) + digits
+        var prefixed = String(Int(rest & 7)) + digits
+        digits = prefixed^
         rest = rest >> 3
     while digits.byte_length() < 4:
-        digits = "0" + digits
+        var prefixed = "0" + digits
+        digits = prefixed^
     return digits^
 
 

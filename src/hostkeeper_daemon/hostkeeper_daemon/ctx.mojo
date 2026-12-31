@@ -118,8 +118,8 @@ struct WatchSupervisor(Supervise, Copyable, Movable):
             return
         if error.kind == RunError.UNSTOPPED:
             try:
-                var guard = self.locks.take(self.service, self.package)
-                guard^.keep()
+                var hold = self.locks.take(self.service, self.package)
+                hold^.keep()
             except held:
                 # An order holds the lock: its run stops the unit first.
                 _ = held.copy()

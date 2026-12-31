@@ -279,15 +279,15 @@ def run_update[P: DaemonPorts](daemon: Daemon[P], service: ServiceName, rec: Rec
         if not_rebuilt.kind == NotRebuilt.CHANGED:
             return halt_changed(daemon, service, rec, not_rebuilt.text)
         return Outcome.unresumable(not_rebuilt.text)
-    var guard: ServiceGuard
+    var hold: ServiceGuard
     try:
-        guard = ctx.locks.take(service, rebuilt.package)
+        hold = ctx.locks.take(service, rebuilt.package)
     except held:
         return Outcome.interrupted(
             Refusal.BUSY, "service=" + service.as_str() + ": locked by " + String(held.holder)
         )
     var end: WatchEnd
-    var step = guard.step(ctx.step_lock)
+    var step = hold.step(ctx.step_lock)
     var runner = ctx.runner(service)
     try:
         end = WatchEnd.ok(runner[].run_until_watching(rebuilt.order))
@@ -297,9 +297,9 @@ def run_update[P: DaemonPorts](daemon: Daemon[P], service: ServiceName, rec: Rec
     var outcome = ran(ctx, service, end^)
     # The step could not be stopped: the service stays locked, and its record running.
     if outcome.kind == Outcome.INTERRUPTED and outcome.refusal == Refusal.UNSTOPPED:
-        guard^.keep()
+        hold^.keep()
     else:
-        guard^.release()
+        hold^.release()
     return outcome^
 
 
@@ -392,8 +392,8 @@ def boot_step_of[P: DaemonPorts](daemon: Daemon[P], service: ServiceName) -> Boo
             return _failed(ctx, service, not_run.why)
         if not_run.package:
             try:
-                var guard = ctx.locks.take(service, not_run.package.value())
-                guard^.keep()
+                var hold = ctx.locks.take(service, not_run.package.value())
+                hold^.keep()
             except:
                 pass
         ctx.alert(String(ALERT_UNSTOPPABLE), "service=" + service.as_str() + ": " + not_run.why)

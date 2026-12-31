@@ -210,7 +210,7 @@ def test_records_page_by_host_id() raises:
     var exact = inv.list(3, "")
     assert_equal(len(exact.records), 3)
     assert_equal(exact.next_page_token, "")
-    var past = inv.list(UInt32.MAX, "db-3")
+    var past = inv.list(UInt32.max, "db-3")
     assert_equal(len(past.records), 0)
     assert_equal(past.next_page_token, "")
     assert_equal(inv.list_refusal(0, "DB 1"), _E.ENROLLMENT_REFUSAL_INVALID_REQUEST)

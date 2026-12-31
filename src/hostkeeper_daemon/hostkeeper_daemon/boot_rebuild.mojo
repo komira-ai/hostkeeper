@@ -136,7 +136,7 @@ def bounds_of(hook: Hook) -> Bounds:
     if timeouts.prepare:
         # `prepare = 0`: the runner bounds it by its ceiling (`PREPARE_CEILING_SECS`).
         prepare = timeouts.prepare.value()
-    var ceiling = UInt64.MAX
+    var ceiling = UInt64.max
     if hook.promotion_ceiling_secs:
         # No ceiling otherwise: the watcher runs until `verify` passes without the flag, or fails.
         ceiling = hook.promotion_ceiling_secs.value()

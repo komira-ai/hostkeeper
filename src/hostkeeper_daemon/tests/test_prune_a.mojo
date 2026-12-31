@@ -177,9 +177,9 @@ def _confirm_as(
 ) raises -> Optional[PruneReport]:
     """The confirmed switch of `service_text` to `switched_to` on `daemon`, under a lock held for an order of `verb` for `held_for`."""
     var service = name(service_text)
-    var guard = daemon.ctx.locks.take(service, _package(verb, held_for))
-    var report = confirmed_switch(daemon.ctx, guard, service, Version.parse(switched_to))
-    guard^.release()
+    var hold = daemon.ctx.locks.take(service, _package(verb, held_for))
+    var report = confirmed_switch(daemon.ctx, hold, service, Version.parse(switched_to))
+    hold^.release()
     return report^
 
 
@@ -232,9 +232,9 @@ def _second_prune(daemon: TestDaemon) raises -> String:
     var package = _package(HookedVerb.UPDATE, "9.0.0")
     var to = Version.parse("9.0.0")
     try:
-        var guard = daemon.ctx.locks.take(service, package)
-        _ = confirmed_switch(daemon.ctx, guard, service, to)
-        guard^.release()
+        var hold = daemon.ctx.locks.take(service, package)
+        _ = confirmed_switch(daemon.ctx, hold, service, to)
+        hold^.release()
     except held:
         assert_true(held.is_force(), String(held.holder))
         return "locked"
@@ -269,7 +269,7 @@ def _race_forced(
 
 def _path_of(entry: String) -> String:
     """The path an entry of a snapshot starts with: its text up to the first newline."""
-    var at = entry.find("\n")
+    var at = entry.find("\n").or_else(-1)
     if at < 0:
         return entry.copy()
     return String(entry[byte=0:at])

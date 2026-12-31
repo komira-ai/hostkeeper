@@ -308,7 +308,7 @@ def _largest(ids: List[Int], reasons: List[Int]) raises -> Heartbeat:
     var services = List[ServiceFacts]()
     for n in range(16):
         var name = ((String("0") + String(n)) if n < 10 else String(n)) + _repeat("a", 62)
-        var done = _result(_repeat("o", ids[n]), UInt64.MAX, longest, Outcome.succeeded())
+        var done = _result(_repeat("o", ids[n]), UInt64.max, longest, Outcome.succeeded())
         done.phase = Optional[Phase](Phase.GATE_ENVIRONMENT)
         done.class_ = Optional[Class](Class.ENVIRONMENT)
         done.reason = Optional[Reason](_reason(_repeat("r", 64)))
@@ -316,7 +316,7 @@ def _largest(ids: List[Int], reasons: List[Int]) raises -> Heartbeat:
         facts.updating = Optional[Version](_version(longest))
         facts.last_update = Optional[OrderResult](done^)
         facts.deferred = Optional[DeferredReport](
-            DeferredReport(_version(longest), _reason(_repeat("r", reasons[n])), UInt64.MAX)
+            DeferredReport(_version(longest), _reason(_repeat("r", reasons[n])), UInt64.max)
         )
         services.append(facts^)
     return _beat(Platform.LINUX_X86_64, longest, services^)

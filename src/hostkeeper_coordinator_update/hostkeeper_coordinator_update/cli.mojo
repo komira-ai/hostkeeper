@@ -15,7 +15,7 @@
 # command is split off by hand before the flags are read.
 # =============================================================================
 
-from std.io.file_descriptor import FileDescriptor
+from std.sys import stderr, stdout
 
 from cli_flags import CliError, CliErrorKind, Command, EXIT_USAGE, Flag, Parsed
 from cli_flags.error import output_fd
@@ -166,7 +166,7 @@ def https_url_refusal(text: String) -> Optional[String]:
     if cut >= 0:
         var before = String(rest[byte=:cut])
         var after = String(rest[byte = cut + 1 :])
-        if not before.endswith(":") and after.find("]") < 0:
+        if not before.endswith(":") and after.find("]").or_else(-1) < 0:
             host = before^
             port = Optional[String](after^)
     var port_ok = not port or _port_ok(port.value())
@@ -483,7 +483,7 @@ def _verb_index(args: List[String]) -> Int:
         if arg == "--":
             return -1
         if arg.startswith("-"):
-            if arg.find("=") < 0 and not _takes_no_value(arg):
+            if arg.find("=").or_else(-1) < 0 and not _takes_no_value(arg):
                 i += 1
         else:
             if arg == DB_BACKUP:
@@ -602,7 +602,10 @@ def _db_backup_outcome(call: Call) -> _Outcome:
 def _report_cli(error: CliError) -> Int:
     """Prints a refused command line (or the help, or the version) where
     `cli_flags` puts it and answers its exit status."""
-    print(error.text, end="", file=FileDescriptor(output_fd(error)))
+    if output_fd(error) == 1:
+        print(error.text, end="", file=stdout)
+    else:
+        print(error.text, end="", file=stderr)
     return error.exit_status
 
 
@@ -613,7 +616,7 @@ def _execute(call: Call) -> Int:
     else:
         outcome = _update_outcome(call.flags)
     if outcome.failure:
-        print(String(PROGRAM) + ": " + outcome.failure.value(), file=FileDescriptor(2))
+        print(String(PROGRAM) + ": " + outcome.failure.value(), file=stderr)
         return 1
     for i in range(len(outcome.lines)):
         print(outcome.lines[i])

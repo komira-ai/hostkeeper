@@ -14,6 +14,9 @@
 #   * The wall clock reaches the middle of the certificate's life, the enroller renews through `Renew`, and the next beat
 #     presents the new certificate (the store's `current` link now names generation 2, which the certificate source reads again).
 #   * The enroller of the real ports posts to a coordinator of the pinned CA and to none other, and signs its polls.
+#   * With the production client (`handshake_client`, whose probe reads the CA from the chain the stand-in presents), a host whose
+#     pki directory is empty enrolls; a coordinator whose chain ends in another CA, or that presents its own certificate alone, is
+#     refused before anything is sent to it.
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -44,10 +47,10 @@ from hostkeeper_enroll._certs import pem_certificates
 from hostkeeper_enroll.claims import ClaimsError, ClaimsSource
 from hostkeeper_enroll.enroller import Enroller
 from hostkeeper_enroll.enroller_types import Outcome, Ports, Settings
-from hostkeeper_enroll.grpc import GrpcEnroll
+from hostkeeper_enroll.grpc import GrpcEnroll, handshake_client
 from hostkeeper_enroll.key import HostKey, OsEntropy
 from hostkeeper_enroll.managed import NoManaged
-from hostkeeper_enroll.probe import FakeProbe
+from hostkeeper_enroll.probe import FakeProbe, HandshakeProbe
 from hostkeeper_enroll.store import PkiDir
 from hostkeeper_enroll.validity import Site, WallClock
 from hostkeeper_enroll.verify import sha256_hex
@@ -101,6 +104,9 @@ struct FixedClaims(ClaimsSource, Movable):
 comptime _Coordinator = GrpcEnroll[FakeProbe]
 comptime _Ports = Ports[_Coordinator, PkiDir, FixedClaims, OsEntropy, ManualWall, StepFakeClock, NoManaged]
 comptime _Enroller = Enroller[_Coordinator, PkiDir, FixedClaims, OsEntropy, ManualWall, StepFakeClock, NoManaged]
+comptime _Production = GrpcEnroll[HandshakeProbe]
+comptime _ProductionPorts = Ports[_Production, PkiDir, FixedClaims, OsEntropy, ManualWall, StepFakeClock, NoManaged]
+comptime _ProductionEnroller = Enroller[_Production, PkiDir, FixedClaims, OsEntropy, ManualWall, StepFakeClock, NoManaged]
 
 
 def _same(a: List[UInt8], b: List[UInt8]) -> Bool:
@@ -136,6 +142,26 @@ def _open_enroller(
     var client = _Coordinator.new(endpoint, probe^, pin.copy(), store.current_paths(), TIMEOUT_US)
     var ports = _Ports(client^, store^, FixedClaims(), OsEntropy(), wall.copy(), StepFakeClock(), Optional[NoManaged]())
     return _Enroller.open(Settings(pin.copy(), String("image-1")), ports^)
+
+
+def _open_production_enroller(pki_root: String, endpoint: String, pin: Sha256Hex, wall: ManualWall) raises -> _ProductionEnroller:
+    """An enroller over a pki directory at `pki_root` and the production client of the coordinator at `endpoint`, whose probe
+    reads the CA from the coordinator's handshake; it pins `pin`."""
+    var store = PkiDir.new(pki_root)
+    var client = handshake_client(endpoint, pin.copy(), store.current_paths(), TIMEOUT_US)
+    var ports = _ProductionPorts(
+        client^, store^, FixedClaims(), OsEntropy(), wall.copy(), StepFakeClock(), Optional[NoManaged]()
+    )
+    return _ProductionEnroller.open(Settings(pin.copy(), String("image-1")), ports^)
+
+
+def _refusal_of(mut enroller: _ProductionEnroller) -> String:
+    """The text of the error of one step of `enroller`, or nothing when the step did not fail."""
+    try:
+        _ = enroller.run_once()
+    except e:
+        return String(e)
+    return String()
 
 
 def _config(port: Int, pin: String) raises -> DaemonConfig:
@@ -312,6 +338,88 @@ def test_the_real_enroller_posts_and_polls_a_coordinator_of_the_pinned_ca() rais
     assert_true(len(signed.nonce) >= 16)
     assert_true(_same(signed.signature, key.sign(Span(poll_message(id, Span(signed.nonce))))))
     _ = coordinator.finish()
+    rt.shutdown()
+
+
+# Proves a host whose pki directory is empty enrolls with the production client: its probe reads the pinned CA from the chain the
+# stand-in presents in a handshake, the enroller posts and polls, and once the operator approves the next step enrolls the host and
+# the store keeps its certificate, issued by that CA, and the CA.
+# Catches a client that reads the CA from anything but the coordinator's handshake (a store that is empty holds none), or a probe
+# that takes another certificate of the chain than the CA it ends in.
+def test_a_host_with_an_empty_pki_directory_enrolls_through_the_handshake() raises:
+    var rt = lane()
+    var pki = ArcPointer[TestPki](TestPki())
+    var model = CoordinatorModel(pki.copy())
+    var coordinator = serve_grpc(rt, pki[].server_chain_identity(_dns()), model.copy())
+    var root = scratch(test_tmpdir(), "stand_in_empty_pki")
+    var enroller = _open_production_enroller(root, coordinator.endpoint(), _pin(pki), ManualWall(pki[].clock.now_unix()))
+    assert_equal(_outcome_kind(enroller.run_once()), Outcome.PENDING)
+    model.approve("web-1")
+    var enrolled = enroller.run_once()
+    assert_equal(_outcome_kind(enrolled), Outcome.ENROLLED)
+    var identity = enrolled.identity.value().copy()
+    assert_equal(identity.generation, UInt64(1))
+    assert_equal(identity.host_id.as_str(), "web-1")
+    var cert = pem_certificates(Path(identity.cert).read_text())[0].copy()
+    assert_true(Bool(pki[].ca.bundle().host_certificate(Span(cert))))
+    var stored_ca = pem_certificates(Path(identity.ca).read_text())
+    assert_equal(len(stored_ca), 1)
+    assert_true(_same(stored_ca[0], pki[].ca_der()))
+    var calls = model.calls()
+    assert_equal(calls[0].rpc, RPC_ENROLL)
+    assert_equal(calls[len(calls) - 1].rpc, RPC_POLL)
+    _ = coordinator.finish()
+    rt.shutdown()
+
+
+# Proves the production client sends nothing to a coordinator whose chain ends in a CA of another hash than the pin: the enroller
+# refuses with the text that names the hash of the CA the chain ends in, the stand-in records no call and answered none, and no key
+# was made.
+# Catches a probe that trusts a chain whose CA is not the pinned one, reports the hash of another certificate than the CA it ends
+# in, or lets a request through before the CA was checked.
+def test_a_coordinator_whose_chain_ends_in_another_ca_is_sent_nothing() raises:
+    var rt = lane()
+    var presented = ArcPointer[TestPki](TestPki())
+    var pinned = ArcPointer[TestPki](TestPki())
+    var model = CoordinatorModel(presented.copy())
+    var coordinator = serve_grpc(rt, presented[].server_chain_identity(_dns()), model.copy())
+    var root = scratch(test_tmpdir(), "stand_in_other_ca")
+    var enroller = _open_production_enroller(root, coordinator.endpoint(), _pin(pinned), ManualWall(pinned[].clock.now_unix()))
+    assert_equal(
+        _refusal_of(enroller),
+        "the coordinator presents a CA whose SHA-256 is "
+        + sha256_hex(Span(presented[].ca_der()))
+        + ", not the pinned ca_sha256; nothing was sent",
+    )
+    assert_equal(len(model.calls()), 0)
+    assert_false(Bool(PkiDir.new(root).pending_key()))
+    var finished = coordinator.finish()
+    assert_equal(finished.requests_handled, 0)
+    rt.shutdown()
+
+
+# Proves the production client sends nothing to a coordinator that presents its own certificate and no CA: the chain's last
+# certificate is that leaf, whose hash is not the pin, so the enroller refuses naming the leaf's hash, the stand-in records no call
+# and answered none, and no key was made.
+# Catches a probe that looks past the chain for the CA (to the store, or to the pin) when the coordinator presents none.
+def test_a_coordinator_that_presents_only_its_leaf_is_sent_nothing() raises:
+    var rt = lane()
+    var pki = ArcPointer[TestPki](TestPki())
+    var identity = pki[].server_identity(_dns())
+    var model = CoordinatorModel(pki.copy())
+    var coordinator = serve_grpc(rt, identity, model.copy())
+    var root = scratch(test_tmpdir(), "stand_in_leaf_only")
+    var enroller = _open_production_enroller(root, coordinator.endpoint(), _pin(pki), ManualWall(pki[].clock.now_unix()))
+    assert_equal(
+        _refusal_of(enroller),
+        "the coordinator presents a CA whose SHA-256 is "
+        + sha256_hex(Span(identity.cert_der))
+        + ", not the pinned ca_sha256; nothing was sent",
+    )
+    assert_equal(len(model.calls()), 0)
+    assert_false(Bool(PkiDir.new(root).pending_key()))
+    var finished = coordinator.finish()
+    assert_equal(finished.requests_handled, 0)
     rt.shutdown()
 
 

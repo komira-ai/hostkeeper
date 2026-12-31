@@ -113,7 +113,7 @@ def _parse_u64(text: String) -> Optional[UInt64]:
         if b < ord("0") or b > ord("9"):
             return Optional[UInt64]()
         var digit = UInt64(b - ord("0"))
-        if value > (UInt64.MAX - digit) // UInt64(10):
+        if value > (UInt64.max - digit) // UInt64(10):
             return Optional[UInt64]()
         value = value * UInt64(10) + digit
     return Optional[UInt64](value)

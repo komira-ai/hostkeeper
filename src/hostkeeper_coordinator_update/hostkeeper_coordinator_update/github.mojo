@@ -112,7 +112,7 @@ def _parse_attestation(r: _Reader, element: JsonValue) raises PortError -> Attes
     var well_formed = False
     if uri.startswith(SIGNER_URI_START):
         var rest = String(uri[byte = String(SIGNER_URI_START).byte_length() :])
-        var at = rest.find("@")
+        var at = rest.find("@").or_else(-1)
         if at >= 0:
             signer_workflow = String(rest[byte=:at])
             well_formed = True

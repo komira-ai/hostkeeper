@@ -145,9 +145,9 @@ def activate[P: DaemonPorts](ctx: Ctx[P], service: ServiceName, version: Version
         service.copy(), version.copy(), found.digest.copy(), Optional[UInt64](), 0, Optional[String]()
     )
     try:
-        var guard = locked(ctx, service, package, Optional[ServiceGuard]())
+        var hold = locked(ctx, service, package, Optional[ServiceGuard]())
         var journaled = begin(ctx, journal^, found.target)
-        return run_switch(ctx, guard^, journaled.rec.copy(), journaled.force.copy(), found.target)
+        return run_switch(ctx, hold^, journaled.rec.copy(), journaled.force.copy(), found.target)
     except reply:
         return reply^
 

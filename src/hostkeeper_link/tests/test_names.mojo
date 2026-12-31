@@ -532,7 +532,7 @@ def test_a_verdict_and_a_deferral_are_json_with_the_wire_names() raises:
         '"order_id":"o-1","order_try":3,"outcome":"failed","phase":"gate_release","reason":"probe_failed",'
         '"retry_after_secs":null,"target":"2.0"}',
     )
-    assert_equal(_verdict(order, Outcome.deferred(9)).to_json().find('"retry_after_secs":9') >= 0, True)
+    assert_equal(_verdict(order, Outcome.deferred(9)).to_json().find('"retry_after_secs":9').or_else(-1) >= 0, True)
     var report = DeferredReport(_version("2.0"), _reason("drain_bound"), 5)
     assert_equal(report.to_json(), '{"reason":"drain_bound","retry_after_secs":5,"target":"2.0"}')
     assert_true(report == DeferredReport(_version("2.0"), _reason("drain_bound"), 5))

@@ -84,7 +84,7 @@ struct MetricsUrl(Copyable, Equatable, Movable):
     def parse(text: String) raises UrlError -> Self:
         """`text` as the address of the job server's metrics. Raises `UrlError`: `NOT_HTTP` for a text that is no `http://`
         address, `EXTRA` for one that names a user, a query or a fragment."""
-        var split = text.find("://")
+        var split = text.find("://").or_else(-1)
         if split < 0 or _blank_or_control(text) or String(text[byte=:split]).lower() != "http":
             raise UrlError(UrlError.NOT_HTTP)
         var rest = String(text[byte = split + 3 :])
@@ -113,7 +113,7 @@ struct MetricsUrl(Copyable, Equatable, Movable):
         var port = 80
         var colon_from = 0
         if authority.startswith("["):
-            var close = authority.find("]")
+            var close = authority.find("]").or_else(-1)
             if close < 0:
                 raise UrlError(UrlError.NOT_HTTP)
             host = String(authority[byte = 1 : close])
@@ -126,7 +126,7 @@ struct MetricsUrl(Copyable, Equatable, Movable):
                 if port < 0:
                     raise UrlError(UrlError.NOT_HTTP)
         else:
-            var colon = authority.find(":")
+            var colon = authority.find(":").or_else(-1)
             if colon >= 0:
                 host = String(authority[byte=:colon])
                 port = _port(String(authority[byte = colon + 1 :]))

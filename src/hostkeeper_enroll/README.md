@@ -15,7 +15,9 @@ by its path: `from hostkeeper_enroll.wire import RequestId`.
   says about itself.
 - `renewal`: what the loop last said of the certificate, for the heartbeat. `enroller_types`, `enroller`: the settings, the
   ports, the outcome of a step, `EnrollError`, and the `Enroller` with its loop.
-- `convert`, `probe`, `grpc`: the gRPC client of enrollment (`GrpcEnroll`) and where it gets the coordinator's CA (`CaProbe`).
+- `convert`, `probe`, `grpc`: the gRPC client of enrollment (`GrpcEnroll`) and where it gets the coordinator's CA (`CaProbe`):
+  in production `handshake_client`, whose `HandshakeProbe` reads the CA from the chain the coordinator presents in a TLS
+  handshake that sends nothing, as the Rust probe does.
 - `date`, `_certs`, `_der`: private helpers (a civil date, the certificates of a PEM text, a small DER reader; `_der_write`, the DER elements `testcerts` writes).
 - `fakes`, `fakes_coordinator`: what the tests stand on: a `World` (a scratch directory, an in-memory coordinator, the fake
   clocks), the entropy, claims and managed-preferences fakes, and `ScriptedHooks` for the loop. They are part of the library;
@@ -25,10 +27,9 @@ by its path: `from hostkeeper_enroll.wire import RequestId`.
 
 ## Not ported
 
-- The handshake of the Rust probe: komira's TLS client gives no peer certificate chain at the pinned revision, so `StoreProbe`
-  reads the CA from the host's pki directory instead. A host with no pki directory cannot enroll with the Mojo enroller.
 - The heartbeat's `SecureDial` and the Tokio runtime (`GrpcError::Runtime`): the endpoint is dialed by komira's own connector,
-  which resolves IPv4 only.
+  which resolves IPv4 only, and so is the probe: it dials that one address, where the Rust probe went on to the next
+  address of the coordinator's reach when an address presented a chain it refused.
 - The Rust test `a_mac_that_presents_a_nonce_still_waits_for_an_operator_at_the_coordinators_own_enrollment`: it runs the
   coordinator's `Enrollment`, step H10. The enroller's side of the nonce is proven in `test_nonce`.
 - The error `describe` of causes: a Mojo error is its text, which holds its cause.

@@ -369,12 +369,12 @@ def test_a_record_of_another_service_is_held_and_a_full_attempt_count_is_kept() 
     other.launcher.exits("web", Step.VERIFY, 1)
     lost_in(other, Step.ROLLBACK)
     var rec = other.record("web")
-    rec.attempt = UInt32.MAX
+    rec.attempt = UInt32.max
     RecordStore(other.state + "/web").save(rec)
     other.reboot()
     var again = restart(other)
     check_verdict(web(again.report).verdict(), failed(Phase.GATE_RELEASE))
-    assert_equal(other.record("web").attempt, UInt32.MAX)
+    assert_equal(other.record("web").attempt, UInt32.max)
 
 
 def main() raises:

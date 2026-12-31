@@ -421,7 +421,7 @@ def generation_number(name: String) -> Optional[UInt64]:
             return Optional[UInt64]()
         var d = UInt64(c - UInt8(ord("0")))
         # value * 10 + d must fit a u64.
-        if value > (UInt64.MAX - d) // 10:
+        if value > (UInt64.max - d) // 10:
             return Optional[UInt64]()
         value = value * 10 + d
     return Optional[UInt64](value)

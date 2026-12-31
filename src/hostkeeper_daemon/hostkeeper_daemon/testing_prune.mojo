@@ -101,7 +101,7 @@ def _service_of(layout: Layout) -> String:
     while dir.byte_length() > 1 and dir.endswith("/"):
         var shorter = String(dir[byte=: dir.byte_length() - 1])
         dir = shorter^
-    var at = dir.rfind("/")
+    var at = dir.rfind("/").or_else(-1)
     if at < 0:
         return dir^
     return String(dir[byte=at + 1:])

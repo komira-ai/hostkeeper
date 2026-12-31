@@ -547,12 +547,12 @@ def test_a_publish_holds_its_service_against_other_publishes_and_orphan_removal(
     Layout.package(rig.service()).check_tree(VERSION)
 
     var held = rig.host()
-    var guard = held.lock(SERVICE)
+    var hold = held.lock(SERVICE)
     var err = _error(_publish(rig.host(), "1.6.0"))
     assert_true(err.kind == UnpackError.IO)
     assert_true("lock of the service" in err.what, err.what)
     assert_false(_exists(join(rig.service(), "1.6.0")))
-    _ = guard^
+    _ = hold^
 
 
 # Proves a packages directory nobody may write refuses a first publish (`io_error` "cannot create the service

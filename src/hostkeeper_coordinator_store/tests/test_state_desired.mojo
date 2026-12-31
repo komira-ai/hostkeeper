@@ -239,7 +239,7 @@ def _one_group() raises -> HostGroups:
 def test_the_rows_of_a_state_whose_generation_the_database_cannot_hold_are_refused() raises:
     var held = Held()
     held.insert("web", Desired.parse('{"version":"1.0","min_up":{}}'), Registry())
-    _ = held.records.insert("web", WriteRecord(UInt64.MAX, Optional[Replaced](), Optional[WriteId]()))
+    _ = held.records.insert("web", WriteRecord(UInt64.max, Optional[Replaced](), Optional[WriteId]()))
     var refused = String()
     try:
         _ = desired_rows(held)

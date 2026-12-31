@@ -8,7 +8,7 @@
 # The port of crates/hostkeeper-install/tests/apt/policy.rs (all ten tests, under the same
 # names), on the scripted apt-get of `hostkeeper_install.fakes_apt`, whose every call records the text
 # and the mode of the host root's policy file as it saw it (`Call.policy`, an `Optional` of
-# `PolicySeen(text, mode)`). A `Guard` is dropped with `_ = guard^`, as `drop(guard)` is in Rust.
+# `PolicySeen(text, mode)`). A `Guard` is dropped with `_ = hold^`, as `drop(guard)` is in Rust.
 #
 # New in the Mojo port: the path `POLICY_RC_D` is asserted by the text test.
 #
@@ -203,9 +203,9 @@ def test_clear_stale_removes_only_ours() raises:
 def test_the_guard_makes_its_directories_and_leaves_what_is_not_ours() raises:
     var env = Env("apt-policy-guard")
     var root = env.dirs.root
-    var guard = Guard.hold(root)
+    var hold = Guard.hold(root)
     assert_equal(read(_policy_path(env)), TEXT)
-    _ = guard^
+    _ = hold^
     assert_false(exists(_policy_path(env)))
 
     symlink("/bin/true", _policy_path(env))
@@ -229,10 +229,10 @@ def test_the_guard_makes_its_directories_and_leaves_what_is_not_ours() raises:
 # Catches the guard deleting a file dpkg installed and still lists.
 def test_a_policy_file_a_package_put_in_place_during_the_run_stays() raises:
     var env = Env("apt-policy-replaced")
-    var guard = Guard.hold(env.dirs.root)
+    var hold = Guard.hold(env.dirs.root)
     var packaged = String("#!/bin/sh\nexit 0\n")
     write(_policy_path(env), packaged)
-    _ = guard^
+    _ = hold^
     assert_equal(read(_policy_path(env)), packaged)
 
 

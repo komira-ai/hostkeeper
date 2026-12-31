@@ -97,9 +97,9 @@ def test_every_window_not_allowed_is_refused() raises:
 # Proves: a window that would pass the largest second ends at the largest second, not before it.
 # Catches: an arithmetic wrap that turns a far end into a window already closed.
 def test_a_window_past_the_largest_second_saturates() raises:
-    var window = RecordWindow.new(UInt64.MAX, UInt64.MAX)
-    assert_equal(window.end(0, 0, True, UInt64.MAX - 5), UInt64.MAX)
-    assert_equal(window.end(0, 10, True, UInt64.MAX - 5), UInt64.MAX)
+    var window = RecordWindow.new(UInt64.max, UInt64.max)
+    assert_equal(window.end(0, 0, True, UInt64.max - 5), UInt64.max)
+    assert_equal(window.end(0, 10, True, UInt64.max - 5), UInt64.max)
 
 
 def main() raises:

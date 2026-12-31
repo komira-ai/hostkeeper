@@ -46,7 +46,7 @@ def test_at_root_builds_the_log_and_the_files_without_reading_anything() raises:
 def test_a_boot_with_no_id_is_named_by_its_start() raises:
     assert_equal(KernelBoot.from_facts(Optional[String](), 0x1234).id, "0000000000001234")
     assert_equal(KernelBoot.from_facts(Optional[String](), 0x1234).unix, UInt64(0x1234))
-    assert_equal(KernelBoot.from_facts(Optional[String](), UInt64.MAX).id, "ffffffffffffffff")
+    assert_equal(KernelBoot.from_facts(Optional[String](), UInt64.max).id, "ffffffffffffffff")
     assert_equal(KernelBoot.from_facts(Optional[String](), 0).id, "0000000000000000")
 
 
@@ -117,7 +117,7 @@ def test_a_pstore_file_of_many_times_the_bound_is_read_from_its_end() raises:
     var text = tail(host.root.join("log"))
     host.alive()
     assert_equal(text.byte_length(), 262_144)
-    assert_true(text.find("A") < 0)
+    assert_true(text.find("A").or_else(-1) < 0)
 
 
 # Proves a filesystem with no readable count is skipped, the last error time read when there, and the list sorted by name. Catches

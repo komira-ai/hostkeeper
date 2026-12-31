@@ -150,7 +150,8 @@ def test_split_continued_and_multi_sector_names_are_read() raises:
             for i in range(60):
                 var number = String(i)
                 while number.byte_length() < 3:
-                    number = "0" + number
+                    var padded = "0" + number
+                    number = padded^
                 image.add(
                     "pool/a-rather-long-file-name-number-" + number + ".deb",
                     List[UInt8](length=3, fill=UInt8(i)),

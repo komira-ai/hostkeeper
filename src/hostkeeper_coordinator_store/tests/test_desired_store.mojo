@@ -182,7 +182,7 @@ def test_a_desired_state_that_is_not_one_is_refused() raises:
     ]
     for body in bad:
         assert_equal(_kind_of(body), DesiredError.MALFORMED, body)
-    assert_true(String(DesiredError.count()).find("10000") >= 0)
+    assert_true(String(DesiredError.count()).find("10000").or_else(-1) >= 0)
 
 
 # Catches: the desired state lost by a restart: a state set is read back, equal, by a store opened on what the backend holds,
@@ -233,7 +233,7 @@ def test_a_request_names_its_service_and_only_defined_services_are_known() raise
     assert_true(plain.desired == _parse(_small()))
     var other = String('{"service":"other","version":"1.0","min_up":{"storage":1,"frontend":1}}')
     assert_equal(_request_kind(other, kbf_services(), _legacy()), DesiredError.UNKNOWN_SERVICE)
-    assert_true(String(DesiredError.unknown_service()).find("service") >= 0)
+    assert_true(String(DesiredError.unknown_service()).find("service").or_else(-1) >= 0)
     var bad: List[String] = [
         '{"service":7,"version":"1.0","min_up":{"storage":1,"frontend":1}}',
         '{"service":"kbf","min_up":{"storage":1,"frontend":1}}',
@@ -326,7 +326,7 @@ def test_an_unknown_role_key_from_deploy_farm_is_dropped() raises:
     var got = Desired.parse_request_for(body, _with_pool(), _legacy())
     assert_equal(got.service, String(LEGACY))
     var text = _compact(got.desired)
-    assert_equal(text.find("builder"), -1)
+    assert_equal(text.find("builder").or_else(-1), -1)
     assert_equal(
         text,
         '{"version":"1.0","max_updating":{"frontend":1,"storage":1,"daemon":1,"mac-daemon":2},'

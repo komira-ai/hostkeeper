@@ -93,9 +93,9 @@ def _text(bytes: List[UInt8]) -> String:
 
 
 def _no_path_or_content(text: String, path: String) raises:
-    assert_equal(text.find(path), -1, "path in " + text)
-    assert_equal(text.find("X-Evil"), -1, "content in " + text)
-    assert_equal(text.find(String(TOKEN)), -1, "token in " + text)
+    assert_equal(text.find(path).or_else(-1), -1, "path in " + text)
+    assert_equal(text.find("X-Evil").or_else(-1), -1, "content in " + text)
+    assert_equal(text.find(String(TOKEN)).or_else(-1), -1, "token in " + text)
 
 
 def test_the_token_file_is_held_to_the_file_rule() raises:
@@ -188,7 +188,7 @@ def test_a_directory_is_refused_as_not_a_regular_file() raises:
     mkdir(below)
     var text = _refused(below)
     assert_equal(text, "--token-file: it is not a regular file")
-    assert_equal(text.find(below), -1, "path in " + text)
+    assert_equal(text.find(below).or_else(-1), -1, "path in " + text)
     rmdir(below)
     rmdir(dir)
 
