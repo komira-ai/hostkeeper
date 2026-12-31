@@ -4,14 +4,15 @@
 #
 # Ports crates/hostkeeper-daemon/src/maintenance_collect.rs lines 1 to 100 and 336 to 380: what a look is made under (`Look`), what
 # a collector gives (`Section`), the two traits (`Collector`, and `CollectorSet` for the Rust `Vec<Box<dyn Collector>>`), `clip`,
-# `linux_item` and `reboot_item`. The macOS half of the file (`APPLICATIONS`, `xcode_apps`) is step H29's. `LinuxScope` is in
+# `linux_item` and `reboot_item`, and the macOS half of the file: `APPLICATIONS` and `xcode_apps`, the Xcodes a Mac holds. `LinuxScope` is in
 # linux_scope.mojo; `HostRoot` in collect_root.mojo; `listing` and `LockWait` in collect_listing.mojo; `compare_versions` in
 # versions.mojo.
 #
 # Deviations from the Rust:
 #   * The own packages are a byte-sorted unique `List[String]` (`texts.name_set`), not a borrowed `BTreeSet`; `Look` holds a copy.
 #   * `MAX_DUE_LABEL` and `MAX_DUE_VERSION` are imported from `report_bounds` (one home), not declared here.
-#   * `Section.xcodes` and `Section.mac` are kept (the record format is shared with the Rust) though no Linux collector fills them.
+#   * `Section.xcodes` and `Section.mac` are filled by the Mac's collectors (`look_xcode`, `look_mac`, `look_account`, `look_mdm`) and
+#     by no Linux collector.
 #   * `Collector.collect` raises a `String`, so a collector cannot kill the worker.
 #   * `CollectorSet` stands for `Vec<Box<dyn Collector>>`: a count, a name and a collect by index, since Mojo has no `dyn`.
 #   * `clip` is `hostkeeper_observe.limits.cut_text`.
@@ -21,6 +22,7 @@ from hostkeeper_observe.limits import cut_text
 from hostkeeper_proto.agent_maintenance import DueItem, InstalledXcode, MacUpdateFacts, MaintenanceHost, MaintenanceKind
 
 from hostkeeper_daemon_maintenance.collect_proto import new_due, new_host
+from hostkeeper_daemon_maintenance.collect_root import HostRoot
 from hostkeeper_daemon_maintenance.linux_scope import LinuxScope
 from hostkeeper_daemon_maintenance.report_bounds import MAX_DUE_LABEL, MAX_DUE_VERSION
 from hostkeeper_daemon_maintenance.texts import contains_name
@@ -114,6 +116,23 @@ trait CollectorSet(Copyable, Deinitable, Movable):
     def collect_at(self, i: Int, look: Look) raises String -> Section:
         """Collector `i` reads the host under `look`."""
         ...
+
+
+comptime APPLICATIONS = "/Applications"
+"""Where a Mac's applications are, among them its Xcodes."""
+
+
+def xcode_apps(root: HostRoot) raises String -> List[String]:
+    """The names of the Xcodes in `APPLICATIONS` under `root`: the directories named `Xcode*.app`, byte-sorted; none when there is
+    no such directory; why `APPLICATIONS` could not be read when it is there and cannot be listed."""
+    var out = List[String]()
+    if not root.exists(APPLICATIONS):
+        return out^
+    var names = root.dirs_in(APPLICATIONS)
+    for i in range(len(names)):
+        if names[i].startswith("Xcode") and names[i].endswith(".app"):
+            out.append(names[i].copy())
+    return out^
 
 
 def clip(text: String, max: Int) -> String:

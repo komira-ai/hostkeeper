@@ -3,8 +3,7 @@
 # =============================================================================
 #
 # Ports `PROBE_FILE`, `MAX_PROBE_FILE_BYTES`, `read_probe` and `write_probe` of crates/hostkeeper-daemon/src/maintenance_hook/probe.rs
-# (lines 52 to 54 and 294 to 316); the rest of probe.rs is the Mac's (step H29). On a Linux host no process writes the file, so the
-# report's probe is always absent in production; the tests write it with `write_probe`.
+# (lines 52 to 54 and 294 to 316); the rest of probe.rs is `probe_kind`, the Mac's probe, which writes the file. On a Linux host no process writes it, so the report's probe is always absent there; the tests write it with `write_probe`.
 #
 # Deviations from the Rust:
 #   * The decode error text is komira's decoder's, not prost's.

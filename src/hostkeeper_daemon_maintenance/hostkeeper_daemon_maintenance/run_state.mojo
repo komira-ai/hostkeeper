@@ -9,7 +9,7 @@
 #
 # Deviations from the Rust:
 #   * `on_demand_of` takes `is_mac: Bool` (the Rust takes `PlatformKind`, which lives above this package); the Mac arm is data and
-#     is tested, no Mac collector is ported (step H29);
+#     is tested, and the Mac's collectors are `collectors_mac`'s;
 #   * `LastRefusal` and `RunReported`'s `seen` are handles (`ArcPointer` + `SpinMutex`): copies share the refusal kept, as the
 #     Rust's `Arc<LastRefusal>` does; `LastRefusal.answered` takes an `Optional[RefusalText]` where the Rust takes
 #     `Option<(&str, &str)>`;

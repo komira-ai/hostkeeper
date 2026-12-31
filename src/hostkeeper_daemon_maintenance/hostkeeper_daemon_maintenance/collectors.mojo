@@ -5,11 +5,12 @@
 # Ports crates/hostkeeper-daemon/src/maintenance_collectors.rs (its Linux half): the collectors of a maintenance look by platform,
 # each platform listing them in the order its look reads them. A Linux host, under systemd or OpenRC, reads the host's facts
 # (`HostFacts`), whether it needs a reboot (`RebootNeed`) and the updates its package manager lists: apt-get when the host has it,
-# else dnf, else apk; a host with none of the three has no package collector. The Mac's six collectors are step H29's: a Mac gets
-# the empty set (`collectors_at_host(HOST_MACOS, ...)`), so `MaintenanceFacts.of_host` is None on a Mac, as before this step.
+# else dnf, else apk; a host with none of the three has no package collector. A Mac reads six (`collectors_mac`): `macos`, `boot`,
+# `mac`, `xcode`, `update-account` and `mdm`, in that order; `collectors_at_host(HOST_MACOS, ...)` gives them.
 #
 # Deviations from the Rust:
-#   * The `Vec<Box<dyn Collector>>` is a `CollectorSet` over closed types (`LinuxCollectors`, `HostCollectors`, `NoCollectors`);
+#   * The `Vec<Box<dyn Collector>>` is a `CollectorSet` over closed types (`LinuxCollectors`, `MacCollectors`, `HostCollectors`,
+#     `NoCollectors`);
 #     the `Option<Box<dyn Collector>>` of `package_manager` is the `PackageCollector` whose kind `NONE` means there is none.
 #   * `at_host(PlatformKind, ..)` is `collectors_at_host(kind: Int, ..)`: the platform is the `kind` of the daemon's `PlatformKind`
 #     (a type of the package above this one), mapped by the constants `HOST_LINUX`, `HOST_OPENRC` and `HOST_MACOS`.
@@ -21,6 +22,7 @@
 from hostkeeper_daemon_maintenance.collect import Collector, CollectorSet, Look, Section
 from hostkeeper_daemon_maintenance.collect_listing import LockWait, LockWaiter, SleepWaiter, host_lock_wait
 from hostkeeper_daemon_maintenance.collect_root import HostRoot
+from hostkeeper_daemon_maintenance.collectors_mac import HostMacCollectors, mac_at_host
 from hostkeeper_daemon_maintenance.host import HostFacts, host_facts_at_host
 from hostkeeper_daemon_maintenance.look_apk import APK, Apk
 from hostkeeper_daemon_maintenance.look_apt import APT_GET, Apt
@@ -130,7 +132,7 @@ struct LinuxCollectors[T: ToolRunner, W: LockWaiter](CollectorSet, Copyable, Mov
 
 
 struct NoCollectors(CollectorSet, Copyable, Movable):
-    """The empty set: a Mac until step H29, and the tests."""
+    """The empty set: a platform with no collectors, and the tests."""
 
     def __init__(out self):
         pass
@@ -146,26 +148,38 @@ struct NoCollectors(CollectorSet, Copyable, Movable):
 
 
 struct HostCollectors(CollectorSet, Copyable, Movable):
-    """What `collectors_at_host` gives: the Linux set of the host, or none on a Mac."""
+    """What `collectors_at_host` gives: the Linux set of the host, the Mac's, or none."""
 
     var linux: Optional[LinuxCollectors[ProcessToolRunner, SleepWaiter]]
+    var mac: Optional[HostMacCollectors]
 
-    def __init__(out self, var linux: Optional[LinuxCollectors[ProcessToolRunner, SleepWaiter]]):
+    def __init__(
+        out self,
+        var linux: Optional[LinuxCollectors[ProcessToolRunner, SleepWaiter]],
+        var mac: Optional[HostMacCollectors] = None,
+    ):
         self.linux = linux^
+        self.mac = mac^
 
     def count(self) -> Int:
         if self.linux:
             return self.linux.value().count()
+        if self.mac:
+            return self.mac.value().count()
         return 0
 
     def name_at(self, i: Int) -> String:
         if self.linux:
             return self.linux.value().name_at(i)
+        if self.mac:
+            return self.mac.value().name_at(i)
         return String()
 
     def collect_at(self, i: Int, look: Look) raises String -> Section:
         if self.linux:
             return self.linux.value().collect_at(i, look)
+        if self.mac:
+            return self.mac.value().collect_at(i, look)
         raise String("no collector ") + String(i)
 
 
@@ -211,9 +225,11 @@ def linux_under(root: HostRoot, lock_wait_secs: UInt64) -> LinuxCollectors[Proce
 
 def collectors_at_host(kind: Int, lock_wait_secs: UInt64) -> HostCollectors:
     """The collectors of a host of platform `kind` (`HOST_LINUX`, `HOST_OPENRC` or `HOST_MACOS`): the Linux set of the host for
-    the two Linux ones; the empty set for a Mac, and for any other kind."""
+    the two Linux ones; the Mac's six for a Mac; the empty set for any other kind."""
     if kind == HOST_LINUX or kind == HOST_OPENRC:
         return HostCollectors(
             Optional[LinuxCollectors[ProcessToolRunner, SleepWaiter]](linux_under(HostRoot.host(), lock_wait_secs))
         )
+    if kind == HOST_MACOS:
+        return HostCollectors(Optional[LinuxCollectors[ProcessToolRunner, SleepWaiter]](), Optional[HostMacCollectors](mac_at_host()))
     return HostCollectors(Optional[LinuxCollectors[ProcessToolRunner, SleepWaiter]]())

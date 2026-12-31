@@ -6,9 +6,7 @@
 # the sections of a look join into the report. The host texts, the Xcodes and the Mac's facts (field by field) are as the
 # collectors give them; the first section wins for a host text, a boot time, a FileVault state, a free size, an update account and
 # Command Line Tools; what is due is ordered reboots first (a reboot named twice kept once), then security updates, then the rest,
-# each group in the order found, at most `MAX_DUE`, the count of the rest in `due_left_out`; every text is kept to its bound. Kept
-# although no Mojo collector fills the Mac's facts (the join is platform-neutral and the record format is shared with the Rust,
-# B8): step H29's Mac collectors plug into it.
+# each group in the order found, at most `MAX_DUE`, the count of the rest in `due_left_out`; every text is kept to its bound. The join is platform-neutral and the record format is shared with the Rust (B8): the Mac's collectors (`collectors_mac`) fill the Xcodes and the Mac's facts it joins.
 #
 # Deviations from the Rust:
 #   * `Ordering`/`sort_by_key` is a stable three-way partition (the Rust sort is stable, so the order within a group is the order

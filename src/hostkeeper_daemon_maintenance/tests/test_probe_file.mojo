@@ -3,15 +3,14 @@
 # =============================================================================
 #
 # The port of `PROBE_FILE`, `MAX_PROBE_FILE_BYTES`, `read_probe` and `write_probe` of crates/hostkeeper-daemon/src/maintenance_hook/
-# probe.rs (lines 52-54 and 294-316). Rust tests for them live in the Mac's probe tests (step H29); on a Linux host no process writes
-# the file, so these tests write it with `write_probe`. Every directory is below the test's temporary directory.
+# probe.rs (lines 52-54 and 294-316). Rust tests for them live in the Mac's probe tests, which test_probe_kind.mojo ports; these tests write and read the file with `write_probe` and `read_probe` alone. Every directory is below the test's temporary directory.
 #
 # Deviation from the Rust: the text of a file that does not decode is the text of komira's decoder, not prost's; the tests assert
 # the kind and that the size text is not given.
 #
 # Tests:
 #   * test_the_file_has_its_name_and_its_bound -- the name `maintenance-probe.pb` and 8192 bytes. Catches a file name or bound the
-#     Mac's hook (step H29) would not find.
+#     Mac's probe (`probe_kind`) would not find.
 #   * test_a_probe_written_is_read_back_the_same -- every field, a step with an exit code, one without and a cut output, comes
 #     back byte for byte (compared by their encoding). Catches a field lost on the way.
 #   * test_writing_again_replaces_the_file_and_leaves_no_staging_file -- the second probe is the one read, the directory holds the

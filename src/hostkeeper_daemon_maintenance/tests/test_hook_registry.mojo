@@ -6,8 +6,8 @@
 # The port of the three registry tests of crates/hostkeeper-daemon/tests/maintenance_hook_params.rs (the platform half of
 # `each_platform_holds_its_kinds_as_stubs_until_their_work_is_written`: a Linux or OpenRC host holds `linux` and `reboot`;
 # `the_errors_say_what_failed`; `the_stand_in_record_holds_nothing_and_refuses_writes_and_the_reboot`) and two new tests of the
-# registry's slots. A macOS registry does not exist in this port (step H29), so the Rust's macOS row is not here; the daemon builds
-# the registry of its platform (`Registry` has no platform argument).
+# registry's slots. The Rust's macOS row is `MacRegistry`'s test; the daemon builds the registry of its platform (`Registry` and
+# `MacRegistry` have no platform argument).
 #
 # Tests:
 #   test_a_linux_host_holds_linux_and_reboot_as_stubs_until_their_work_is_written -- `stubs()` holds `linux` and `reboot` and no
@@ -20,6 +20,10 @@
 #       write and the reboot as not wired. Catches a stand-in that claims a write it did not make or a reboot it did not ask for.
 #   test_a_slot_put_in_a_registry_replaces_the_stub_and_leaves_the_other -- `with_linux` and `with_reboot` put work in one slot
 #       and the other stays a stub, each step reaching the work. Catches a registry whose replacement answers for both kinds.
+#   test_a_mac_holds_macos_xcode_reboot_and_probe -- `MacRegistry` holds those four kinds in cutover order, reaches the work of each of
+#       macos, xcode and probe on every step (the restart of the one that has one included), answers `unsupported_kind` for `reboot`
+#       (a Mac has none) and for linux and repair, and its restart is none for those. Catches a Mac offered a Linux kind, a kind
+#       whose step reaches another kind's work, or a restart that is dropped.
 #   test_unsupported_answers_each_step_for_its_kind -- `Unsupported(kind)` refuses every step naming `kind`, and its restart is none.
 #       Catches a stub that names another kind than its own.
 # =============================================================================
@@ -37,7 +41,7 @@ from hostkeeper_daemon_maintenance.hook_kind import (
 )
 from hostkeeper_daemon_maintenance.hook_params import Kind, MaintainParams
 from hostkeeper_daemon_maintenance.hook_ports import KindState, RebootError, RecordError, Unwired
-from hostkeeper_daemon_maintenance.hook_registry import KindSet, stubs
+from hostkeeper_daemon_maintenance.hook_registry import KindSet, MacRegistry, stubs
 from hostkeeper_daemon_maintenance.testing_hook import (
     BOOT_A,
     Effects,
@@ -183,6 +187,45 @@ def test_a_slot_put_in_a_registry_replaces_the_stub_and_leaves_the_other() raise
     assert_equal(_refusal(with_both, PREPARE, Kind.xcode(), run).value(), KindError.unsupported(Kind.xcode()))
     assert_false(Bool(_refusal(with_both, VERIFY, Kind.linux(), run)))
     assert_equal(effects.taken(), log_of("linux verify"))
+
+
+# Proves `MacRegistry` holds macos, xcode, reboot and probe in that order and runs each step on the kind it names. Catches a Mac
+# offered a Linux kind, a step that reaches another kind's work, or a restart that is dropped.
+def test_a_mac_holds_macos_xcode_reboot_and_probe() raises:
+    var effects = Effects()
+    var run = params(wires(Kind.macos()))
+    var registry = MacRegistry[FakeKind, FakeKind, FakeKind](
+        FakeKind.restarting(Kind.macos(), "26.7", effects),
+        FakeKind.applying(Kind.xcode(), "16.4", effects),
+        FakeKind.applying(Kind.probe(), "", effects),
+    )
+    assert_equal(registry.kinds(), kind_list(Kind.macos(), Kind.xcode(), Kind.reboot(), Kind.probe()))
+    for kind in Kind.all():
+        var is_held = kind == Kind.macos() or kind == Kind.xcode() or kind == Kind.reboot() or kind == Kind.probe()
+        assert_equal(registry.holds(kind), is_held, String(kind))
+    for kind in kind_list(Kind.macos(), Kind.xcode(), Kind.probe()):
+        assert_false(Bool(_refusal(registry, PREPARE, kind, run)))
+        _ = registry.cutover(kind, run)
+        _ = registry.after_reboot(kind, run)
+        assert_false(Bool(_refusal(registry, VERIFY, kind, run)))
+    assert_equal(
+        effects.taken(),
+        log_of(
+            "macos prepare", "macos cutover", "macos after_reboot", "macos verify",
+            "xcode prepare", "xcode cutover", "xcode after_reboot", "xcode verify",
+            "probe prepare", "probe cutover", "probe after_reboot", "probe verify",
+        ),
+    )
+    assert_true(registry.restart(Kind.macos(), run))
+    assert_false(registry.restart(Kind.xcode(), run))
+    assert_false(registry.restart(Kind.reboot(), run))
+    assert_false(registry.restart(Kind.linux(), run))
+    assert_equal(effects.taken(), log_of("macos restart"))
+    for kind in kind_list(Kind.reboot(), Kind.linux(), Kind.repair()):
+        for step in range(4):
+            var got = _refusal(registry, step, kind, run)
+            assert_true(Bool(got), String(kind, " step ", step))
+            assert_equal(got.value(), KindError.unsupported(kind))
 
 
 def test_unsupported_answers_each_step_for_its_kind() raises:
