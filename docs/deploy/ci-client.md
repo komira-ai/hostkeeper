@@ -40,12 +40,17 @@ the one step that reads it.
     ([The calls](#the-calls)). hk asks the runner for a fresh OIDC token for `audience` and
     sends it to the coordinator in the request's header: no file holds it, no argument list and no
     other step's environment.
-11. Only when `wait` is true and the set succeeded: wait for the fleet, `hk releases wait`,
+11. Only when the set failed: read the desired version the coordinator holds, `hk releases converge`
+    (`Releases.Converge`, which takes the same token as the set), as one command
+    ([The calls](#the-calls)). A set whose answer was lost (a coordinator replaced while the call
+    was held, a connection cut after the write) can have been stored; step 13 compares what this
+    step read with the version asked for.
+12. Only when `wait` is true and the set succeeded, or the set failed and step 11 answered: wait for the fleet, `hk releases wait`,
     until the fleet has converged on the version, the service is halted, another version is set,
     or `max_polls` times 10 seconds have passed, in held calls of `Releases.WaitConverged` of at
     most 60 seconds each, each with a token of its own ([The calls](#the-calls)). The step's log
     shows what the wait waits on each time it changes.
-12. Whatever happened before it: write the job's outputs from what the two calls left
+13. Whatever happened before it: write the job's outputs from what the calls left
     ([Outputs](#outputs)), and fail the job unless the reason is `converged` or `not_waited`.
 
 **A failed verification means the version is not set.** Steps 1 to 4 run nothing of hostkeeper's,
@@ -53,7 +58,7 @@ no step before step 7 uses an action, and no step before step 10 can request a t
 lint (`cargo test -p xtask --test workflows`) refuses the file otherwise. A version is set only by a
 program the job has proven was built from the commit you pinned.
 
-The coordinator must answer `Releases.WaitConverged` for step 11: a coordinator of a release
+The coordinator must answer `Releases.WaitConverged` for step 12: a coordinator of a release
 before that method refuses the wait (`unimplemented`, read as `no_answer`) after the version is
 set. Pin a `hostkeeper_version` your coordinator is at least as new as.
 
@@ -299,11 +304,11 @@ in order lands when that pin moves to a revision that has the input, and the cal
 |---|---|
 | `desired_version` | The desired version the coordinator stored; empty when it stored none. |
 | `converged` | `true` when the fleet converged on the version, `false` otherwise. |
-| `reason` | Why the job ended where it did, one token: `converged`, `not_waited`, `halted`, `superseded`, `not_converged`, `not_stored`, `no_answer`, `coordinator_older` (the coordinator is older than the hk that made the call), or the refusal token the coordinator gave (for example `held_bad`, `target_invalid`, `invalid_wait` or `too_many_waits`). Empty when a step before the set failed (a verification, the unpack, the CA or the request), so the set never ran. |
+| `reason` | Why the job ended where it did, one token: `converged`, `not_waited`, `halted`, `superseded`, `not_converged`, `not_stored` (the coordinator answered another version than the one asked for, or, after a set with no answer, holds another version or none), `no_answer`, `coordinator_older` (the coordinator is older than the hk that made the call), or the refusal token the coordinator gave (for example `held_bad`, `target_invalid`, `invalid_wait` or `too_many_waits`). Empty when a step before the set failed (a verification, the unpack, the CA or the request), so the set never ran. |
 
 The last step writes them with one jq program, held in the workflow beside the step that runs it,
-from the outcome of each call, the answer each wrote (`--response-file`) and the diagnostics each
-wrote to its own file, where hk prints a refusal as `refused: <token>`. A token is taken only
+from the outcome of each call, the answer each wrote (`--response-file`) and the diagnostics the
+set and the wait wrote to their own files, where hk prints a refusal as `refused: <token>`. A token is taken only
 when it is 1 to 64 characters of `[a-z0-9_]`, and a version is written only when it is a version
 (1 to 255 of `A-Za-z0-9._+-`, not starting with `-` or `.`): nothing else of a caller's input or of
 an answer reaches the outputs. The first row that holds, in order:
@@ -313,13 +318,22 @@ an answer reaches the outputs. The first row that holds, in order:
 | the set did not run: a step before it failed | empty | `false` | empty |
 | the set failed with `refused: <token>` | the token | `false` | empty: the version is not set |
 | the set failed with `refused: coordinator_older`: hk got `invalid_request` and its call to the coordinator's `GET /v1/version` showed the coordinator older than hk | `coordinator_older` | `false` | empty: the version is not set |
-| the set failed otherwise (no answer, an answer that is not the gateway's, a reason outside the grammar, cancelled) | `no_answer` | `false` | empty: whether it is set is not known |
+| the set failed otherwise (no answer, an answer that is not the gateway's, a reason outside the grammar, cancelled) and the read of step 11 did not answer either | `no_answer` | `false` | empty: whether it is set is not known |
+| the set failed otherwise and the read answered another version, or none | `not_stored` | `false` | the version the coordinator holds, when it is a version; else empty: the requested version is not set |
 | the stored version differs from the requested one | `not_stored` | `false` | the stored one, when it is a version; else empty |
 | `wait` is false | `not_waited` | `false` | the requested version |
 | the wait failed with `refused: <token>` (`invalid_wait`, `too_many_waits`, ...) | the token | `false` | the requested version |
 | the wait failed otherwise or was cancelled, or its outcome is absent, `WAIT_OUTCOME_UNSPECIFIED` or one this table does not name | `no_answer` | `false` | the requested version |
 | outcome `WAIT_OUTCOME_CONVERGED`, `WAIT_OUTCOME_HALTED`, `WAIT_OUTCOME_SUPERSEDED` | `converged`, `halted`, `superseded` | `true` only for `converged` | the requested version |
 | outcome `WAIT_OUTCOME_DEADLINE` | `not_converged` | `false` | the requested version |
+
+A set that failed otherwise, whose read (step 11) answered the requested version as the desired
+one, is not a failure: the coordinator holds the version, so the job goes on at the row `wait` is
+false, as for a set the coordinator stored, and a wait that fails then says in its `::error::` line
+that the set was not answered. The version is asked for in the host group `host_group` names; with
+no `host_group`, `Releases.Converge` answers for every group that lists the service, and a read
+that does not name the requested version is `not_stored`. A set refused with a token stays that
+refusal whatever the read says.
 
 The job succeeds only with `converged` or `not_waited`; otherwise the step prints one `::error::`
 line that says whether the version is set, followed by the failed call's diagnostics, or, for a
@@ -530,7 +544,7 @@ for that audience, print `::add-mask::<token>` so the log never shows it, and se
 coordinator in the request's header. The coordinator accepts each token once, so each call asks for its
 own. The answer goes to the file of `--response-file`, so that stdout carries only the mask line,
 and the workflow sends each call's diagnostics to a file of its own (`2>`), which the outputs step
-reads. The set's diagnostics also go to its step's own log, through `tee` (`2> >(tee <file> >&2)`),
+reads (the read of step 11 writes its own file, which no step reads). The set's diagnostics also go to its step's own log, through `tee` (`2> >(tee <file> >&2)`),
 and the step ends with hk's exit code, so a red set step names the cause: the coordinator's code
 (`hk: the coordinator answered FAILED_PRECONDITION`) and the `refused: <token>` line, or `no
 answer`. The set:
@@ -546,6 +560,16 @@ where the request file is `{"desired":{"version":"<version>"},"targets":{...}}`:
 JSON names of the request, the targets the object of the input as an object, not a string
 ([Targets](#targets)). The request step builds it with `jq --arg` from the step's environment.
 
+When the set failed, the read of the desired version, which the outputs step compares with the
+version asked for (the answer's JSON is `{"convergence":{"desired":"<version>", ...}}`, and
+`desired` is absent when the coordinator holds none):
+
+```text
+hk --endpoint https://<coordinator> --ca-file "$RUNNER_TEMP/hk-coordinator-ca.pem" \
+  --github-oidc-audience "$AUDIENCE" --response-file "$RUNNER_TEMP/hk-confirm.json" \
+  releases converge --service "$SERVICE" --host-group web
+```
+
 Then the wait, with `--wait-secs` ten times `max_polls`:
 
 ```text
@@ -555,7 +579,7 @@ hk --endpoint https://<coordinator> --ca-file "$RUNNER_TEMP/hk-coordinator-ca.pe
   --host-group web
 ```
 
-`--host-group web` is what both calls pass when `host_group` is `web`. The workflow writes it as
+`--host-group web` is what all three calls pass when `host_group` is `web`. The workflow writes it as
 the one word `${HOST_GROUP:+"--host-group=$HOST_GROUP"}` after the method's other flags, which bash
 expands to nothing when `host_group` is empty and to the one argument `--host-group=web` otherwise:
 an empty `host_group` sends no flag, so the request has no host group field and an older
@@ -659,7 +683,8 @@ them.
 | Join the tailnet | Only with `join_tailnet`. Tailscale refused the federated identity (no credential for this client ID and audience, a subject that does not match the job, or a `tailnet_tag` the credential does not issue). The version is not set. | Check the [federation](#the-federation-set-up-once-by-a-tailnet-admin) and the [ACL](#the-tag-and-the-acl). |
 | Wait for the coordinator on the tailnet | Only with `join_tailnet`. The coordinator gave no HTTP answer at `coordinator_url` in either round, before and after the rejoin, or the rejoin itself failed (`tailscale down` or `tailscale up` exited non-zero or did not end within 2 minutes); the last line of the step says how each ended, and a line per attempt says why it had no answer (no route, a refused connection, a TLS error against `coordinator_ca`). `hk: no service tailnet-wait` is an hk older than the command: `hostkeeper_version` is not the release of the pinned commit. `reason` is empty. The version is not set. | A TLS error: check `coordinator_ca` and the name in `coordinator_url`. No route or no connection: check the [ACL](#the-tag-and-the-acl) and that the coordinator is up, then run the job again. |
 | Write the request of the set | `targets` is empty or is not one JSON object (jq's error names the rule). `reason` is empty. The version is not set. | Give the targets of the release as one JSON object. |
-| Set the desired version | The coordinator refused the call, and `reason` is its token: `unauthorized` or `forbidden` (no trusted publisher of the service admits this repository, workflow file, branch or environment, or the allow-list does not accept the audience), `unknown_service`, `invalid_request` (a service or version the coordinator does not take), `not_in_host_group` (the group does not exist or does not list the service, or, with no `host_group`, no group lists it), `invalid_request` also when `host_group` is not a host group name, `ambiguous_host_group` (no `host_group`, and the set carries a generation while more than one group lists the service), `limits_in_host_group` (the request carries `max_updating` or `min_up`, which belong to the group's policy), `forbidden` also when the entry's `host_groups` do not include the group, or, with no `host_group`, include none that lists the service ([Host groups](#host-groups)), `held_bad` (the version is marked bad; only an operator can lift the mark, design 8.1), `keys_unavailable` (retry later), `coordinator_older` (the coordinator is older than the hostkeeper release whose hk made the call: it refused a field it does not know, and hk's one more call to the coordinator's `GET /v1/version` showed it older; do not retry, update the coordinator, [coordinator-update.md](coordinator-update.md), then run the job again), `target_invalid` (the targets break a rule of a release, [Targets](#targets)), `release_exists` (the version was set before with other targets; do not retry), `store_failed` (the coordinator's store did not take the write: nothing changed; run the job again, and if it is refused again, the coordinator's log names the write and the store's error), `state_changed` (a set in host groups found, each of the three times the coordinator decided it, that another coordinator had changed the desired state before the set could commit: nothing changed; run the job again). `no_answer`: the coordinator could not be reached (with `join_tailnet` false this is what a GitHub-hosted runner gets, because the private listener is not reachable from it, [Reaching the coordinator](#reaching-the-coordinator)), GitHub issued no token (the calling job does not grant `id-token: write`), or hk refused a flag. `not_stored`: it answered with another version. The version is not set, except for `not_stored` and possibly `no_answer`: read `hk releases status --service <service>` before you retry. | Fix what the token names, then run the job again. |
+| Set the desired version | The coordinator refused the call, and `reason` is its token: `unauthorized` or `forbidden` (no trusted publisher of the service admits this repository, workflow file, branch or environment, or the allow-list does not accept the audience), `unknown_service`, `invalid_request` (a service or version the coordinator does not take), `not_in_host_group` (the group does not exist or does not list the service, or, with no `host_group`, no group lists it), `invalid_request` also when `host_group` is not a host group name, `ambiguous_host_group` (no `host_group`, and the set carries a generation while more than one group lists the service), `limits_in_host_group` (the request carries `max_updating` or `min_up`, which belong to the group's policy), `forbidden` also when the entry's `host_groups` do not include the group, or, with no `host_group`, include none that lists the service ([Host groups](#host-groups)), `held_bad` (the version is marked bad; only an operator can lift the mark, design 8.1), `keys_unavailable` (retry later), `coordinator_older` (the coordinator is older than the hostkeeper release whose hk made the call: it refused a field it does not know, and hk's one more call to the coordinator's `GET /v1/version` showed it older; do not retry, update the coordinator, [coordinator-update.md](coordinator-update.md), then run the job again), `target_invalid` (the targets break a rule of a release, [Targets](#targets)), `release_exists` (the version was set before with other targets; do not retry), `store_failed` (the coordinator's store did not take the write: nothing changed; run the job again, and if it is refused again, the coordinator's log names the write and the store's error), `state_changed` (a set in host groups found, each of the three times the coordinator decided it, that another coordinator had changed the desired state before the set could commit: nothing changed; run the job again). `no_answer`: the coordinator could not be reached (with `join_tailnet` false this is what a GitHub-hosted runner gets, because the private listener is not reachable from it, [Reaching the coordinator](#reaching-the-coordinator)), GitHub issued no token (the calling job does not grant `id-token: write`), or hk refused a flag, and the next step, which reads the version the coordinator holds, got no answer either. `not_stored`: it answered with another version, or the set had no answer and the read answered another version or none. A set that had no answer but whose read answered the version asked for is not a failure. The version is not set, except for `not_stored` and possibly `no_answer`: read `hk releases status --service <service>` before you retry. | Fix what the token names, then run the job again. |
+| Read the desired version after a set that failed | Runs only when the set failed. It has no failure of its own that the job reports: when it got no answer, `reason` is the set's (`no_answer` for a set with no answer). | Read the set step's `reason` and, for `no_answer`, `hk releases status --service <service>`. |
 | Wait for the fleet to converge | The version is set. `halted`: a halt of the service stands until an operator clears it (or it clears itself, below), so the fleet does not converge: the hosts that reported it are ordered nothing, and no host is ordered a version a host halted at (an operator's halt orders no host at all) (a halt whose host reports the service absent clears itself once, and the host is ordered the install again; a halt at a version older than a newer one set is retried once, by a force of the newer version when the host can take one, and a halt clears itself when its host serves the desired version: `docs/design/host-updates.md`, section 3.9). `superseded`: the desired version changed while the job waited (an automatic rollback, or a newer release). `not_converged`: `max_polls` times 10 seconds passed and the fleet had not converged; the roll goes on. `invalid_wait`: `max_polls` is above 180 (or below 1). `too_many_waits`: the coordinator already holds 16 waits on its listener; run the job again. `no_answer`: no call of the wait was answered within `max_polls` times 10 seconds (the coordinator down, the network) or got no token. The job's message is what the wait still waited on: each host not at the version, its state and since when, and why the plan waited. | Look at the service in the coordinator's UI or with `hk releases status`. |
 
 ## What it does not do
