@@ -55,7 +55,8 @@
 # holds the trusted open (`open_trusted`, K57: the secret file of src/hostkeeper_wire), and whose `libc` sends one
 # datagram to a Unix socket (`unix_datagram_send`, K56: the daemon's readiness and watchdog notices) and whose
 # `async_rt` starts a named thread that is joined (`NamedThread`: the daemon's watchers, dead-man and loops,
-# src/hostkeeper_daemon).
+# src/hostkeeper_daemon), and whose `libc` and `async_rt` hold UDP sockets with broadcast and a bound interface
+# (K56: DHCP and TFTP of src/hostkeeper_pxe).
 # komira's own .buckconfig pins buildrules at a later commit, whose engine tests name a cell that only
 # buildrules' own checkout has (`crates`), so `buildrules//cli` does not analyse from here; only the pin above is
 # read (buildrules is one cell, and the root's pin wins). A bump is one change: this line, and
