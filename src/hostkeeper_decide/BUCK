@@ -59,6 +59,7 @@ mojo_library(
         "tests/test_desired_parse.mojo",
         "tests/test_failed_ceiling.mojo",
         "tests/test_failed_hosts.mojo",
+        "tests/test_fleet_access.mojo",
         "tests/test_fleet_marks.mojo",
         "tests/test_fleet_model.mojo",
         "tests/test_group_scope.mojo",

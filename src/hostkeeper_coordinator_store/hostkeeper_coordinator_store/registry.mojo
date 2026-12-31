@@ -12,8 +12,9 @@
 # `IndexRecord.packages` is a `BTreeMap<IndexKey, Digest>`: here an `OrderedMap` keyed by the platform's spelling,
 # which orders as `IndexKey` does (the platforms are ordered by spelling); use `package`, `put` and `platforms`.
 #
-# Not ported (service logic the store does not call): `Registry::record` and `oldest_droppable` (the cap
-# `MAX_REGISTRY` and the eviction past it), and `Package` (what a host is ordered of a release). `index_platform`
+# `Registry.record` and `oldest_droppable` (the cap `MAX_REGISTRY` and the eviction past it) are ported, with the trait
+# `Keep` that the Rust closure `impl Fn(&Version) -> bool` is: a struct that says which versions may not be dropped.
+# Not ported (service logic the store does not call): `Package` (what a host is ordered of a release). `index_platform`
 # (the wire's platform as the index spells it) is ported.
 # =============================================================================
 
@@ -36,7 +37,7 @@ from hostkeeper_coordinator_store._json import (
     struct_object,
 )
 from hostkeeper_coordinator_store.errors import RegistryError
-from hostkeeper_coordinator_store.ordered import OrderedMap
+from hostkeeper_coordinator_store.ordered import OrderedMap, key_less
 from hostkeeper_coordinator_store.role_limits import object_keys
 
 comptime MAX_REGISTRY: Int = 4096
@@ -306,6 +307,49 @@ struct Release(Copyable, Equatable, Movable):
         return not (self == other)
 
 
+trait Keep:
+    """Which versions may not be dropped past the registry's cap (the Rust `impl Fn(&Version) -> bool`: true keeps)."""
+
+    def keeps(self, version: Version) -> Bool:
+        ...
+
+
+def _numbers_before(a: List[UInt64], b: List[UInt64]) -> Bool:
+    """Whether the release numbers `a` sort before `b`, lexicographically."""
+    var n = len(a)
+    if len(b) < n:
+        n = len(b)
+    for i in range(n):
+        if a[i] != b[i]:
+            return a[i] < b[i]
+    return len(a) < len(b)
+
+
+def oldest_droppable[K: Keep](keys: List[String], version: Version, keep: K) -> Optional[Version]:
+    """Of the versions `keys`, the oldest that is not `version` and that `keep` does not keep: the lowest release numbers,
+    then the lowest text. None when every other one is kept. The registry and the releases drop a version past their cap
+    by this rule. A key that is no version is passed over."""
+    var found = Optional[Version]()
+    for i in range(len(keys)):
+        var candidate: Version
+        try:
+            candidate = Version.parse(keys[i])
+        except:
+            continue
+        if candidate == version or keep.keeps(candidate):
+            continue
+        if not found:
+            found = Optional[Version](candidate^)
+            continue
+        var best_numbers = found.value().release_numbers()
+        var numbers = candidate.release_numbers()
+        if _numbers_before(numbers, best_numbers) or (
+            numbers == best_numbers and key_less(candidate.as_str(), found.value().as_str())
+        ):
+            found = Optional[Version](candidate^)
+    return found^
+
+
 struct Registry(Copyable, Equatable, Movable, Sized):
     """The versions CI has set for one service, each with its release, by version (a map written as an object)."""
 
@@ -341,6 +385,16 @@ struct Registry(Copyable, Equatable, Movable, Sized):
     def get(self, version: Version) -> Optional[Release]:
         """The release CI set with `version`, if it set one."""
         return self._map.get(version.as_str())
+
+    def record[K: Keep](mut self, version: Version, var release: Release, keep: K):
+        """Records `release` for `version`. Past `MAX_REGISTRY` versions, the oldest one that `keep` does not keep is
+        dropped; when `keep` keeps every one, none is dropped and the registry holds more than the cap."""
+        _ = self._map.insert(version.as_str(), release^)
+        while len(self._map) > MAX_REGISTRY:
+            var oldest = oldest_droppable(self._map.keys(), version, keep)
+            if not oldest:
+                return
+            _ = self._map.remove(oldest.value().as_str())
 
     def __len__(self) -> Int:
         """How many versions it holds."""

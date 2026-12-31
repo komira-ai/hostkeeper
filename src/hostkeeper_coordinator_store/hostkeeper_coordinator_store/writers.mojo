@@ -11,9 +11,11 @@
 # Differences from the Rust. Mojo (and komira) give no readable thread id, and this package makes no FFI call for one:
 # the holder is named by the caller, a `UInt64` it chooses for each thread of work (`who`), where the Rust reads
 # `thread::current().id()`. The same `who` takes the lock again at once; another waits. The Rust guard (`Writing`, which
-# frees the lock when dropped) is a pair of calls: `lock` or `try_lock` takes it and `unlock` lets one take go, because a
-# Mojo value is destroyed after its last use, not at the end of its scope. A waiter polls the lock with a short nap
-# where the Rust waits on a condition variable.
+# frees the lock when dropped) is a pair of calls, `lock` or `try_lock` to take it and `unlock` to let one take go, and,
+# for the operations store and the desired-state store, `Writing` (`hold`, `try_hold`): a guard that lets its take go
+# when it is destroyed, or when `release` says so. A Mojo value is destroyed after its last use, not at the end of its
+# scope, so a store that must hold the lock to the end of a call calls `release` at the end. A waiter polls the lock
+# with a short nap where the Rust waits on a condition variable.
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -92,3 +94,38 @@ struct Writers(Copyable, Movable):
         var n = self._cell[].waiting
         self._cell[].mutex.unlock()
         return n
+
+    def hold(self, who: UInt64) -> Writing:
+        """Takes the lock for `who`, waiting while another holds it, and answers the guard that lets it go."""
+        self.lock(who)
+        return Writing(self.copy(), who)
+
+    def try_hold(self, who: UInt64) -> Optional[Writing]:
+        """The guard of the lock taken for `who`, when no one held it; none when it is held."""
+        if self.try_lock(who):
+            return Optional[Writing](Writing(self.copy(), who))
+        return Optional[Writing]()
+
+
+struct Writing(Movable):
+    """One take of a writers' lock, let go when the guard is destroyed or released (the Rust `Writing`)."""
+
+    var _writers: Writers
+    var _who: UInt64
+    var _held: Bool
+
+    def __init__(out self, var writers: Writers, who: UInt64):
+        """The guard of a take of `writers` that `who` has made."""
+        self._writers = writers^
+        self._who = who
+        self._held = True
+
+    def release(mut self):
+        """Lets the take go now; a guard released lets nothing go when it is destroyed."""
+        if self._held:
+            self._held = False
+            _ = self._writers.unlock(self._who)
+
+    def __del__(deinit self):
+        if self._held:
+            _ = self._writers.unlock(self._who)

@@ -48,7 +48,7 @@ from hostkeeper_decide.consts import (
     sat_add,
     sat_sub,
 )
-from hostkeeper_decide.defer import Defers
+from hostkeeper_decide.defer import Defers, Streak
 from hostkeeper_decide.host import Host, Node
 from hostkeeper_decide.marks import Marks, HoldMark, halt_key, holding
 from hostkeeper_decide.moves import Moves
@@ -208,6 +208,8 @@ struct Fleet(Copyable, Movable):
     var moves: Moves
     """The moves under way."""
     var _cluster: Cluster
+    var _quiet_until: Optional[Int]
+    """Until when the fleet is quiet after a gap in the beats, once a store's rows said it; none before."""
 
     def __init__(out self, started: Int, quiet: Int):
         """A fleet that started at `started`, quiet for `quiet` seconds after."""
@@ -226,6 +228,7 @@ struct Fleet(Copyable, Movable):
         self.picks = Picks()
         self.moves = Moves()
         self._cluster = Cluster()
+        self._quiet_until = Optional[Int]()
 
     # ---- settings ------------------------------------------------------------------
 
@@ -247,7 +250,20 @@ struct Fleet(Copyable, Movable):
 
     def is_quiet(self, now: Int) -> Bool:
         """Whether the coordinator is quiet at `now`: the store was lost, or less than the quiet start has passed."""
-        return self.store_lost or now < sat_add(self._started, self._quiet)
+        if self.store_lost:
+            return True
+        if self._quiet_until:
+            return now < self._quiet_until.value()
+        return now < sat_add(self._started, self._quiet)
+
+    def set_quiet_until(mut self, until: Optional[Int]):
+        """Sets until when the fleet is quiet after a gap in the beats, as the rows of a shared store say it; once set,
+        it and not the start decides `is_quiet`."""
+        self._quiet_until = until.copy()
+
+    def quiet_until(self) -> Optional[Int]:
+        """Until when the rows said the fleet is quiet; none before the rows were read."""
+        return self._quiet_until.copy()
 
     def set_marks(mut self, var marks: Marks):
         """Replaces the operator's marks, keeping the mode the fleet was in."""
@@ -600,6 +616,75 @@ struct Fleet(Copyable, Movable):
         else:
             _remove_host(self._hosts, service, id)
             _put_host(self._outside, service, id, record^)
+
+    def hear_try(mut self, service: String, id: HostId, order_try: UInt64):
+        """Notes that the host said it holds the try `order_try` for `service`; the highest stands, and the next order
+        numbers past it."""
+        self._book.hear(pair_key(id.as_str(), service), order_try)
+
+    def order_of(self, service: String, id: HostId) -> Optional[Order]:
+        """The order of `service` the host `id` was given and has not ended, aged out or not."""
+        return self._book.orders.get(pair_key(id.as_str(), service))
+
+    def orders(self) -> SMap[Order]:
+        """Every order not ended, each keyed by `pair_key(host id, service)`."""
+        return self._book.orders.copy()
+
+    def set_orders(mut self, var orders: SMap[Order]):
+        """Replaces every order, each keyed by `pair_key(host id, service)`."""
+        self._book.orders = orders^
+
+    def sent_tries(self) -> SMap[UInt64]:
+        """The highest try of the orders no longer outstanding, each keyed by `pair_key(host id, service)`."""
+        return self._book.sent.copy()
+
+    def keep_sent(mut self, service: String, id: HostId, order_try: UInt64):
+        """Notes that the order of `service` of the try `order_try` to the host `id` is no longer outstanding; the
+        highest stands."""
+        self._book.no_longer_outstanding(pair_key(id.as_str(), service), order_try)
+
+    def clear_bakes(mut self):
+        """Forgets every bake."""
+        self._bake = SMap[Bake]()
+
+    def put_bake(mut self, service: String, id: HostId, var bake: Bake):
+        """Keeps `bake` as the bake of the host `id` for `service`."""
+        self._bake.put(pair_key(service, id.as_str()), bake^)
+
+    def streak_of(self, service: String, id: HostId, target: Version) -> Optional[Streak]:
+        """The reason the host declined `target` of `service` for, and how many episodes in a row gave it, if it did."""
+        return self._defers.streak(id, service, target)
+
+    def forget_in(mut self, service: String, id: HostId):
+        """Stops counting the host `id` for `service`: its record moves out of the service's hosts, to be kept as what
+        the host still occupies until its own beats or the order's age release it."""
+        var s = self._hosts.find(service)
+        if s < 0:
+            return
+        var held = self._hosts.value_at(s).get(id.as_str())
+        if not held:
+            return
+        _remove_host(self._hosts, service, id)
+        _put_host(self._outside, service, id, held.take())
+
+    def take_failed_report(mut self, service: String, id: HostId) -> Optional[UpdateResult]:
+        """Takes the failed report out of the last heartbeat of the host `id` for `service` (counted or not), if it
+        kept one."""
+        var held = self.occupant(service, id)
+        if not held:
+            return Optional[UpdateResult]()
+        var host = held.take()
+        if not host.beat.last_update:
+            return Optional[UpdateResult]()
+        if host.beat.last_update.value().outcome != Outcome.FAILED:
+            return Optional[UpdateResult]()
+        var report = host.beat.last_update.take()
+        var counted = Bool(self.get_in(service, id))
+        if counted:
+            _put_host(self._hosts, service, id, host^)
+        else:
+            _put_host(self._outside, service, id, host^)
+        return report^
 
     def drop_in(mut self, service: String, id: HostId):
         """Drops everything kept of the host `id` for `service`: its records, its order and its bake."""

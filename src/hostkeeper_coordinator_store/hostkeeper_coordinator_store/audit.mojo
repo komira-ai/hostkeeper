@@ -4,9 +4,11 @@
 #
 # The port of the types of crates/hostkeeper-coordinator/src/audit_file.rs (`Detail`, `AuditLine` with `of` and
 # `into_logged`, `Logged`, `Actor`, `Filter` with `keeps`, `Query`) and of `AuditEntry`, `AuditEntry::new` and
-# `AUDIT_RING` of crates/hostkeeper-coordinator/src/ops.rs. Not ported: the audit file's segments, rotation, readers and
-# torn lines (the files backend is not ported, Decision D5), and the `AuditBy` trait (a name and an optional API token
-# are the two arguments of `AuditEntry`'s `by_operator`; `AuditEntry`'s `new` is the entry by a plain name).
+# `AUDIT_RING` of crates/hostkeeper-coordinator/src/ops.rs. Also ported: the `AuditBy` trait (who made a change: a name and
+# the API token it called with; `Named` is the Rust impl for a plain name) with `AuditEntry.of`, and `announce`
+# (ops.rs: the line the operations store logs for each entry it lands, on the target `hostkeeper_coordinator::audit`;
+# komira `log` has no `target:` argument, so the target is the first field of the line). Not ported: the audit file's
+# segments, rotation, readers and torn lines (the files backend is not ported, Decision D5).
 #
 # The serde forms are kept: an `AuditEntry` as the ops state's ring holds it (`deny_unknown_fields`; `subject`,
 # `source` and `api_token` are `#[serde(skip)]`, so neither written nor accepted), an `AuditLine` as the audit file
@@ -14,6 +16,7 @@
 # =============================================================================
 
 from json import JsonValue
+from log import ArgStr, ArgU64, Field, info
 
 from hostkeeper_coordinator_store._json import (
     JsonError,
@@ -61,6 +64,35 @@ def _write_field(mut writer: Some[Writer], name: StaticString, text: Optional[St
         writer.write(" ", name, "=", text.value())
 
 
+trait AuditBy:
+    """Who made a change (`AuditBy`): a name, and the API token the change was called with, if any."""
+
+    def by_name(self) -> String:
+        """The name the change is made under."""
+        ...
+
+    def by_token(self) -> Optional[String]:
+        """The API token the change was called with, none for a change made by a name alone."""
+        ...
+
+
+struct Named(AuditBy, Copyable, Movable):
+    """A plain name as the maker of a change (`coordinator`, `ci`, an operator's name): the Rust impl of `AuditBy` for
+    `str`."""
+
+    var name: String
+    """The name."""
+
+    def __init__(out self, name: String):
+        self.name = name.copy()
+
+    def by_name(self) -> String:
+        return self.name.copy()
+
+    def by_token(self) -> Optional[String]:
+        return Optional[String]()
+
+
 @fieldwise_init
 struct AuditEntry(Copyable, Equatable, Movable, Writable):
     """One change, as the ring and the log say it (`ops::AuditEntry`)."""
@@ -85,6 +117,11 @@ struct AuditEntry(Copyable, Equatable, Movable, Writable):
     """The peer address a login came from (`#[serde(skip)]`)."""
     var api_token: Optional[String]
     """The API token the operator `by` called with (`#[serde(skip)]`)."""
+
+    @staticmethod
+    def of[B: AuditBy](by: B, action: String) -> Self:
+        """An entry by `by` for `action` (`AuditEntry::new(&by, ...)`): its name, and its API token when it has one."""
+        return Self.by_operator(by.by_name(), by.by_token(), action)
 
     @staticmethod
     def new(by: String, action: String) -> Self:
@@ -478,3 +515,23 @@ struct Query(Copyable, Movable):
         self.limit = limit
         self.newest = newest
         self.filter = filter^
+
+
+def _or_empty(text: Optional[String]) -> String:
+    if text:
+        return text.value().copy()
+    return String()
+
+
+def announce(entry: AuditEntry):
+    """Logs `entry` as the line of an operator's change (`ops::announce`): its number, who, what, the service, the node
+    and the reason, an absent one as an empty text."""
+    info["operator change", "hostkeeper_coordinator_store.audit"](
+        Field("target", ArgStr(String("hostkeeper_coordinator::audit"))),
+        Field("seq", ArgU64(entry.seq)),
+        Field("by", ArgStr(entry.by.copy())),
+        Field("action", ArgStr(entry.action.copy())),
+        Field("service", ArgStr(_or_empty(entry.service))),
+        Field("node_id", ArgStr(_or_empty(entry.node_id))),
+        Field("reason", ArgStr(_or_empty(entry.reason))),
+    )

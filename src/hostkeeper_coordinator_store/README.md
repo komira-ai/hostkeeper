@@ -38,6 +38,12 @@ not ported. Each name is imported from the module that defines it (`from hostkee
   `hostkeeper_enrollment` over the sessions of a `Postgres` store: `PgRecords.over(store)`), `pg_records_rows` (the rows, the
   statements and where each record is kept).
 
+- The stores over a Backend (step H9): `ops_store` (the operations store: its changes, memory first or storage first, the audit-only
+  line and the changes pending), `ops_pending` (the pending changes' data and their marker file), `desired_store`, `desired_edit`
+  (the desired-state store and a change staged on it), `via` (the commit an edit makes through the backend), `audit_actions` (the
+  names of the audit entries and the audit-only ones), `unix_clock`, `facts_generations`, `inventory_window` (the approval window of an
+  inventory record). A change is begun and landed in two calls (`open_change`, `land`), where the Rust passes a closure.
+
 Every error writes the Rust text word for word, but where only a library's own message differs. The differences from the Rust a
 user of the package meets:
 
