@@ -17,8 +17,10 @@ their stand-in coordinator in the test-only `src/hostkeeper_testkit`, section 4,
 the enrollment store in `src/hostkeeper_enrollment` with its generated records `src/hostkeeper_enrollment_store`, and
 `PgRecords` in `src/hostkeeper_coordinator_store`, section 4, "What step H10 settled"), step H20's package
 (`src/hostkeeper_daemon`, section 4, "What step H20 settled"), step H21's package (`src/hostkeeper_daemon_health`,
-section 4, "What step H21 settled") and step H22's (`src/hostkeeper_daemon_maintenance` and the maintenance turn in
-`src/hostkeeper_steps`, section 4, "What step H22 settled"); nothing else on this page is built.** The owner approved
+section 4, "What step H21 settled"), step H22's (`src/hostkeeper_daemon_maintenance` and the maintenance turn in
+`src/hostkeeper_steps`, section 4, "What step H22 settled") and step H27's packages and program (`src/hostkeeper_pxe`,
+`src/hostkeeper_pxe_packets` and `src/hostkeeper_pxe_seed`, section 4, "What step H27 settled"); nothing else on this
+page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
 switches. Until then the Rust tree gets its normal work, and the Mojo port follows
@@ -484,8 +486,11 @@ from the table; the unit's `MemoryMin=640M` stays).
 | Console | 2 per console session, up to the console's session cap | the pipes of each `ipmitool` child | |
 | File | 4 | the Xcode store's reads and writes, the UI's files, the reloads of the TLS files, tokens and operator keys | |
 
-**`pxe`.** Workers 2 (HTTP, and the DHCP and TFTP sockets as tasks), File 2 (the boot sets, read for serving and
-checked against their seal).
+**`pxe`.** Since step H27: one listener thread for each socket (DHCP, proxyDHCP, TFTP and HTTP), each waiting on its
+socket and the run's stop, and a fixed lane of 16 worker threads made at start (`serve_pool.mojo`): a datagram, a TFTP
+transfer or an HTTP connection is one job, and a job that finds no idle worker is dropped, as a full socket queue drops
+a datagram. A transfer holds its worker to its end, so the lane is sized for the transfers in flight, not for the CPUs.
+The boot sets are read on the job's own worker, from the descriptors checked against their seal at start.
 
 ### 3.3 Memory
 
@@ -580,8 +585,9 @@ the Rust crate generates code from (`build.rs`: `FILES` less `FROZEN`), less `ho
 staged for protoc by a `proto_srcs` in `proto_deps` and not generated. `messages_only = True`: the messages and enums,
 without the service clients, so the package needs only `proto_codec`'s closure and stays pure; the services are written
 over komira's gRPC runtime in the steps that port them. The two `maintenance.proto` files are the modules
-`agent_maintenance` and `operator_maintenance` of the flat package (`module_names`). The generated files are committed
-in `generated/hostkeeper_proto/` and held to the generator by `:hostkeeper_proto_fresh`. The heartbeat and the answer
+`agent_maintenance` and `operator_maintenance` of the flat package (`module_names`). Nothing generated is committed:
+the plugin runs in the build and the package is compiled from its output, as is `src/hostkeeper_enrollment_store`'s
+(step H10). The heartbeat and the answer
 are held to the bytes prost writes by one fixture, `crates/hostkeeper-proto/tests/fixtures/agent_wire.hex`, read by the
 Rust and the Mojo tests.
 
@@ -830,6 +836,27 @@ names, modes and bytes. The stand-in coordinator of the tests (the JSON route wi
 the heartbeat, enrollment and renewal, with a CA of `src/hostkeeper_enrollment`) is in the test-only
 `src/hostkeeper_testkit`; komira's gRPC server checks no client certificate, so the gRPC stand-in checks the messages
 and the JSON one the certificates.
+
+**What step H27 settled.** The komira pin stays where step H20 put it: that commit's `libc` and `async_rt` hold UDP
+sockets with broadcast and a bound interface (K56), and K36's `tar` and K60's static programs, so this step does not move
+it. `src/hostkeeper_pxe_packets`, `src/hostkeeper_pxe_seed` and
+`src/hostkeeper_pxe` port `crates/hostkeeper-pxe-packets`, `crates/hostkeeper-pxe-seed` and `crates/hostkeeper-pxe`
+as they are on main, every Rust test under its own name (`ttyS1` is spelled `tty_s1`). The packets are pure functions over bytes with an `Ipv4` of
+their own. The seeds are compared with `crates/hostkeeper-pxe-seed/tests/golden/` byte for byte, by both builds; the
+Mojo tests read the YAML and the GRUB menus they check with small readers of the subsets the seeds write, in place of
+`saphyr-parser` and the Rust test's GRUB reader. A boot set is served only from the descriptors whose bytes matched its
+seal at start (`serve_sealed.mojo`), and a set whose seal does not match refuses the start, so nothing is served. `serve`
+has no async runtime: its threads are section 3.2's. Its HTTP server is written by hand over the sockets, because
+komira's `http_server` writes header names in lower case and GRUB's HTTP client reads `Content-Length` only in title
+case (the Rust comment in `serve/http.rs`); it answers `GET` and `HEAD` only. komira's gRPC handlers see no request
+headers, so the fake coordinator counts calls and the bearer is checked on the client's side. The command line is
+komira's `cli_flags`: its usage line reads `Usage: pxe [OPTIONS] <COMMAND>`, `update-hook` is read by hand before the
+parse because `cli_flags` keeps no raw trailing arguments, and a repeated flag is refused, as clap does. `seed-image`
+makes `--output` with `O_EXCL` and renames its staging file over it, since komira's `libc` has no
+`renameat2(RENAME_NOREPLACE)`. The tests of `tests/binary.rs` call `main_with`, the function the program's `main`
+forwards to, not a child process. `pxe` is a dynamic `mojo_binary`: K60 refuses a static program whose closure holds C
+libraries (aws-lc, s2n, zstd, liblzma), so the release keeps shipping the static Rust `pxe`. The update hook's cleanup
+does not handle a directory entry whose name is not UTF-8.
 
 ## 5. The formats and the switch
 
