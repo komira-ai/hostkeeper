@@ -21,9 +21,6 @@
 #   * `Result<Verb, BadOrder>` is `raises BadOrder`; the oneof of the order is
 #     read from its `_oneof0_case` (1 update, 2 install, 3 force_rollback,
 #     4 force, 5 uninstall, 6 abort, 7 clear_halt, 8 clear_record, 9 maintain).
-#   * `MaintainParams::new` (maintenance_hook, H22) is not ported: its two
-#     checks (a run id of 1 to 64 bytes, 1 to 4 known kinds each given once)
-#     are made here, and the `Maintain` is kept raw in `Maintained`.
 #   * The checks of `checks.service_name` and `checks.version` are the
 #     `ServiceName.parse` and `Version.parse` they call (`checks` is above this
 #     module).
@@ -31,14 +28,16 @@
 
 from hostkeeper_config.names import ServiceName, Version
 from hostkeeper_proto.agent import Order
-from hostkeeper_proto.agent_maintenance import Maintain, MaintainAction, MaintenanceKind
+from hostkeeper_proto.agent_maintenance import Maintain, MaintainAction
 from hostkeeper_proto.release import Target
+
+from hostkeeper_daemon_maintenance.hook_params import MaintainParams, ParamsError
+from hostkeeper_daemon_maintenance.report_bounds import MAX_RUN_ID
 
 from hostkeeper_daemon.order_types import (
     ACTION_RULE,
     DIGEST_RULE,
     KINDS_RULE,
-    MAX_RUN_ID,
     NO_TRY,
     NO_VERB,
     ORDER_ID_RULE,
@@ -53,11 +52,6 @@ from hostkeeper_daemon.order_types import (
     TurnAction,
     Unhooked,
 )
-
-comptime _MAX_APPLIED: Int = 4
-"""The most kinds a `maintain` names (`MAX_APPLIED` of the maintenance hook)."""
-comptime _LAST_KIND: Int = 6
-"""The number of the last kind `MaintenanceKind` knows (`REPAIR`)."""
 
 
 struct Verb(Copyable, Movable):
@@ -276,19 +270,11 @@ def _maintained(maintain: Maintain, order_try: UInt64, order_id: String) raises 
         action = TurnAction.PUT_BACK
     else:
         raise _bad("maintain", "action", ACTION_RULE)
-    var run_length = maintain.run_id.byte_length()
-    if run_length < 1 or run_length > MAX_RUN_ID:
-        raise _bad("maintain", "run_id", RUN_ID_RULE)
-    var count = len(maintain.kinds)
-    if count < 1 or count > _MAX_APPLIED:
+    var params: MaintainParams
+    try:
+        params = MaintainParams.new(maintain.copy())
+    except bad:
+        if bad.kind == ParamsError.RUN_ID:
+            raise _bad("maintain", "run_id", RUN_ID_RULE)
         raise _bad("maintain", "kinds", KINDS_RULE)
-    var seen = List[Int]()
-    for i in range(count):
-        var value = maintain.kinds[i].value
-        if value < MaintenanceKind.MAINTENANCE_KIND_MACOS or value > _LAST_KIND:
-            raise _bad("maintain", "kinds", KINDS_RULE)
-        for j in range(len(seen)):
-            if seen[j] == value:
-                raise _bad("maintain", "kinds", KINDS_RULE)
-        seen.append(value)
-    return Maintained(order_id.copy(), order_try, action, maintain.copy())
+    return Maintained(order_id.copy(), order_try, action, params^)

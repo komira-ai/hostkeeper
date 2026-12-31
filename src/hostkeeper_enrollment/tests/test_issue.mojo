@@ -7,18 +7,16 @@
 # The port of crates/hostkeeper-enrollment/tests/ca.rs: `a_p256_request_gets_a_
 # seven_day_client_certificate`, `a_host_certificate_is_valid_for_the_time_
 # asked_up_to_the_cap`, `requested_extensions_are_never_copied`, `a_validity_
-# over_the_cap_is_refused` and `the_server_certificate_is_server_auth_only_and_
-# chains_to_the_ca`. Certificates are parsed back with komira's `crypto.cert`
-# and checked field by field; the clock is injected (`FixedClock`), and the same
-# CA is read again at another time through `Ca.load`.
+# over_the_cap_is_refused`, `the_server_certificate_is_server_auth_only_and_
+# chains_to_the_ca`, `a_server_certificate_names_its_ip_addresses_after_its_dns_
+# names` and `the_server_certificate_keeps_its_names_and_purpose`. Certificates
+# are parsed back with komira's `crypto.cert` and checked field by field; the
+# clock is injected (`FixedClock`), and the same CA is read again at another
+# time through `Ca.load`.
 #
-# Not ported: `a_server_certificate_names_its_ip_addresses_after_its_dns_names`
-# and the address half of `the_server_certificate_keeps_its_names_and_purpose`:
-# komira's `CertificateTemplate` has no IP subjectAltName yet (the design page
-# records it), so `issue_server` takes DNS names alone. rustls is not here: the
-# chain is checked with komira's `chain_verify` and `match_hostname`, which
-# refuse a client certificate as a server's, a name it does not carry and a
-# certificate past its end.
+# rustls is not here: the chain is checked with komira's `chain_verify` and
+# `match_hostname`, which refuse a client certificate as a server's, a name or
+# an address it does not carry and a certificate past its end.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -40,6 +38,7 @@ from crypto.cert import (
     x509_parse_certificate,
 )
 
+from hostkeeper_config.ip import IpAddr
 from hostkeeper_enrollment.issue import (
     CA_SERIAL,
     Ca,
@@ -159,7 +158,8 @@ def _key_usage(cert: X509Certificate) raises -> UInt8:
 
 
 def _alt_names(cert: X509Certificate) raises -> List[String]:
-    """Every subjectAltName in the order the certificate holds them, as `uri:`, `dns:` or `other:` and its value."""
+    """Every subjectAltName in the order the certificate holds them, as `uri:`, `dns:` or `other:` and its value, and an
+    IP address as `ip:` and its bytes as the Rust `Debug` of a byte slice writes them (`ip:[192, 0, 2, 7]`)."""
     var oid: List[UInt32] = [2, 5, 29, 17]
     var out = List[String]()
     var at = x509_find_extension(cert, oid)
@@ -177,6 +177,13 @@ def _alt_names(cert: X509Certificate) raises -> List[String]:
             out.append(String("uri:") + text)
         elif name.tag.tag_number == UInt32(2):
             out.append(String("dns:") + text)
+        elif name.tag.tag_number == UInt32(7):
+            var bytes = String("[")
+            for i in range(name.value_pos, name.value_pos + name.value_len):
+                if i > name.value_pos:
+                    bytes += ", "
+                bytes += String(Int(value[i]))
+            out.append(String("ip:") + bytes + "]")
         else:
             out.append(String("other:") + text)
         pos = name.end_pos
@@ -201,15 +208,36 @@ def _refusal_host(
 def _refusal_server(
     ca: Ca[FixedClock], dns: List[String], validity_secs: UInt64, serial: UInt64
 ) raises -> SignError:
+    return _refusal_server_for(ca, dns, List[IpAddr](), validity_secs, serial)
+
+
+def _refusal_server_for(
+    ca: Ca[FixedClock],
+    dns: List[String],
+    ips: List[IpAddr],
+    validity_secs: UInt64,
+    serial: UInt64,
+) raises -> SignError:
     var caught = Optional[SignError]()
     var key = _key()
     try:
-        _ = ca.issue_server(key, dns, validity_secs, serial)
+        _ = ca.issue_server(key, dns, ips, validity_secs, serial)
     except e:
         caught = Optional[SignError](e)
     if not caught:
         raise Error("a server certificate was issued")
     return caught.take()
+
+
+def _ip(text: String) raises -> IpAddr:
+    var ip = IpAddr.parse(text)
+    if not ip:
+        raise Error("not an address: " + text)
+    return ip.value().copy()
+
+
+def _no_ips() -> List[IpAddr]:
+    return List[IpAddr]()
 
 
 def _server_names() -> List[String]:
@@ -333,7 +361,7 @@ def test_a_validity_over_the_cap_is_refused() raises:
         "validity_over_cap: 7776001 seconds asked for, at most 7776000 allowed",
     )
     var at_cap = ca.issue_server(
-        _key(), _server_names(), SERVER_VALIDITY_CAP_SECS, 3
+        _key(), _server_names(), _no_ips(), SERVER_VALIDITY_CAP_SECS, 3
     )
     assert_equal(at_cap.not_after, NOW + SERVER_VALIDITY_CAP_SECS)
     assert_equal(
@@ -390,7 +418,7 @@ def test_a_validity_over_the_cap_is_refused() raises:
 def test_the_server_certificate_is_server_auth_only_and_chains_to_the_ca() raises:
     var ca = _make(NOW)
     var names = _server_names()
-    var server = ca.issue_server(_key(), names, 30 * 24 * 60 * 60, 2)
+    var server = ca.issue_server(_key(), names, _no_ips(), 30 * 24 * 60 * 60, 2)
     var client = ca.issue_host(_id("web-1"), _key(), HOST_VALIDITY_SECS, 3)
     var parsed = _parse(server.der)
     assert_equal(_purposes(parsed), "server;")
@@ -458,27 +486,81 @@ def test_the_server_certificate_is_server_auth_only_and_chains_to_the_ca() raise
     assert_equal(String(none), "a server certificate needs at least one DNS name")
     var whole = List[String]()
     whole.append(long)
-    var issued = ca.issue_server(_key(), whole, 60, 9)
+    var issued = ca.issue_server(_key(), whole, _no_ips(), 60, 9)
     var listed_long = _alt_names(_parse(issued.der))
     assert_equal(len(listed_long), 1)
     assert_equal(listed_long[0], String("dns:") + long)
     assert_equal(_purposes(_parse(issued.der)), "server;")
 
 
-# Proves the server certificate names only what it is asked for: its DNS names,
-# no host-role URI and no host id, and `serverAuth` alone.
-# Catches the host name added to the server profile with the host profile's.
+# Proves the server certificate names only what it is asked for: its DNS name
+# and then its IP address (the Rust expected values: `dns:coordinator.example`,
+# then the four bytes of 192.0.2.7), no host-role URI and no host id, and
+# `serverAuth` alone.
+# Catches the host name added to the server profile with the host profile's,
+# and an address left out or named as a DNS name.
 def test_the_server_certificate_keeps_its_names_and_purpose() raises:
     var ca = _make(NOW)
     var names = List[String]()
     names.append("coordinator.example")
-    var server = ca.issue_server(_key(), names, SERVER_VALIDITY_CAP_SECS, 6)
+    var ips = List[IpAddr]()
+    ips.append(_ip("192.0.2.7"))
+    var server = ca.issue_server(_key(), names, ips, SERVER_VALIDITY_CAP_SECS, 6)
     var parsed = _parse(server.der)
     var listed = _alt_names(parsed)
-    assert_equal(len(listed), 1)
+    assert_equal(len(listed), 2)
     assert_equal(listed[0], "dns:coordinator.example")
+    assert_equal(listed[1], "ip:[192, 0, 2, 7]")
     assert_equal(_purposes(parsed), "server;")
     assert_equal(_key_usage(parsed) & 0x80, UInt8(0x80))
+
+
+# Proves a server certificate asked for two DNS names, an IPv4 and an IPv6
+# address names the DNS names in their order and then the addresses as IP
+# subjectAltNames, in their order, each its 4 or 16 bytes (the Rust expected
+# values); that it chains to the CA and is matched for each address and DNS
+# name it names and not for a neighbouring address of either family; and that
+# addresses with no DNS name are refused as `NO_DNS_NAME`.
+# Catches a server certificate that leaves out the IP addresses asked for, names
+# them in another form than an IP subjectAltName (a TLS client dialing the
+# address would refuse it), drops or reorders the DNS names beside them, or is
+# accepted for an address it does not name; and an address alone signed as a
+# server certificate.
+def test_a_server_certificate_names_its_ip_addresses_after_its_dns_names() raises:
+    var ca = _make(NOW)
+    var ips = List[IpAddr]()
+    ips.append(_ip("192.0.2.7"))
+    ips.append(_ip("2001:db8::7"))
+    var server = ca.issue_server(_key(), _server_names(), ips, 3600, 2)
+    var parsed = _parse(server.der)
+    var listed = _alt_names(parsed)
+    assert_equal(len(listed), 4)
+    assert_equal(listed[0], "dns:coordinator.example")
+    assert_equal(listed[1], "dns:hostkeeper.example")
+    assert_equal(listed[2], "ip:[192, 0, 2, 7]")
+    assert_equal(
+        listed[3], "ip:[32, 1, 13, 184, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7]"
+    )
+
+    var anchors = List[X509Certificate]()
+    anchors.append(_parse(ca.bundle().certificate_der()))
+    var chain = List[X509Certificate]()
+    chain.append(parsed.copy())
+    var inside = (UInt16(2027), UInt8(1), UInt8(15), UInt8(8), UInt8(0), UInt8(30))
+    assert_true(chain_verify(chain, anchors, inside))
+    assert_true(match_hostname(parsed, "192.0.2.7"))
+    assert_true(match_hostname(parsed, "2001:db8::7"))
+    assert_true(match_hostname(parsed, "hostkeeper.example"))
+    assert_false(match_hostname(parsed, "192.0.2.8"))
+    assert_false(match_hostname(parsed, "2001:db8::8"))
+
+    var only = List[IpAddr]()
+    only.append(_ip("192.0.2.7"))
+    var no_dns = _refusal_server_for(ca, List[String](), only, 60, 3)
+    assert_equal(no_dns.kind, SignError.NO_DNS_NAME)
+    assert_equal(
+        String(no_dns), "a server certificate needs at least one DNS name"
+    )
 
 
 # Proves a CA whose key is not the key of its certificate signs nothing: a host certificate and a server certificate

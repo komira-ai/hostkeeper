@@ -25,7 +25,7 @@ from hostkeeper_steps._sys import lstat, mkdir_p, read_text, symlink
 from hostkeeper_daemon.files import WriteGate, WriteStep
 from hostkeeper_daemon.halt import HELD_HALT_FILE, HaltError, HaltStore
 from hostkeeper_daemon.testing_assert import name
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def _web() raises -> ServiceName:

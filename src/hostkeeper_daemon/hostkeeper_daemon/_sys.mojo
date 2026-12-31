@@ -11,12 +11,14 @@
 # Every function raises an `IoError`, the Rust `io::Error`, with the text Rust prints.
 #
 # Deviations from the Rust:
-#   * There is no `ftruncate`, no `fsync` of a file and no `getpid` in komira, and this package makes no FFI of its own.
+#   * There is no `ftruncate`, no `fsync` of a file and no `getpid` in komira, and the one FFI call of this package is `read_up_to`.
 #     `write_pid` writes the FIXED-WIDTH text `{pid:010}\n` at offset 0 of the fresh descriptor, so a longer or shorter
 #     pid text an earlier daemon left is covered whole (Rust's `trim().parse::<u32>()` reads leading zeros); `sync_fd` is
 #     komira's `fdatasync`; `getpid` reads the link `/proc/self`, which is Linux only (the Mac is step H29).
 #   * `try_lock_exclusive` and `write_pid` are two calls where Rust's `lock_state_dir` writes the pid with `set_len(0)`.
 # =============================================================================
+
+from std.ffi import external_call, get_errno
 
 from libc.at_calls import MkdirAnswer, OpenFlags, at_cwd, mkdirat, openat
 from libc.fd_calls import FlockAnswer, FlockMode, fdatasync, flock_try, flock_unlock
@@ -225,3 +227,24 @@ def sleep_ms(ms: Int):
         var slice = left if left < _SLEEP_SLICE_MS else _SLEEP_SLICE_MS
         sleep_micros(UInt32(slice * 1000))
         left -= slice
+
+
+def read_up_to(fd: Int32, cap: Int, mut out: List[UInt8]) -> Int:
+    """Reads at most `cap` bytes of descriptor `fd` into `out` (replacing what it held): the count read, 0 at the end, or the
+    negated errno."""
+    out.resize(cap, UInt8(0))
+    # `readv` and not `read`: the standard library declares `read` with a signature of its own, and a second declaration of the
+    # symbol does not compile. One `struct iovec` is two words, the buffer's address and its length.
+    var vector = List[Int]()
+    vector.append(Int(out.unsafe_ptr()))
+    vector.append(cap)
+    # FFI-BOUNDARY: readv(2) takes the descriptor, an array of one iovec and its count; the iovec and the buffer are `vector`'s
+    # and `out`'s, used during the call only.
+    # SAFETY: `out` holds `cap` bytes and `vector` the two words of one iovec over them, both alive for the synchronous call,
+    # which keeps no pointer.
+    var n = Int(external_call["readv", Int](fd, vector.unsafe_ptr(), Int32(1)))
+    var err = Int(get_errno().value)
+    out.resize(n if n > 0 else 0, UInt8(0))
+    if n < 0:
+        return -err
+    return n

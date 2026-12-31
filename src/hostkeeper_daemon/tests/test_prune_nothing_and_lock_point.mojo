@@ -23,7 +23,7 @@ from hostkeeper_daemon.order_types import HookedVerb, PackageDigest
 from hostkeeper_daemon.prune import ForceLockPoint, LayoutPrune, NoLockPoint
 from hostkeeper_daemon.testing_assert import name
 from hostkeeper_daemon.testing_orders import d
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def _after_switch[F: ForceLockPoint](point: F):

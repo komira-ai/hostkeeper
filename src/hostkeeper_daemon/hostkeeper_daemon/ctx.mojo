@@ -12,8 +12,10 @@
 #     last uninstalls, the record locks) sit behind an `ArcPointer` and a `SpinMutex`, in two lists that are searched by name
 #     (as the service locks are). The drift a repository activate repaired (`Repaired`) and the counter of the tool units
 #     (`RunCounter`) are handles on the `Ctx` itself.
-#   * `Ctx` has no `node` (no host enrollment, H18) and no `maintenance` or `own_job` (H22, H29). The builders `keeping`,
-#     `with_stores` and `with_alerts` are here, where Rust's are on the `Daemon`; the `Daemon` forwards to them.
+#   * `Ctx` has no `node` (no host enrollment, H18) and no `own_job` (H29). `maintenance` is a `MaintenanceRuns` handle (a copy of
+#     the context shares the one sequencer hold, crash gate, unix clock and refusals, so the resume thread and the port cannot hold
+#     the host twice); `with_maintenance_crash_gate` and `with_unix_clock` are here where the Rust's are on the `Daemon`. The
+#     builders `keeping`, `with_stores` and `with_alerts` are here too; the `Daemon` forwards to them.
 #   * A thread body holds a `Ctx[P]`, never the `Daemon` (R18): the dead-man's lane (`_DeadManLane`) holds a launcher, a clock and
 #     a `StopFlag`, and a watcher's supervisor (`WatchSupervisor`) the locks and the alert sink. Rust's `DeadMan.spawn` does not
 #     exist in `hostkeeper_steps`, so `Ctx._watch` starts the lane as a detached komira `NamedThread`.
@@ -42,8 +44,11 @@ from hostkeeper_steps.deadman import DeadMan, StopFlag, Watch
 from hostkeeper_steps.launcher import LaunchError, StepLauncher
 from hostkeeper_steps.order import RunError, UpdateOrder
 from hostkeeper_steps.record import Finished
-from hostkeeper_steps.record_store import RecordLock, RecordStore
+from hostkeeper_steps.record_store import CrashGate, RecordLock, RecordStore
 from hostkeeper_steps.runner import StepRunner, step_runner
+
+from hostkeeper_daemon_maintenance.runs import MaintenanceRuns
+from hostkeeper_daemon_maintenance.unix_source import UnixSource
 
 from hostkeeper_daemon.alerts import ALERT_JOURNAL, ALERT_UNSTOPPABLE, ALERT_WATCHER, AlertSink, alert_line
 from hostkeeper_daemon.builtin import BuiltinPorts, BuiltinSteps, builtin
@@ -188,6 +193,8 @@ struct Ctx[P: DaemonPorts](Copyable, Movable):
     """The daemon's request to exit with status 0 after the follow-on of its own update."""
     var alerts: AlertSink
     var stores: StoreSeam
+    var maintenance: MaintenanceRuns
+    """The one maintenance sequencer's hold, the drain deadline's clock, the crash seam and the last refusal (a handle)."""
     var _keep_versions: UInt64
     var _poll_secs: Optional[UInt64]
     var _deadman_thread: String
@@ -213,6 +220,7 @@ struct Ctx[P: DaemonPorts](Copyable, Movable):
         self.restart = Restart()
         self.alerts = AlertSink.stderr()
         self.stores = StoreSeam.none()
+        self.maintenance = MaintenanceRuns(UnixSource.system())
         self._keep_versions = DEFAULT_KEEP_VERSIONS
         self._stop = StopFlag()
         self._repaired = Repaired()
@@ -234,6 +242,17 @@ struct Ctx[P: DaemonPorts](Copyable, Movable):
     def with_alerts(var self, var sink: AlertSink) -> Self:
         """The same context, its alerts sent to `sink` in place of standard error."""
         self.alerts = sink^
+        return self^
+
+    def with_maintenance_crash_gate(var self, gate: CrashGate) -> Self:
+        """The same context, every maintenance run record store it makes stopped wherever `gate` says (the seam of the resume
+        tests)."""
+        self.maintenance.set_crash_gate(gate)
+        return self^
+
+    def with_unix_clock(var self, var unix: UnixSource) -> Self:
+        """The same context, drain deadlines told in `unix`'s seconds."""
+        self.maintenance.set_unix_clock(unix)
         return self^
 
     def with_deadman_thread_name(var self, var name: String) -> Self:

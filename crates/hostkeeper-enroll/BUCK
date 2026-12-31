@@ -1,3 +1,18 @@
 load("//:buildrules.bzl", "cargo_package")
 
 cargo_package(path = ".")
+
+# Read by the Mojo package src/hostkeeper_enroll in its tests (its `test_data`), exported by reference so each stays at its
+# path: tests/fixtures/store holds two pki directories as this crate's store writes them (see its README), which the Rust
+# test in tests/enroll/store.rs holds to the Rust store.
+[
+    export_file(
+        name = path,
+        src = path,
+        mode = "reference",
+        visibility = ["//src/hostkeeper_enroll:"],
+    )
+    for path in [
+        "tests/fixtures/store",
+    ]
+]

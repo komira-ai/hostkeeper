@@ -7,6 +7,8 @@
 # library code because a Mojo test cannot share a helper file with another test; no production module imports it.
 #
 # Deviations from the Rust:
+#   * step H22's replies of a `maintain` order: `succeeded_resent()`, `deferred(reason)` and `halted_resent(reason)` are the
+#     answers of a turn that ended, answered again from its run record (`resent`), or deferred.
 #   * `ok()` is `succeeded()`, and it is a `Reply` (a finished order that was not resent), the form every test compares an order's
 #     answer with; `finished(verdict, reason)` and `halted(reason)` are `Reply`s as well. `halt_state(reason)` is the `State` of a
 #     step record that finished with a halt (`State.Finished(Verdict::Halt, reason)`), which the tests compare a record's state with.
@@ -41,6 +43,21 @@ from hostkeeper_daemon.reply import Reply
 def succeeded() -> Reply:
     """The reply of an order that ran to `Succeeded`, with no promotion pending, now (Rust's `ok()`)."""
     return Reply.finished(Verdict.succeeded(False), Optional[String]())
+
+
+def succeeded_resent() -> Reply:
+    """The reply of an order whose turn ended well and is answered again from its record (`succeeded()` with `resent` set)."""
+    return Reply.finished(Verdict.succeeded(False), Optional[String](), True)
+
+
+def deferred(reason: String) -> Reply:
+    """The reply of an order that ran to `Deferred` (no retry time) with `reason`, now."""
+    return Reply.finished(Verdict.deferred(Optional[UInt64]()), Optional[String](reason.copy()))
+
+
+def halted_resent(reason: String) -> Reply:
+    """The reply of an order that ran to `Halt` with `reason` and is answered again from its record."""
+    return Reply.finished(Verdict.halt(), Optional[String](reason.copy()), True)
 
 
 def finished(var verdict: Verdict, reason: Optional[String]) -> Reply:

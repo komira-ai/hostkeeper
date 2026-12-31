@@ -18,7 +18,7 @@ from hostkeeper_steps.record_store import CrashGate, RecordStore
 
 from hostkeeper_daemon.ports import FileChange, StoreSeam
 from hostkeeper_daemon.testing_assert import name
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 from hostkeeper_daemon.testing_selfupdate import record_of
 
 

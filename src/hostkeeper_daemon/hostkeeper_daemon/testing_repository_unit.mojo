@@ -40,7 +40,7 @@ from hostkeeper_daemon.testing_launcher import LauncherHook
 from hostkeeper_daemon.testing_orders import d
 from hostkeeper_daemon.testing_ports import TestPorts
 from hostkeeper_daemon.testing_rig import Rig, roots
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # ---- the records on a scratch host -------------------------------------------------------------------------------------------

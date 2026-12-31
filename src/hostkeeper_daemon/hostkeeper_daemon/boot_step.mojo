@@ -14,29 +14,26 @@
 #   * The paths are `String`s joined with `/`; `Staged.check(&hook)` gets the program of the hook's command as text (an empty
 #     text when the command is empty, as Rust's `PathBuf::default()`).
 #   * `Bound` is made with its fields (`Bound(False, secs)`), the Rust `NonZeroU64` being a manifest invariant here too.
-#   * `crate::target::manifest` is `target_manifest.manifest`.
+#   * `crate::target::manifest` is `target_manifest.manifest`; the release and seal reads are `target_manifest.installed_release` and
+#     `seal_of`, which `maintenance_launch` shares (a mismatch of the tree is worded here, with `REASON_ARTIFACT_CHANGED`).
 # =============================================================================
 
 from hostkeeper_config.debug_text import debug_str
-from hostkeeper_config.manifest import Expected, Hook, Manifest
-from hostkeeper_config.names import ServiceName, Version
-from hostkeeper_config.platform import Platform
+from hostkeeper_config.manifest import Hook
+from hostkeeper_config.names import ServiceName
 from hostkeeper_hook import AFTER_FORCE_KEY, Params, Scalar
-from hostkeeper_steps.artifact import Staged
 from hostkeeper_steps.ceiling import PREPARE_CEILING_SECS
 from hostkeeper_steps.launcher import AdditiveCall, Bound, LaunchError, StepExit
-from hostkeeper_steps.layout import Layout
 from hostkeeper_steps.order import REASON_ARTIFACT_CHANGED
 from hostkeeper_steps.record import Loaded
-from hostkeeper_steps.seal import Seal, read_seal
 
-from hostkeeper_daemon.boot_params import boot_params, current_version
+from hostkeeper_daemon.boot_params import boot_params
 from hostkeeper_daemon.ctx import Ctx
 from hostkeeper_daemon.files import make_private
 from hostkeeper_daemon.locks import Package
 from hostkeeper_daemon.order_types import HookedVerb, PackageDigest
 from hostkeeper_daemon.ports import DaemonPorts
-from hostkeeper_daemon.target_manifest import manifest as manifest_of
+from hostkeeper_daemon.target_manifest import InstalledRelease, SealedTree, installed_release, seal_of
 
 
 @fieldwise_init
@@ -131,43 +128,29 @@ def run[
     stopped before its params file goes, and when it cannot be stopped the params file stays and the error is
     `NotRun.UNSTOPPABLE`, for the caller to keep the service locked, so that no order of it runs beside the step."""
     var package_dir = ctx.dirs.packages + "/" + service.as_str()
-    var found = Optional[Version]()
+    var found = Optional[InstalledRelease]()
     try:
-        found = current_version(package_dir)
-    except bad:
-        raise NotRun.failed(String(bad))
+        found = installed_release(package_dir, service, ctx.own_version)
+    except why:
+        raise NotRun.failed(why)
     if not found:
         return Optional[StepExit]()
-    var version = found.take()
-    var layout = Layout.package(package_dir)
-    var dir = layout.version_path(version.as_str())
-    var expected = Expected(service.copy(), version.copy(), Platform.current())
-    var read = Optional[Manifest]()
-    try:
-        read = Optional[Manifest](manifest_of(dir, expected, ctx.own_version))
-    except refused:
-        raise _text(refused)
-    var manifest = read.take()
+    var release = found.take()
+    ref manifest = release.manifest
+    var version = release.version.copy()
+    var dir = release.dir.copy()
     if not manifest.hook.boot:
         return Optional[StepExit]()
     var step = manifest.hook.boot.value().copy()
-    var sealed = List[UInt8]()
+    var tree: SealedTree
     try:
-        sealed = read_seal(layout.seal_path(version.as_str()))
-    except io:
-        raise _text(io)
-    var seal: Seal
-    try:
-        seal = Seal.parse(Span(sealed))
-    except bad_seal:
-        raise _text(bad_seal)
-    var staged: Staged
-    try:
-        staged = Staged.seal(dir)
-    except bad_tree:
-        raise _text(bad_tree)
-    if staged.digest() != seal.tree_digest():
+        tree = seal_of(release)
+    except why:
+        raise NotRun.failed(why)
+    if not tree.matches():
         raise NotRun.failed(String(REASON_ARTIFACT_CHANGED) + ": " + dir + " is not the tree its seal names")
+    ref seal = tree.seal
+    ref staged = tree.staged
     var command = manifest.hook.command.copy()
     var hook = String()
     var hook_args = List[String]()

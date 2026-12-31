@@ -11,8 +11,45 @@ Modules:
                              entries.
   - oidc_issuer.mojo       : the three RSA keys of `crates/hostkeeper-oidc/testdata`, their JWKs, the claims of a CI
                              token and a minter that signs it RS256 (the tests of `hostkeeper_oidc`).
+
+The stand-in coordinator of the tests of `hostkeeper_link` and `hostkeeper_enroll` (step H18; it also depends on
+`hostkeeper_enrollment`, whose CA signs its certificates):
+  - shared_clock.mojo      : `SharedClock`, a `UnixClock` whose copies share one settable time.
+  - loopback.mojo          : the I/O lane the servers run on, `closed_port`, the `Stop` flag, bounded accepts and reads.
+  - p256_sign.mojo         : a poll signature and a CSR made without the code under test.
+  - fakes_tls.mojo, tls_client.mojo, tls_pki.mojo : certificates from the CA, a TLS peek server and the client the tests
+                             dial with (the certificates written by hand are `hostkeeper_enroll`'s `testcerts`).
+  - json_stand_in.mojo     : a mutual-TLS JSON heartbeat server, one connection per scripted reply.
+  - coordinator_model.mojo : the enrollment logic of the Rust test coordinator and the scripted double over the proto
+                             messages, with no network (`CoordinatorModel`, `Refusal`, `Scripted`, `Call`).
+  - grpc_stand_in.mojo     : `serve_grpc`: komira's `HttpServer` over TLS with h2 answering from a `CoordinatorModel`.
 """
 
+from .coordinator_model import (
+    Call,
+    CoordinatorModel,
+    RPC_ENROLL,
+    RPC_HEARTBEAT,
+    RPC_POLL,
+    RPC_POLL_SIGNED,
+    RPC_RENEW,
+    Refusal,
+    Scripted,
+    empty_heartbeat_response,
+    request_id_of,
+    rpc_name,
+)
+from .grpc_stand_in import (
+    ENROLL_PATH,
+    GrpcFinished,
+    GrpcRun,
+    GrpcServing,
+    HEARTBEAT_PATH,
+    POLL_PATH,
+    RENEW_PATH,
+    StandInGrpc,
+    serve_grpc,
+)
 from .oidc_issuer import (
     AUDIENCE,
     ISSUER_HOST,

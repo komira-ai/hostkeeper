@@ -1,0 +1,126 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The heartbeat loop of the daemon and its links to the coordinator in Mojo (docs/design/mojo-hostkeeper.md, step H18): the
+# port of crates/hostkeeper-link. The typed words of an order, the order and its verdict (`names`, `order`, `order_job`), the
+# heartbeat with its bound (`words`, `beat`, `beat_json`), the ports of the loop (`ports`, `port_traits`), the loop itself
+# (`heartbeater`, `heartbeater_take`, `heartbeater_features`, `deferral`, `book`), the two routes' conversions (`wire_map`,
+# `proto_map`), the links over mutual TLS (`trust`, `stream_io`, `http_answer`, `mtls`, `grpc_call`, `grpc`, `negotiated`,
+# `reach`, `dial`) and the certificate source (`pki`), and the fakes of every port (`fakes`, `fakes_ports`, `fakes_dispatch`).
+# The first Mojo daemon announces the features of the ports it has: what is not ported is named in README.md.
+#
+# `buck2 build //src/hostkeeper_link:hostkeeper_link` runs every test of `test_srcs` and the examples of README.md, and makes
+# the package only once they all pass.
+mojo_library(
+    name = "hostkeeper_link",
+    srcs = glob(["hostkeeper_link/*.mojo"]),
+    # Nothing publishes this package: it is built into the programs of this repository.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: komira's `http_client`, `grpc` and `net` (the
+    # TLS client, the gRPC client and the resolver the links dial through), `crypto` and `encoding` (the pin of the CA), `json`,
+    # `proto_codec` and `libc`, the closure of hostkeeper_steps (`fork_join`, `fs`, `hostkeeper_hook`, `supervisor`) with its
+    # own, and komira's `runtime_paths` (which `komira//tools/build/mojo/runtime_paths` aliases), whose scratch directory the
+    # tests and README's examples run in. One line per library, sorted.
+    deps = [
+        "komira//src/arrow:arrow",
+        "komira//src/arrow_ipc:arrow_ipc",
+        "komira//src/async_api:async_api",
+        "komira//src/async_rt:async_rt",
+        "komira//src/atomic_alias:atomic_alias",
+        "komira//src/awslc:awslc",
+        "komira//src/byte_buffer:byte_buffer",
+        "komira//src/clock:clock",
+        "komira//src/column_kernels:column_kernels",
+        "komira//src/compression:compression",
+        "komira//src/connect:connect",
+        "komira//src/containers:containers",
+        "komira//src/counters:counters",
+        "komira//src/crypto:crypto",
+        "komira//src/dynamic_filter:dynamic_filter",
+        "komira//src/encoding:encoding",
+        "komira//src/fork_join:fork_join",
+        "komira//src/fs:fs",
+        "komira//src/grpc:grpc",
+        "komira//src/hashing:hashing",
+        "komira//src/host_probe:host_probe",
+        "komira//src/hostkeeper_hook:hostkeeper_hook",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
+        "komira//src/http_server:http_server",
+        "komira//src/join_assembly:join_assembly",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/log:log",
+        "komira//src/lz4:lz4",
+        "komira//src/metrics:metrics",
+        "komira//src/name_registry:name_registry",
+        "komira//src/net:net",
+        "komira//src/plan_expr:plan_expr",
+        "komira//src/plan_ir:plan_ir",
+        "komira//src/plan_stats:plan_stats",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/retry:retry",
+        "komira//src/runtime_paths:runtime_paths",
+        "komira//src/scalar_arithmetic:scalar_arithmetic",
+        "komira//src/scan_source:scan_source",
+        "komira//src/simd_ops:simd_ops",
+        "komira//src/spsc_ring:spsc_ring",
+        "komira//src/supervisor:supervisor",
+        "komira//src/sync:sync",
+        "komira//src/toml:toml",
+        "komira//src/trace:trace",
+        "komira//src/uuid:uuid",
+        "komira//src/zlib:zlib",
+        "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_proto:hostkeeper_proto",
+        "//src/hostkeeper_steps:hostkeeper_steps",
+        "//src/hostkeeper_wire:hostkeeper_wire",
+    ],
+    # The stand-in coordinators and the test certificate authority of the loopback tests (`hostkeeper_testkit`): they reach the
+    # welded tests only. `hostkeeper_enroll` depends on this package, so it is never in this list.
+    test_deps = ["//src/hostkeeper_testkit:hostkeeper_testkit"],
+    # The recorded calls of the coordinator that `test_wire_map` reads the heartbeats of its JSON fixture from. The loopback
+    # tests need no file: the testkit's authority issues their certificates.
+    test_data = {
+        "tests/test_wire_map.mojo": {
+            "recorded/sequences": "//crates/hostkeeper-coordinator:tests/fixtures/recorded/sequences",
+        },
+    },
+    test_srcs = [
+        "tests/test_beat_json.mojo",
+        "tests/test_deferral_file.mojo",
+        "tests/test_call_bound.mojo",
+        "tests/test_dial.mojo",
+        "tests/test_fakes.mojo",
+        "tests/test_grpc_link.mojo",
+        "tests/test_grpc_link_routes.mojo",
+        "tests/test_grpc_reply.mojo",
+        "tests/test_grpc_status.mojo",
+        "tests/test_http_answer.mojo",
+        "tests/test_json_fallback.mojo",
+        "tests/test_lookup.mojo",
+        "tests/test_loop_deferral.mojo",
+        "tests/test_loop_facts.mojo",
+        "tests/test_loop_features.mojo",
+        "tests/test_loop_halts.mojo",
+        "tests/test_loop_orders.mojo",
+        "tests/test_loop_repositories.mojo",
+        "tests/test_loop_resend.mojo",
+        "tests/test_loop_typed_orders.mojo",
+        "tests/test_loop_unlisted.mojo",
+        "tests/test_mtls_link.mojo",
+        "tests/test_names.mojo",
+        "tests/test_negotiated.mojo",
+        "tests/test_pair_replaced.mojo",
+        "tests/test_pki.mojo",
+        "tests/test_proto_map_facts.mojo",
+        "tests/test_proto_map_heartbeat.mojo",
+        "tests/test_proto_map_reply.mojo",
+        "tests/test_reach.mojo",
+        "tests/test_size.mojo",
+        "tests/test_trust.mojo",
+        "tests/test_values_equal.mojo",
+        "tests/test_wire_map.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

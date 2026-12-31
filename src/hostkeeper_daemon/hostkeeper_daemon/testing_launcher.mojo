@@ -20,6 +20,8 @@
 #     `on_additive` is a hook's answer to an additive step (`StepReply`: `kind` is the exit code, `text` the last line, empty
 #     for none). `during_additive` is one of the `during_additive_*` effects the tests use (one effect at a time, as one
 #     closure: a later one replaces it); `additive_fault` is `additive_fault_of` (keyed by service, as in the Rust).
+#     The maintenance effects (step H22) are `Effect`'s and are built by `testing_launcher_maintain`; `during_additive_effect` sets one.
+#     `additive_replies` is the Rust method of that name: the exit codes and last lines of the next runs of an additive step.
 #   * An additive step's script is keyed by service alone, as in the Rust: the `step` argument of `additive_exits`,
 #     `additive_line`, `additive_killed`, `additive_lost`, `additive_lost_unstoppable` and `hold_additive` names the step the
 #     test means and is not looked at (the boot step of a manifest is no `hostkeeper_hook.Step`, and one service has one script).
@@ -383,6 +385,15 @@ struct ScriptedLauncher[H: LauncherHook](StepLauncher, Copyable, Movable):
         self._state[].additive[at].lines = [last_line.copy()]
         self._state[].lock.unlock()
 
+    def additive_replies(self, service: String, var codes: List[Int], var lines: List[String]):
+        """The exit codes and last lines of the next runs of an additive step of `service`, in order, then 0: `lines[i]` is the
+        last line of run `i` (`""` is a blank line the launcher keeps as text), as the Rust `additive_replies`."""
+        self._state[].lock.lock()
+        var at = script_slot(self._state[].additive, service)
+        self._state[].additive[at].codes = codes^
+        self._state[].additive[at].lines = lines^
+        self._state[].lock.unlock()
+
     def additive_fault_of(self, service: String, fault: AdditiveFault):
         """The next run of an additive step of `service` goes wrong as `fault` says."""
         self._state[].lock.lock()
@@ -412,6 +423,11 @@ struct ScriptedLauncher[H: LauncherHook](StepLauncher, Copyable, Movable):
         self._state[].lock.lock()
         self._state[].effect = effect^
         self._state[].lock.unlock()
+
+    def during_additive_effect(self, var effect: Effect):
+        """Sets the effect every additive run has on the world (one at a time: it replaces the last): the public form of
+        `_set_effect`, for the maintenance effects `testing_launcher_maintain` builds."""
+        self._set_effect(effect^)
 
     def during_additive_clear(self):
         """Every additive run does nothing but run."""

@@ -17,7 +17,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from hostkeeper_daemon.fetch_seam import Bound, ByteSink, GetError
 from hostkeeper_daemon.testing_mirror_push import Bench, Origin, assert_strs, bytes_of, kind_of, mode_of, must, strs
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 struct _RefusingSink(ByteSink):

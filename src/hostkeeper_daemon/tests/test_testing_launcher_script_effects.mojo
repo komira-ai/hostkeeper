@@ -24,7 +24,7 @@ from hostkeeper_steps.launcher import AdditiveCall, Bound, Invocation, LaunchErr
 from hostkeeper_daemon.signal import Gate
 from hostkeeper_daemon.testing_clock import TestClock
 from hostkeeper_daemon.testing_launcher_script import Effect, Hold, LauncherState, Stoppable, park_run, run_effect
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def _call(params: String, bound: Bound) -> AdditiveCall:

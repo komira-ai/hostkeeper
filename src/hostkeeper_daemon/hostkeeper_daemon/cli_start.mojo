@@ -29,7 +29,7 @@ from hostkeeper_observe.command import ProcessRunner
 from hostkeeper_daemon.adapters import SYSTEMCTL_OUTPUT_CAP
 from hostkeeper_daemon.alerts import AlertSink
 from hostkeeper_daemon.cli_notify import HostNotifier, HostWatchdog
-from hostkeeper_daemon.daemon_flags import LinuxScope
+from hostkeeper_daemon_maintenance.linux_scope import LinuxScope
 from hostkeeper_daemon.handover import ProcessExec, at_daemon_start
 from hostkeeper_daemon.host_files import HostFiles
 from hostkeeper_daemon.host_ports import host_parts

@@ -7,6 +7,9 @@
 # world while it runs, the runs and stops the launcher saw, and the small steps of the launcher's `run`, `run_additive` and
 # `stop` that touch that state under its lock. Nothing here reads a clock or waits but a `Gate` the launcher parks on.
 #
+# Effects of a maintenance turn (step H22): RECORD_STEP, REBOOT_ON_CUTOVER, FAULT_ON_STEP, ADVANCE_BY, DAMAGE_RECORD_ON_STEP; the Rust
+# closures of tests/support_maintain and maintain_*.rs as data, built by `testing_launcher_maintain`.
+#
 # Deviations from the Rust (testing.rs): the maps keyed by `(service, step)` are lists searched by their key text
 # `<service>:<step>` (an additive step's script by service alone, as in the Rust); the closure of `during_additive` is the data
 # `Effect` (one at a time); a fault of an additive step is its number (`FAULT_*`, the `value` of `testing_launcher.AdditiveFault`).
@@ -16,11 +19,16 @@ from std.memory import ArcPointer
 
 from hostkeeper_hook import Step
 from hostkeeper_placed.fakes import Event, Log
-from hostkeeper_steps._sys import mkdir_p, readlink, unlink
+from hostkeeper_steps._sys import mkdir_p, read_text, readlink, unlink, write_private
+from hostkeeper_steps.clock import BootId
 from hostkeeper_steps.fakes import Notes
 from hostkeeper_steps.launcher import AdditiveCall, Bound, LaunchError, StepCall, StepExit
+from hostkeeper_steps.maintenance_store import MaintenanceLoaded, MaintenanceStore
 from sync import SpinMutex
 
+from hostkeeper_daemon_maintenance.hook_params import Kind as HookKind
+from hostkeeper_daemon_maintenance.hook_store import StoreRecord
+from hostkeeper_daemon_maintenance.run_state import run_state
 from hostkeeper_daemon.signal import Gate, Notice
 from hostkeeper_daemon.testing_clock import TestClock
 
@@ -28,6 +36,9 @@ comptime FAULT_NO_START: Int = 0
 comptime FAULT_LOST: Int = 1
 comptime FAULT_LOST_UNSTOPPABLE: Int = 2
 comptime FAULT_KILLED: Int = 3
+
+comptime _RUN = "run-1"
+"""The run of every order the maintain tests give (`testing_maintain.RUN`; this module sits below it)."""
 
 
 struct Ran(Copyable, Movable):
@@ -152,12 +163,37 @@ struct Effect(Copyable, Movable):
     """A mark `boot <step> current=<where the link `path` points>`."""
     comptime SWAP_FILE_FOR_DIR: Int = 5
     """The file `path` is removed and a directory is made in its place."""
+    comptime RECORD_STEP: Int = 6
+    """At each additive run, the run state's step of the record under `state_dir` (`-1` when it does not read) is added to `seen`."""
+    comptime REBOOT_ON_CUTOVER: Int = 7
+    """At a `cutover` whose params text holds the quoted proto name `wire`, the kind `kind_value`'s reboot under way is written into
+    the run record beside the params file with the boot id `clock` reads."""
+    comptime FAULT_ON_STEP: Int = 8
+    """At a run of `step`, the next additive run of `service` is lost (`fault`, a `FAULT_*` number); applied by `begin_additive`."""
+    comptime ADVANCE_BY: Int = 9
+    """At a run of `step` of `service`, `clock` moves `secs` forward."""
+    comptime DAMAGE_RECORD_ON_STEP: Int = 10
+    """At a run of `step`, the file `path` is overwritten with `garbage`."""
 
     var kind: Int
     var service: String
     var path: String
     var log: Optional[Log]
     var clock: Optional[TestClock]
+    var step: String
+    """`FAULT_ON_STEP`, `ADVANCE_BY`, `DAMAGE_RECORD_ON_STEP`: the step (its word) the effect waits for."""
+    var secs: UInt64
+    """`ADVANCE_BY`: how far the clock moves."""
+    var wire: String
+    """`REBOOT_ON_CUTOVER`: the proto name of the kind (`MAINTENANCE_KIND_LINUX`) the params text must hold, quoted."""
+    var kind_value: Int
+    """`REBOOT_ON_CUTOVER`: the hook kind's wire number."""
+    var fault: Int
+    """`FAULT_ON_STEP`: the `FAULT_*` number."""
+    var state_dir: String
+    """`RECORD_STEP`: the daemon's state directory (the run record is beside it)."""
+    var seen: Optional[Notes]
+    """`RECORD_STEP`: where the steps are added."""
 
     def __init__(out self, kind: Int):
         self.kind = kind
@@ -165,6 +201,58 @@ struct Effect(Copyable, Movable):
         self.path = String()
         self.log = Optional[Log]()
         self.clock = Optional[TestClock]()
+        self.step = String()
+        self.secs = 0
+        self.wire = String()
+        self.kind_value = 0
+        self.fault = FAULT_NO_START
+        self.state_dir = String()
+        self.seen = Optional[Notes]()
+
+    @staticmethod
+    def record_step(state_dir: String, seen: Notes) -> Self:
+        """Every additive run adds the run state's step of the record beside `state_dir` to `seen`."""
+        var effect = Self(Self.RECORD_STEP)
+        effect.state_dir = state_dir.copy()
+        effect.seen = Optional[Notes](seen.copy())
+        return effect^
+
+    @staticmethod
+    def reboot_on_cutover(clock: TestClock, kind: HookKind, wire: String) -> Self:
+        """The `cutover` whose params hold the quoted `wire` (the proto name, e.g. `kind.wire().json_name()`) acts as a kind that
+        needs a reboot."""
+        var effect = Self(Self.REBOOT_ON_CUTOVER)
+        effect.clock = Optional[TestClock](clock.copy())
+        effect.kind_value = kind.value
+        effect.wire = wire.copy()
+        return effect^
+
+    @staticmethod
+    def fault_on_step(service: String, step: String, fault: Int) -> Self:
+        """At a run of `step`, the next additive run of `service` goes wrong as the `FAULT_*` number `fault` says."""
+        var effect = Self(Self.FAULT_ON_STEP)
+        effect.service = service.copy()
+        effect.step = step.copy()
+        effect.fault = fault
+        return effect^
+
+    @staticmethod
+    def advance_by(service: String, step: String, secs: UInt64, clock: TestClock) -> Self:
+        """At a run of `step` of `service`, `clock` moves `secs` forward."""
+        var effect = Self(Self.ADVANCE_BY)
+        effect.service = service.copy()
+        effect.step = step.copy()
+        effect.secs = secs
+        effect.clock = Optional[TestClock](clock.copy())
+        return effect^
+
+    @staticmethod
+    def damage_record_on_step(step: String, path: String) -> Self:
+        """At a run of `step`, the file `path` is overwritten with `garbage`."""
+        var effect = Self(Self.DAMAGE_RECORD_ON_STEP)
+        effect.step = step.copy()
+        effect.path = path.copy()
+        return effect^
 
 
 struct LauncherState(Movable):
@@ -299,6 +387,54 @@ def run_effect(effect: Effect, call: AdditiveCall) raises LaunchError:
         except:
             pass
         effect.log.value().push(Event.mark("boot " + call.step + " current=" + at))
+    elif effect.kind == Effect.RECORD_STEP:
+        effect.seen.value().add(String(_record_step(effect.state_dir)))
+    elif effect.kind == Effect.REBOOT_ON_CUTOVER:
+        _reboot_on_cutover(effect, call)
+    elif effect.kind == Effect.ADVANCE_BY:
+        if call.service == effect.service and call.step == effect.step:
+            effect.clock.value().advance(effect.secs)
+    elif effect.kind == Effect.DAMAGE_RECORD_ON_STEP:
+        if call.step == effect.step:
+            try:
+                write_private(effect.path, String("garbage").as_bytes())
+            except e:
+                raise LaunchError.launcher("the record " + effect.path + " could not be damaged: " + String(e))
+
+
+def _record_step(state_dir: String) -> Int:
+    """The step of the run state of the run record beside `state_dir`; `-1` when it does not read."""
+    try:
+        var loaded = MaintenanceStore.beside(state_dir).load()
+        if loaded.kind == MaintenanceLoaded.CURRENT and Bool(loaded.record):
+            return run_state(loaded.record.value()).step.value
+    except:
+        pass
+    return -1
+
+
+def _reboot_on_cutover(effect: Effect, call: AdditiveCall) raises LaunchError:
+    """At the hook's `cutover` of the kind named in the params file, writes the kind's reboot under way into the run record beside
+    the params file, with the boot id the clock reads, through the hook's own record (`StoreRecord`); any other step does nothing."""
+    var text = String()
+    try:
+        text = read_text(call.params)
+    except:
+        pass
+    if call.step != "cutover" or ('"' + effect.wire + '"') not in text:
+        return
+    var record = StoreRecord.beside_params(call.params)
+    if not record:
+        raise LaunchError.launcher("the record beside " + call.params + " failed: there is none")
+    var now: BootId
+    try:
+        now = effect.clock.value().boot_id()
+    except e:
+        raise LaunchError.launcher("the boot id could not be read: " + String(e))
+    try:
+        record.value().reboot_under_way(_RUN, HookKind(effect.kind_value), now)
+    except e:
+        raise LaunchError.launcher("the reboot under way could not be recorded: " + String(e))
 
 
 # ---- the steps of `run`, `run_additive` and `stop` that touch the state ----
@@ -381,6 +517,14 @@ def begin_additive(state: ArcPointer[LauncherState], call: AdditiveCall, params:
     state[].additive_ran.append(AdditiveRan(call, params))
     var hold = take_hold(state[].additive_holds, call.service)
     var effect = state[].effect.copy()
+    if effect.kind == Effect.FAULT_ON_STEP and call.step == effect.step:
+        # The effect that changes the launcher's own script: the fault replaces any of that service's, before `additive_script`.
+        var kept = List[Fault]()
+        for i in range(len(state[].faults)):
+            if state[].faults[i].service != effect.service:
+                kept.append(state[].faults[i].copy())
+        kept.append(Fault(effect.service, effect.fault))
+        state[].faults = kept^
     state[].lock.unlock()
     return AdditiveStart(hold^, effect^)
 

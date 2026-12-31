@@ -18,7 +18,7 @@ defines it (`from hostkeeper_coordinator_enrollment.rpc import Method`).
 The differences from the Rust a user of the package meets:
 
 - The server certificate file is the listener's: `ServerFile.keep` decides over its bytes and gives the bytes to write
-  (`server_file`). Its names are DNS names alone: komira's certificates carry no IP address names.
+  (`server_file`), for the DNS names and the IP addresses it is given.
 - A call that changes something takes `mut self`: there are no threads in this step.
 - The host groups an approval places by are given to each call that approves, not held by the enrollment.
 

@@ -20,8 +20,8 @@
 #   * The builders `keeping_versions`, `with_stores` and `with_alerts` consume the daemon and give it back (`var self`), as the
 #     Rust ones do, forwarding to the builders of `Ctx`.
 #   * `Verb::try_from(order)` is `Verb.decode`, which raises `BadOrder`; the `Ok(Verb::Abort(..))` arm is the `ABORT` kind.
-#   * `with_maintenance_crash_gate` and `with_unix_clock` are absent with the maintenance runs (step H22); `MAINTAIN` is
-#     answered `not_implemented` by `verbs_maintain`.
+#   * `with_maintenance_crash_gate` and `with_unix_clock` forward to the builders of `Ctx` (the maintenance state is a handle:
+#     every copy of the daemon shares it); `resume_maintenance` is the Rust `impl Daemon` of maintenance_run.rs.
 #   * The table of the aborts keeps the service names and their last try in two lists searched by name (as the service locks
 #     do), where Rust has a `BTreeMap`; the `Mutex` of Rust (a poisoned one is read through) is a `SpinMutex`.
 #   * `status` merges the three lists of service names with `merge_names` (sorted, no repeat), where Rust fills a `BTreeMap`;
@@ -38,10 +38,15 @@ from hostkeeper_config.names import ServiceName
 from hostkeeper_observe.observer import Observer
 from hostkeeper_proto.agent import Order
 from hostkeeper_steps.deadman import StopFlag
+from hostkeeper_steps.record_store import CrashGate
+
+from hostkeeper_daemon_maintenance.runs import Driven
+from hostkeeper_daemon_maintenance.unix_source import UnixSource
 
 from hostkeeper_daemon.alerts import ALERT_INTERRUPTED, ALERT_UNSTOPPABLE, AlertSink
 from hostkeeper_daemon.ctx import Ctx
 from hostkeeper_daemon.installed import CURRENT, linked_version, merge_names, service_dirs
+from hostkeeper_daemon.maintenance_port import resume_maintenance as resume_turn
 from hostkeeper_daemon.observer import observe
 from hostkeeper_daemon.order_types import SELF_SERVICE, HookedVerb
 from hostkeeper_daemon.pin_gate import cleared, gate
@@ -144,6 +149,21 @@ struct Daemon[P: DaemonPorts](Copyable, Movable):
         alerted."""
         self.ctx = self.ctx^.with_alerts(sink^)
         return self^
+
+    def with_maintenance_crash_gate(var self, gate: CrashGate) -> Self:
+        """The same daemon, its maintenance run record stopped wherever `gate` says: the seam of the tests that crash the turn."""
+        self.ctx = self.ctx^.with_maintenance_crash_gate(gate)
+        return self^
+
+    def with_unix_clock(var self, var unix: UnixSource) -> Self:
+        """The same daemon, drain deadlines told in `unix`'s seconds."""
+        self.ctx = self.ctx^.with_unix_clock(unix^)
+        return self^
+
+    def resume_maintenance(self) -> Optional[Driven]:
+        """The maintenance turn the run record holds, resumed from where it stands to its end or a wait for a reboot; none when
+        there is none to resume."""
+        return resume_turn(self.ctx)
 
     def observer(self) -> Observer[Self.P.Manager, Self.P.Process, Self.P.Health, Self.P.Expected]:
         """The observer of the installed services."""
@@ -263,7 +283,7 @@ struct Daemon[P: DaemonPorts](Copyable, Movable):
             return clear_halt_run(self.ctx, verb.service.value(), verb.halt_generation)
         if verb.kind == Verb.CLEAR_RECORD:
             return clear_record_run(self.ctx, verb.service.value())
-        return maintain_run(verb.maintained.value())
+        return maintain_run(self.ctx, verb.maintained.value())
 
     def status(self) raises StatusError -> DaemonStatus:
         """What the daemon holds about every service with a package directory, a state directory or a tombstone. A `placed.json`

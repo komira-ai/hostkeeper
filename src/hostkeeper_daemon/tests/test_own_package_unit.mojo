@@ -18,7 +18,7 @@ from hostkeeper_steps._sys import mkdir
 from std.testing import TestSuite, assert_false, assert_true
 
 from hostkeeper_daemon.own_package_rules import at_version, deferred, has_version
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # Writes the empty file `path`.

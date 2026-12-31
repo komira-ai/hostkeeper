@@ -1,0 +1,74 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# What a bare machine boots into when `pxe` installs it, in Mojo (docs/design/mojo-hostkeeper.md, step H27): the port of
+# crates/hostkeeper-pxe-seed. The fixed `grub.cfg`, the install and local-disk menus of a MAC and the choice between them
+# (`menu`), the NoCloud seed of a machine, its `user-data` and `meta-data` (`seed`), the values both are made from, each
+# checked once when it is made (`inputs`, `keys`, `partitions`, `kernel`), and the paths a menu and a seed name, which `pxe
+# serve` serves (`layout`). A pure package: it reads no clock, opens no socket and reads no file. What the tests stand on
+# is `rig` (the fixtures of the Rust tests' support module), `yaml_read` (the reader of the YAML subset the seeds are
+# written in, where the Rust tests read it with saphyr-parser) and `grub_read` (the reader of GRUB's script language,
+# tests/support/grub.rs); `_text` is Rust's `str` helpers.
+#
+# `buck2 build //src/hostkeeper_pxe_seed:hostkeeper_pxe_seed` runs every test of `test_srcs` and the examples of README.md,
+# and makes the package only once they all pass.
+mojo_library(
+    name = "hostkeeper_pxe_seed",
+    srcs = glob(["hostkeeper_pxe_seed/*.mojo"]),
+    # Nothing publishes this package: it is built into the programs of this repository.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: komira's `encoding` (base64), `toml` (the
+    # daemon config) and `crypto`, `json`, `libc` (hostkeeper_wire's) with their closures, then the hostkeeper packages. One
+    # line per library, sorted.
+    deps = [
+        "komira//src/awslc:awslc",
+        "komira//src/clock:clock",
+        "komira//src/crypto:crypto",
+        "komira//src/encoding:encoding",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/toml:toml",
+        "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_enrollment:hostkeeper_enrollment",
+        "//src/hostkeeper_wire:hostkeeper_wire",
+    ],
+    # The goldens of the Rust crate (crates/hostkeeper-pxe-seed/tests/golden, which tests/*.rs include), each compared byte
+    # for byte by the tests that make the text it holds, and the console runbook the seed is held to (tests/seed/
+    # console_runbook.rs), at the same path in each test's directory.
+    test_data = {
+        "tests/test_console_runbook.mojo": {
+            "docs/operations/console.md": "//:docs/operations/console.md",
+        },
+        "tests/test_menu.mojo": {
+            "golden": "//crates/hostkeeper-pxe-seed:tests/golden",
+        },
+        "tests/test_seed.mojo": {
+            "golden": "//crates/hostkeeper-pxe-seed:tests/golden",
+        },
+        "tests/test_seed_extras.mojo": {
+            "golden": "//crates/hostkeeper-pxe-seed:tests/golden",
+        },
+        "tests/test_seed_volume.mojo": {
+            "golden": "//crates/hostkeeper-pxe-seed:tests/golden",
+        },
+        "tests/test_shapes.mojo": {
+            "golden": "//crates/hostkeeper-pxe-seed:tests/golden",
+        },
+    },
+    test_srcs = [
+        "tests/test_console_runbook.mojo",
+        "tests/test_grub_read.mojo",
+        "tests/test_inputs.mojo",
+        "tests/test_kernel.mojo",
+        "tests/test_menu.mojo",
+        "tests/test_partitions.mojo",
+        "tests/test_seed.mojo",
+        "tests/test_seed_extras.mojo",
+        "tests/test_seed_volume.mojo",
+        "tests/test_shapes.mojo",
+        "tests/test_text.mojo",
+        "tests/test_yaml_read.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

@@ -22,7 +22,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from hostkeeper_daemon.alerts import AlertSink
 from hostkeeper_daemon.real_packages import RealPackages
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 comptime Store = RealPackages[FakeFetcher, FakeFetcher, FakeClock, AlertSink]
 """The real store over fakes, its log type the daemon's alert sink (none is given)."""

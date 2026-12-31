@@ -19,7 +19,7 @@ from hostkeeper_steps._sys import join, mkdir_p, symlink
 
 from hostkeeper_daemon.installed import CURRENT, PREVIOUS, linked_version, merge_names
 from hostkeeper_daemon.testing_assert import name
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 def _version_of(target: String, link: String, test: String) raises -> Optional[String]:

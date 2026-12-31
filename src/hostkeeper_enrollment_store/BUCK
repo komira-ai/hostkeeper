@@ -6,10 +6,11 @@ load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_library")
 #
 #   from hostkeeper_enrollment_store.store import Request, Host, Running
 #
-# The generated files are committed in generated/hostkeeper_enrollment_store/; `:hostkeeper_enrollment_store_fresh`
-# holds them to the generator byte for byte and fails with the command that regenerates them:
-#   buck2 run komira//tools/build/gen:regen -- hostkeeper//src/hostkeeper_enrollment_store:hostkeeper_enrollment_store
-# The messages conform to komira's `proto_codec` (`encode_proto`, `decode_proto`).
+# Nothing generated is committed: the library runs protoc and the plugin in the build, on the `.proto` file below,
+# and is compiled from what they write, so a change to the file, to this call or to the pinned komira regenerates it.
+# The package must have no generated/ directory: komira's rules would build it from that directory instead (its
+# tools/build/gen/defs.bzl, `library_form`), and the hygiene test (crates/xtask/tests/hygiene/generated.rs) fails on
+# a tracked file under one. The messages conform to komira's `proto_codec` (`encode_proto`, `decode_proto`).
 mojo_proto_library(
     name = "hostkeeper_enrollment_store",
     # The full transitive closure of the Mojo libraries this package builds on: proto_codec and what it builds on.

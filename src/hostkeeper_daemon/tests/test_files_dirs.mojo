@@ -21,7 +21,7 @@ from libc.path_calls import FileKind
 from hostkeeper_steps._sys import IoError, chmod, join, lstat, mkdir_p, read_text, symlink, write_private
 
 from hostkeeper_daemon.files import WriteGate, WriteStep, _create_all, _parent_of, crossed, make_private, write_atomic
-from hostkeeper_daemon.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_scratch import Scratch
 
 
 # The permission bits of `path`, not followed.

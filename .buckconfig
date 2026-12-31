@@ -33,15 +33,16 @@
   buildrules = git
   komira = git
 
-# buildrules main at the merge of komira-ai/buildrules#366, from which `buildrules//cli:buildrules` (farm.yml builds
-# it) builds where buildrules is an external cell, as here. It holds the commit komira moved to in
-# komira-ai/komira#2825, which gives every Mojo program and test compile of its `mojo_package` (komira's libraries,
+# buildrules main at the merge of komira-ai/buildrules#399, the commit the komira pin below pins buildrules at: it pins
+# mopm 0.0.173, which that komira's packages name (`toolchains//:mopm_0_0_173`), and `buildrules//cli:buildrules`
+# (farm.yml builds it) builds from it where buildrules is an external cell, as here. It holds the commit komira moved
+# to in komira-ai/komira#2825, which gives every Mojo program and test compile of its `mojo_package` (komira's libraries,
 # such as komira//src/simd_ops) a fixed CPU: `--target-cpu x86-64-v3` on linux x86_64 and `apple-m1` on macOS arm64,
 # never the CPU of the worker that runs the compile, so a test built on one worker runs the same on any other. Its
 # Rust, Zig and C rules compile x86_64 code for the same level (its rules/isa.bzl, `DEFAULT_X86_64_LEVEL`).
 [external_cell_buildrules]
   git_origin = https://github.com/komira-ai/buildrules
-  commit_hash = 51aa2c3ea4af06b5781f5c4914fa001ae6359f83
+  commit_hash = 3547cd3dfe2eaa786b2076fe8563e00c27c05b28
 
 # komira main at the commit below, which holds `json` (komira//src/json:json), `cli_flags` and
 # `hostkeeper_hook` (the Mojo hello, examples/hello/mojo), whose tools/build/mojo/cxx.bzl loads
@@ -55,14 +56,15 @@
 # holds the trusted open (`open_trusted`, K57: the secret file of src/hostkeeper_wire), and whose `libc` sends one
 # datagram to a Unix socket (`unix_datagram_send`, K56: the daemon's readiness and watchdog notices) and whose
 # `async_rt` starts a named thread that is joined (`NamedThread`: the daemon's watchers, dead-man and loops,
-# src/hostkeeper_daemon).
-# komira's own .buckconfig pins buildrules at a later commit, whose engine tests name a cell that only
-# buildrules' own checkout has (`crates`), so `buildrules//cli` does not analyse from here; only the pin above is
-# read (buildrules is one cell, and the root's pin wins). A bump is one change: this line, and
-# toolchains/mojo_pins.bzl and mopm_pins.bzl from komira's tools/build/cells/toolchains/ at the new commit.
+# src/hostkeeper_daemon), and whose `libc` and `async_rt` hold UDP sockets with broadcast and a bound interface
+# (K56: DHCP and TFTP of src/hostkeeper_pxe), and whose `crypto` names IP addresses in a certificate's
+# subjectAltName (komira-ai/komira#2980: the coordinator's server certificate, src/hostkeeper_enrollment).
+# Only the buildrules pin above is read (buildrules is one cell, and the root's pin wins), so it follows komira's own.
+# A bump is one change: this line, the buildrules pin when komira's moved, and toolchains/mojo_pins.bzl and
+# mopm_pins.bzl from komira's tools/build/cells/toolchains/ at the new commit.
 [external_cell_komira]
   git_origin = https://github.com/komira-ai/komira.git
-  commit_hash = 011ddac942a2e91542082c094e8a246423bb36d2
+  commit_hash = 5dd4f97a72489b3e0368f7ec9bb71883a732be1e
 
 # The farm's linux x86_64 worker property set, for buildrules, which reads it from this (the root)
 # cell. In CI, komira's farm-connect action (.github/workflows/farm.yml) writes it under
