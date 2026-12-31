@@ -41,7 +41,7 @@
 //!   `--target aarch64-apple-darwin`). The job names a job's `needs` lists are not its values;
 //! - the workflow runs for a pull request and a job of it runs on a runner that is not Linux
 //!   x86_64 (`ubuntu-*`, not `*-arm`): macOS and linux-arm64 are tested in release.yml's beta
-//!   stage ([`release_macos`]), never for a pull request;
+//!   stage ([`release_macos`], [`super::release_arm64`]), never for a pull request;
 //! - the workflow runs for a pull request and a job of it, or what sits beside `jobs`, names a
 //!   secret or the token: a key or value `secrets`, or an expression (`${{ ... }}`) that names
 //!   `secrets` or `github.token` as a word (or the token as `github['token']`, or the whole

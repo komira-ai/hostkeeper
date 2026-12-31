@@ -35,7 +35,8 @@ one credential is the OIDC token GitHub issues to the job.
    release waits for `privileged`, which runs beside it: a red run of it opens an issue
    `RELEASE-RED: hostkeeper privileged: ...` (`release-red.yml`) and releases go on.
 3. **Into the repository.** The release's package-channel jobs (`testing-apt-*`), which start
-   once `verify` passed, beside `publish`, put the
+   once `verify` passed, beside `publish`, and once the Linux tests on native arm64
+   (`linux-arm64-test`) passed, put the
    daemon's `.deb` into the repository's `testing` suite. The deploy does not wait for the
    repository: a host ordered before the `.deb` is in the suite defers its `stage`
    (`not_in_repository`, an environment deferral) and tries again on the deferral's schedule.
@@ -273,6 +274,11 @@ went out: a failure of the Mac's beta stage, an install check or the promotion t
 beside or after the deploy, holds nothing and is not released again; a failure of a deploy job
 (`set-desired` or a job it waits for) is released again by the next release run (`release plan`).
 The next release run that releases something and succeeds closes the issue.
+
+A failure of `linux-arm64-test`, the Linux tests on native arm64 that the package channels wait
+for, is a failure of the deploy: the release's files and image are published, but no deb or rpm of
+either architecture goes into `testing`, so the desired version is not set, and the next release
+run releases it again. A test that fails on arm64 is fixed forward, like any red test.
 
 A failure of any of the four jobs (`targets`, `coordinator`, `no-downgrade`, `set-desired`) leaves the release published; only the deploy did not happen.
 Once the cause is fixed, use **Re-run failed jobs** on the release run: it runs the jobs that

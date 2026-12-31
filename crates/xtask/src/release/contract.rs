@@ -65,26 +65,28 @@ pub(crate) const RELEASE_WORKFLOW: &str = "release.yml";
 /// tests, the build, and the black-box suites on the build farm. There is no way past them: a
 /// commit whose run of one of them failed is released only once a run of it for that commit
 /// succeeds. The other suites (the privileged tests, the Mac's beta stage, the package channels'
-/// install checks) run beside or after the deploy and hold no release.
+/// install checks) run beside or after the deploy and hold no release; the Linux tests on native
+/// arm64 run in the release's own run and hold its deploy ([`DEPLOY_JOBS`]), not its files.
 pub(crate) const REQUIRED_WORKFLOWS: [&str; 3] =
     [CI_WORKFLOW, ARTIFACTS_WORKFLOW, BLACKBOX_WORKFLOW];
 
 /// The jobs of `release.yml` that deploy a release: the files checked and published, the
-/// coordinator's image pushed and deployed, the package channels the hosts install from, and the
-/// desired version set. A release run counts as failed for `release plan` (which releases it
+/// coordinator's image pushed and deployed, the Linux tests on native arm64 the package channels
+/// wait for, the package channels the hosts install from, and the desired version set. A release run counts as failed for `release plan` (which releases it
 /// again) only when one of these did not succeed; a failure of any other job of the run (the
 /// Mac's beta stage, the install checks, the promotion to stable) is reported by `release red`
 /// and releases nothing again. A job is named here by the name before its matrix values
 /// (`publish (0.1.2, v0.1.2, <commit>)`) or its called workflow's job (`cp-deploy / deploy`).
 /// They are exactly `set-desired` and every job it waits for, at any depth (a test reads
 /// `release.yml` and holds the two the same).
-pub(crate) const DEPLOY_JOBS: [&str; 21] = [
+pub(crate) const DEPLOY_JOBS: &[&str] = &[
     "plan",
     "verify",
     "publish",
     "image",
     "targets",
     "newest",
+    "linux-arm64-test",
     "cp-deploy-digest",
     "cp-deploy",
     "coordinator",
