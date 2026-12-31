@@ -1,6 +1,8 @@
 //! The rules of the package-channel jobs of `release.yml` (docs/deploy/package-repositories.md):
 //! the jobs behind `newest` (which waits for `verify` alone, so they run beside `publish` and
-//! `image`; `promote-check` waits for both) that put the release's deb and rpm packages into the apt and
+//! `image`; `promote-check` waits for both), the first job of each `testing` chain also behind the
+//! Linux tests on arm64 ([`release_arm64::JOB`], so a red arm64 test publishes no package of
+//! either architecture), that put the release's deb and rpm packages into the apt and
 //! rpm repositories and its macOS installer into the pool directory, `testing` first, check them
 //! from there, and make the same bytes `stable` once [`STAGES`] all passed.
 //!
@@ -37,6 +39,7 @@
 
 use super::lint::{entries, entry, scalars};
 use super::release::{names, steps, text_of};
+use super::release_arm64;
 use super::xtask_calls::{commands, xtask_args};
 use super::yaml::{Node, Value};
 
@@ -202,7 +205,9 @@ fn attempt_row(suite: &'static str, kind: &str, step: &str, attempt: usize) -> R
         }
         match step {
             "read" if stable => needs.push(format!("testing-{kind}-read")),
-            "read" => {}
+            // The first job of each testing chain waits for the Linux tests on arm64: no package
+            // of either architecture is published before they passed ([`release_arm64`]).
+            "read" => needs.push(release_arm64::JOB.to_owned()),
             "index" if stable => {
                 needs.extend([read.clone(), format!("testing-{kind}-index")]);
             }

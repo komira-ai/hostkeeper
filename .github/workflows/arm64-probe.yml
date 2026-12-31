@@ -16,7 +16,11 @@ jobs:
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
-    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    timeout-minutes: 45
     env:
       NEXTEST_VERSION: 0.9.146
       NEXTEST_SHA256: b2e33d7c72de7ade0ff7b3a948ac37516b24f8a836b7a8870c1f634a94be9de9
@@ -44,5 +48,5 @@ jobs:
         run: cargo xtask install-tool --download "$RUNNER_TEMP/cargo-nextest.tar.gz" --sha256 "$NEXTEST_SHA256" --out "$HOME/.cargo/bin/cargo-nextest" --extract tar.gz --member cargo-nextest
       - name: Build the tests of the workspace
         run: cargo nextest run --workspace --locked --no-run
-      - name: Run the tests of the workspace
-        run: cargo nextest run --workspace --locked --no-fail-fast
+      - name: Run this shard's half of the tests of the workspace
+        run: cargo nextest run --workspace --locked --no-fail-fast --partition hash:${{ matrix.shard }}/2

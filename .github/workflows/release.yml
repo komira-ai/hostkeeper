@@ -14,11 +14,12 @@
 # successful push run on main for that exact commit.
 # That is the whole gate, and nothing releases past it: a commit whose run of one of them failed is
 # released once a run of it for that commit succeeds, or never. The other suites never hold a
-# deploy. The privileged tests (`privileged.yml`) run beside the release, and the Mac's beta
+# deploy, but the Linux tests on native arm64 (job linux-arm64-test, in this run), which the
+# package channels wait for. The privileged tests (`privileged.yml`) run beside the release, and the Mac's beta
 # stage, the install checks of the package channels and the promotion to stable run after the
 # deploy, in this run; a red run of either workflow opens a `RELEASE-RED: hostkeeper ...` issue
 # (release-red.yml, `cargo xtask release red`). The deploy path of a run is verify, then publish
-# and the package channels side by side, then the coordinator's image and deploy and the desired
+# and, after the arm64 tests, the package channels side by side, then the coordinator's image and deploy and the desired
 # version. The triggers:
 #
 # - `workflow_run`: the completion of a push run of `ci`, `artifacts` or `blackbox` on main. The
@@ -113,14 +114,20 @@
 #          No pull request runs a Mac (or an arm64) job: a pull request is checked on Linux x86_64
 #          alone, and the other platforms are tested here. A failure holds back the macOS
 #          installer alone: promote-pkg needs both and runs only when both succeeded, and no other
-#          job waits for them. linux-arm64 is tested by check-apt and check-rpm on the
-#          arm runner, likewise after the release and never for a pull request. See the comment
-#          above the jobs, and crates/xtask/tests/workflows/release_macos.rs.
+#          job waits for them. See the comment above the jobs, and
+#          crates/xtask/tests/workflows/release_macos.rs.
+# linux-arm64-test
+#          the Linux tests on native arm64 (ubuntu-24.04-arm), for the newest release of the run,
+#          after its verify: the workspace's tests, as ci.yml runs them on x86_64. The package
+#          channels wait for it: no deb or rpm of either architecture goes into `testing` (and so
+#          `stable`) before it passed, so a red arm64 test also holds set-desired. check-apt and
+#          check-rpm then install the arm64 packages on the arm runner too. See the comment above
+#          the job, and crates/xtask/tests/workflows/release_arm64.rs.
 #
 # newest, testing-apt-*, testing-fail-apt-*, testing-rpm-*, testing-pkg-upload, check-apt,
 # check-rpm, check-pkg, promote-check, stable-apt-*, stable-rpm-*, promote-pkg
 #          the package channels, docs/deploy/package-repositories.md: after every verify of the
-#          run, beside publish, only for the newest release of the run (job `newest`; the older ones
+#          run and after linux-arm64-test, beside publish, only for the newest release of the run (job `newest`; the older ones
 #          are passed over, the newer carries their changes). The release's deb and rpm packages
 #          of hostkeeper and hostkeeper-coordinator, and the native .debs of the services it
 #          releases (hello's and pxe's), go into the apt and rpm repositories at
@@ -750,7 +757,7 @@ jobs:
   # settings ends green with a notice and writes nothing.
 
   testing-apt-read:
-    needs: [plan, newest]
+    needs: [plan, newest, linux-arm64-test]
     if: ${{ needs.plan.outputs.release == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -1329,7 +1336,7 @@ jobs:
   # The artifacts are apt-fail-current and apt-fail-next.
 
   testing-fail-apt-read:
-    needs: [plan, newest]
+    needs: [plan, newest, linux-arm64-test]
     if: ${{ needs.plan.outputs.release == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -1537,7 +1544,7 @@ jobs:
   # release before that does not fail on AccessDenied).
 
   testing-rpm-read:
-    needs: [plan, newest]
+    needs: [plan, newest, linux-arm64-test]
     if: ${{ needs.plan.outputs.release == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -2438,6 +2445,107 @@ jobs:
         run: cargo test -p hostkeeper-privileged --features privileged --locked --config "target.'cfg(unix)'.runner = 'sudo'" --test device_mac --test device_mac_e2e --test device_mac_selfupdate --test install_macos_pkg -- --test-threads=1 --nocapture
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ steps.cargo-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
+  # TESTING, linux-arm64: the gate of the package channels (run for the newest release of the
+  # run, after its build and verify; never for a pull request, which is checked on Linux x86_64
+  # alone). The Linux test suite of the workspace, the tests ci.yml's test shards run on x86_64
+  # (every test of every crate, through cargo-nextest, against a throwaway Postgres), built and run
+  # natively on the hosted arm64 runner, as the runner's user, with no fail-fast so that a run
+  # reports every failure. In two shards, as ci.yml's: each builds the workspace's tests and runs
+  # one of the two halves `--partition hash:<shard>/2` makes of them (nextest puts each test in
+  # exactly one), and one shard's failure does not stop the other. Without coverage: the gate of
+  # ci.yml measures it on x86_64. The tests
+  # behind the feature `privileged` of crates/hostkeeper-privileged are not among them, as in
+  # ci.yml. It reads the repository (`contents: read`) at the commit of the release and nothing
+  # else.
+  #
+  # What it holds: a release is one version for every architecture in one signed index of each
+  # suite, so the first job of each `testing` chain (testing-apt-read, testing-rpm-read and
+  # testing-fail-apt-read) waits for it and runs only when it succeeded. A red arm64 test publishes
+  # no package of either architecture, and so holds the deploy that waits for the suite `testing`
+  # (set-desired); the release's files and image are published, and the Mac's stage and installers
+  # go on, as before. It is a job of the deploy (DEPLOY_JOBS), so the next run tries the release
+  # again; a failing test is fixed forward like any red test. The workflow lint
+  # (crates/xtask/tests/workflows/release_arm64.rs) holds the job and the jobs that wait for it to
+  # this shape. The time limit bounds each shard, against a test that hangs; no test depends on
+  # it. Both shards restore the job's own Cargo cache; the first saves it on a miss.
+  linux-arm64-test:
+    needs: [plan, newest]
+    if: ${{ needs.plan.outputs.release == 'true' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    timeout-minutes: 45
+    env:
+      NEXTEST_VERSION: 0.9.146
+      NEXTEST_SHA256: b2e33d7c72de7ade0ff7b3a948ac37516b24f8a836b7a8870c1f634a94be9de9
+      HOSTKEEPER_TEST_POSTGRES_URL: postgres://postgres@127.0.0.1:5432/postgres
+    # ci.yml's Postgres, the same image by the same digest (an index of every platform the image is
+    # built for), for the coordinator's store tests.
+    services:
+      postgres:
+        image: postgres:16@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.newest.outputs.commit }}
+          persist-credentials: false
+      # The machine the tests run on, for the log (evidence, not a gate).
+      - name: uname
+        run: uname --all
+      - run: rustup toolchain install
+      - name: Restore the pinned cargo-nextest.tar.gz from the cache
+        id: cargo-nextest-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/cargo-nextest.tar.gz
+          key: pinned-cargo-nextest-${{ env.NEXTEST_VERSION }}-${{ env.NEXTEST_SHA256 }}
+      - name: Download cargo-nextest on a cache miss (HTTPS only, redirects included)
+        id: cargo-nextest-download
+        if: ${{ steps.cargo-nextest-cache.outputs.cache-hit != 'true' }}
+        run: curl --proto =https --proto-redir =https --tlsv1.2 --fail --retry 60 --retry-delay 10 --retry-max-time 600 --retry-all-errors --silent --show-error --location --output "$RUNNER_TEMP/cargo-nextest.tar.gz" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$NEXTEST_VERSION/cargo-nextest-$NEXTEST_VERSION-aarch64-unknown-linux-gnu.tar.gz"
+      - name: Say why the job stops when cargo-nextest.tar.gz is neither cached nor downloadable
+        if: ${{ !cancelled() && steps.cargo-nextest-download.outcome == 'failure' }}
+        run: echo "::error::cargo-nextest.tar.gz is not in the actions cache and its download from GitHub failed, so this job cannot go on until GitHub serves it again"
+      - name: Install cargo-nextest (pinned checksum)
+        id: cargo-nextest-check
+        run: cargo xtask install-tool --download "$RUNNER_TEMP/cargo-nextest.tar.gz" --sha256 "$NEXTEST_SHA256" --out "$HOME/.cargo/bin/cargo-nextest" --extract tar.gz --member cargo-nextest
+      - name: Save the checked cargo-nextest.tar.gz to the cache
+        if: ${{ !cancelled() && steps.cargo-nextest-check.outcome == 'success' && steps.cargo-nextest-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/cargo-nextest.tar.gz
+          key: ${{ steps.cargo-nextest-cache.outputs.cache-primary-key }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo-cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+      - name: Build the tests of the workspace
+        run: cargo nextest run --workspace --locked --no-run
+      - name: Run this shard's half of the tests of the workspace
+        run: cargo nextest run --workspace --locked --no-fail-fast --partition hash:${{ matrix.shard }}/2
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ matrix.shard == 1 && steps.cargo-cache.outputs.cache-hit != 'true' }}
         with:
           path: |
             ~/.cargo/registry
