@@ -41,7 +41,7 @@ trait Enrolling(EnrolledHosts, Copyable, Movable, Deinitable):
     """The enrollment as the agent service and the heartbeat path ask of it. A copy shares what the original holds."""
 
     def call(mut self, method: Method, body: Span[UInt8, _], peer_der: Optional[List[UInt8]]) raises RpcError -> List[UInt8]:
-        """`Enrollment.call`: the encoded answer of `method` to the encoded request `body` of a peer whose certificate is
+        """`Enrollment.call()`: the encoded answer of `method` to the encoded request `body` of a peer whose certificate is
         `peer_der`, or why not."""
         ...
 

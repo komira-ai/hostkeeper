@@ -26,7 +26,7 @@
 #   * The sessions and the failed logins are in memory: a restart signs every operator out (`a_restart_signs_every_operator_out`).
 #   * "a store that cannot write" is the fake refusing every commit (`fake.fail()`); the Rust refuses the accounts' commits alone, and
 #     the audit of that path is never reached, so the assertions are the Rust's.
-# The sessions and the limiter read the WALL clock, which `rig.at` moves with the coordinator's; no test waits on a clock.
+# The sessions and the limiter read the WALL clock, which `rig.at()` moves with the coordinator's; no test waits on a clock.
 # =============================================================================
 
 """What this file proves: the login, session and logout routes and the method rule of the four sign-in routes, answered byte for byte."""

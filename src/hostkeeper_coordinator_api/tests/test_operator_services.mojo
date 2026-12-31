@@ -15,7 +15,7 @@
 #                `test_operator_wires`).
 #   services_repository.rs: set_repository_is_answered_and_refused_alike_over_both_wires (the same).
 # Differences: the Rust compares the ops file bytes of two worlds; here each state is read from the audit (what was written) and from
-# `List`'s answer (what stands), since the Fake backend has no files; `ListServicesResponse.services` carries a service per row.
+# `List`'s answer (what stands), since the Fake backend has no files; the `services` field of `ListServicesResponse` carries a service per row.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

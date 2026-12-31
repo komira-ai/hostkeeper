@@ -16,7 +16,7 @@
 # Differences from the Rust:
 #   * The routes share one `Api` by `mut`; the Rust shares an `Arc<Coordinator>` and each store locks itself. The listener's lock
 #     is the only one of this package.
-#   * Two clocks: `now()` is the coordinator's seconds since it started (`Core.now`, monotonic: the fleet's), `unix_now()` is the unix
+#   * Two clocks: `now()` is the coordinator's seconds since it started (`Core.now()`, monotonic: the fleet's), `unix_now()` is the unix
 #     second of the stores' wall clock, which the sessions, the limiter, the accounts' stamps and a temporary password's validity read, as
 #     the Rust's `Login` and `Sessions` read their `UnixClock`; the CI verifier reads its own clock `C`, as the Rust's `Verifier` does.
 # =============================================================================
@@ -122,7 +122,7 @@ struct Api[B: Backend, E: Enrolling, K: KeySource, S: SpentJtis, C: Clock](Movab
         self.initial_admin = initial_admin^
 
     def now(self) -> UInt64:
-        """The coordinator's seconds since it started (`Core.now`, monotonic): what the heartbeat path and the fleet read. Sessions, the
+        """The coordinator's seconds since it started (`Core.now()`, monotonic): what the heartbeat path and the fleet read. Sessions, the
         limiter of logins, `must_change_until`, account stamps and a temporary password's validity do NOT read it: they read `unix_now`."""
         return UInt64(self.coordinator.core.now())
 

@@ -60,7 +60,7 @@ Differences from the Rust, each pinned by a test of this package:
   out of the lock.
 - `Releases.WaitConverged` answers at its first read and, when the wait is not over, with the outcome `DEADLINE` and the convergence
   read: it is never held, since the held call needs the h2 listener komira does not give.
-- A stored Argon2i, Argon2d or `v=16` hash is read as a wrong password (komira reads only `$argon2id$v=19$`); `Passwords.new` refuses
+- A stored Argon2i, Argon2d or `v=16` hash is read as a wrong password (komira reads only `$argon2id$v=19$`); `Passwords.new()` refuses
   m>262144, t>16 and p>16 (komira's caps); a password whose NFKC form is over 1024 bytes cannot be hashed.
 - The authority of a sign-in request is its `Host` header alone (no HTTP/2 target); a call that changes a user ends that user's
   sessions in memory, so the Rust's `store_failed` after a change that was made has no counterpart.

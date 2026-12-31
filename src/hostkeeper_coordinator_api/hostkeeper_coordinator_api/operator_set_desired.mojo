@@ -9,7 +9,7 @@
 # precondition `if_generation` and the write id, as a `WriteAsk`; the release `targets`; the `host_group`); the answer is the state as
 # stored, the service's write record, and the roles whose limits were dropped.
 #
-# The credential decides the setter: CI's token (`set_desired_ci_call`: `Setter.ci`, the allow-list of its entry decides what it may
+# The credential decides the setter: CI's token (`set_desired_ci_call`: `Setter.ci()`, the allow-list of its entry decides what it may
 # set) or the operator's (`set_desired_call`: `Setter.of_operator`, any service the coordinator manages). A caller that is neither,
 # a CI token the router admitted as no operator included, is `unauthorized`.
 #

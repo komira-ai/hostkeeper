@@ -120,7 +120,7 @@ def test_enums_presence_and_64_bit_numbers_are_written_as_proto3_json_writes_the
     assert_equal(shown.get("sent").as_string(), "POWER_ACTION_CYCLE")
 
 
-# Catches: a `uint32` map value written as a string (the web app reads `minUp.storage` as a number), a repeated string lost, or a message
+# Catches: a `uint32` map value written as a string (the web app reads the `storage` member of `minUp` as a number), a repeated string lost, or a message
 # the handler left out written as an empty object.
 def test_numbers_maps_and_lists_are_written_as_the_canonical_json_writes_them() raises:
     """Proves: the response of `Releases/SetDesired` writes a `uint32` map as JSON numbers (`"minUp":{"storage":2}`), a repeated string as a list (`"droppedRoles":["search"]`), a version as a string, and leaves out the empty `maxUpdating` map and the absent `record`."""

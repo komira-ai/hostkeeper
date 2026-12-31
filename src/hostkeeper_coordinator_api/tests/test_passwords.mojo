@@ -46,7 +46,7 @@ def _hash_under(settings: PasswordSettings, password: String) raises -> StoredHa
 
 
 def _refused(settings: PasswordSettings) -> Optional[PasswordError]:
-    """The error `Passwords.new` refuses `settings` with; none when it takes them."""
+    """The error `Passwords.new()` refuses `settings` with; none when it takes them."""
     try:
         _ = Passwords.new(settings.copy())
     except e:

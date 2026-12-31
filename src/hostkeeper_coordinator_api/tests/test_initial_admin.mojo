@@ -7,7 +7,7 @@
 #
 # Differences, each a test or a note:
 # - `a_look_that_panicked_or_was_cancelled_is_a_refusal_that_says_so` is not ported: it is about a tokio join handle, and there is none.
-# - `password_settings_the_algorithm_refuses_stop_the_set_up` is `Passwords.new` of test_passwords.mojo (the settings are the `Api`'s, and a coordinator
+# - `password_settings_the_algorithm_refuses_stop_the_set_up` is `Passwords.new()` of test_passwords.mojo (the settings are the `Api`'s, and a coordinator
 #   cannot be made with refused ones); here `an_initial_admin_holds_its_path_and_an_hour_at_most_and_prints_nothing_of_the_file` pins what `InitialAdmin` holds.
 # - `a_coordinator_without_the_flag_looks_at_nothing_and_with_it_acts` is `a_coordinator_without_the_flag_looks_at_nothing_and_with_it_acts` over
 #   `Api.initial_admin` (none: ABSENT).

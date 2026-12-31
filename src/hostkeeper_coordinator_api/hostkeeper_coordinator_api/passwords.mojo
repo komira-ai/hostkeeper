@@ -10,7 +10,7 @@
 # - komira's `Argon2idHash` reads only `$argon2id$v=19$` with at most 262144 KiB, 16 passes and 16 lanes, and a tag of 16 to 64 bytes.
 #   A stored Argon2i or Argon2d hash, or a `v=16` one, is therefore unreadable here: it is `Verdict.WRONG` and spends one Argon2 run (the
 #   work of an absent user), where the Rust verifies it and replaces it. No release of the coordinator ever wrote one.
-# - `Passwords.new` refuses settings above komira's caps (`memory cost is too large`, `too many threads`, `time cost is too large`)
+# - `Passwords.new()` refuses settings above komira's caps (`memory cost is too large`, `too many threads`, `time cost is too large`)
 #   after the checks `argon2::Params::new` makes, because a hash made under them could never be read back.
 # - komira refuses a password over 1024 bytes: a password of at most 256 bytes whose NFKC form is longer (85 characters of U+FDFA)
 #   is a `PasswordError.HASH` of `hash`, where the Rust hashes it.
@@ -221,7 +221,7 @@ struct Passwords(Movable, Writable):
     """How many Argon2 runs verifies spent."""
 
     def __init__(out self, var settings: PasswordSettings, var dummy: StoredHash):
-        """The plain fields; `Passwords.new` validates `settings` and makes `dummy`."""
+        """The plain fields; `Passwords.new()` validates `settings` and makes `dummy`."""
         self.settings = settings^
         self.dummy = dummy^
         self.verifies = 0
