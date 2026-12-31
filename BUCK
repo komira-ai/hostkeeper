@@ -1,6 +1,8 @@
 # Written once by `buildrules sync`; yours after that. The workspace's targets: :check, and one aggregate per step.
+load("@buildrules//rules/blackbox:defs.bzl", "vm_booking_configured")
 load("@buildrules//rules/docs:defs.bzl", "doc_examples", "docs_site")
 load("//:buildrules.bzl", "cargo_workspace")
+load("//:cargo_tests.bzl", "cargo_tests")
 load("//crates/hostkeeper-proto:program.bzl", "program")
 
 cargo_workspace(path = ".")
@@ -201,22 +203,35 @@ doc_examples(
     ],
 )
 
-# The black-box suites a release waits for (blackbox.yml builds this on the farm after every push
-# to main; `release plan` releases no commit without a successful run of it). Building it runs, as
-# build actions, every test target of `hostkeeper-contract`: the coordinator's wire
-# (tests/coordinator_wire) and the daemon's heartbeat (tests/daemon_heartbeat), each the real
-# component through its external interface beside stand-ins for the others.
+# The black-box suites a release waits for (blackbox.yml tests this on the farm after every push to main, `buck2 test //:blackbox`;
+# `release plan` releases no commit without a successful run of it): every test of `hostkeeper-contract`, the coordinator's wire
+# (tests/coordinator_wire) and the daemon's heartbeat (tests/daemon_heartbeat), each the real component through its external interface
+# beside stand-ins for the others; and, where the farm books VMs, the VM tests, BLACKBOX_VM_TESTS: the Mojo hello installed, updated and
+# rolled back by the real daemon in a VM of the farm (examples/hello/mojo/BUCK, `hello_vm`). A VM test books its VM by
+# `[buildrules_re] vm_properties`, which blackbox.yml gives buck2 from the organisation's variable FARM_VM_PROPERTIES (`-c`; farm-connect
+# has no input for a VM). While that is empty the VM test is incompatible, and buildrules' `vm_booking_configured()` is false, so the
+# suite leaves it out and runs the contract suites alone rather than failing every push run: a release then waits for those alone.
+# `:blackbox_contract`, after it, is the contract suites alone, without the VM tests: what blackbox.yml tests in farm-down mode (the
+# repository variable RELEASE_FARM_DOWN), on a GitHub-hosted runner with local execution, where no VM can be booked; the run's summary
+# says the VM test did not run.
 #
-# Not here yet: the daemon's service-manager contract, four `blackbox_test`s that each book a
-# Linux VM (crates/hostkeeper-privileged/BUCK, `:service_manager_contract_<case>`), which a
-# `buck2 build` of this target would not run (a build of a VM test runs only its image check):
-# they join a release's gate once blackbox.yml runs `buck2 test` of them with the farm's
-# `[buildrules_re] vm_properties`, which it does not; and any Mac leg (a farm Mac action has no
-# loopback network and is not root, and launchd's system domain needs root), which waits on a
-# runner capability that does not exist.
-alias(
+# Not here yet: the daemon's service-manager contract, four `blackbox_test`s that each book a Linux VM
+# (crates/hostkeeper-privileged/BUCK, `:service_manager_contract_<case>`), VM tests of the shape of `hello_vm` that would join
+# BLACKBOX_VM_TESTS, left to a change of their own; and any Mac leg (a farm Mac action has no loopback network and is not root, and
+# launchd's system domain needs root), which waits on a runner capability that does not exist.
+BLACKBOX_VM_TESTS = [
+    "//examples/hello/mojo:hello_vm",
+]
+
+test_suite(
     name = "blackbox",
-    actual = "//crates/hostkeeper-contract:test",
+    tests = cargo_tests("hostkeeper-contract") + (BLACKBOX_VM_TESTS if vm_booking_configured() else []),
+    visibility = ["PUBLIC"],
+)
+
+test_suite(
+    name = "blackbox_contract",
+    tests = cargo_tests("hostkeeper-contract"),
     visibility = ["PUBLIC"],
 )
 
