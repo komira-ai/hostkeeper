@@ -160,15 +160,17 @@ def test_the_fake_issues_the_proper_certificate() raises:
     var cert = read_text(world.pki() + "/gen-1/cert.pem")
     assert_true(cert.startswith("-----BEGIN CERTIFICATE-----"))
     var leaf = x509_parse_certificate(Span(pem_certificates(cert)[0]))
+    # id-at-commonName, written as a list of its arcs.
+    var common_name: List[UInt32] = [2, 5, 4, 3]
     assert_equal(len(leaf.subject), 1)
-    assert_equal(oid_text(leaf.subject[0].oid), "2.5.4.3")
+    assert_true(leaf.subject[0].oid == common_name)
     assert_equal(leaf.subject[0].value, String("host:") + String(HOST))
     var span = window(leaf)
     assert_equal(span[0], T0)
     assert_equal(span[1], T0 + WEEK)
     var ca = x509_parse_certificate(Span(world.coordinator.ca_der()))
     assert_equal(len(ca.subject), 1)
-    assert_equal(oid_text(ca.subject[0].oid), "2.5.4.3")
+    assert_true(ca.subject[0].oid == common_name)
     assert_equal(ca.subject[0].value, "hostkeeper test CA 112")
     assert_equal(len(leaf.issuer), len(ca.subject))
     for i in range(len(leaf.issuer)):
