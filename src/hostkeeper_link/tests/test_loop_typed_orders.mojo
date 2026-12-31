@@ -92,7 +92,7 @@ def test_an_install_runs_for_a_service_the_host_does_not_list_and_its_verdict_is
     assert_equal(rig.world.dispatch.pending(), 0)
     var listed = rig.world.link.beats()[1].services.copy()
     assert_equal(len(listed), 2)
-    assert_true(listed[0] == rig.world.link.beats()[1].services[0])
+    assert_true(listed[0].version == version("1.0"))
     assert_true(listed[0].name == service("x"))
     var absent = ServiceFacts(
         service("web"),

@@ -356,7 +356,8 @@ def test_a_scalar_goes_into_sec1_and_comes_out_of_pkcs8() raises:
         _ = pkcs8_scalar(Span(_bytes_of("not der")))
     except e:
         refused = String(e)
-    assert_true(refused.byte_length() > 0)
+    # "not der" reads as a tag byte 0x6E and a length byte 0x6F (111), more than the five bytes left.
+    assert_equal(refused, "der_parse_tlv: value length exceeds buffer remainder")
     var cut = der.copy()
     while len(cut) > 20:
         _ = cut.pop()
@@ -365,7 +366,8 @@ def test_a_scalar_goes_into_sec1_and_comes_out_of_pkcs8() raises:
         _ = pkcs8_scalar(Span(cut))
     except e:
         cut_refused = String(e)
-    assert_true(cut_refused.byte_length() > 0)
+    # The cut key's outer SEQUENCE says 135 bytes and 17 are left.
+    assert_equal(cut_refused, "der_parse_tlv: value length exceeds buffer remainder")
 
 
 def main() raises:

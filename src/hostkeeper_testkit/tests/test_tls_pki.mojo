@@ -16,6 +16,8 @@ from crypto.cert import (
     x509_parse_certificate,
     x509_subject_alt_names,
 )
+from libc.at_calls import OpenFlags, at_cwd, openat
+from libc.file_calls import fchmod
 from libc.path_calls import lstat
 from runtime_paths import test_tmpdir
 
@@ -157,6 +159,35 @@ def test_the_key_file_is_private() raises:
     var stat = lstat(files.key_path)
     assert_true(Bool(stat))
     assert_equal(Int(stat.value().mode), 0o600)
+
+
+# Proves writing a pair over files that already exist, at mode 0644 for the key and 0600 for the certificate, sets the
+# modes to 0600 for the key and 0644 for the certificate and writes the new contents. Catches a mode applied only when
+# the file is created, which leaves a replaced key file readable by others.
+def test_a_pair_written_over_existing_files_sets_their_modes() raises:
+    var dir = _scratch("remode")
+    var pki = TestPki()
+    var pair = pki.host_pair("web-1")
+    var cert_path = dir + "/host-cert.pem"
+    var key_path = dir + "/host-key.pem"
+    var fd_key = openat(at_cwd(), key_path, OpenFlags.WRITE_ONLY | OpenFlags.CREATE | OpenFlags.TRUNCATE, 0o644)
+    fchmod(fd_key.raw(), 0o644)
+    _ = fd_key^
+    var fd_cert = openat(at_cwd(), cert_path, OpenFlags.WRITE_ONLY | OpenFlags.CREATE | OpenFlags.TRUNCATE, 0o600)
+    fchmod(fd_cert.raw(), 0o600)
+    _ = fd_cert^
+    var before = lstat(key_path)
+    assert_true(Bool(before))
+    assert_equal(Int(before.value().mode), 0o644)
+    _ = pki.write_pair(pair, dir, "host")
+    var key_stat = lstat(key_path)
+    assert_true(Bool(key_stat))
+    assert_equal(Int(key_stat.value().mode), 0o600)
+    var cert_stat = lstat(cert_path)
+    assert_true(Bool(cert_stat))
+    assert_equal(Int(cert_stat.value().mode), 0o644)
+    assert_equal(Path(key_path).read_text(), pair.key_pem)
+    assert_equal(Path(cert_path).read_text(), pair.cert_pem)
 
 
 # Proves a pair cannot be written into a directory that is not there: the write raises. Catches a failed write that

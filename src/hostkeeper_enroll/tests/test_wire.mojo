@@ -195,7 +195,6 @@ def test_claims_start_empty_and_compare_by_every_field() raises:
     assert_false(Bool(empty.machine_id))
     assert_equal(len(empty.network_addresses), 0)
     assert_true(empty == Claims())
-    var fields = List[Claims]()
     for i in range(7):
         var one = Claims()
         if i == 0:
@@ -214,7 +213,6 @@ def test_claims_start_empty_and_compare_by_every_field() raises:
             one.bmc_mac = Optional[String](String("0c:c4:7a:00:00:01"))
         assert_false(one == empty)
         assert_true(one == one.copy())
-        fields.append(one^)
 
 
 # Proves an enroll request compares by its key request, claims, image, return and nonce. Catches a repost that differs

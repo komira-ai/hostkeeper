@@ -31,14 +31,14 @@ from hostkeeper_link.ports import ClientIdentity, HeldHalt, LinkError
 from hostkeeper_link.reach import Reach
 from hostkeeper_link.trust import server_config
 from hostkeeper_link.words import Feature
-from hostkeeper_link.dial import dial_tls
+from hostkeeper_link.dial import CALL_SECS, dial_tls
 from hostkeeper_link.port_traits import SockAddr4
 from hostkeeper_link.stream_io import new_reactor
 from hostkeeper_link.ports import TrustFault
 
 
 struct Ticking(StepClock, Copyable, Movable):
-    """A clock that moves ten seconds, a call's whole bound, at every reading."""
+    """A clock that moves `CALL_SECS` seconds, a call's whole bound, at every reading."""
 
     var _inner: FakeClock
 
@@ -46,7 +46,7 @@ struct Ticking(StepClock, Copyable, Movable):
         self._inner = FakeClock()
 
     def mono_secs(self) -> UInt64:
-        self._inner.advance(10)
+        self._inner.advance(CALL_SECS)
         return self._inner.mono_secs()
 
     def boot_id(self) raises BootIdError -> BootId:
