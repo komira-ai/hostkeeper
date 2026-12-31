@@ -9,6 +9,7 @@
 # seam directly. Every wait of the server is a count; no test reads a clock or sleeps.
 # =============================================================================
 
+from http_core.transport.grpc_metadata import GrpcMetadata
 from std.memory import ArcPointer
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 

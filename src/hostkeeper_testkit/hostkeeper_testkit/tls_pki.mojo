@@ -26,6 +26,7 @@ from libc.file_calls import fchmod
 from libc.owned_fd import OwnedFd
 
 from hostkeeper_config.ip import IpAddr
+
 from hostkeeper_enrollment import (
     Ca,
     HOST_VALIDITY_SECS,
