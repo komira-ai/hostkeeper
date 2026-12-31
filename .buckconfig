@@ -56,8 +56,9 @@
 # holds the trusted open (`open_trusted`, K57: the secret file of src/hostkeeper_wire), and whose `libc` sends one
 # datagram to a Unix socket (`unix_datagram_send`, K56: the daemon's readiness and watchdog notices) and whose
 # `async_rt` starts a named thread that is joined (`NamedThread`: the daemon's watchers, dead-man and loops,
-# src/hostkeeper_daemon), and whose `crypto` names IP addresses in a certificate's subjectAltName
-# (komira-ai/komira#2980: the coordinator's server certificate, src/hostkeeper_enrollment).
+# src/hostkeeper_daemon), and whose `libc` and `async_rt` hold UDP sockets with broadcast and a bound interface
+# (K56: DHCP and TFTP of src/hostkeeper_pxe), and whose `crypto` names IP addresses in a certificate's
+# subjectAltName (komira-ai/komira#2980: the coordinator's server certificate, src/hostkeeper_enrollment).
 # Only the buildrules pin above is read (buildrules is one cell, and the root's pin wins), so it follows komira's own.
 # A bump is one change: this line, the buildrules pin when komira's moved, and toolchains/mojo_pins.bzl and
 # mopm_pins.bzl from komira's tools/build/cells/toolchains/ at the new commit.
