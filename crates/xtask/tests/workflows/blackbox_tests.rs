@@ -13,9 +13,9 @@
 
 use super::blackbox::{
     BUILD_ARGS, DOWN_IF, FARM_PATH_IF, FILE, IF_PROBLEM, JOB, LOCAL_RUN, NAME, ON_PROBLEM,
-    ORDER_PROBLEM, PERMISSIONS_PROBLEM, PINS_PROBLEM, TARGET, VM_PROPERTIES_ARG, build_problem,
-    connect_problem, down_problem, key_problem, kill_problem, name_problem, outside_problem,
-    target_problem, target_problems, tool_problem,
+    ORDER_PROBLEM, PERMISSIONS_PROBLEM, PINS_PROBLEM, RUNNER_TIMEOUT, TARGET, VM_PROPERTIES_ARG,
+    build_problem, connect_problem, down_problem, key_problem, kill_problem, name_problem,
+    outside_problem, target_problem, target_problems, tool_problem,
 };
 use super::expr::{Context, holds};
 use super::lint::{ID_TOKEN_ALLOWED, entries, entry, lint};
@@ -155,19 +155,28 @@ fn the_test_is_the_one_buck2_farm_step_of_blackbox_with_no_if() {
     // Catches: the step testing something else than the suites, only building them (a build of a
     // test target runs no test, so the VM test would never run), the farm's words for a VM dropped
     // (the suite then never holds its VM test) or written in the file (a worker property set
-    // committed), a second step, or an `if:` that skips the test (the job then ends green without
-    // running a test).
+    // committed), the runner's time limit dropped or cut (a VM test killed by buck2's default
+    // limit of 600 s before its scenarios end), a second step, or an `if:` that skips the test
+    // (the job then ends green without running a test).
     assert_eq!(
         VM_PROPERTIES_ARG,
         "-c buildrules_re.vm_properties=${{ vars.FARM_VM_PROPERTIES }}"
     );
-    assert_eq!(BUILD_ARGS, format!("test //:blackbox {VM_PROPERTIES_ARG}"));
+    assert_eq!(RUNNER_TIMEOUT, "-- --timeout 1800");
+    assert_eq!(
+        BUILD_ARGS,
+        format!("test //:blackbox {VM_PROPERTIES_ARG} {RUNNER_TIMEOUT}")
+    );
     let args = format!("args: {BUILD_ARGS}\n");
     for to in [
-        format!("args: test //:ci {VM_PROPERTIES_ARG}\n"),
-        format!("args: build //:blackbox {VM_PROPERTIES_ARG}\n"),
-        "args: test //:blackbox\n".to_owned(),
-        "args: test //:blackbox -c buildrules_re.vm_properties=lease=vm,image={image}\n".to_owned(),
+        format!("args: test //:ci {VM_PROPERTIES_ARG} {RUNNER_TIMEOUT}\n"),
+        format!("args: build //:blackbox {VM_PROPERTIES_ARG} {RUNNER_TIMEOUT}\n"),
+        format!("args: test //:blackbox {RUNNER_TIMEOUT}\n"),
+        format!("args: test //:blackbox {VM_PROPERTIES_ARG}\n"),
+        format!("args: test //:blackbox {VM_PROPERTIES_ARG} -- --timeout 600\n"),
+        format!(
+            "args: test //:blackbox -c buildrules_re.vm_properties=lease=vm,image={{image}} {RUNNER_TIMEOUT}\n"
+        ),
     ] {
         assert_eq!(problems_with(&args, &to), [build_problem()], "{to}");
     }

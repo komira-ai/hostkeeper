@@ -87,7 +87,9 @@ holds a value (no property set is committed). buildrules puts the test's image r
 GiB in place of `{image}`, `{cpus}` and `{memory_gib}`. While the variable is unset the value is
 empty, the VM test is incompatible and buildrules' `vm_booking_configured()` is false, so the root
 `BUCK` leaves the VM tests out of `//:blackbox`: the run tests the contract suites alone, and a
-release waits for those alone, rather than every push run failing.
+release waits for those alone, rather than every push run failing. The step also gives buck2's test
+runner `-- --timeout 1800`, each test's time limit: the runner's default, 600 s, is less than the VM
+test needs (about 500 s of tests on a green run, and more when a scenario waits out its tries).
 `.github/workflows/blackbox.yml` tests it on the farm after every push to `main`, with no
 pull-request trigger, no `paths` filter, no `if:` and no `continue-on-error` (the workflow lint,
 `crates/xtask/tests/workflows/blackbox.rs`, holds that), and its run is one of those a release waits

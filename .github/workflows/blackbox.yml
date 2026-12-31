@@ -9,6 +9,9 @@
 # `-c buildrules_re.vm_properties=...` (farm-connect has no input for a VM). While the variable is
 # unset the value is empty, buildrules books no VM, and the root BUCK leaves the VM test out of
 # `//:blackbox`, so the run tests the contract suites alone and a release waits for those alone.
+# The step also gives buck2's test runner `-- --timeout 1800`, each test's time limit: the
+# runner's default, 600 s, is less than the VM test needs (about 500 s on a green run, more when
+# a scenario waits out its tries), as jobscheduler's VM tests are given the same.
 #
 # release.yml releases a commit only once this workflow, ci and artifacts each have a successful
 # push run on main for it (`release plan` and `release locate`, REQUIRED_WORKFLOWS of
@@ -177,7 +180,7 @@ jobs:
         with:
           buck2: ${{ runner.temp }}/bin/buck2
           assert-remote: ${{ runner.temp }}/bin/assert_remote
-          args: test //:blackbox -c buildrules_re.vm_properties=${{ vars.FARM_VM_PROPERTIES }}
+          args: test //:blackbox -c buildrules_re.vm_properties=${{ vars.FARM_VM_PROPERTIES }} -- --timeout 1800
       # The contract suites alone, executed on this runner: buildrules' local mode refuses a
       # remote-execution endpoint or worker set, so nothing runs remotely, and a VM is booked only on
       # the farm, so the VM test of the Mojo hello does not run in this mode (the summary says so).

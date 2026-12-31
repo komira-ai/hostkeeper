@@ -20,7 +20,8 @@
 //! - farm-connect is used by exactly one step, whose `with:` is exactly
 //!   [`super::farm::CONNECT_INPUTS`] (farm-connect has no input for a VM);
 //! - exactly one step uses buck2-farm, with `args:` [`BUILD_ARGS`] (the test, given the farm's
-//!   words for booking a VM, [`VM_PROPERTIES_ARG`]) and the pinned buck2 and the
+//!   words for booking a VM, [`VM_PROPERTIES_ARG`], and the runner's time limit,
+//!   [`RUNNER_TIMEOUT`]) and the pinned buck2 and the
 //!   built tool ([`super::farm::farm_inputs`]), and no `if:`; no `run:` names buck2 but
 //!   [`super::farm::WORKERS_RUN`] and [`super::farm::KILL_RUN`];
 //! - after farm-connect, in this order: the worker check, the test;
@@ -60,10 +61,13 @@ pub const JOB: &str = "blackbox";
 /// the variable is unset, and the root BUCK then leaves the VM tests out of `//:blackbox`
 /// ([`TARGET`]).
 pub const VM_PROPERTIES_ARG: &str = "-c buildrules_re.vm_properties=${{ vars.FARM_VM_PROPERTIES }}";
+/// Each test's time limit in buck2's test runner, which the runner is given after `--`: its
+/// default, 600 s, is less than the Mojo hello's VM test needs, about 500 s on a green run and
+/// more when a scenario waits out its tries, as jobscheduler's VM tests are given the same.
+pub const RUNNER_TIMEOUT: &str = "-- --timeout 1800";
 /// The `args:` of its one buck2-farm step: the test of the suites (`buck2 build` of a test target
-/// runs no test), with [`VM_PROPERTIES_ARG`].
-pub const BUILD_ARGS: &str =
-    "test //:blackbox -c buildrules_re.vm_properties=${{ vars.FARM_VM_PROPERTIES }}";
+/// runs no test), with [`VM_PROPERTIES_ARG`] and [`RUNNER_TIMEOUT`].
+pub const BUILD_ARGS: &str = "test //:blackbox -c buildrules_re.vm_properties=${{ vars.FARM_VM_PROPERTIES }} -- --timeout 1800";
 
 /// The repository variable that turns farm-down mode on, when it is exactly `true`.
 pub const DOWN_VARIABLE: &str = "RELEASE_FARM_DOWN";
