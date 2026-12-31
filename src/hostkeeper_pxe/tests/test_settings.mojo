@@ -7,15 +7,18 @@
 # the_file_must_be_the_owners_and_not_writable_by_others and the_repositories_key_expands_to_its_flag. Every case of the
 # Rust tests is here.
 #
-# New in the Mojo port: a table that is not a table of a file that reads, and the texts of `Settings`.
+# New in the Mojo port: a table that is not a table of a file that reads, the texts of `Settings`, and the keys of a value
+# that is not a table, refused rather than read as none.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true
 
+from toml import TomlValue, parse_toml
+
 from hostkeeper_steps._sys import chmod, geteuid, join
 
 from hostkeeper_pxe._sys import write_bytes
-from hostkeeper_pxe.settings import Settings, SettingsError, parse, read
+from hostkeeper_pxe.settings import Settings, SettingsError, _sorted_keys, parse, read
 from hostkeeper_pxe.testing import bytes_of, scratch
 
 
@@ -147,6 +150,20 @@ def test_the_settings_and_their_errors_write_their_text() raises:
     assert_equal(String(a), "Settings { serve: 2 arguments, prepare: 0 arguments }")
     assert_equal(String(SettingsError("x")), "x")
     assert_true(SettingsError("x") != SettingsError("y"))
+
+
+def test_the_keys_of_a_value_that_is_not_a_table_are_refused_not_dropped() raises:
+    """Proves that reading the keys of a value that is not a table raises a `SettingsError` saying so, with the TOML reader's
+    reason, and that a table's keys come back in byte order. Catches a failed read of the keys taken as a table with no keys,
+    which would drop every flag of the table without a word."""
+    var refused = String()
+    try:
+        _ = _sorted_keys(TomlValue(string="router"))
+    except e:
+        refused = String(e)
+    assert_equal(refused, "the keys of the value cannot be read: expected table, found string")
+    var table = parse_toml(String("b = 1\na = 2\nB = 3\n").as_bytes())
+    assert_true(_sorted_keys(table) == _args("B", "a", "b"))
 
 
 def main() raises:

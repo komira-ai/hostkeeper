@@ -8,7 +8,8 @@
 # the_volume_label_is_cidata, a_machine_the_inventory_does_not_hold_is_refused, a_deb_whose_digest_differs_from_the_seal_is_refused,
 # a_deb_changed_after_the_seal_check_leaves_no_image, the_answer_set_rules_refuse_a_wrong_or_repeated_install,
 # reinstall_sets_aside_the_held_rules_as_serves_does, nothing_is_written_over_what_is_at_the_output,
-# a_refusal_before_the_image_says_why_and_writes_nothing), and Mojo-only tests of the output's file name.
+# a_refusal_before_the_image_says_why_and_writes_nothing), and Mojo-only tests of the output's file name
+# and of a CA file that is not UTF-8.
 #
 # Where this differs from the Rust: the files and the run are `seed_image_kit.Setup`; each change to the fake coordinator reads
 # the records as a list and sets them whole; a refusal after the image's own checks is `Why`, whose text is the line the Rust
@@ -479,6 +480,20 @@ def test_a_refusal_before_the_image_says_why_and_writes_nothing() raises:
     assert_equal(len(sealed_again.listed()), 0)
     sealed_again.kit.alive()
     setup.kit.alive()
+
+
+def test_a_ca_file_that_is_not_utf8_is_refused_naming_it() raises:
+    """Proves that a CA file (the settings' `ca-file`) whose bytes are not UTF-8 refuses the image with one line naming the
+    file, that the coordinator is sent no call, and that nothing is written. Catches a CA read as text without a check of its
+    bytes."""
+    var setup = Setup("seed-image-ca-utf8", "")
+    var not_text: List[UInt8] = [UInt8(0x2D), UInt8(0x2D), UInt8(0xFF), UInt8(0xFE), UInt8(0x0A)]
+    write_bytes(setup.kit.ca, not_text)
+    assert_equal(
+        _refusal(setup, "new-1", RECORDED, _args("--platform", "linux-x86_64")), String(setup.kit.ca, ": not UTF-8")
+    )
+    assert_equal(setup.kit.fake().calls(), 0)
+    assert_equal(len(setup.listed()), 0)
 
 
 def test_seed_image_exits_0_once_written_1_when_refused_and_2_when_it_does_not_parse() raises:

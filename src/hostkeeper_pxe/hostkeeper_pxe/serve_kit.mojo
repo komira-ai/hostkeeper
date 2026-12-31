@@ -675,10 +675,12 @@ struct HttpAnswer(Copyable, Movable):
 
 
 def http(server: UdpEndpoint, method: String, path: String) raises -> HttpAnswer:
-    """`method path` of the HTTP server at `server`, on a connection of its own."""
-    var fd = tcp_connect(Int(server.address.bits), Int(server.port))
-    if fd < 0:
-        raise Error(String("connect failed (errno ", -Int(fd), ")"))
+    """`method path` of the HTTP server at `server`, on a connection of its own, which is closed on every path."""
+    var connected = tcp_connect(Int(server.address.bits), Int(server.port))
+    if connected < 0:
+        raise Error(String("connect failed (errno ", -Int(connected), ")"))
+    var socket = OwnedFd(connected)
+    var fd = socket.raw()
     var request = bytes_of(String(method, " ", path, " HTTP/1.1\r\nHost: boot\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"))
     var sent = 0
     while sent < len(request):
@@ -699,7 +701,7 @@ def http(server: UdpEndpoint, method: String, path: String) raises -> HttpAnswer
         if got[1] != 0 or len(got[0]) == 0:
             break
         bytes.extend(got[0].copy())
-    close_fd(fd)
+    _ = socket^
     var split = -1
     for i in range(len(bytes) - 3):
         if bytes[i] == 13 and bytes[i + 1] == 10 and bytes[i + 2] == 13 and bytes[i + 3] == 10:

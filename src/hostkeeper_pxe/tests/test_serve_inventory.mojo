@@ -8,7 +8,7 @@
 # every_page_of_each_list_is_read_with_the_token, a_refused_call_or_an_unparsable_answer_fails_the_read,
 # a_list_that_never_ends_is_refused, no_answer_or_another_ca_fails_the_read,
 # a_records_platform_is_read_and_one_that_is_not_installable_is_kept_by_host_id), and the Mojo-only checks of the error texts
-# and of the endpoint reader.
+# and of the endpoint reader, and of a CA that is not UTF-8.
 #
 # Where this differs from the Rust: komira's gRPC server hands a handler no request header, so the fake coordinator counts
 # the calls and records the page tokens, and the bearer token is asserted on what the client sends each call with
@@ -188,6 +188,18 @@ def test_the_endpoint_is_an_https_authority_and_nothing_more() raises:
     except e:
         bad_token = e == ConnectError.tls("https://127.0.0.1:1", "the token cannot be sent as a header")
     assert_true(bad_token)
+
+
+def test_a_ca_that_is_not_utf8_is_refused_by_the_client() raises:
+    """Proves that a client given a CA whose bytes are not UTF-8 is refused with the TLS error naming the endpoint, before any
+    connection. Catches CA bytes taken as text without a check, which reach the TLS layer as a string that is not one."""
+    var not_text: List[UInt8] = [UInt8(0x2D), UInt8(0x2D), UInt8(0xFF), UInt8(0xFE), UInt8(0x0A)]
+    var why = String()
+    try:
+        _ = Coordinator.new("https://127.0.0.1:1", not_text, TOKEN)
+    except e:
+        why = String(e)
+    assert_equal(why, "--coordinator https://127.0.0.1:1: the CA is not UTF-8")
 
 
 def test_every_page_of_each_list_is_read_with_the_token() raises:

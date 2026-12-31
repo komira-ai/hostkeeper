@@ -21,6 +21,7 @@ cargo_package(
             "//crates/hostkeeper-coordinator:",
             "//src/hostkeeper_coordinator_enrollment:",
             "//src/hostkeeper_enrollment:",
+            "//src/hostkeeper_testkit:",
         ],
     )
     for path in [

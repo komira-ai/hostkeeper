@@ -8,7 +8,8 @@ H3 settled"), step H7's packages (`src/hostkeeper_enrollment`, the CA part, and 
 "What step H7 settled"), step H26's package and program (`src/hostkeeper_coordinator_update`, section 4, "What step H26
 settled"), step H16's package (`src/hostkeeper_steps`, section 4, "What step H16
 settled"), step H17's packages (`src/hostkeeper_placed`, `src/hostkeeper_package` and `src/hostkeeper_install`,
-section 4, "What step H17 settled"), step H19's packages (`src/hostkeeper_observe` and `src/hostkeeper_openrc`, section
+section 4, "What step H17 settled"), step H18's packages (`src/hostkeeper_link` and `src/hostkeeper_enroll`, with
+their stand-in coordinator in the test-only `src/hostkeeper_testkit`, section 4, "What step H18 settled"), step H19's packages (`src/hostkeeper_observe` and `src/hostkeeper_openrc`, section
 4, "What step H19 settled"), step H28's package and program (`src/hostkeeper_hk` and the test-only
 `src/hostkeeper_hk_e2e`, section 4, "What step H28 settled"), step H6's package (`src/hostkeeper_decide`, section 4,
 "What step H6 settled"), step H8's packages (`src/hostkeeper_coordinator_store` and the test-only
@@ -811,6 +812,31 @@ in its `link_seam`. The managed block of `authorized_keys` is byte for byte the 
 `crates/hostkeeper-daemon/tests/fixtures/shared/authorized_keys`. The sinks take `mut self` (no lock), the ports are
 type parameters, files are synced with `fdatasync`, and the banner check runs over komira's non-blocking sockets.
 
+**What step H18 settled.** The step leaves the komira pin as it found it.
+`src/hostkeeper_link` ports `crates/hostkeeper-link` as it is on main: the loop with its orders, acknowledgements,
+halts and the deferral file, the heartbeat and its bound, the JSON route over mutual TLS (the request bytes written by
+the package over komira's TLS stream, so they are the Rust bytes), the gRPC route over komira's `grpc` client, the choice
+between them (section 5.4, item 6), the addresses tried in turn, and the certificate source over the pki directory, read
+again at every heartbeat. It does not port `fetch.rs` (it comes with its callers, the daemon's mirror and store), nor the
+ports, reports and sinks of the words the first Mojo daemon does not announce (open question 7: the private repository,
+the operator keys, SSH, the prerequisites, maintenance and the host's health) and of the BMC, the serial console, the
+Remote Login probe and Full Disk Access, whose sources are later steps; nor the executor's thread (`Dispatch` is a
+trait, step H20 wires it). `src/hostkeeper_enroll` ports `crates/hostkeeper-enroll`: the store, the key and its
+request, the signed poll, renewal, the checks of an issued certificate, the host's claims and the Mac's managed
+preferences, and the gRPC client. komira's TLS client gives no peer certificate chain at the pin, so the Rust probe
+(the CA the coordinator presents, checked against the pin) is not ported: the client trusts the certificate of the
+store's `ca.pem` whose SHA-256 is the pin, so a host enrolled by the Rust daemon renews and beats with the Mojo one, and
+a host with no store cannot enroll with it until komira's client gives the chain. komira's TLS client does not check a
+server certificate's extended key usage, so a coordinator certificate made for client authentication alone is not
+refused as rustls refuses it; the coordinator's name, its chain to the pinned CA and the client certificate are checked
+as in Rust. The coordinator's name is looked up by komira's `net` in the caller's thread, IPv4 only (K55). The store's
+format is held both ways by `crates/hostkeeper-enroll/tests/fixtures/store`: the Rust test of `tests/enroll/store.rs`
+opens it with the Rust store, and the Mojo test `test_store_interop.mojo` reads it and writes a store with the same
+names, modes and bytes. The stand-in coordinator of the tests (the JSON route with mutual TLS, a gRPC server answering
+the heartbeat, enrollment and renewal, with a CA of `src/hostkeeper_enrollment`) is in the test-only
+`src/hostkeeper_testkit`; komira's gRPC server checks no client certificate, so the gRPC stand-in checks the messages
+and the JSON one the certificates.
+
 **What step H27 settled.** The komira pin stays where step H20 put it: that commit's `libc` and `async_rt` hold UDP
 sockets with broadcast and a bound interface (K56), and K36's `tar` and K60's static programs, so this step does not move
 it. `src/hostkeeper_pxe_packets`, `src/hostkeeper_pxe_seed` and
@@ -929,8 +955,10 @@ path knows the language of a binary: it execs a file by path. So:
    `heartbeat-v2`, `order-v1`, `grpc-v1`, `target-v1`, `install-v1`, `abort-v1`, `forced-v1`, `clear-record-v1`,
    `halt-v1`, `deferred-v1`, `verdict-acks-v1`, `repositories-v1`, `facts-v1` and `force-rollback-v1`
    (`crates/hostkeeper-link/src/beat.rs:154,168-190`). The others (`private-repository-v1`, `operator-keys-v1`, `ssh-v1`, `prerequisites-v1`,
-   `maintenance-v1`, `host-health-v1`) come with the steps that serve them (open question 7). The Mojo daemon sends its
-   first heartbeat by gRPC and falls back to the JSON route on a transport failure.
+   `maintenance-v1`, `host-health-v1`) come with the steps that serve them (open question 7). The Mojo daemon chooses
+   the route as the Rust one does (`crates/hostkeeper-link/src/negotiated.rs`): its first heartbeat goes by the JSON
+   route, a heartbeat goes by gRPC once a reply advertised `grpc-v1`, and a gRPC heartbeat that fails in transport is
+   sent again by the JSON route at once.
 7. **The order:** the first Mojo release merges with the automatic desired version off for it (`RELEASE_SETS_DESIRED`
    in `release.yml`), so a merge to main does not move the fleet; one canary host group is set by hand
    (`Releases.SetDesired` with the group), then group by group by each group's plan; Linux first, the Mac last; Alpine

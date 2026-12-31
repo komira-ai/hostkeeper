@@ -305,8 +305,10 @@ def find[W: ByteSink](var tar: List[UInt8], path: String, mut to: W, cap: UInt64
 
 def extract[S: Source, W: ByteSink](mut deb: S, path: String, mut to: W, cap: UInt64) raises DebError -> Measured:
     """Takes the file `path` out of the deb `deb` into `to`, at most `cap` bytes."""
+    var ar_magic = List[UInt8]()
+    ar_magic.extend("!<arch>\n".as_bytes())
     var magic = _read_exact(deb, 8)
-    if not magic or String(unsafe_from_utf8=Span(magic.value())) != "!<arch>\n":
+    if not magic or magic.value() != ar_magic:
         raise DebError.malformed("not an ar archive")
     while True:
         var header = _read_exact(deb, AR_HEADER)

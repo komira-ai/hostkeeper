@@ -255,6 +255,8 @@ def serve_with(flags: ServeFlags, owner: UInt32, var ports: ServePorts) raises W
         ca_pem = read_file(flags.ca_file)
     except e:
         raise shown(flags.ca_file, String(e))
+    if not is_utf8(ca_pem):
+        raise shown(flags.ca_file, "not UTF-8")
     var token: OpenToken
     try:
         token = open_token(flags.token_file)
