@@ -20,6 +20,7 @@ from crypto.cert import (
     certificate_sign,
 )
 
+from hostkeeper_config.ip import IpAddr
 from hostkeeper_enrollment.bundle import CaBundle
 from hostkeeper_enrollment.issue import Ca, HOST_VALIDITY_SECS
 from hostkeeper_enrollment.names import HostId
@@ -109,7 +110,7 @@ def test_only_a_subject_host_id_is_a_host_certificate() raises:
     var key = P256Key.from_spki(Span(spki))
     var dns = List[String]()
     dns.append("coordinator.example")
-    var server = ca.issue_server(key, dns, 60, 3)
+    var server = ca.issue_server(key, dns, List[IpAddr](), 60, 3)
     assert_false(Bool(ca.bundle().host_certificate(Span(server.der))))
     var own = ca.bundle().certificate_der()
     assert_false(Bool(ca.bundle().host_certificate(Span(own))))

@@ -10,9 +10,9 @@
 #
 #                       host client certificate      coordinator server certificate
 #   subject             CN=host:<id>, approved id    CN=hostkeeper coordinator
-#   subjectAltName      a URI (the host role under   the DNS names asked for
-#                       the host-role prefix), then
-#                       one DNS name, the host id
+#   subjectAltName      a URI (the host role under   the DNS names asked for,
+#                       the host-role prefix), then  then the IP addresses
+#                       one DNS name, the host id    asked for
 #   extended key usage  clientAuth only              serverAuth only
 #   key usage           digitalSignature             digitalSignature
 #   basic constraints   CA:FALSE                     CA:FALSE
@@ -21,12 +21,12 @@
 # "Now" is the CA's clock, read once per certificate. A validity above the cap is
 # refused (`validity_over_cap`), never clamped. The serial number is the
 # caller's: 1 is the CA certificate's own and is refused, as is 0. Differences
-# from the Rust CA: the server certificate names DNS names only (komira's
-# `CertificateTemplate` has no IP subjectAltName yet, so a host that dials the
-# coordinator by address cannot be served by it), the certificates carry no
-# subjectKeyIdentifier or authorityKeyIdentifier extension (rcgen adds them on
-# its own; nothing of this repository reads either, and a chain of one CA needs
-# neither), and there is no `Signer` trait (one implementation, rule R9).
+# from the Rust CA: the certificates carry no subjectKeyIdentifier or
+# authorityKeyIdentifier extension (rcgen adds them on its own; nothing of this
+# repository reads either, and a chain of one CA needs neither), there is no
+# `Signer` trait (one implementation, rule R9), and the server certificate's
+# names are two lists, `dns` and `ips`, where the Rust takes them as one
+# `ServerNames`.
 # =============================================================================
 
 from crypto.cert import (
@@ -39,6 +39,7 @@ from crypto.cert import (
 )
 
 from hostkeeper_config.debug_text import debug_str
+from hostkeeper_config.ip import IpAddr
 from hostkeeper_enrollment._der import certificate_spki
 from hostkeeper_enrollment.bundle import CaBundle
 from hostkeeper_enrollment.key import CaError, CaFiles
@@ -265,8 +266,9 @@ def _host_template(host_id: HostId, host_role_uri: String) raises SignError -> C
     return template^
 
 
-def _server_template(dns: List[String]) raises SignError -> CertificateTemplate:
-    """The coordinator's server certificate: the DNS names."""
+def _server_template(dns: List[String], ips: List[IpAddr]) raises SignError -> CertificateTemplate:
+    """The coordinator's server certificate: the DNS names, then the IP addresses, each in the order given. An address
+    alone is no server certificate: at least one DNS name is needed."""
     if len(dns) == 0:
         raise SignError.no_dns_name()
     var template = CertificateTemplate(UInt64(0), Int64(0), Int64(0), String(SERVER_COMMON_NAME))
@@ -274,6 +276,8 @@ def _server_template(dns: List[String]) raises SignError -> CertificateTemplate:
         if not _is_dns_name(dns[i]):
             raise SignError.bad_dns_name(dns[i])
         template.dns_names.append(dns[i].copy())
+    for i in range(len(ips)):
+        template.ip_addresses.append(ips[i].octets())
     template.key_usage = KeyUsage(True, False, False)
     template.server_auth = True
     return template^
@@ -380,12 +384,13 @@ struct Ca[C: UnixClock](Movable):
         return self._sign(template^, key, HOST_VALIDITY_SECS, validity_secs, serial)
 
     def issue_server(
-        self, key: P256Key, dns: List[String], validity_secs: UInt64, serial: UInt64
+        self, key: P256Key, dns: List[String], ips: List[IpAddr], validity_secs: UInt64, serial: UInt64
     ) raises SignError -> Certificate:
-        """The coordinator's server certificate for the DNS names `dns`, valid `validity_secs` from now (at most
-        `SERVER_VALIDITY_CAP_SECS`).
+        """The coordinator's server certificate for the DNS names `dns` and the IP addresses `ips` (the addresses a
+        daemon dials the coordinator by: the LAN listener's), named in that order, valid `validity_secs` from now (at
+        most `SERVER_VALIDITY_CAP_SECS`). `SignError.NO_DNS_NAME` when `dns` is empty, whatever `ips` holds.
         """
-        var template = _server_template(dns)
+        var template = _server_template(dns, ips)
         return self._sign(template^, key, SERVER_VALIDITY_CAP_SECS, validity_secs, serial)
 
     def _sign(
