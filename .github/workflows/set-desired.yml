@@ -38,17 +38,19 @@
 # again. The job fails there only after both rounds, the step's log saying how each attempt
 # ended (crates/hostkeeper-hk/src/tailnet_wait).
 #
-# Then the verified hk makes two calls, each one hk command that asks the runner for its
+# Then the verified hk makes up to three calls, each one hk command that asks the runner for its
 # own OIDC token (`--github-oidc-audience`; the set's diagnostics also go to its log): `releases set-desired`, with the request the `request`
-# step wrote (the version and the targets; the coordinator checks them); and, when
-# `wait` is true and the set succeeded,
+# step wrote (the version and the targets; the coordinator checks them); when the set failed,
+# `releases converge`, which reads the desired version the coordinator holds for the service in
+# the host group (a set whose answer was lost, say a coordinator replaced while the call was held, can
+# have been stored); and, when `wait` is true and the set succeeded or the confirm answered,
 # `releases wait`, which waits until the fleet converges, the service halts, another version is
 # set or `max_polls` times 10 seconds pass, in held calls of `Releases.WaitConverged` of at most
 # 60 seconds each, each with a token of its own: no wait rides on one connection for longer, so
 # a path that drops a connection it has seen no byte on for minutes cuts one call at most, which
 # hk asks again. Each answer that is not yet says each host not at the version, its state and
 # since when, and why the plan waits; hk prints that table on stderr when it changes, and at the
-# end. Both pass
+# end. All three pass
 # `--host-group` only when the `host_group` input is not empty: hk writes every flag it is
 # given into the request, and a coordinator older than its client refuses a field it does not
 # know, so an empty input sends the bytes it sent before the input existed. hk keeps the
@@ -56,6 +58,15 @@
 # list and no other step's environment. Each call runs with `continue-on-error`, its answer in
 # a file (`--response-file`) and its diagnostics in another, so that the last step, which runs
 # whatever happened before it, reads them with one jq program and writes the job's outputs.
+#
+# A set that got no answer is not a failure when the confirm reads the version asked for as the
+# desired one: the job goes on as for a set that was stored. When the confirm answers another
+# version or none the reason is `not_stored`, and when it has no answer either, `no_answer`. A
+# set refused with a token stays that refusal whatever the confirm reads. The wait runs whenever
+# the confirm answered, so it also runs after such a refusal or a read of another version; the
+# coordinator then answers its first call at once with `superseded` (the desired version is not
+# the one waited for), unless the version asked for is already desired, and the job still ends
+# with the refusal or `not_stored`.
 #
 # The names of the release's asset and tag are written once, in the job's `env`.
 name: set-desired
@@ -317,6 +328,32 @@ jobs:
             ${HOST_GROUP:+"--host-group=$HOST_GROUP"} \
             2> >(tee "$RUNNER_TEMP/hk-set.err" >&2)
 
+      # The set can have been stored though its answer was lost: a coordinator replaced while the
+      # call was held, or a connection cut after the write. Only when the set failed, one hk
+      # command asks `Releases.Converge`, whose answer's `convergence.desired` is the desired
+      # version of the service in the host group (CI's token may call it); the outputs step compares
+      # it with the version asked for. It runs with `continue-on-error` like the set; when the set
+      # was refused with a token the outputs step ignores what it read. `--host-group` as in the set.
+      - name: Read the desired version after a set that failed
+        id: confirm
+        if: ${{ steps.set-desired.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          SERVICE: ${{ inputs.service }}
+          HOST_GROUP: ${{ inputs.host_group }}
+          COORDINATOR_URL: ${{ inputs.coordinator_url }}
+          AUDIENCE: ${{ inputs.audience }}
+        run: |
+          "$RUNNER_TEMP/hk-release/hk" \
+            --endpoint "$COORDINATOR_URL" \
+            --ca-file "$RUNNER_TEMP/hk-coordinator-ca.pem" \
+            --github-oidc-audience "$AUDIENCE" \
+            --response-file "$RUNNER_TEMP/hk-confirm.json" \
+            releases converge \
+            --service "$SERVICE" \
+            ${HOST_GROUP:+"--host-group=$HOST_GROUP"} \
+            2> >(tee "$RUNNER_TEMP/hk-confirm.err" >&2)
+
       # One hk command, whose held calls of at most 60 seconds each take a token of their own.
       # `--wait-secs` is `max_polls` with a 0 appended, ten times it, as text: no arithmetic is
       # done on an input; hk refuses a bound above 1800 seconds (`invalid_wait`, the coordinator's
@@ -325,7 +362,7 @@ jobs:
       # through `tee`, to this step's log as they come.
       - name: Wait for the fleet to converge
         id: wait
-        if: ${{ inputs.wait && steps.set-desired.outcome == 'success' }}
+        if: ${{ inputs.wait && (steps.set-desired.outcome == 'success' || steps.confirm.outcome == 'success') }}
         continue-on-error: true
         env:
           SERVICE: ${{ inputs.service }}
@@ -348,7 +385,7 @@ jobs:
             2> >(tee "$RUNNER_TEMP/hk-wait.err" >&2)
 
       # Runs whatever happened before it. The program below (OUTPUTS_PROGRAM) reads the outcomes
-      # of the two calls, their answers and their diagnostics (a file a call did not leave is
+      # of the calls, their answers and their diagnostics (a file a call did not leave is
       # read as /dev/null), and prints the three outputs; it ends with exit 1 unless the reason is
       # `converged` or `not_waited`, its message the wait's diagnostics when the wait ran: what
       # it still waited on when it ended. Its table is docs/deploy/ci-client.md's "Outputs"; the
@@ -363,8 +400,10 @@ jobs:
           WAIT: ${{ inputs.wait }}
           SET_OUTCOME: ${{ steps.set-desired.outcome }}
           WAIT_OUTCOME: ${{ steps.wait.outcome }}
+          CONFIRM_OUTCOME: ${{ steps.confirm.outcome }}
           SET_BODY: ${{ steps.set-desired.outcome == 'success' && format('{0}/hk-set.json', runner.temp) || '/dev/null' }}
           SET_ERR: ${{ steps.set-desired.outcome == 'failure' && format('{0}/hk-set.err', runner.temp) || '/dev/null' }}
+          CONFIRM_BODY: ${{ steps.confirm.outcome == 'success' && format('{0}/hk-confirm.json', runner.temp) || '/dev/null' }}
           WAIT_BODY: ${{ steps.wait.outcome == 'success' && format('{0}/hk-wait.json', runner.temp) || '/dev/null' }}
           WAIT_ERR: ${{ (steps.wait.outcome == 'success' || steps.wait.outcome == 'failure') && format('{0}/hk-wait.err', runner.temp) || '/dev/null' }}
           OUTPUTS_PROGRAM: |
@@ -379,31 +418,45 @@ jobs:
             def json: [try fromjson catch null] | if length == 1 then .[0] else null end;
             def field($key): if type == "object" then .[$key] else null end;
             def ended($desired; $reason; $why; $log): {desired_version: $desired, converged: ($reason == "converged"), reason: $reason, why: $why, log: $log};
+            # What the job does once the coordinator holds the version asked for, whether the set was
+            # answered or only confirmed: no wait, or the wait's own outcome. `$how` is said after "is set", empty or the note of a set that was not answered.
+            def settled($how):
+              ($version | version_or_empty) as $asked
+              | ($wait_body | json | field("outcome")) as $outcome
+              | {"WAIT_OUTCOME_CONVERGED": "converged", "WAIT_OUTCOME_HALTED": "halted", "WAIT_OUTCOME_SUPERSEDED": "superseded", "WAIT_OUTCOME_DEADLINE": "not_converged"} as $reasons
+              | if $wait != "true" then
+                  ended($asked; "not_waited"; ""; "")
+                elif $wait_outcome == "failure" then
+                  ($wait_err | refusal) as $reason
+                  | ended($asked; $reason; "the version \($asked) of \($service) is set\($how), but the wait ended with \($reason)"; $wait_err)
+                elif $wait_outcome != "success" then
+                  ended($asked; "no_answer"; "the version \($asked) of \($service) is set\($how), but the wait did not end"; "")
+                else
+                  ($reasons[if ($outcome | type) == "string" then $outcome else "" end] // "no_answer") as $reason
+                  | ended($asked; $reason; "the version \($asked) of \($service) is set\($how); the wait ended with \($reason)"; $wait_err)
+                end;
             ($version | version_or_empty) as $asked
             | ($set_body | json | field("desired") | field("version")) as $stored
-            | ($wait_body | json | field("outcome")) as $outcome
-            | {"WAIT_OUTCOME_CONVERGED": "converged", "WAIT_OUTCOME_HALTED": "halted", "WAIT_OUTCOME_SUPERSEDED": "superseded", "WAIT_OUTCOME_DEADLINE": "not_converged"} as $reasons
+            | ($confirm_body | json | field("convergence") | field("desired")) as $held
             | if $set_outcome == "skipped" or $set_outcome == "" then
                 ended(""; ""; "a step before the set failed, so it did not run; the version of \($service) is not set"; "")
               elif $set_outcome != "success" then
                 ($set_err | refusal) as $reason
-                | if $reason == "no_answer" then
-                    ended(""; $reason; "no answer to the set of \($service) \($asked); whether it is set is not known: read releases status before you retry"; $set_err)
-                  else
+                | if $reason != "no_answer" then
                     ended(""; $reason; "the coordinator refused the set of \($service) \($asked): \($reason); it is not set"; $set_err)
+                  elif $confirm_outcome != "success" then
+                    ended(""; $reason; "no answer to the set of \($service) \($asked); whether it is set is not known: read releases status before you retry"; $set_err)
+                  elif $held == $version then
+                    settled(" (the set was not answered, but the coordinator holds the version)")
+                  else
+                    ($held | version_or_empty) as $kept
+                    | (if $kept == "" then "no version of \($service)" else "the version \($kept) of \($service)" end) as $holds
+                    | ended($kept; "not_stored"; "no answer to the set of \($service) \($asked); the coordinator holds \($holds), so \($asked) is not set"; $set_err)
                   end
               elif $stored != $version then
                 ended($stored | version_or_empty; "not_stored"; "the coordinator did not store the version \($asked) of \($service)"; "")
-              elif $wait != "true" then
-                ended($asked; "not_waited"; ""; "")
-              elif $wait_outcome == "failure" then
-                ($wait_err | refusal) as $reason
-                | ended($asked; $reason; "the version \($asked) of \($service) is set, but the wait ended with \($reason)"; $wait_err)
-              elif $wait_outcome != "success" then
-                ended($asked; "no_answer"; "the version \($asked) of \($service) is set, but the wait did not end"; "")
               else
-                ($reasons[if ($outcome | type) == "string" then $outcome else "" end] // "no_answer") as $reason
-                | ended($asked; $reason; "the version \($asked) of \($service) is set; the wait ended with \($reason)"; $wait_err)
+                settled("")
               end
             | "desired_version=\(.desired_version)", "converged=\(.converged)", "reason=\(.reason)",
               if .reason == "converged" or .reason == "not_waited" then empty else "::error::\(.why)\n\(.log)" | halt_error(1) end
@@ -414,8 +467,10 @@ jobs:
             --arg wait "$WAIT" \
             --arg set_outcome "$SET_OUTCOME" \
             --arg wait_outcome "$WAIT_OUTCOME" \
+            --arg confirm_outcome "$CONFIRM_OUTCOME" \
             --rawfile set_body "$SET_BODY" \
             --rawfile set_err "$SET_ERR" \
+            --rawfile confirm_body "$CONFIRM_BODY" \
             --rawfile wait_body "$WAIT_BODY" \
             --rawfile wait_err "$WAIT_ERR" \
             "$OUTPUTS_PROGRAM" >> "$GITHUB_OUTPUT"

@@ -11,11 +11,11 @@
 //! `hostkeeper_proto::ctl`, or one hk writes by hand, `hostkeeper_hk::hand_flags`); a flag after
 //! the method is not one of that method; or it does not end with exactly its `redirect`, which
 //! sends its diagnostics to its own file, the one the outputs step reads, and through `tee` to
-//! the step's log as well ([`SET_REDIRECT`], [`WAIT_REDIRECT`]); or it does not
+//! the step's log as well ([`SET_REDIRECT`], [`CONFIRM_REDIRECT`], [`WAIT_REDIRECT`]); or it does not
 //! pass each flag of
 //! its `fields` after the method exactly once with exactly its value (the set: the service and
-//! [`REQUEST_FILE`], which the request step writes; the wait: the service, the version and
-//! [`WAIT_SECS`]); or it does not pass each flag of its `optional` as the one word
+//! [`REQUEST_FILE`], which the request step writes; the confirm: the service; the wait: the
+//! service, the version and [`WAIT_SECS`]); or it does not pass each flag of its `optional` as the one word
 //! `${VAR:+"--flag=$VAR"}` ([`optional_word`]) exactly once, between its fields and its redirect
 //! (the host group: hk writes every flag it is given into the request, and a coordinator older
 //! than its client refuses a field it does not know, so an empty input must send no flag at all),
@@ -32,7 +32,9 @@ use hostkeeper_hk::is_served;
 use hostkeeper_proto::ctl::{COMMANDS, Command, Input};
 
 use super::lint::entry;
-use super::set_desired::{CLIENT_STEP, PROGRAM, WAIT_STEP, logical_lines, text, values, words};
+use super::set_desired::{
+    CLIENT_STEP, CONFIRM_STEP, PROGRAM, WAIT_STEP, logical_lines, text, values, words,
+};
 use super::yaml::Node;
 
 /// One call step: its `id`, the method of `releases` it calls, the files of its answer and of
@@ -55,12 +57,17 @@ pub struct Call {
 /// hk's exit code.
 pub const SET_REDIRECT: &str = r#"2> >(tee "$RUNNER_TEMP/hk-set.err" >&2)"#;
 
+/// The confirm's redirect, as the set's: its diagnostics go to its own file and, through `tee`,
+/// to the step's log. The outputs step reads its answer and not this file; the one rule of
+/// [`step_call_problems`] covers every call, so it is the same line.
+pub const CONFIRM_REDIRECT: &str = r#"2> >(tee "$RUNNER_TEMP/hk-confirm.err" >&2)"#;
+
 /// The wait's redirect, as the set's: its file, and the step's log, where the table of what the
 /// wait waits on shows as it changes (`hk releases wait`).
 pub const WAIT_REDIRECT: &str = r#"2> >(tee "$RUNNER_TEMP/hk-wait.err" >&2)"#;
 
-/// The two calls, in the order they run.
-pub const CALLS: [Call; 2] = [
+/// The three calls, in the order they run.
+pub const CALLS: [Call; 3] = [
     Call {
         step: CLIENT_STEP,
         method: "set-desired",
@@ -69,6 +76,15 @@ pub const CALLS: [Call; 2] = [
         fields: &[("--service", "$SERVICE"), ("--request", REQUEST_FILE)],
         optional: &[HOST_GROUP],
         redirect: SET_REDIRECT,
+    },
+    Call {
+        step: CONFIRM_STEP,
+        method: "converge",
+        response: "$RUNNER_TEMP/hk-confirm.json",
+        err: "$RUNNER_TEMP/hk-confirm.err",
+        fields: &[("--service", "$SERVICE")],
+        optional: &[HOST_GROUP],
+        redirect: CONFIRM_REDIRECT,
     },
     Call {
         step: WAIT_STEP,
@@ -133,12 +149,13 @@ pub const MAX_POLLS_INPUT: &str = "${{ inputs.max_polls }}";
 pub const OUTPUTS_PROGRAM_ENV: &str = "OUTPUTS_PROGRAM";
 /// The rest of the outputs step's `env`, exactly: what the program names, the outcome of each
 /// call, and each file a call leaves, or `/dev/null` when it left none.
-pub const OUTPUTS_ENV: [(&str, &str); 9] = [
+pub const OUTPUTS_ENV: [(&str, &str); 11] = [
     ("SERVICE", "${{ inputs.service }}"),
     ("VERSION", "${{ inputs.version }}"),
     ("WAIT", "${{ inputs.wait }}"),
     ("SET_OUTCOME", "${{ steps.set-desired.outcome }}"),
     ("WAIT_OUTCOME", "${{ steps.wait.outcome }}"),
+    ("CONFIRM_OUTCOME", "${{ steps.confirm.outcome }}"),
     (
         "SET_BODY",
         "${{ steps.set-desired.outcome == 'success' && format('{0}/hk-set.json', runner.temp) || '/dev/null' }}",
@@ -146,6 +163,10 @@ pub const OUTPUTS_ENV: [(&str, &str); 9] = [
     (
         "SET_ERR",
         "${{ steps.set-desired.outcome == 'failure' && format('{0}/hk-set.err', runner.temp) || '/dev/null' }}",
+    ),
+    (
+        "CONFIRM_BODY",
+        "${{ steps.confirm.outcome == 'success' && format('{0}/hk-confirm.json', runner.temp) || '/dev/null' }}",
     ),
     (
         "WAIT_BODY",
@@ -158,14 +179,16 @@ pub const OUTPUTS_ENV: [(&str, &str); 9] = [
 ];
 /// The variables the outputs step's jq binds, in order: how (`--arg`, a text; `--rawfile`, a
 /// file's text), the variable's name, and the `env` it comes from.
-pub const OUTPUTS_ARGS: [(&str, &str, &str); 9] = [
+pub const OUTPUTS_ARGS: [(&str, &str, &str); 11] = [
     ("--arg", "service", "$SERVICE"),
     ("--arg", "version", "$VERSION"),
     ("--arg", "wait", "$WAIT"),
     ("--arg", "set_outcome", "$SET_OUTCOME"),
     ("--arg", "wait_outcome", "$WAIT_OUTCOME"),
+    ("--arg", "confirm_outcome", "$CONFIRM_OUTCOME"),
     ("--rawfile", "set_body", "$SET_BODY"),
     ("--rawfile", "set_err", "$SET_ERR"),
+    ("--rawfile", "confirm_body", "$CONFIRM_BODY"),
     ("--rawfile", "wait_body", "$WAIT_BODY"),
     ("--rawfile", "wait_err", "$WAIT_ERR"),
 ];
