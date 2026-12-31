@@ -23,6 +23,10 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_testkit.oidc_issuer import NOW, STATIC_ISSUER, TestKey, config_text, good_claims, jwks_of, mint, test_keys
 
+from hostkeeper_oidc import AllowList
+
+from hostkeeper_coordinator_groups.trusted_match import import_allow_list
+
 from hostkeeper_coordinator_api.gateway import gateway_answer
 from hostkeeper_coordinator_api.gateway_methods import is_method
 from hostkeeper_coordinator_api.gateway_request import request_message
@@ -58,6 +62,9 @@ def kbf_rig() raises -> ApiRig:
     setup.ci_now = NOW
     var rig = ApiRig(setup^)
     rig.api.tokens = OperatorTokens.single(String(OPERATOR))
+    rig.api.coordinator.listed_publishers = import_allow_list(
+        AllowList.parse(config_text(STATIC_ISSUER)), Optional[String]("kbf")
+    )
     return rig^
 
 
@@ -134,7 +141,10 @@ def test_gateway_maps_post_package_service_method_to_the_rpc() raises:
     assert_equal(set.header("content-type").value(), "application/json")
     var body = set.text()
     assert_true('"version":"2.0"' in body)
-    assert_true('"minUp":{"storage":1,"frontend":0}' in body)
+    # The map's keys come in role-name order (a Rust `Value` compare is order-free), so the members are checked, not their order.
+    assert_true('"minUp":{' in body)
+    assert_true('"storage":1' in body)
+    assert_true('"frontend":0' in body)
 
     var over_grpc = kbf_rig()
     var answer = grpc_call(over_grpc.api, grpc_request(over_grpc, SET_DESIRED, SET_BODY, ci_token()))

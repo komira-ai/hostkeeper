@@ -23,7 +23,7 @@
 from std.pathlib import Path
 from std.testing import TestSuite, assert_equal, assert_false, assert_raises, assert_true
 
-from hostkeeper_testkit.oidc_issuer import STATIC_ISSUER, config_text, good_claims, jwks_of, mint, test_keys
+from hostkeeper_testkit.oidc_issuer import STATIC_ISSUER, TestKey, config_text, good_claims, jwks_of, mint, test_keys
 
 from hostkeeper_coordinator_api.replay import (
     CiMinter,
@@ -72,7 +72,7 @@ struct KitMinter(CiMinter, Movable):
     def jwks(self) -> String:
         """The keys document the rig's verifier reads (contract addition)."""
         try:
-            var keys = List[type_of(test_keys()[0])]()
+            var keys = List[TestKey]()
             keys.append(test_keys()[0].copy())
             return jwks_of(keys)
         except:
@@ -104,7 +104,11 @@ def heartbeat_sequence(call: String, expect: String) -> String:
 
 def run(file: String, text: String) raises ReplayError -> List[Difference]:
     """Replays the sequence `text` named `file` on a fresh coordinator, over the recorded rollout file."""
-    var services = Path(String(SERVICES_TOML)).read_text()
+    var services: String
+    try:
+        services = Path(String(SERVICES_TOML)).read_text()
+    except e:
+        raise ReplayError(String(e))
     return replay_one(file, text, services, String(SERVICES_DIR), KitMinter())
 
 

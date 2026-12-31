@@ -140,7 +140,7 @@ def test_the_first_authorization_header_is_the_one_read() raises:
 def test_a_token_over_the_bearer_bound_is_none() raises:
     """Proves: a token of exactly `MAX_BEARER_BYTES` (8192) is read and one of 8193 bytes is none."""
     assert_equal(MAX_BEARER_BYTES, 8192)
-    assert_equal(len(bearer_in(_with(String("Bearer ", _x(8192)))).value()), 8192)
+    assert_equal(bearer_in(_with(String("Bearer ", _x(8192)))).value().byte_length(), 8192)
     assert_true(_none_of(String("Bearer ", _x(8193))))
 
 

@@ -87,7 +87,7 @@ from hostkeeper_coordinator_fleet.testing_forces import fleet_request
 from hostkeeper_coordinator_fleet.wait import Parked, Parker, hold_wait
 from hostkeeper_coordinator_fleet.waits import Held, MAX_WAITS
 from hostkeeper_coordinator_groups.operate import operate_as
-from hostkeeper_coordinator_groups.operator_host_groups import host_groups_put
+from hostkeeper_coordinator_groups.host_group_put import host_groups_put
 from hostkeeper_coordinator_groups.testing_host_groups import body, put_of
 from hostkeeper_coordinator_groups.testing import caller
 from hostkeeper_coordinator_groups.trusted_match import import_allow_list
@@ -219,7 +219,7 @@ def _audited(mut api: TestApi) raises -> List[String]:
     return out^
 
 
-def _waiting(service: String, version: String, wait_secs: UInt32, group: String = "") -> List[UInt8]:
+def _waiting(service: String, version: String, wait_secs: UInt32, group: String = "") raises -> List[UInt8]:
     return encode_proto(WaitConvergedRequest(service.copy(), version.copy(), wait_secs, group.copy()))
 
 
@@ -266,7 +266,7 @@ struct ClockParker(Parker, Movable):
 
 def _wait[
     P: Parker
-](mut api: TestApi, who_calls: Caller, version: String, wait_secs: UInt32, mut parker: P, group: String = "") -> GrpcAnswer:
+](mut api: TestApi, who_calls: Caller, version: String, wait_secs: UInt32, mut parker: P, group: String = "") raises -> GrpcAnswer:
     """`WaitConverged` of kbf at `version` for `wait_secs` over `parker`."""
     var message = _waiting("kbf", version, wait_secs, group)
     return wait_converged_call(api, who_calls, Span(message), parker)
@@ -309,8 +309,11 @@ def test_converge_reports_the_service_named_or_the_legacy_one_and_refuses_an_unk
     """Proves: kbf and the empty service report 2.0 for CI and the operator; `nope` is NOT_FOUND unknown_service."""
     var rig = _rig()
     for name in ["kbf", ""]:
-        for who_calls in [Caller.ci(), _operator_caller()]:
-            var answer = _call(rig.api, "Converge", who_calls.copy(), encode_proto(ConvergeRequest(String(name), String())))
+        for which in range(2):
+            var who_calls = Caller.ci()
+            if which == 1:
+                who_calls = _operator_caller()
+            var answer = _call(rig.api, "Converge", who_calls^, encode_proto(ConvergeRequest(String(name), String())))
             _ok(answer, name)
             var convergence = decode_proto[ConvergeResponse](answer.body.copy()).convergence.value().copy()
             assert_equal(convergence.desired.value(), "2.0", name)
@@ -443,11 +446,19 @@ def test_a_failed_operator_action_is_refused_by_releases_with_the_value_its_caus
     _refused(_call(rig.api, "Halt", _operator_caller(), halt.copy()), 13, "store_failed")
     rig.fake.heal()
     assert_equal(len(_audited(rig.api)), 0)
-    rig.fake.refuse(audit_failure())
-    _refused(_call(rig.api, "Halt", _operator_caller(), halt.copy()), 14, "audit_unavailable")
-    rig.fake.heal()
-    assert_equal(len(_audited(rig.api)), 0)
-    _ok(_call(rig.api, "Halt", _operator_caller(), halt^))
+    # A halt stands in memory when its write fails (the Rust `OpsStore::held_first`, `ops_edit.rs`): asking again finds it halted.
+    _refused(_call(rig.api, "Halt", _operator_caller(), halt.copy()), GRPC_FAILED_PRECONDITION, "already_halted")
+    # A halt whose audit line alone cannot be kept stands and is answered (`ops_edit.rs` `audited_changes`: `Err(AuditUnavailable)
+    # => Ok(entries)`; `operator.rs` header: Releases.Halt is excepted from `audit_unavailable`).
+    var other = _rig()
+    other.fake.refuse(audit_failure())
+    _ok(_call(other.api, "Halt", _operator_caller(), halt^))
+    other.fake.heal()
+    _refused(
+        _call(other.api, "Halt", _operator_caller(), encode_proto(HaltRequest(String("kbf"), String("again")))),
+        GRPC_FAILED_PRECONDITION,
+        "already_halted",
+    )
 
 
 # Catches: a convergence refusal that reaches the caller as the status of another value.
@@ -572,7 +583,7 @@ def test_a_wait_ends_superseded_when_another_version_is_set() raises:
     """Proves: after kbf is set to 3.0 a wait for 2.0 is SUPERSEDED and its convergence says 3.0."""
     var rig = _rig()
     _at(rig.api, "s1", "storage", "1.0")
-    _set_native(rig.api, "kbf", '{"version":"3.0"}')
+    _set_native(rig.api, "kbf", '{"version":"3.0","min_up":{"storage":0,"frontend":0}}')
     var parker = ScriptedParker(List[Int]())
     var answer = _wait(rig.api, _operator_caller(), "2.0", 1800, parker)
     _ok(answer)
@@ -739,10 +750,10 @@ def test_a_ci_token_is_admitted_and_a_wait_outlives_its_exp() raises:
     var rig = _rig()
     _at(rig.api, "s1", "storage", "1.0")
     var message = _waiting("kbf", "2.0", 1800)
-    var live = operator_grpc(rig.api, String(WAIT_CONVERGED), _grpc(WAIT_CONVERGED, message, _ci("jti-wait-live")))
+    var live = operator_grpc(rig.api, String(WAIT_CONVERGED), _grpc(String(WAIT_CONVERGED), message, _ci("jti-wait-live")))
     _ends(live, DEADLINE, IN_PROGRESS_STATE)
     rig.ci_clock.set(NOW + 300 + 600)
-    var late = operator_grpc(rig.api, String(WAIT_CONVERGED), _grpc(WAIT_CONVERGED, message, _ci("jti-wait-late")))
+    var late = operator_grpc(rig.api, String(WAIT_CONVERGED), _grpc(String(WAIT_CONVERGED), message, _ci("jti-wait-late")))
     _refused(late, GRPC_UNAUTHENTICATED, "unauthorized")
 
 
@@ -776,7 +787,7 @@ def test_a_wait_whose_message_is_cut_short_is_refused_and_holds_nothing() raises
         cut.append(UInt8(b))
     var headers = List[Header]()
     headers.append(Header("content-type", "application/grpc"))
-    headers.append(Header("authorization", String("Bearer ", OPERATOR)))
+    headers.append(Header("authorization", String("Bearer ", String(OPERATOR))))
     var request = ApiRequest("POST", String(WAIT_CONVERGED), Surface(Surface.CONTROL), cut^, headers^, "", Peer(), True)
     _refused(operator_grpc(rig.api, String(WAIT_CONVERGED), request), GRPC_INVALID_ARGUMENT, "invalid_request")
     assert_equal(rig.api.coordinator.core.waits.held(), 0)
@@ -821,7 +832,8 @@ def test_converge_wait_and_get_release_name_their_group() raises:
             rig.api.coordinator, seams, rig.api.enrolled, caller(), put_of(body(String(group), packages, Optional[RolloutPolicy]()), Optional[UInt64]())
         )
     var wait = _waiting("web", "2.0", 1, "")
-    _ends(_call(rig.api, "WaitConverged", _operator_caller(), wait.copy()), NO_DESIRED, CONVERGED_STATE)
+    # No pair has a desired version: the aggregate of no part is in progress (Rust `aggregate`, group_converge.rs: `parts.is_empty()`).
+    _ends(_call(rig.api, "WaitConverged", _operator_caller(), wait.copy()), NO_DESIRED, IN_PROGRESS_STATE)
     _seed_group_desired(rig.api, "alpha", "web", "2.0")
     for group in ["alpha", ""]:
         var answer = _call(

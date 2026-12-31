@@ -80,7 +80,7 @@ def _call(mut rig: ApiRig, method: String, who: Caller, bytes: List[UInt8]) -> G
 def _ok(mut rig: ApiRig, method: String, bytes: List[UInt8]) raises -> List[UInt8]:
     var answer = _call(rig, method, caller(), bytes)
     assert_equal(answer.status, GrpcStatus.ok())
-    return answer.body^
+    return answer.body.copy()
 
 
 def _refused(mut rig: ApiRig, method: String, bytes: List[UInt8], code: UInt8, token: String) raises:
@@ -90,7 +90,7 @@ def _refused(mut rig: ApiRig, method: String, bytes: List[UInt8], code: UInt8, t
     assert_equal(len(answer.body), 0)
 
 
-def _put(group: String, packages: List[String], generation: Optional[UInt64] = Optional[UInt64]()) -> List[UInt8]:
+def _put(group: String, packages: List[String], generation: Optional[UInt64] = Optional[UInt64]()) raises -> List[UInt8]:
     return encode_proto(put_of(body(group, packages), generation))
 
 

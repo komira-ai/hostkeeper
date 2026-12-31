@@ -50,7 +50,7 @@ from async_rt.runtime.io_lane import IoTicket, IoWork, submit_blocking
 from async_rt.runtime.runtime import PerCoreAsyncRuntime
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
 from crypto import hex_lower, sha256
-from crypto.cert import CertificateTemplate, KeyUsage, P256PrivateKey, certificate_sign
+from crypto.cert import CertificateTemplate, KeyUsage, P256PrivateKey, certificate_self_sign, certificate_sign
 from encoding import pem_encode
 from http_client.client_tls import ClientIdentity
 from http_core.tls import ServerTls, client_cert_chain, tls_init
@@ -60,7 +60,7 @@ from hostkeeper_enrollment import SERVER_COMMON_NAME
 
 from hostkeeper_testkit.loopback import Stop, accept_one, bind_loopback, handshake, lane, read_request, send_all, SPIN_CAP
 from hostkeeper_testkit.tls_client import TlsClient
-from hostkeeper_testkit.tls_pki import ServerIdentity, TestPki
+from hostkeeper_testkit.tls_pki import PairFiles, ServerIdentity, TestPki
 
 from hostkeeper_coordinator_api.tls_digest import pair_digest
 from hostkeeper_coordinator_api.tls_source import Outcome, PemPair, TlsError, TlsSource
@@ -119,6 +119,37 @@ struct _Site(Movable):
 
     def source(self, watch: Bool = True) raises TlsError -> TlsSource:
         return TlsSource.files("test", self.cert, self.key, self.client_ca.copy(), watch)
+
+
+@fieldwise_init
+struct _OtherCa(Movable):
+    """A CA of another name than `hostkeeper CA` (every `TestPki` CA has that one subject, and a trust store of two certificates of one subject cannot
+    tell their leaves apart), and a client pair it signed, written to files."""
+
+    var ca_pem: String
+    var cert_path: String
+    var key_path: String
+
+
+def _other_ca(dir: String, stem: String, pki: TestPki) raises -> _OtherCa:
+    var now = Int64(pki.clock.now_unix())
+    var ca_key = P256PrivateKey.generate()
+    var ca_template = CertificateTemplate(UInt64(1), now - 60, now + 86400, String("second test CA"))
+    ca_template.is_ca = True
+    ca_template.path_len = Optional[Int](0)
+    ca_template.key_usage = KeyUsage(False, True, True)
+    var ca_der = certificate_self_sign(ca_template, ca_key)
+    var key = P256PrivateKey.generate()
+    var spki = key.public_key_der()
+    var template = CertificateTemplate(UInt64(2), now - 60, now + 86400, String("node-2"))
+    template.key_usage = KeyUsage(True, False, False)
+    template.client_auth = True
+    var der = certificate_sign(template, Span(spki), ca_key, Span(ca_der))
+    var cert_path = dir + "/" + stem + "-cert.pem"
+    var key_path = dir + "/" + stem + "-key.pem"
+    _put(cert_path, pem_encode("CERTIFICATE", Span(der)))
+    _put(key_path, key.pkcs8_pem())
+    return _OtherCa(pem_encode("CERTIFICATE", Span(ca_der)), cert_path, key_path)
 
 
 def _expired_leaf(pki: TestPki) raises -> ServerIdentity:
@@ -245,7 +276,7 @@ struct Server(Movable):
     def chains(self) -> List[Int]:
         return self.job.value().chains.copy()
 
-    def finish(mut self):
+    def finish(mut self) raises:
         self.rt.shutdown()
 
 
@@ -559,10 +590,10 @@ def test_a_reloaded_client_ca_changes_who_may_connect() raises:
     """Proves: the trust roots are reloaded the same way: after the client CA file changes, a certificate of the old CA is refused on a new connection and one of the new CA is accepted; a bundle of both trusts both; a client with no certificate is let in by the handshake (the listener refuses it, see test_listen_loopback) and the server sees the client's chain."""
     var server_pki = TestPki()
     var ca_one = TestPki()
-    var ca_two = TestPki()
     var dir = _scratch("mtls")
     var one = ca_one.write_pair(ca_one.host_pair("node-1"), dir, "one")
-    var two = ca_two.write_pair(ca_two.host_pair("node-2"), dir, "two")
+    var ca_two = _other_ca(dir, "two", ca_one)
+    var two = PairFiles(ca_two.cert_path.copy(), ca_two.key_path.copy())
     var leaf = server_pki.server_identity(_localhost())
     var site = _Site(dir, leaf, Optional[String](ca_one.ca_pem()))
     var source = site.source()
@@ -576,7 +607,7 @@ def test_a_reloaded_client_ca_changes_who_may_connect() raises:
     assert_true(_one_phase(server, server_pki.ca_pem()))
     assert_equal(server.chains()[0], 0)
 
-    _put(site.client_ca.value(), ca_two.ca_pem())
+    _put(site.client_ca.value(), ca_two.ca_pem)
     assert_equal(_look(source), Outcome.APPLIED)
     var applied_two = source.take_pending()
     server.swap(applied_two.value())
@@ -584,7 +615,7 @@ def test_a_reloaded_client_ca_changes_who_may_connect() raises:
     assert_true(_one_phase(server, server_pki.ca_pem(), as_two))
 
     # A bundle of both CAs trusts both.
-    _put(site.client_ca.value(), ca_one.ca_pem() + ca_two.ca_pem())
+    _put(site.client_ca.value(), ca_one.ca_pem() + ca_two.ca_pem)
     assert_equal(_look(source), Outcome.APPLIED)
     var applied_both = source.take_pending()
     server.swap(applied_both.value())
@@ -629,8 +660,9 @@ def test_a_fixed_source_serves_its_text_and_never_changes() raises:
     assert_equal(_pending_cert(source), String())
 
     var named = String()
+    var roots = Optional[String](pki.ca_pem())
     try:
-        _ = TlsSource.fixed("test", String(), leaf.key_pem, Optional[String](pki.ca_pem()))
+        _ = TlsSource.fixed("test", String(), leaf.key_pem, roots.copy())
     except e:
         assert_equal(e.kind, TlsError.PEM)
         named = e.text

@@ -233,7 +233,7 @@ struct Running(Movable):
     def url(self, path: String = "/v1/status") -> String:
         return "https://localhost:" + String(self.port) + path
 
-    def finish(mut self):
+    def finish(mut self) raises:
         self.rt.shutdown()
 
 
@@ -305,7 +305,7 @@ def _v2(version_command: UInt8, family: UInt8, addresses: List[UInt8]) -> List[U
     out.append(family)
     out.append(UInt8((len(addresses) >> 8) & 0xFF))
     out.append(UInt8(len(addresses) & 0xFF))
-    out.extend(addresses)
+    out.extend(addresses.copy())
     return out^
 
 
@@ -379,7 +379,8 @@ def test_a_request_carries_the_address_of_its_connection_when_it_has_one() raise
     var pki = TestPki()
     var running = Running(pki.server_identity(_localhost()), Optional[String](), _config(False))
     running.begin()
-    var answer = TlsClient(pki.ca_pem()).get(running.url())
+    var client = TlsClient(pki.ca_pem())
+    var answer = client.get(running.url())
     running.end()
     running.finish()
     assert_equal(answer.status, 200)

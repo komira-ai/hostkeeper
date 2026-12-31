@@ -133,7 +133,7 @@ def _outcome(
 
 
 def _is_ci_method(path: String) -> Bool:
-    return path == SET_DESIRED or path == CONVERGE or path == WAIT_CONVERGED or path == GET_RELEASE
+    return path == String(SET_DESIRED) or path == String(CONVERGE) or path == String(WAIT_CONVERGED) or path == String(GET_RELEASE)
 
 
 def _sign_in(mut rig: ApiRig, user: String, must_change: Bool = False) raises -> OpenedSession:
@@ -151,7 +151,7 @@ def _page(path: String, id: String, csrf: String) -> ApiRequest:
     var headers = List[Header]()
     headers.append(Header("cookie", String(COOKIE_NAME, "=", id)))
     headers.append(Header(String(CSRF_HEADER), csrf))
-    headers.append(Header("origin", String("https://", AUTHORITY)))
+    headers.append(Header("origin", String("https://", String(AUTHORITY))))
     headers.append(Header("host", String(AUTHORITY)))
     headers.append(Header("sec-fetch-site", "same-origin"))
     headers.append(Header("content-type", "application/json"))
@@ -188,14 +188,14 @@ def test_operator_methods_refuse_a_host_certificate_and_no_token() raises:
     assert_true(len(paths) > 0)
     for p in range(len(paths)):
         var path = paths[p]
-        for case in range(3):
+        for idx in range(3):
             var bearer = Optional[String]()
-            if case == 2:
+            if idx == 2:
                 bearer = Optional[String](String("not-a-token"))
             var request = _request(path, bearer)
-            if case != 1:
+            if idx != 1:
                 request.peer = Peer(Optional[List[UInt8]](der.copy()), Optional[String]())
-            assert_equal(_outcome(rig.api, path, request), String(UNAUTHORIZED), String(path, " case ", case))
+            assert_equal(_outcome(rig.api, path, request), String(UNAUTHORIZED), String(path, " case ", idx))
 
 
 # Proves: a token of exactly `MAX_BEARER_BYTES` is admitted and one a byte longer is `unauthorized`, though it is the operator's.
@@ -206,10 +206,10 @@ def test_an_oversize_bearer_counts_as_absent() raises:
     var longest = String("t") * MAX_BEARER_BYTES
     var rig = _rig()
     rig.api.tokens = OperatorTokens.single(longest)
-    assert_equal(_outcome(rig.api, STATUS, _request(STATUS, Optional[String](longest))), String(ADMITTED))
+    assert_equal(_outcome(rig.api, String(STATUS), _request(String(STATUS), Optional[String](longest))), String(ADMITTED))
     var oversize = String("t") * (MAX_BEARER_BYTES + 1)
     rig.api.tokens = OperatorTokens.single(oversize)
-    assert_equal(_outcome(rig.api, STATUS, _request(STATUS, Optional[String](oversize))), String(UNAUTHORIZED))
+    assert_equal(_outcome(rig.api, String(STATUS), _request(String(STATUS), Optional[String](oversize))), String(UNAUTHORIZED))
 
 
 # Proves: only `Authorization: Bearer <token>` is a bearer: another scheme, a lower-case scheme, a token with no scheme, a scheme with no
@@ -227,10 +227,10 @@ def test_an_authorization_header_that_is_not_a_bearer_is_no_token() raises:
     wrong.append(String("Bearer "))
     wrong.append(String("Bearer  ", token))
     for i in range(len(wrong)):
-        var request = _request(STATUS)
+        var request = _request(String(STATUS))
         request.headers.append(Header("authorization", wrong[i]))
-        assert_equal(_outcome(rig.api, STATUS, request), String(UNAUTHORIZED), wrong[i])
-    assert_equal(_outcome(rig.api, STATUS, _request(STATUS, _operator())), String(ADMITTED))
+        assert_equal(_outcome(rig.api, String(STATUS), request), String(UNAUTHORIZED), wrong[i])
+    assert_equal(_outcome(rig.api, String(STATUS), _request(String(STATUS), _operator())), String(ADMITTED))
 
 
 # Proves: an admitted call is who the credential names: the operator's token is the operator named `operator`, CI's token on a CI method is
@@ -240,7 +240,7 @@ def test_an_authorization_header_that_is_not_a_bearer_is_no_token() raises:
 def test_an_admitted_call_names_its_caller_and_never_prints_the_bearer() raises:
     """Proves: the admitted caller of each credential, and that the operator's token appears in none of its text."""
     var rig = _rig()
-    var operator = admit_via(rig.api, STATUS, _request(STATUS, _operator()), False)
+    var operator = admit_via(rig.api, String(STATUS), _request(String(STATUS), _operator()), False)
     assert_equal(operator.caller.kind, Caller.OPERATOR)
     assert_equal(operator.caller.operator().name(), "operator")
     assert_false(Bool(operator.session))
@@ -248,7 +248,7 @@ def test_an_admitted_call_names_its_caller_and_never_prints_the_bearer() raises:
     var text = String(operator.caller.operator())
     assert_equal(text, "operator")
     assert_equal(text.find(String(OPERATOR)), -1)
-    var ci = admit_via(rig.api, CONVERGE, _request(CONVERGE, _ci("jti-admitted")), False)
+    var ci = admit_via(rig.api, String(CONVERGE), _request(String(CONVERGE), _ci("jti-admitted")), False)
     assert_equal(ci.caller.kind, Caller.CI)
     var raised = False
     try:
@@ -265,7 +265,7 @@ def test_an_admitted_call_names_its_caller_and_never_prints_the_bearer() raises:
 def test_a_call_is_from_the_operator_the_router_admitted_and_from_no_one_otherwise() raises:
     """Proves: an `Admitted` of the operator names it, one of CI is forbidden an operator, one of no one is unauthorized one."""
     var rig = _rig()
-    var admitted = admit_via(rig.api, STATUS, _request(STATUS, _operator()), False)
+    var admitted = admit_via(rig.api, String(STATUS), _request(String(STATUS), _operator()), False)
     assert_equal(admitted.caller.operator().name(), "operator")
     var nobody = Admitted(Caller.anonymous(), Optional[SessionView](), False)
     var unauthorized = False
@@ -319,14 +319,14 @@ def test_a_cookie_beside_a_bearer_changes_neither_the_refusal_nor_the_answer() r
     var alice = _sign_in(rig, "alice")
     for via_gateway in range(2):
         var gateway = via_gateway == 1
-        var wrong = _with(_page(LIST, alice.id, alice.csrf), "authorization", "Bearer not-a-token")
-        assert_equal(_outcome(rig.api, LIST, wrong, gateway), String(UNAUTHORIZED))
-        var right = _with(_page(LIST, alice.id, alice.csrf), "authorization", String("Bearer ", OPERATOR))
-        var admitted = admit_via(rig.api, LIST, right, gateway)
+        var wrong = _with(_page(String(LIST), alice.id, alice.csrf), "authorization", "Bearer not-a-token")
+        assert_equal(_outcome(rig.api, String(LIST), wrong, gateway), String(UNAUTHORIZED))
+        var right = _with(_page(String(LIST), alice.id, alice.csrf), "authorization", String("Bearer ", String(OPERATOR)))
+        var admitted = admit_via(rig.api, String(LIST), right, gateway)
         assert_equal(admitted.caller.operator().name(), "operator")
         assert_false(Bool(admitted.session))
-        var ci = _with(_page(INCLUDE, alice.id, alice.csrf), "authorization", String("Bearer ", _ci(String("jti-beside-", via_gateway)).value()))
-        assert_equal(_outcome(rig.api, INCLUDE, ci, gateway), String(FORBIDDEN))
+        var ci = _with(_page(String(INCLUDE), alice.id, alice.csrf), "authorization", String("Bearer ", _ci(String("jti-beside-", via_gateway)).value()))
+        assert_equal(_outcome(rig.api, String(INCLUDE), ci, gateway), String(FORBIDDEN))
 
 
 # Proves: a method of the session-only list refuses a bearer PERMISSION_DENIED `session_required` (the operator's token and CI's alike) and
@@ -339,16 +339,16 @@ def test_a_session_only_method_refuses_a_bearer_and_serves_a_session() raises:
     var alice = _sign_in(rig, "alice")
     var only = List[String]()
     only.append(String(LIST))
-    assert_equal(_outcome(rig.api, LIST, _request(LIST, _operator()), True, only), String(SESSION_REQUIRED))
-    var served = admit_via(rig.api, LIST, _page(LIST, alice.id, alice.csrf), True, only)
+    assert_equal(_outcome(rig.api, String(LIST), _request(String(LIST), _operator()), True, only), String(SESSION_REQUIRED))
+    var served = admit_via(rig.api, String(LIST), _page(String(LIST), alice.id, alice.csrf), True, only)
     assert_equal(served.caller.operator().name(), "alice")
-    assert_equal(_outcome(rig.api, INCLUDE, _request(INCLUDE, _operator()), True, only), String(ADMITTED))
+    assert_equal(_outcome(rig.api, String(INCLUDE), _request(String(INCLUDE), _operator()), True, only), String(ADMITTED))
     var converge_only = List[String]()
     converge_only.append(String(CONVERGE))
     assert_equal(
-        _outcome(rig.api, CONVERGE, _request(CONVERGE, _ci("jti-session-only")), True, converge_only), String(SESSION_REQUIRED)
+        _outcome(rig.api, String(CONVERGE), _request(String(CONVERGE), _ci("jti-session-only")), True, converge_only), String(SESSION_REQUIRED)
     )
-    assert_equal(_outcome(rig.api, LIST, _request(LIST, _operator()), True), String(ADMITTED))
+    assert_equal(_outcome(rig.api, String(LIST), _request(String(LIST), _operator()), True), String(ADMITTED))
 
 
 # Proves: on the gateway a call with the cookie of a live session and its CSRF header is made as the signed-in user on every kind of
@@ -379,19 +379,19 @@ def test_a_forged_session_call_is_refused_at_the_router() raises:
     """Proves: each of the six forgeries is `csrf`, and the unforged call is admitted after them."""
     var rig = _rig()
     var alice = _sign_in(rig, "alice")
-    var no_csrf = _without(_page(INCLUDE, alice.id, alice.csrf), String(CSRF_HEADER))
-    var wrong_csrf = _with(_page(INCLUDE, alice.id, alice.csrf), String(CSRF_HEADER), "wrong")
-    var evil = _with(_page(INCLUDE, alice.id, alice.csrf), "origin", "https://evil.test")
-    var null = _with(_page(INCLUDE, alice.id, alice.csrf), "origin", "null")
-    var cross = _with(_page(INCLUDE, alice.id, alice.csrf), "sec-fetch-site", "cross-site")
-    var plain = _with(_page(INCLUDE, alice.id, alice.csrf), "content-type", "text/plain")
-    assert_equal(_outcome(rig.api, INCLUDE, no_csrf, True), String(CSRF))
-    assert_equal(_outcome(rig.api, INCLUDE, wrong_csrf, True), String(CSRF))
-    assert_equal(_outcome(rig.api, INCLUDE, evil, True), String(CSRF))
-    assert_equal(_outcome(rig.api, INCLUDE, null, True), String(CSRF))
-    assert_equal(_outcome(rig.api, INCLUDE, cross, True), String(CSRF))
-    assert_equal(_outcome(rig.api, INCLUDE, plain, True), String(CSRF))
-    assert_equal(_outcome(rig.api, INCLUDE, _page(INCLUDE, alice.id, alice.csrf), True), String(ADMITTED))
+    var no_csrf = _without(_page(String(INCLUDE), alice.id, alice.csrf), String(CSRF_HEADER))
+    var wrong_csrf = _with(_page(String(INCLUDE), alice.id, alice.csrf), String(CSRF_HEADER), "wrong")
+    var evil = _with(_page(String(INCLUDE), alice.id, alice.csrf), "origin", "https://evil.test")
+    var null = _with(_page(String(INCLUDE), alice.id, alice.csrf), "origin", "null")
+    var cross = _with(_page(String(INCLUDE), alice.id, alice.csrf), "sec-fetch-site", "cross-site")
+    var plain = _with(_page(String(INCLUDE), alice.id, alice.csrf), "content-type", "text/plain")
+    assert_equal(_outcome(rig.api, String(INCLUDE), no_csrf, True), String(CSRF))
+    assert_equal(_outcome(rig.api, String(INCLUDE), wrong_csrf, True), String(CSRF))
+    assert_equal(_outcome(rig.api, String(INCLUDE), evil, True), String(CSRF))
+    assert_equal(_outcome(rig.api, String(INCLUDE), null, True), String(CSRF))
+    assert_equal(_outcome(rig.api, String(INCLUDE), cross, True), String(CSRF))
+    assert_equal(_outcome(rig.api, String(INCLUDE), plain, True), String(CSRF))
+    assert_equal(_outcome(rig.api, String(INCLUDE), _page(String(INCLUDE), alice.id, alice.csrf), True), String(ADMITTED))
 
 
 # Proves: a session that must choose a new password calls no operator method (PERMISSION_DENIED `password_change_required`) and can once
@@ -401,9 +401,9 @@ def test_a_session_that_must_change_its_password_calls_nothing_at_the_router() r
     """Proves: a must-change session is refused, and admitted after `clear_must_change`."""
     var rig = _rig()
     var newbie = _sign_in(rig, "newbie", True)
-    assert_equal(_outcome(rig.api, LIST, _page(LIST, newbie.id, newbie.csrf), True), String(MUST_CHANGE))
+    assert_equal(_outcome(rig.api, String(LIST), _page(String(LIST), newbie.id, newbie.csrf), True), String(MUST_CHANGE))
     assert_true(Bool(rig.api.sessions.clear_must_change(newbie.id, rig.api.unix_now())))
-    assert_equal(_outcome(rig.api, LIST, _page(LIST, newbie.id, newbie.csrf), True), String(ADMITTED))
+    assert_equal(_outcome(rig.api, String(LIST), _page(String(LIST), newbie.id, newbie.csrf), True), String(ADMITTED))
 
 
 # Proves: a cookie that names no live session is no credential: an id nobody was given, a session idle for its whole idle time (1800 s on
@@ -416,10 +416,10 @@ def test_a_cookie_that_names_no_live_session_is_no_credential_at_the_router() ra
     var gone = _sign_in(rig, "bob")
     assert_true(rig.api.sessions.close(gone.id))
     var y = String("y") * 43
-    assert_equal(_outcome(rig.api, LIST, _page(LIST, y, y), True), String(UNAUTHORIZED))
+    assert_equal(_outcome(rig.api, String(LIST), _page(String(LIST), y, y), True), String(UNAUTHORIZED))
     rig.at(1000 + 1800)
-    assert_equal(_outcome(rig.api, LIST, _page(LIST, idle.id, idle.csrf), True), String(UNAUTHORIZED))
-    assert_equal(_outcome(rig.api, LIST, _page(LIST, gone.id, gone.csrf), True), String(UNAUTHORIZED))
+    assert_equal(_outcome(rig.api, String(LIST), _page(String(LIST), idle.id, idle.csrf), True), String(UNAUTHORIZED))
+    assert_equal(_outcome(rig.api, String(LIST), _page(String(LIST), gone.id, gone.csrf), True), String(UNAUTHORIZED))
 
 
 # Proves: a cookie with no session open (every session table starts empty) is no credential, on the gateway and over gRPC; the
@@ -430,8 +430,8 @@ def test_a_cookie_with_no_session_open_is_no_credential() raises:
     var rig = _rig()
     assert_equal(len(rig.api.sessions.rows), 0)
     var z = String("z") * 43
-    assert_equal(_outcome(rig.api, LIST, _page(LIST, z, z), True), String(UNAUTHORIZED))
-    assert_equal(_outcome(rig.api, LIST, _page(LIST, z, z), False), String(UNAUTHORIZED))
+    assert_equal(_outcome(rig.api, String(LIST), _page(String(LIST), z, z), True), String(UNAUTHORIZED))
+    assert_equal(_outcome(rig.api, String(LIST), _page(String(LIST), z, z), False), String(UNAUTHORIZED))
 
 
 # Proves: a CI token on each of the four CI methods is admitted as the CI caller, an operator token is admitted there as the operator
@@ -451,11 +451,11 @@ def test_ci_methods_admit_ci_and_the_operator_and_no_other_method_admits_ci() ra
         assert_equal(as_ci.caller.kind, Caller.CI, path)
         var as_operator = admit_via(rig.api, path, _request(path, _operator()), False)
         assert_equal(as_operator.caller.kind, Caller.OPERATOR, path)
-    assert_equal(_outcome(rig.api, LIST, _request(LIST, _ci(String("jti-list"))), False), String(FORBIDDEN))
+    assert_equal(_outcome(rig.api, String(LIST), _request(String(LIST), _ci(String("jti-list"))), False), String(FORBIDDEN))
     var force = String("/hostkeeper.operator.v1.Releases/Force")
     assert_equal(_outcome(rig.api, force, _request(force, _ci(String("jti-force"))), False), String(FORBIDDEN))
-    assert_equal(_outcome(rig.api, LIST, _request(LIST, _operator()), False), String(ADMITTED))
-    assert_false(_is_ci_method(LIST))
+    assert_equal(_outcome(rig.api, String(LIST), _request(String(LIST), _operator()), False), String(ADMITTED))
+    assert_false(_is_ci_method(String(LIST)))
 
 
 def main() raises:

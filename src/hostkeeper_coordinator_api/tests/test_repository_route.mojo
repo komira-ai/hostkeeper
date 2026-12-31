@@ -27,6 +27,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from hostkeeper_coordinator_fleet.testing_releases import repository
 from hostkeeper_coordinator_groups.repository_origin import NoOrigin
 from hostkeeper_coordinator_groups.seams import ReadError
 from hostkeeper_coordinator_groups.testing import UNIX, caller
@@ -37,7 +38,7 @@ from hostkeeper_coordinator_groups.operator_repositories import repositories_put
 from hostkeeper_coordinator_api.repository_route import repository_answer
 from hostkeeper_coordinator_api.route import route
 from hostkeeper_coordinator_api.testing import ApiRig, RigSetup
-from hostkeeper_coordinator_api.testing_replay import updater_der
+from hostkeeper_coordinator_api.testing_replay import nameless_der, updater_der_in
 from hostkeeper_coordinator_api.types import ApiRequest, ApiResponse, Header, Peer, Surface
 
 comptime URI: StaticString = "https://origin.test/apt"
@@ -94,7 +95,7 @@ struct Set(Movable):
 
     def get(mut self, name: String, role: String, path: String, method: String = "GET") raises -> ApiResponse:
         """The answer to `method path` on the heartbeat surface from the host `name` of `role`."""
-        var peer = Peer(Optional[List[UInt8]](updater_der(role, name)), Optional[String]())
+        var peer = Peer(Optional[List[UInt8]](updater_der_in(role, name, self.rig.api.coordinator.core.prefixes)), Optional[String]())
         var request = self.rig.request(method, path, Surface(Surface.HEARTBEAT), "", Optional[String](), "", peer^)
         return repository_answer(self.rig.api, self.origin, request^)
 
@@ -108,7 +109,7 @@ def test_a_host_is_served_its_groups_files_with_the_credential() raises:
     var release = set.get("d1", "daemon", IN_RELEASE)
     assert_equal(release.status, 200)
     assert_equal(release.text(), String(RELEASE))
-    assert_equal(release.header("content-length").value(), String(len(RELEASE)))
+    assert_equal(release.header("content-length").value(), String(RELEASE.byte_length()))
     assert_equal(release.header("content-type").value(), "application/octet-stream")
     var pool = set.get("d1", "daemon", POOL)
     assert_equal(pool.status, 200)
@@ -140,7 +141,7 @@ def test_a_rotated_credential_is_sent_without_a_restart() raises:
 def test_what_a_host_may_not_read_is_a_404() raises:
     """Proves: five refused paths and the control surface, all `{"error":"not_found"}`, no dial."""
     var set = Set()
-    set.put(private("pub", "https://origin.test/pub", names_of("daemon"), 2, ""))
+    set.put(repository("pub", "https://origin.test/pub", names_of("daemon"), 2))
     var paths = List[String]()
     paths.append("/repositories/priv/dists/storage/InRelease")
     paths.append("/repositories/priv/pool/storage/main/w/web.deb")
@@ -151,7 +152,7 @@ def test_what_a_host_may_not_read_is_a_404() raises:
         assert_equal(answer.status, 404, path)
         assert_equal(answer.text(), NOT_FOUND, path)
     assert_equal(len(set.origin.heard), 0)
-    var peer = Peer(Optional[List[UInt8]](updater_der("daemon", "d1")), Optional[String]())
+    var peer = Peer(Optional[List[UInt8]](updater_der_in("daemon", "d1", set.rig.api.coordinator.core.prefixes)), Optional[String]())
     var control = route(set.rig.api, set.rig.request("GET", IN_RELEASE, Surface(Surface.CONTROL), "", Optional[String](), "", peer^))
     assert_equal(control.status, 404)
     assert_equal(control.text(), NOT_FOUND)
@@ -193,7 +194,12 @@ def test_only_an_admitted_host_may_get() raises:
     var nobody = repository_answer(set.rig.api, set.origin, set.rig.request("GET", IN_RELEASE, Surface(Surface.HEARTBEAT)))
     assert_equal(nobody.status, 403)
     assert_equal(nobody.text(), '{"error":"forbidden"}')
-    var stranger = set.get("ghost", "daemon", IN_RELEASE)
+    var stranger_peer = Peer(Optional[List[UInt8]](nameless_der("d1")), Optional[String]())
+    var stranger = repository_answer(
+        set.rig.api,
+        set.origin,
+        set.rig.request("GET", IN_RELEASE, Surface(Surface.HEARTBEAT), "", Optional[String](), "", stranger_peer^),
+    )
     assert_equal(stranger.status, 403)
     assert_equal(stranger.text(), '{"error":"forbidden"}')
     assert_equal(len(set.origin.heard), 0)
@@ -206,7 +212,7 @@ def test_a_denied_host_is_refused_denied() raises:
     var set = Set()
     set.origin.serve_text("/apt/dists/storage/InRelease", String(RELEASE))
     assert_equal(set.get("d1", "daemon", IN_RELEASE).status, 200)
-    set.rig.hosts.hosts.deny("d1")
+    assert_true(set.rig.hosts.hosts.deny_host("d1"))
     var refused = set.get("d1", "daemon", IN_RELEASE)
     assert_equal(refused.status, 403)
     assert_equal(refused.text(), '{"error":"denied"}')
@@ -252,7 +258,7 @@ def test_an_unusable_credential_or_no_origin_client_is_a_502() raises:
     assert_equal(answer.text(), ORIGIN_FAILED)
     assert_equal(len(set.origin.heard), 0)
     var other = Set()
-    var peer = Peer(Optional[List[UInt8]](updater_der("daemon", "d1")), Optional[String]())
+    var peer = Peer(Optional[List[UInt8]](updater_der_in("daemon", "d1", other.rig.api.coordinator.core.prefixes)), Optional[String]())
     var routed = route(other.rig.api, other.rig.request("GET", IN_RELEASE, Surface(Surface.HEARTBEAT), "", Optional[String](), "", peer^))
     assert_equal(routed.status, 502)
     assert_equal(routed.text(), ORIGIN_FAILED)
@@ -267,10 +273,9 @@ def test_a_host_that_changes_group_is_served_the_new_groups_paths_only() raises:
     var storage = "/repositories/priv/dists/storage/InRelease"
     assert_equal(set.get("d1", "daemon", IN_RELEASE).status, 200)
     assert_equal(set.get("d1", "daemon", storage).status, 404)
-    set.rig.hosts.hosts.deny("d1")
-    set.rig.hosts.hosts.enroll("d1", "daemon", "storage")
-    assert_equal(set.get("d1", "daemon", IN_RELEASE).status, 404)
-    assert_equal(set.get("d1", "daemon", storage).status, 200)
+    # As the Rust test: the certificate of the host now names the role `storage` (no host group is held, so the role decides the group).
+    assert_equal(set.get("d1", "storage", IN_RELEASE).status, 404)
+    assert_equal(set.get("d1", "storage", storage).status, 200)
 
 
 def main() raises:

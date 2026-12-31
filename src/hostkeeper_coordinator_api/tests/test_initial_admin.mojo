@@ -237,7 +237,7 @@ def test_a_fresh_file_makes_the_user_who_must_change_the_password_and_audits_the
     assert_equal(admin.created_at, NOW)
     assert_false(Bool(admin.last_login_at))
     assert_true(_verifies(look, String(PASSWORD), admin))
-    assert_true(_entries(look, List[String]("user_bootstrap admin")))
+    assert_true(_entries(look, ["user_bootstrap admin"]))
     assert_true(exists(look.path()), "the file stays until the password is changed or expires")
     look.finish()
 
@@ -253,7 +253,7 @@ def test_the_same_file_looked_at_again_changes_nothing() raises:
     assert_equal(_look(look).kind(), Outcome.ALREADY_ADOPTED)
     assert_true(look.rig.api.accounts.snapshot() == before)
     assert_equal(look.rig.fake.commits(), commits)
-    assert_true(_entries(look, List[String]("user_bootstrap admin")))
+    assert_true(_entries(look, ["user_bootstrap admin"]))
     look.finish()
 
 
@@ -265,7 +265,8 @@ def test_a_new_id_for_an_existing_user_gives_it_the_new_password_and_enables_it(
     look.put(_text("id-1", "admin", "first password 1234", NOW + 100), 0o400)
     _ = _look(look)
     var chosen = look.rig.api.passwords.hash("chosen by the admin").as_str()
-    look.rig.api.accounts.change(_Chose(chosen))
+    var chose = _Chose(chosen)
+    look.rig.api.accounts.change(chose)
     look.put(_text("id-2", "admin", String(PASSWORD), NOW + 500), 0o400)
     assert_equal(_look(look).kind(), Outcome.ADOPTED)
     var held = look.rig.api.accounts.snapshot()
@@ -278,7 +279,7 @@ def test_a_new_id_for_an_existing_user_gives_it_the_new_password_and_enables_it(
     assert_false(_verifies(look, "chosen by the admin", admin))
     assert_true(_verifies(look, String(PASSWORD), admin))
     assert_true(Bool(held.user("bob")), "another user is as it was")
-    assert_true(_entries(look, List[String]("user_bootstrap admin", "user_bootstrap admin")))
+    assert_true(_entries(look, ["user_bootstrap admin", "user_bootstrap admin"]))
     look.finish()
 
 
@@ -295,7 +296,7 @@ def test_an_expired_file_is_deleted_voids_the_initial_password_and_audits_the_ex
     var admin = look.rig.api.accounts.snapshot().user("admin").value().copy()
     assert_true(admin.initial_void)
     assert_equal(admin.initial_expires_at.value(), NOW + 3000)
-    assert_true(_entries(look, List[String]("user_bootstrap admin", "initial_password_expired admin")))
+    assert_true(_entries(look, ["user_bootstrap admin", "initial_password_expired admin"]))
     assert_equal(_look(look).kind(), Outcome.ABSENT)
     look.finish()
 
@@ -325,7 +326,7 @@ def test_an_expired_file_nobody_adopted_is_deleted_makes_no_user_and_is_audited(
     assert_equal(_look(look).kind(), Outcome.EXPIRED)
     assert_false(exists(look.path()))
     assert_false(Bool(look.rig.api.accounts.snapshot().user("admin")))
-    assert_true(_entries(look, List[String]("initial_password_expired admin")))
+    assert_true(_entries(look, ["initial_password_expired admin"]))
     look.finish()
 
 
@@ -335,13 +336,14 @@ def test_an_expired_file_of_a_password_already_changed_is_deleted_and_touches_no
     var look = _Look("ia_changed")
     look.put_for("id-1", "admin", 100)
     _ = _look(look)
-    look.rig.api.accounts.change(_ChangedEdit())
+    var changed = _ChangedEdit()
+    look.rig.api.accounts.change(changed)
     var before = look.rig.api.accounts.snapshot()
     look.at(NOW + 5000)
     assert_equal(_look(look).kind(), Outcome.EXPIRED)
     assert_false(exists(look.path()))
     assert_true(look.rig.api.accounts.snapshot() == before)
-    assert_true(_entries(look, List[String]("user_bootstrap admin")))
+    assert_true(_entries(look, ["user_bootstrap admin"]))
     look.finish()
 
 
@@ -456,7 +458,7 @@ def test_a_file_that_does_not_read_is_refused_with_text_that_holds_no_password()
         assert_equal(why.find("123456789012"), -1)
         assert_true(look.rig.api.accounts.snapshot().is_empty())
         remove(look.path())
-    var not_utf8 = List[UInt8](0xFF, 0xFE, 0x00)
+    var not_utf8: List[UInt8] = [0xFF, 0xFE, 0x00]
     look.put_bytes(not_utf8)
     assert_equal(_error_text(look), "--initial-admin-file: it is not UTF-8")
     remove(look.path())
@@ -474,7 +476,7 @@ def test_no_file_is_nothing_and_a_file_of_the_wrong_mode_is_the_secret_file_erro
     var result = _look(look)
     var why = result.error.value().copy()
     assert_equal(why.kind, InitialAdminError.READ)
-    assert_equal(why.secret.kind, SecretErrorKind.RULE)
+    assert_true(why.secret.kind == SecretErrorKind.RULE)
     assert_equal(why.secret.flag, String(FLAG))
     assert_equal(String(why).find(String(PASSWORD)), -1)
     assert_true(look.rig.api.accounts.snapshot().is_empty())
@@ -521,7 +523,7 @@ def test_a_bootstrap_whose_audit_failed_once_is_audited_by_the_next_look() raise
     look.rig.fake.heal()
     assert_equal(_look(look).kind(), Outcome.ADOPTED)
     assert_equal(_look(look).kind(), Outcome.ALREADY_ADOPTED)
-    assert_true(_entries(look, List[String]("user_bootstrap admin")))
+    assert_true(_entries(look, ["user_bootstrap admin"]))
     look.finish()
 
 
@@ -570,7 +572,7 @@ def test_an_expiry_that_cannot_be_audited_leaves_the_file_for_the_next_look() ra
     look.rig.fake.heal()
     assert_equal(_look(look).kind(), Outcome.EXPIRED)
     assert_false(exists(look.path()))
-    assert_true(_entries(look, List[String]("initial_password_expired admin")))
+    assert_true(_entries(look, ["initial_password_expired admin"]))
     look.finish()
 
 
@@ -589,7 +591,7 @@ def test_an_expired_file_in_a_directory_that_cannot_be_written_stays_and_the_err
     assert_equal(result.error.value().kind, InitialAdminError.DELETE)
     assert_equal(String(result.error.value()), "--initial-admin-file: the expired file was not deleted: permission denied")
     assert_true(exists(look.path()))
-    assert_true(_entries(look, List[String]("initial_password_expired admin")))
+    assert_true(_entries(look, ["initial_password_expired admin"]))
     look.finish()
 
 

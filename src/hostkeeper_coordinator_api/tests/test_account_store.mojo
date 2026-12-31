@@ -78,8 +78,8 @@ def test_a_change_is_durable_before_memory_holds_it_and_a_refused_one_changes_no
     var store = AccountStore[Fake](fake.copy(), Accounts())
     assert_false(Bool(_change(store, _Add("alice"))))
     assert_equal(fake.commits(), UInt64(1))
-    assert_true(fake.accounts() == _with(List[String]("alice")))
-    assert_true(store.snapshot() == _with(List[String]("alice")))
+    assert_true(fake.accounts() == _with(["alice"]))
+    assert_true(store.snapshot() == _with(["alice"]))
 
     assert_false(Bool(_change(store, _Same())))
     assert_equal(fake.commits(), UInt64(1), "a change that changes nothing writes nothing")
@@ -91,11 +91,11 @@ def test_a_change_is_durable_before_memory_holds_it_and_a_refused_one_changes_no
     fake.fail()
     var failed = _change(store, _Add("bob"))
     assert_equal(failed.value().kind, AccountsError.IO)
-    assert_true(store.snapshot() == _with(List[String]("alice")))
-    assert_true(fake.accounts() == _with(List[String]("alice")))
+    assert_true(store.snapshot() == _with(["alice"]))
+    assert_true(fake.accounts() == _with(["alice"]))
     fake.heal()
     assert_false(Bool(_change(store, _Add("bob"))))
-    assert_true(store.snapshot() == _with(List[String]("alice", "bob")))
+    assert_true(store.snapshot() == _with(["alice", "bob"]))
 
 
 # Proves: `user` reads one user from memory, none for a name that is not one, and a copy of the store shares the held accounts.
@@ -116,7 +116,7 @@ def test_a_restart_reloads_what_the_backend_holds() raises:
     var first = AccountStore[Fake](fake.copy(), Accounts())
     assert_false(Bool(_change(first, _Add("alice"))))
     var restarted = AccountStore[Fake](fake.copy(), fake.accounts())
-    assert_true(restarted.snapshot() == _with(List[String]("alice")))
+    assert_true(restarted.snapshot() == _with(["alice"]))
     var empty = AccountStore[Fake](Fake(), Accounts())
     assert_true(empty.snapshot().is_empty())
 
@@ -127,13 +127,13 @@ def test_a_restart_reloads_what_the_backend_holds() raises:
 def test_a_change_reads_afresh_and_refresh_takes_in_what_the_backend_holds() raises:
     var fake = Fake()
     var fresh = Fresh()
-    fresh.accounts = Optional[Accounts](_with(List[String]("alice")))
+    fresh.accounts = Optional[Accounts](_with(["alice"]))
     fake.hold_edits(fresh^, Optional[UInt64]())
     var store = AccountStore[Fake](fake.copy(), Accounts())
     assert_equal(len(store.stale()), 0)
     assert_true(store.snapshot().is_empty())
     store.refresh()
-    assert_true(store.snapshot() == _with(List[String]("alice")))
+    assert_true(store.snapshot() == _with(["alice"]))
     var behind = AccountStore[Fake](fake.copy(), Accounts())
     var refused = _change(behind, _Add("alice"))
     assert_equal(refused.value().kind, AccountsError.TAKEN)
@@ -146,7 +146,7 @@ def test_a_change_reads_afresh_and_refresh_takes_in_what_the_backend_holds() rai
 # Catches: a change made over a store that is lost, and a refresh that clears memory when the backend is unreachable.
 def test_a_store_that_cannot_begin_or_read_keeps_what_it_held() raises:
     var fake = Fake()
-    var store = AccountStore[Fake](fake.copy(), _with(List[String]("alice")))
+    var store = AccountStore[Fake](fake.copy(), _with(["alice"]))
     fake.refuse_begin(store_failure())
     assert_equal(_change(store, _Add("bob")).value().kind, AccountsError.IO)
     fake.heal()

@@ -71,6 +71,13 @@ def _set(rig: ApiRig, service: String, body: String) raises:
     rig.api.coordinator.core.waits.changed()
 
 
+def _set_without_release(rig: ApiRig, service: String, body: String) raises:
+    """Sets the desired state of `service` with no release kept, as the Rust test's `rig.set` does."""
+    var wanted = StoreDesired.parse(body)
+    _ = rig.api.coordinator.core.desired.record_as(service, wanted^, KeepAll(), WriteAsk(), Optional[Kept]())
+    rig.api.coordinator.core.waits.changed()
+
+
 def _beat(rig: ApiRig, host: String, role: String, var b: Heartbeat) raises:
     """The coordinator hears `b` from the daemon `host` of `role`, which announces `target-v1` and lists `apt`."""
     var identity = who(host, role)
@@ -187,7 +194,7 @@ def test_the_status_and_the_convergence_say_the_build_commit_and_keep_their_fiel
     assert_equal(empty.status, 200)
     assert_equal(empty.header("content-type").value(), "application/json")
     assert_equal(empty.text(), String('{"desired":null,"quiet":true,"state":"in_progress","roles":[],"commit":"', commit, '"}'))
-    _set(rig, "kbf", _STATE)
+    _set_without_release(rig, "kbf", _STATE)
     assert_equal(_json(_read(rig, "kbf")).get("desired").as_string(), "2.0")
     rig.at(2000)
     assert_equal(

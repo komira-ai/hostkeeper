@@ -67,7 +67,7 @@ def _record(mut rig: ApiRig, by: String, action: String, service: String, node: 
     _ = rig.api.coordinator.core.ops.land(open^, entry^)
 
 
-def _list(mut rig: ApiRig, who: Caller, request: ListAuditRequest) -> GrpcAnswer:
+def _list(mut rig: ApiRig, who: Caller, request: ListAuditRequest) raises -> GrpcAnswer:
     """`Audit.List` of `request` as `who` over the adapter."""
     return audit_call(rig.api, "List", who, Span(encode_proto(request)))
 

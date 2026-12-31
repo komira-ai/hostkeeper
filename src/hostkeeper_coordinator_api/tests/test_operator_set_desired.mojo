@@ -35,7 +35,6 @@ from proto_codec import decode_proto, encode_proto
 
 from hostkeeper_proto.operator import (
     DesiredState,
-    HaltRequest,
     MarkBadRequest,
     SetDesiredRequest,
     SetDesiredResponse,
@@ -48,16 +47,21 @@ from hostkeeper_coordinator_fleet.testing_releases import repository_entry
 from hostkeeper_coordinator_fleet.testing import beat_of, new_daemon, runs, web_db_services, who
 from hostkeeper_coordinator_fleet.heartbeat import heartbeat_with_orders
 from hostkeeper_coordinator_fleet.host_cert import TrustedRootSaid
-from hostkeeper_coordinator_groups.operator_calls import halt
+from hostkeeper_coordinator_store.audit import AuditEntry
+from hostkeeper_coordinator_store.halts import Halt, HaltOrigin
+from hostkeeper_coordinator_store.host_groups import GroupName
+from hostkeeper_coordinator_store.ops_store import Write
+from hostkeeper_wire import UpdateResult
 from hostkeeper_coordinator_groups.operator_force import force
 from hostkeeper_coordinator_groups.operator_holds import mark_bad
 from hostkeeper_coordinator_groups.testing import UNIX, caller
 from hostkeeper_coordinator_groups.testing_ci import allow_list_text, verified_run
 from hostkeeper_coordinator_groups.testing_farm import force_request
 from hostkeeper_coordinator_store.fake import audit_failure, store_failure
-from hostkeeper_decide.testing import digest
+from hostkeeper_decide.testing import digest, version
 
 from hostkeeper_coordinator_api.grpc_status import (
+    GRPC_ABORTED,
     GRPC_FAILED_PRECONDITION,
     GRPC_INTERNAL,
     GRPC_INVALID_ARGUMENT,
@@ -76,6 +80,7 @@ from hostkeeper_coordinator_api.testing import ApiRig, RigSetup
 def _setup() -> RigSetup:
     """A setup whose CI allow-list names `web` alone."""
     var setup = RigSetup()
+    setup.keeps_records = True  # the Postgres store's: a set's generation precondition and its record need one that keeps them
     setup.allow_text = allow_list_text().replace(String('services = ["web", "db"]'), String('services = ["web"]'))
     return setup^
 
@@ -109,12 +114,12 @@ def _request(service: String, version: String, n: Int = 0) raises -> SetDesiredR
     return request^
 
 
-def _as(mut rig: ApiRig, who: Caller, request: SetDesiredRequest) -> GrpcAnswer:
+def _as(mut rig: ApiRig, who: Caller, request: SetDesiredRequest) raises -> GrpcAnswer:
     var bytes = encode_proto(request)
     return set_desired_call(rig.api, "SetDesired", who, Span(bytes))
 
 
-def _by_ci(mut rig: ApiRig, request: SetDesiredRequest) -> GrpcAnswer:
+def _by_ci(mut rig: ApiRig, request: SetDesiredRequest) raises -> GrpcAnswer:
     var bytes = encode_proto(request)
     return set_desired_ci_call(rig.api, verified_run(), Span(bytes))
 
@@ -128,6 +133,17 @@ def _set(mut rig: ApiRig, request: SetDesiredRequest) raises -> SetDesiredRespon
 def _refused(answer: GrpcAnswer, code: UInt8, token: String) raises:
     assert_equal(answer.status, GrpcStatus(code, token))
     assert_equal(len(answer.body), 0)
+
+
+def _stand_updater_halt(mut rig: ApiRig, service: String) raises:
+    """A halt of `service` the updater raised for the update of `d1` to 2.0 that stands (`stand_halt` of the Rust)."""
+    var open = rig.api.coordinator.core.ops.open_change(Write.BEFORE_MEMORY)
+    var marks = open.state.marks_in(Optional[GroupName](), service)
+    marks.halt = Optional[Halt](
+        Halt(String("d1"), String("digest"), version("2.0"), Optional[UpdateResult](), HaltOrigin.UPDATER)
+    )
+    open.state.put_marks_in(Optional[GroupName](), service, marks^)
+    _ = rig.api.coordinator.core.ops.land(open^, AuditEntry.new(String("coordinator"), String("halt")))
 
 
 def _lines(mut rig: ApiRig) -> Int:
@@ -156,7 +172,7 @@ def test_an_operator_set_writes_the_state_ci_would_and_one_audit_entry() raises:
     assert_equal(theirs.desired.value().version, ci_state.desired.value().version)
     assert_equal(theirs.desired.value().package_digest.value(), ci_state.desired.value().package_digest.value())
     assert_equal(_lines(by_operator), lines + 1)
-    var entry = by_operator.fake.audit()[lines]
+    var entry = by_operator.fake.audit()[lines].copy()
     assert_equal(entry.action, "set_desired")
     assert_equal(entry.by, "operator")
 
@@ -168,10 +184,10 @@ def test_an_operator_set_is_audited_under_the_token_name_and_names_the_digest() 
     var rig = _rig()
     var lines = _lines(rig)
     _ = _set(rig, _request("web", "2.0"))
-    assert_equal(rig.fake.audit()[lines].reason.value(), "2.0")
+    assert_equal(rig.fake.audit()[lines].detail.reason.value(), "2.0")
     _ = _set(rig, _request("web", "3.0", 2))
-    var entry = rig.fake.audit()[lines + 1]
-    assert_equal(entry.reason.value(), String("3.0 with package digest ", digest(2)))
+    var entry = rig.fake.audit()[lines + 1].copy()
+    assert_equal(entry.detail.reason.value(), String("3.0 with package digest ", digest(2)))
     assert_equal(entry.by, "operator")
 
 
@@ -218,6 +234,9 @@ def test_an_operator_set_is_refused_as_ci_is_and_changes_nothing() raises:
 # Catches: a force that outlives a newer desired version, or one ended by a set of its own version.
 def test_an_operator_set_ends_a_force_of_another_version_only() raises:
     var rig = _rig()
+    # The Rust stands the force's record by hand (`stand_force`); a force here is the call's, which needs the digest of the version it
+    # forces, registered by a set of it first.
+    _ = _set(rig, _request("web", "2.0", 2))
     _ = _set(rig, _request("web", "3.0", 3))
     var seams = NoSeams()
     _ = force(rig.api.coordinator, seams, caller(), force_request("web", "2.0"))
@@ -230,9 +249,9 @@ def test_an_operator_set_ends_a_force_of_another_version_only() raises:
     _ = _set(rig, _request("web", "4.0", 4))
     assert_equal(_actions(rig)[lines], "set_desired")
     assert_equal(_actions(rig)[lines + 1], "force_ended")
-    var ended = rig.fake.audit()[lines + 1]
+    var ended = rig.fake.audit()[lines + 1].copy()
     assert_equal(ended.by, "operator")
-    assert_equal(ended.reason.value(), "4.0 set by operator token operator; the force to 2.0 ends")
+    assert_equal(ended.detail.reason.value(), "4.0 set by operator token operator; the force to 2.0 ends")
 
 
 # Proves: an operator's set of another version than the one an operator halted lifts the halt, audited `lift_halt` after the set with
@@ -241,8 +260,7 @@ def test_an_operator_set_ends_a_force_of_another_version_only() raises:
 def test_an_operator_set_lifts_a_halt_for_another_version_only() raises:
     var rig = _rig()
     _ = _set(rig, _request("web", "2.0", 2))
-    var seams = NoSeams()
-    _ = halt(rig.api.coordinator, seams, caller(), HaltRequest(String("web"), String("hold")))
+    _stand_updater_halt(rig, "web")
     var lines = _lines(rig)
     _ = _set(rig, _request("web", "2.0", 2))
     assert_equal(_actions(rig)[lines], "set_desired")
@@ -250,7 +268,7 @@ def test_an_operator_set_lifts_a_halt_for_another_version_only() raises:
     _ = _set(rig, _request("web", "3.0", 3))
     assert_equal(_actions(rig)[lines + 1], "set_desired")
     assert_equal(_actions(rig)[lines + 2], "lift_halt")
-    assert_equal(rig.fake.audit()[lines + 2].reason.value(), "3.0 set by operator token operator")
+    assert_equal(rig.fake.audit()[lines + 2].detail.reason.value(), "3.0 set by operator token operator")
 
 
 # Proves: a store that cannot write is INTERNAL `store_failed`, and an audit line that cannot be kept the same (the set is audited
@@ -282,7 +300,7 @@ def test_set_desired_refuses_a_call_that_was_not_admitted_as_ci_or_the_operator(
 
 
 # Proves: a set the store cannot honour is refused whole: a write id that is no write id (empty or longer than 128 bytes), two different
-# package digests (beside the state and inside it), and a precondition on a generation that is not the held one (FAILED_PRECONDITION
+# package digests (beside the state and inside it), and a precondition on a generation that is not the held one (ABORTED
 # `generation_conflict`) leave the desired state as it was.
 # Catches: a half-stored set, or a precondition that is not held.
 def test_set_desired_refuses_what_the_store_cannot_honour_and_changes_nothing() raises:
@@ -300,7 +318,7 @@ def test_set_desired_refuses_what_the_store_cannot_honour_and_changes_nothing() 
     _refused(_as(rig, caller(), two), GRPC_INVALID_ARGUMENT, "invalid_request")
     var stale = _request("web", "3.0", 2)
     stale.if_generation = Optional[UInt64](UInt64(99))
-    _refused(_as(rig, caller(), stale), GRPC_FAILED_PRECONDITION, "generation_conflict")
+    _refused(_as(rig, caller(), stale), GRPC_ABORTED, "generation_conflict")
     assert_equal(_lines(rig), lines)
 
 
@@ -343,11 +361,14 @@ def test_set_desired_refuses_a_version_below_the_floor_marked_bad_or_with_a_chan
 # Catches: an answer that is the request echoed, or limits of a role the service does not run kept.
 def test_set_desired_answers_the_state_as_stored_and_the_roles_it_dropped() raises:
     var rig = _rig()
+    # `search` is a role of another service (`pool`), not of `web`: a limit for it is dropped; `frontend` would be kept, as a legacy key
+    # (`FORMAT_ROLES`; the Rust test of this answer drops `search` for the same reason)
+    rig.api.coordinator.core.services = web_db_services("", String('\n\n[[service]]\nname = "pool"\nroles = ["search"]\n'))
     var request = _request("web", "2.0", 1)
     var state = request.desired.value().copy()
     state.max_updating = Dict[String, UInt32]()
     state.max_updating[String("daemon")] = 2
-    state.max_updating[String("frontend")] = 3
+    state.max_updating[String("search")] = 3
     request.desired = Optional[DesiredState](state^)
     var answer = _set(rig, request)
     var held = answer.desired.value().copy()
@@ -357,7 +378,7 @@ def test_set_desired_answers_the_state_as_stored_and_the_roles_it_dropped() rais
     assert_true(Bool(answer.record), "the write has its record")
     assert_equal(answer.record.value().generation, UInt64(1))
     assert_equal(len(answer.dropped_roles), 1)
-    assert_equal(answer.dropped_roles[0], "frontend")
+    assert_equal(answer.dropped_roles[0], "search")
 
 
 # Proves: CI's set of a service its allow-list entry does not name is PERMISSION_DENIED `forbidden`, and afterwards the coordinator holds
@@ -368,7 +389,7 @@ def test_set_desired_of_a_service_off_the_allow_list_is_forbidden() raises:
     var lines = _lines(rig)
     _refused(_by_ci(rig, _request("db", "2.0", 1)), GRPC_PERMISSION_DENIED, "forbidden")
     assert_equal(_lines(rig), lines)
-    assert_false(Bool(rig.api.coordinator.core.desired.held_copy().services.get(String("db"))))
+    assert_false(Bool(rig.api.coordinator.core.desired.held_copy().desired.get(String("db"))))
 
 
 # Proves: a set whose targets name a repository entry the registry does not hold is FAILED_PRECONDITION `repository_unknown`, with nothing

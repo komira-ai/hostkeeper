@@ -33,7 +33,14 @@ from hostkeeper_coordinator_groups.testing_prerequisites import (
     same_report,
 )
 from hostkeeper_decide.testing import KBF_ENTRY
-from hostkeeper_proto.agent import HeartbeatRequest, HeartbeatResponse, PrerequisitesReport
+from hostkeeper_proto.agent import (
+    CommitState,
+    Health,
+    HeartbeatRequest,
+    HeartbeatResponse,
+    PrerequisitesReport,
+    ServiceBeat,
+)
 from hostkeeper_proto.operator import GetHostRequest, GetHostResponse, ListHostsRequest, ListHostsResponse
 
 from hostkeeper_coordinator_api.agent import agent_call
@@ -68,12 +75,37 @@ def _rig() raises -> ApiRig:
     return rig^
 
 
-def _send(mut rig: ApiRig, peer: Peer, message: HeartbeatRequest) raises -> HeartbeatResponse:
+def _kbf() -> ServiceBeat:
+    """The one service the Rust test heartbeats list (`svc("kbf", "1.0")`): the legacy service that stands for the top level."""
+    return ServiceBeat(
+        String("kbf"),
+        String("1.0"),
+        Health(Health.HEALTH_HEALTHY),
+        None,
+        None,
+        None,
+        CommitState(CommitState.COMMIT_STATE_UNSPECIFIED),
+        Dict[String, UInt64](),
+        False,
+        None,
+        None,
+        None,
+        Optional[String]("apt"),
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+
+
+def _send(mut rig: ApiRig, peer: Peer, var message: HeartbeatRequest) raises -> HeartbeatResponse:
+    message.services.append(_kbf())
     var bytes = encode_proto(message)
     var answer = agent_call(rig.api, String(HEARTBEAT), peer, Span(bytes))
     assert_equal(answer.status.code, GRPC_OK)
     assert_equal(answer.status.message, "")
-    return decode_proto[HeartbeatResponse](answer.body)
+    return decode_proto[HeartbeatResponse](answer.body.copy())
 
 
 def _shown(mut rig: ApiRig, node: String) raises -> Optional[PrerequisitesReport]:
@@ -81,17 +113,17 @@ def _shown(mut rig: ApiRig, node: String) raises -> Optional[PrerequisitesReport
     var get = encode_proto(GetHostRequest(node))
     var answer = hosts_call(rig.api, String("Get"), caller(), Span(get))
     assert_equal(answer.status.code, GRPC_OK)
-    var got = decode_proto[GetHostResponse](answer.body).host.value().heartbeat.value().prerequisites.copy()
+    var got = decode_proto[GetHostResponse](answer.body.copy()).host.value().heartbeat.value().prerequisites.copy()
     var list = encode_proto(ListHostsRequest(UInt32(0), String()))
     var listed = hosts_call(rig.api, String("List"), caller(), Span(list))
-    var rows = decode_proto[ListHostsResponse](listed.body).hosts.copy()
+    var rows = decode_proto[ListHostsResponse](listed.body.copy()).hosts.copy()
     var seen = 0
     for i in range(len(rows)):
         if rows[i].node_id == node:
             seen += 1
             var row = rows[i].heartbeat.value().prerequisites.copy()
             assert_equal(Bool(row), Bool(got))
-            if row and got:
+            if Bool(row) and Bool(got):
                 assert_true(same_report(row.value(), got.value()))
     assert_equal(seen, 1, "List and Get say the same of the host")
     return got^
@@ -136,7 +168,7 @@ def test_a_grpc_heartbeat_is_answered_the_set_of_its_group_until_the_daemon_repo
     var request = rig.request("POST", "/v1/heartbeat", Surface(Surface.HEARTBEAT), json, peer=_updater("d4", "daemon"))
     var answered = heartbeat_answer(rig.api, request^)
     assert_equal(answered.status, 200)
-    assert_false("prerequisites" in answered.text())
+    assert_false('"prerequisites":' in answered.text(), answered.text())
     scratch.finish()
 
 

@@ -87,7 +87,7 @@ def _with(mut rig: ApiRig, mut origin: FakeOrigin, method: String, who: Caller, 
 def _ok(mut rig: ApiRig, method: String, bytes: List[UInt8]) raises -> List[UInt8]:
     var answer = _call(rig, method, caller(), bytes)
     assert_equal(answer.status, GrpcStatus.ok())
-    return answer.body^
+    return answer.body.copy()
 
 
 def _refused(mut rig: ApiRig, method: String, bytes: List[UInt8], code: UInt8, token: String) raises:

@@ -37,6 +37,7 @@ from hostkeeper_coordinator_groups.coordinator import Coordinator
 from hostkeeper_coordinator_groups.seams import EnrolledError, EnrolledHost
 from hostkeeper_coordinator_groups.testing import FakeEnrolled, UNIX, _started
 from hostkeeper_coordinator_groups.testing_ci import allow_list_text
+from hostkeeper_coordinator_groups.trusted_match import import_allow_list
 from hostkeeper_enrollment.store_running import RunningReport
 
 from hostkeeper_coordinator_api.account_store import AccountStore
@@ -155,6 +156,9 @@ struct RigSetup(Copyable, Movable):
     """The keys the verifier reads; `NO_KEYS` when empty."""
     var ci_now: UInt64
     """What the CI verifier's clock reads at the start."""
+    var keeps_records: Bool
+    """Whether the rig's store keeps write records (`Fake.keeping_records`, as Postgres does): a set's `if_generation` and write id
+    are honoured and its answer carries the service's record. False: `Fake()`, which keeps none."""
     var passwords: PasswordSettings
     """The cost of a hash: `m=8, t=1, p=1`, minimum length 12, so a test hashes in milliseconds."""
     var random: ApiRandom
@@ -170,6 +174,7 @@ struct RigSetup(Copyable, Movable):
         self.allow_text = String()
         self.jwks_text = String()
         self.ci_now = UNIX + 1000
+        self.keeps_records = False
         self.passwords = PasswordSettings(8, 1, 1, 12)
         self.random = ApiRandom.counting()
 
@@ -194,6 +199,9 @@ def built_with[
     var allow = setup.allow_text.copy()
     if allow == "":
         allow = allow_list_text()
+    else:
+        # The Rust rig's `with_allow_list`: the packages' publishers are, until the state holds its own, the allow-list's.
+        coordinator.listed_publishers = import_allow_list(AllowList.parse(allow), setup.legacy.copy())
     var jwks = setup.jwks_text.copy()
     if jwks == "":
         jwks = String(NO_KEYS)
@@ -263,7 +271,10 @@ struct ApiRig(Movable):
 
     def __init__(out self, var setup: RigSetup = RigSetup()) raises:
         """A rig whose clocks read 1000 (the wall clock `UNIX + 1000`) and whose store is empty."""
-        self.fake = Fake()
+        if setup.keeps_records:
+            self.fake = Fake.keeping_records()
+        else:
+            self.fake = Fake()
         self.time = Time.manual(UNIX)
         self.time.advance_secs(1000)
         self.unix = UnixClock.fixed(UNIX + 1000)

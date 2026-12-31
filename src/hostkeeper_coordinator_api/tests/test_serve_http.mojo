@@ -79,7 +79,7 @@ struct ScriptedStream(ByteStream, Movable):
             return 0
         var chunk = self.chunks[self.next].copy()
         self.next += 1
-        dst.extend(chunk)
+        dst.extend(chunk.copy())
         return len(chunk)
 
     def write_all(mut self, data: Span[UInt8, _]) raises StreamError:
@@ -107,7 +107,7 @@ def _refusal(var stream: ScriptedStream) raises -> ReadRefused:
     try:
         _ = read_request(stream, Surface(Surface.CONTROL), Peer())
     except e:
-        caught = Optional[ReadRefused](e)
+        caught = Optional[ReadRefused](e.copy())
     if not caught:
         raise Error("the request was read")
     return caught.take()

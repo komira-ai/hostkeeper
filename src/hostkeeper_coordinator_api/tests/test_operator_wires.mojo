@@ -30,6 +30,18 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_testkit.oidc_issuer import NOW, STATIC_ISSUER, TestKey, config_text, good_claims, jwks_of, mint, test_keys
 
+from proto_codec import encode_json
+
+from hostkeeper_oidc import AllowList
+
+from hostkeeper_proto.release import Repository
+from hostkeeper_proto.repositories import PutRepositoryRequest
+
+from hostkeeper_coordinator_fleet.testing_releases import repository
+from hostkeeper_coordinator_groups.testing_repositories import names_of
+
+from hostkeeper_coordinator_groups.trusted_match import import_allow_list
+
 from hostkeeper_coordinator_api.gateway import gateway_answer
 from hostkeeper_coordinator_api.gateway_methods import is_method
 from hostkeeper_coordinator_api.gateway_request import request_message
@@ -93,10 +105,17 @@ def code_name(code: UInt8) -> String:
     return String("CODE_", code)
 
 
-def world(extra_services: String = "") raises -> ApiRig:
-    """A coordinator of the services `web` and `db` (roles `daemon` and `storage`), the operator token `OPERATOR`, CI's key, over the groups' fake."""
+def world(extra_services: String = "", web_extra: String = "") raises -> ApiRig:
+    """A coordinator of the services `web` (with the lines `web_extra` of its definition) and `db` (roles `daemon` and `storage`), the operator token `OPERATOR`, CI's key, over the groups' fake."""
     var setup = RigSetup()
-    setup.services_text = String(SERVICES) + extra_services
+    if web_extra.byte_length() > 0:
+        setup.services_text = (
+            String('[[service]]\nname = "web"\nroles = ["daemon", "storage"]\n', web_extra, "\n")
+            + '[[service]]\nname = "db"\nroles = ["daemon", "storage"]\n'
+            + extra_services
+        )
+    else:
+        setup.services_text = String(SERVICES) + extra_services
     setup.allow_text = config_text(STATIC_ISSUER)
     var keys = List[TestKey]()
     keys.append(test_keys()[0].copy())
@@ -104,6 +123,9 @@ def world(extra_services: String = "") raises -> ApiRig:
     setup.ci_now = NOW
     var rig = ApiRig(setup^)
     rig.api.tokens = OperatorTokens.single(String(OPERATOR))
+    rig.api.coordinator.listed_publishers = import_allow_list(
+        AllowList.parse(config_text(STATIC_ISSUER)), Optional[String]("kbf")
+    )
     return rig^
 
 
@@ -131,10 +153,41 @@ struct Twin(Movable):
         return self.grpc_status == 0
 
 
+def varint(value: Int) -> List[UInt8]:
+    var out = List[UInt8]()
+    var rest = value
+    while True:
+        var low = UInt8(rest & 0x7F)
+        rest >>= 7
+        if rest == 0:
+            out.append(low)
+            return out^
+        out.append(low | 0x80)
+
+
+def padded(var message: List[UInt8], total: Int) -> List[UInt8]:
+    """`message` with a length-delimited field it does not define (field 2047), as long as it takes to make the encoding `total` bytes."""
+    var need = total - len(message)
+    if need <= 0:
+        return message^
+    var length = 0
+    while 2 + len(varint(length)) + length != need:
+        length += 1
+    message.append(0xFA)
+    message.append(0x7F)
+    message.extend(varint(length))
+    for _ in range(length):
+        message.append(0)
+    return message^
+
+
 def over_grpc(mut rig: ApiRig, path: String, json: String, bearer: Optional[String]) raises -> Tuple[UInt8, String, String]:
     """The gRPC status, its message and the answer as JSON of `path` called with the message of `json`."""
     var index = is_method(path).value()
     var message = request_message(index, json.as_bytes())
+    if json.byte_length() > 1024:
+        # whitespace of a JSON text is not in the protobuf message: the size a test asks for is made of a field the message lacks (as the Rust's `padded`)
+        message = padded(message^, json.byte_length())
     var headers = List[Header]()
     headers.append(Header("content-type", "application/grpc"))
     if bearer:
@@ -171,7 +224,7 @@ def assert_alike(seen: Twin, what: String) raises:
 
 def assert_same_state(mut a: ApiRig, mut b: ApiRig, what: String) raises:
     """The two coordinators hold the same: the same commits and the same audit lines (the Rust's same files)."""
-    assert_equal(len(a.fake.commits()), len(b.fake.commits()), what + ": commits")
+    assert_equal(Int(a.fake.commits()), Int(b.fake.commits()), what + ": commits")
     assert_equal(len(a.fake.audit()), len(b.fake.audit()), what + ": audit lines")
     for n in range(len(a.fake.audit())):
         assert_equal(a.fake.audit()[n].action, b.fake.audit()[n].action, what)
@@ -206,11 +259,9 @@ def route_status(mut rig: ApiRig) -> String:
 # Catches: a wire that turns a refusal into another code, drops its token, or applies the force anyway.
 def test_a_refused_force_keeps_its_code_and_token_over_both_wires() raises:
     """Proves: two credentials over two wires; the code and token are the same and nothing is committed."""
-    var by_grpc = world()
-    var by_json = world()
-    var set = twin(by_grpc, by_json, "/hostkeeper.operator.v1.Services/SetMinVersion", '{"service":"web","version":"1.5","reason":"floor"}')
-    assert_true(set.ok(), set.grpc_message)
-    var commits = len(by_grpc.fake.commits())
+    var by_grpc = world("", 'min_version = "1.5"')
+    var by_json = world("", 'min_version = "1.5"')
+    var commits = Int(by_grpc.fake.commits())
     var force = '{"service":"web","version":"1.4","reason":"fix the farm","fleet":{"confirmService":"web"}}'
     var low = twin(by_grpc, by_json, FORCE, force)
     assert_equal(Int(low.grpc_status), 9)
@@ -220,7 +271,7 @@ def test_a_refused_force_keeps_its_code_and_token_over_both_wires() raises:
     assert_equal(Int(nobody.grpc_status), 16)
     assert_equal(nobody.grpc_message, "unauthorized")
     assert_alike(nobody, "wrong token")
-    assert_equal(len(by_grpc.fake.commits()), commits)
+    assert_equal(Int(by_grpc.fake.commits()), commits)
     assert_same_state(by_grpc, by_json, "refused")
 
 
@@ -231,6 +282,8 @@ def test_a_force_and_a_halt_by_group_are_answered_over_both_wires() raises:
     """Proves: Halt is answered alike; ClearHalt of the halted service is answered alike; ClearHalt of `nope` is refused alike."""
     var by_grpc = world()
     var by_json = world()
+    var wanted = twin(by_grpc, by_json, SET_DESIRED, String('{"service":"web","desired":{"version":"1.0"},"packageDigest":"', String("a") * 64, '"}'))
+    assert_true(wanted.ok(), wanted.grpc_message)
     var halt = twin(by_grpc, by_json, HALT, '{"service":"web","reason":"stop"}')
     assert_alike(halt, "halt")
     assert_true(halt.ok(), halt.grpc_message)
@@ -283,7 +336,7 @@ def test_the_five_calls_answer_the_same_over_both_wires() raises:
         var seen = twin(by_grpc, by_json, step[0], step[1])
         assert_true(seen.ok(), step[0] + ": " + seen.grpc_message)
         assert_alike(seen, step[0])
-    var replaced = twin(by_grpc, by_json, HG_PUT, put_group("alpha", '["hostkeeper","svc","cfg"]').replace('"reason"', '"expectGeneration":"1","reason"'))
+    var replaced = twin(by_grpc, by_json, HG_PUT, put_group("alpha", '["hostkeeper","svc","cfg"]').replace('"reason"', '"ifGeneration":"1","reason"'))
     assert_true(replaced.ok(), replaced.grpc_message)
     assert_alike(replaced, "replace")
     assert_true('"generation":"2"' in replaced.grpc_json, replaced.grpc_json)
@@ -324,8 +377,8 @@ def test_ci_and_no_token_are_refused_by_each_call_on_both_wires() raises:
         assert_equal(Int(none.grpc_status), 16, call[0])
         assert_equal(none.grpc_message, "unauthorized", call[0])
         assert_alike(none, call[0] + " none")
-    assert_equal(len(by_grpc.fake.commits()), 0)
-    assert_equal(len(by_json.fake.commits()), 0)
+    assert_equal(Int(by_grpc.fake.commits()), 0)
+    assert_equal(Int(by_json.fake.commits()), 0)
 
 
 # Proves: every refusal of the HostGroups calls (a missing group, a bad name, a generation that is not the stored one, an unknown host, a group that is
@@ -339,7 +392,7 @@ def test_every_refusal_of_every_call_is_its_status_on_both_wires() raises:
     var refused = List[Tuple[String, String]]()
     refused.append((String(HG_GET), String('{"hostGroup":"nope"}')))
     refused.append((String(HG_PUT), put_group("Bad Name", '["hostkeeper"]')))
-    refused.append((String(HG_PUT), put_group("alpha", '["hostkeeper"]').replace('"reason"', '"expectGeneration":"7","reason"')))
+    refused.append((String(HG_PUT), put_group("alpha", '["hostkeeper"]').replace('"reason"', '"ifGeneration":"7","reason"')))
     refused.append((String(HG_PUT), put_group("beta", "[]")))
     refused.append((String(HG_MOVE), String('{"nodeId":"ghost","hostGroup":"alpha","reason":"x"}')))
     refused.append((String(HG_MOVE), String('{"nodeId":"d1","hostGroup":"nope","reason":"x"}')))
@@ -348,13 +401,18 @@ def test_every_refusal_of_every_call_is_its_status_on_both_wires() raises:
     for call in refused:
         var seen = twin(by_grpc, by_json, call[0], call[1])
         assert_false(seen.ok(), call[0] + " " + call[1])
-        assert_true(len(seen.grpc_message) > 0, call[0] + " " + call[1])
+        assert_true(seen.grpc_message.byte_length() > 0, call[0] + " " + call[1])
         assert_alike(seen, call[0] + " " + call[1])
+
+
+def without_last(s: String) -> String:
+    """`s` without its last byte."""
+    return String(s[byte=0 : s.byte_length() - 1])
 
 
 def padded_json(prefix: String, suffix: String, total: Int) -> String:
     """`prefix` and `suffix` around spaces, `total` bytes in all."""
-    return prefix + String(" ") * (total - len(prefix) - len(suffix)) + suffix
+    return prefix + String(" ") * (total - prefix.byte_length() - suffix.byte_length()) + suffix
 
 
 # Proves: HostGroups.Put is read up to 64 KiB (a JSON of that size is read, one byte over is refused OUT_OF_RANGE on gRPC and 400-class `message_too_large`
@@ -364,11 +422,11 @@ def test_put_reads_64_kib_and_the_other_calls_4_kib() raises:
     """Proves: 64 KiB read by Put, 64 KiB + 1 refused; 4 KiB read by Get, 4 KiB + 1 refused; the same on both wires."""
     var by_grpc = world()
     var by_json = world()
-    var fits = padded_json(put_group("alpha", '["hostkeeper"]')[:-1], "}", MAX_HOST_GROUPS_PUT_BYTES)
+    var fits = padded_json(without_last(put_group("alpha", '["hostkeeper"]')), "}", MAX_HOST_GROUPS_PUT_BYTES)
     var at = twin(by_grpc, by_json, HG_PUT, fits)
     assert_true(at.ok(), at.grpc_message)
     assert_alike(at, "put at the limit")
-    var over = twin(by_grpc, by_json, HG_PUT, padded_json(put_group("beta", '["hostkeeper"]')[:-1], "}", MAX_HOST_GROUPS_PUT_BYTES + 1))
+    var over = twin(by_grpc, by_json, HG_PUT, padded_json(without_last(put_group("beta", '["hostkeeper"]')), "}", MAX_HOST_GROUPS_PUT_BYTES + 1))
     assert_equal(Int(over.grpc_status), 11)
     assert_true("the limit is: 65536 bytes" in over.grpc_message, over.grpc_message)
     var get_at = twin(by_grpc, by_json, HG_GET, padded_json('{"hostGroup":"alpha"', "}", MAX_OPERATOR_BYTES))
@@ -402,7 +460,7 @@ def test_put_and_remove_are_answered_and_refused_alike_over_both_wires() raises:
     assert_equal(Int(absent.grpc_status), 5)
     assert_equal(absent.grpc_message, "unknown_service")
     assert_alike(absent, "remove absent")
-    assert_equal(len(by_grpc.fake.commits()), 0)
+    assert_equal(Int(by_grpc.fake.commits()), 0)
     # the repository `spare` is registered on each coordinator (no origin is needed to register it)
     assert_true(register_spare(by_grpc))
     assert_true(register_spare(by_json))
@@ -411,18 +469,28 @@ def test_put_and_remove_are_answered_and_refused_alike_over_both_wires() raises:
     assert_alike(done, "put")
     assert_true('"action":"service_put"' in done.grpc_json, done.grpc_json)
     assert_true('"reason":"repository spare: registered"' in done.grpc_json, done.grpc_json)
-    assert_true('"js-agent"' in route_status(by_grpc) and '"js-agent"' in route_status(by_json))
+    # the registration is in each world's operations state (the Rust test reads the ops file; `/v1/status` lists the defined services)
+    assert_equal(by_grpc.api.coordinator.core.ops.state().services.get("js-agent").value().repository.value(), "spare")
+    assert_equal(by_json.api.coordinator.core.ops.state().services.get("js-agent").value().repository.value(), "spare")
     var gone = twin(by_grpc, by_json, SVC_REMOVE, remove)
     assert_true(gone.ok(), gone.grpc_message)
     assert_alike(gone, "remove")
     assert_true('"action":"service_remove"' in gone.grpc_json, gone.grpc_json)
-    assert_false('"js-agent"' in route_status(by_grpc))
+    assert_false(Bool(by_grpc.api.coordinator.core.ops.state().services.get("js-agent")))
+    assert_false(Bool(by_json.api.coordinator.core.ops.state().services.get("js-agent")))
     assert_same_state(by_grpc, by_json, "services put")
+
+
+def spare_put() raises -> String:
+    """The JSON of the operator's Put of the public apt repository `spare` (with its keyring and fingerprint), without its final brace."""
+    var spare = repository("spare", "https://origin.test/spare", names_of("daemon"), 2)
+    var text = encode_json(PutRepositoryRequest(Optional[Repository](spare^), String("for a test")))
+    return without_last(text)
 
 
 def register_spare(mut rig: ApiRig) raises -> Bool:
     """Registers the public repository `spare` through the gateway of `rig` (the operator's Put)."""
-    var body = '{"repository":{"name":"spare","uri":"https://origin.test/spare","suites":["daemon"],"access":"ACCESS_PUBLIC"},"reason":"for a test"}'
+    var body = spare_put() + "}"
     return over_gateway(rig, REPO_PUT, body, Optional[String](String(OPERATOR))).status == 200
 
 
@@ -450,7 +518,7 @@ def test_put_and_remove_by_the_gateway_and_by_grpc_leave_the_same_files() raises
     """Proves: put, list, get, a refused get and remove are alike and the commits agree."""
     var by_grpc = world()
     var by_json = world()
-    var put = '{"repository":{"name":"spare","uri":"https://origin.test/spare","suites":["daemon"],"access":"ACCESS_PUBLIC"},"reason":"for a test"}'
+    var put = spare_put() + "}"
     var steps = List[Tuple[String, String]]()
     steps.append((String(REPO_PUT), String(put)))
     steps.append((String(REPO_LIST), String("{}")))
@@ -470,7 +538,7 @@ def test_a_put_reads_256_kib_and_every_other_method_4_kib() raises:
     """Proves: the edges of both limits over both wires."""
     var by_grpc = world()
     var by_json = world()
-    var head = '{"repository":{"name":"spare","uri":"https://origin.test/spare","suites":["daemon"],"access":"ACCESS_PUBLIC"},"reason":"x"'
+    var head = spare_put()
     var at = twin(by_grpc, by_json, REPO_PUT, padded_json(head, "}", MAX_SET_DESIRED_BYTES))
     assert_true(at.ok(), at.grpc_message)
     assert_alike(at, "put at the limit")
@@ -488,7 +556,7 @@ def test_a_set_desired_message_is_read_up_to_256_kib_on_both_wires() raises:
     """Proves: the largest SetDesired body is read, one byte more is OUT_OF_RANGE on both."""
     var by_grpc = world()
     var by_json = world()
-    var head = '{"service":"web","version":"1.0","reason":"x"'
+    var head = '{"service":"web","desired":{"version":"1.0"}'
     var bearer = Optional[String](String(OPERATOR))
     var over = twin(by_grpc, by_json, SET_DESIRED, padded_json(head, "}", MAX_SET_DESIRED_BYTES + 1), bearer)
     assert_equal(Int(over.grpc_status), 11)
@@ -506,7 +574,7 @@ def test_the_hello_group_file_is_put_and_read_back() raises:
     """Proves: Put is 200 generation "1"; Get names `farm`, the two packages, `canary` count 1, `bakeBeats` 2, the rollback and the failed-host rule."""
     var rig = world()
     var file = Path(String(HELLO_FILE)).read_text()
-    var request = file.strip()[:-1] + ',"reason":"hello\'s farm"}'
+    var request = without_last(String(file.strip())) + ',"reason":"hello\'s farm"}'
     var put = over_gateway(rig, HG_PUT, request, Optional[String](String(OPERATOR)))
     assert_equal(put.status, 200, put.text())
     assert_true('"generation":"1"' in put.text(), put.text())
@@ -536,10 +604,10 @@ def test_a_request_naming_a_host_group_is_refused_and_changes_nothing() raises:
     assert_equal(Int(anonymous.grpc_status), 16)
     assert_equal(anonymous.grpc_message, "unauthorized")
     assert_alike(anonymous, "no token first")
-    assert_equal(len(by_grpc.fake.commits()), 0)
+    assert_equal(Int(by_grpc.fake.commits()), 0)
     var listed = twin(by_grpc, by_json, AUDIT_LIST, '{"hostGroup":"nope"}')
     assert_alike(listed, "audit filter")
-    assert_equal(len(by_grpc.fake.commits()), 0)
+    assert_equal(Int(by_grpc.fake.commits()), 0)
 
 
 def main() raises:

@@ -221,7 +221,7 @@ def test_a_bad_optional_fact_is_answered_and_counted_by_name() raises:
     var who_calls = _updater("d1", "daemon")
     var good = _post(rig, who_calls, String(BEAT))
     assert_equal(good.status, 200)
-    assert_equal(rig.api.coordinator.core.extras_counts().len(), 0)
+    assert_equal(rig.api.coordinator.core.extras_counts().__len__(), 0)
     var bad = _post(
         rig,
         who_calls,
@@ -233,7 +233,7 @@ def test_a_bad_optional_fact_is_answered_and_counted_by_name() raises:
     assert_equal(bad.status, 200)
     assert_equal(rig.api.coordinator.core.extras_dropped("commit"), UInt64(1))
     assert_equal(rig.api.coordinator.core.extras_dropped("step"), UInt64(1))
-    assert_equal(rig.api.coordinator.core.extras_counts().len(), 2)
+    assert_equal(rig.api.coordinator.core.extras_counts().__len__(), 2)
 
 
 def test_an_agent_that_announced_nothing_gets_the_reply_alone() raises:

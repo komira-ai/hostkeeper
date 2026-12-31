@@ -74,7 +74,10 @@ def _same_ip(a: IpAddr, b: IpAddr) -> Bool:
         return False
     if a.is_ipv4():
         return a.v4_be == b.v4_be
-    return (a.v6 == b.v6).reduce_and()
+    for i in range(16):
+        if a.v6[i] != b.v6[i]:
+            return False
+    return True
 
 
 def _named(got: Optional[SockAddr], want: Optional[SockAddr]) -> Bool:
@@ -98,7 +101,7 @@ def _refused(text: String) raises -> ProxySourceError:
     try:
         _ = ProxySource.parse(text)
     except e:
-        caught = Optional[ProxySourceError](e)
+        caught = Optional[ProxySourceError](e.copy())
     if not caught:
         raise Error("a source was made of " + text)
     return caught.take()
@@ -112,11 +115,11 @@ def _v2(version_command: UInt8, family: UInt8, addresses: List[UInt8]) -> List[U
     """A version 2 header: the signature, `version_command`, `family`, the length of `addresses`, then `addresses`."""
     var out = List[UInt8]()
     var signature: List[UInt8] = [0x0D, 0x0A, 0x0D, 0x0A, 0x00, 0x0D, 0x0A, 0x51, 0x55, 0x49, 0x54, 0x0A]
-    out.extend(signature)
+    out.extend(signature.copy())
     out.append(version_command)
     out.append(family)
     out.extend(_be16(len(addresses)))
-    out.extend(addresses)
+    out.extend(addresses.copy())
     return out^
 
 
@@ -342,9 +345,11 @@ def test_a_version_2_header_names_the_source_port_and_ignores_the_destination() 
     assert_true(_named(got_b, Optional[SockAddr](_socket("203.0.113.5:40000"))))
     var six_a = _tcp6(_socket("[2001:db8::5]:1"), _socket("[2001:db8::10]:65535"))
     assert_true(_named(version_2(0x21, 0x21, Span(six_a)), Optional[SockAddr](_socket("[2001:db8::5]:1"))))
-    # An IPv4 header of exactly its 12 bytes is whole; one byte short of the ports is not (9 bytes are the least that were refused above, 11 here).
-    assert_equal(_v2_reason(0x21, 0x11, _head(a, 11)), _HEADER + "is shorter than its IPv4 addresses")
-    assert_equal(_v2_reason(0x21, 0x11, _head(a, 12)), String())
+    # The source's port ends at byte 10 of the IPv4 addresses (the Rust reads `addresses.get(..10)`): ten bytes are whole, one byte short of the source's port is not.
+    assert_equal(_v2_reason(0x21, 0x11, _head(a, 9)), _HEADER + "is shorter than its IPv4 addresses")
+    var ten = _head(a, 10)
+    assert_equal(_v2_reason(0x21, 0x11, ten), String())
+    assert_true(_named(version_2(0x21, 0x11, Span(ten)), Optional[SockAddr](_socket("203.0.113.5:40000"))))
 
 
 def test_a_version_1_header_names_its_source_or_none_or_is_refused() raises:

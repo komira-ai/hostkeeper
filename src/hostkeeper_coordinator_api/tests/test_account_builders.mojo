@@ -170,14 +170,14 @@ def _names(tokens: List[ApiToken]) -> List[String]:
 # one namespace in both directions, and a name used twice is refused whichever it is.
 # Catches: a user and a token that both answer to `alice`, so the audit's `by` means two things.
 def test_a_name_is_one_name_of_the_token_grammar_for_a_user_or_a_token() raises:
-    var held = with_token(_with(List[String]("alice")), _token("ci-ops", "a"))
-    var bad = List[String]("", "Alice", "al_ice", String("a") * 33)
+    var held = with_token(_with(["alice"]), _token("ci-ops", "a"))
+    var bad: List[String] = ["", "Alice", "al_ice", String("a") * 33]
     for i in range(len(bad)):
         var refused = _err_user(held, _user(bad[i]))
         assert_true(Bool(refused), bad[i])
         assert_equal(refused.value().kind, AccountsError.NAME, bad[i])
         assert_equal(refused.value().token_name.kind, TokenNameError.GRAMMAR, bad[i])
-    var reserved = List[String]("coordinator", "ci")
+    var reserved: List[String] = ["coordinator", "ci"]
     for i in range(len(reserved)):
         var as_user = _err_user(held, _user(reserved[i]))
         assert_equal(as_user.value().kind, AccountsError.NAME)
@@ -186,13 +186,13 @@ def test_a_name_is_one_name_of_the_token_grammar_for_a_user_or_a_token() raises:
         assert_equal(as_token.value().kind, AccountsError.NAME)
         assert_equal(as_token.value().token_name.kind, TokenNameError.RESERVED)
     assert_equal(String(_err_user(held, _user("alice")).value()), "the name alice is already a user's or a token's")
-    var user_as_token = _err_user(held, _user("ci-ops")).value()
+    var user_as_token = _err_user(held, _user("ci-ops")).value().copy()
     assert_equal(user_as_token.kind, AccountsError.TAKEN)
     assert_equal(user_as_token.name, "ci-ops")
-    var token_as_user = _err_token(held, _token("alice", "b")).value()
+    var token_as_user = _err_token(held, _token("alice", "b")).value().copy()
     assert_equal(token_as_user.kind, AccountsError.TAKEN)
     assert_equal(token_as_user.name, "alice")
-    var token_twice = _err_token(held, _token("ci-ops", "b")).value()
+    var token_twice = _err_token(held, _token("ci-ops", "b")).value().copy()
     assert_equal(token_twice.kind, AccountsError.TAKEN)
     assert_equal(token_twice.name, "ci-ops")
     assert_false(Bool(_err_user(held, _user("bob-2"))))
@@ -202,8 +202,8 @@ def test_a_name_is_one_name_of_the_token_grammar_for_a_user_or_a_token() raises:
 # and a string over 512 bytes are refused with the full text on creation, and as `HASH` naming the user when an edit leaves one.
 # Catches: a plaintext password written into the store because a caller passed it for its hash.
 def test_a_hash_that_is_not_a_phc_string_is_refused() raises:
-    var held = _with(List[String]("alice"))
-    var bad = List[String](
+    var held = _with(["alice"])
+    var bad: List[String] = [
         "hunter2hunter2",
         "",
         "$plain",
@@ -214,7 +214,7 @@ def test_a_hash_that_is_not_a_phc_string_is_refused() raises:
         "$argon2id$v=19$m=1,t=1,p=1$c2FsdA",
         "$argon2id$v=19$m=1,t=1,p=1$c2 FsdA$aGFzaA",
         String(HASH) + String("a") * 512,
-    )
+    ]
     for i in range(len(bad)):
         var made = _user("bob")
         made.hash = bad[i].copy()
@@ -232,8 +232,8 @@ def test_a_hash_that_is_not_a_phc_string_is_refused() raises:
 # and a second token with a taken digest is refused naming both, the one that sorts first first.
 # Catches: one secret that answers to two names, or a digest no bearer can ever match.
 def test_a_token_digest_is_64_lowercase_hex_digits_and_belongs_to_one_token() raises:
-    var held = with_token(_with(List[String]("alice")), _token("ci-ops", "a"))
-    var bad = List[String](String("a") * 63, String("A") * 64, String("g") * 64, "")
+    var held = with_token(_with(["alice"]), _token("ci-ops", "a"))
+    var bad: List[String] = [String("a") * 63, String("A") * 64, String("g") * 64, ""]
     for i in range(len(bad)):
         var token = _token("backup", "b")
         token.sha256 = bad[i].copy()
@@ -248,12 +248,12 @@ def test_a_token_digest_is_64_lowercase_hex_digits_and_belongs_to_one_token() ra
 # disabling a disabled user returns equal accounts, and deleting a disabled user is allowed.
 # Catches: a farm locked out of its own UI by an admin who disabled or removed the last way in.
 def test_the_last_enabled_user_cannot_be_disabled_or_deleted() raises:
-    var held = with_enabled(_with(List[String]("alice", "zed")), "alice", False)
+    var held = with_enabled(_with(["alice", "zed"]), "alice", False)
     assert_equal(enabled_users(held), 1)
-    var disable = _err_enabled(held, "zed", False).value()
+    var disable = _err_enabled(held, "zed", False).value().copy()
     assert_equal(disable.kind, AccountsError.LAST_ENABLED)
     assert_equal(String(disable), "the last enabled user cannot be disabled or deleted")
-    var delete = _err_without_user(held, "zed").value()
+    var delete = _err_without_user(held, "zed").value().copy()
     assert_equal(delete.kind, AccountsError.LAST_ENABLED)
     assert_equal(String(delete), "the last enabled user cannot be disabled or deleted")
     assert_true(with_enabled(held, "alice", False) == held)
@@ -268,7 +268,7 @@ def test_the_last_enabled_user_cannot_be_disabled_or_deleted() raises:
 # is not there is refused by name for each change.
 # Catches: an edit that renames a record away from its key, which a load would then read as another user.
 def test_an_edit_changes_the_record_and_never_the_name() raises:
-    var held = _with(List[String]("alice"))
+    var held = _with(["alice"])
     var edited = with_user_edited(
         held, "alice", _Mutate(True, Optional[UInt64](1_800_003_600), Optional[String]("mallory"), False)
     )
@@ -290,12 +290,12 @@ def test_an_edit_changes_the_record_and_never_the_name() raises:
 # and an edit that disables a user while another stays enabled is allowed.
 # Catches: an admin screen that resets and disables the only admin in one edit, leaving nobody able to sign in.
 def test_an_edit_that_disables_the_last_enabled_user_is_refused() raises:
-    var held = with_enabled(_with(List[String]("alice", "zed")), "alice", False)
+    var held = with_enabled(_with(["alice", "zed"]), "alice", False)
     var refused = _err_edit(held, "zed", _Mutate(True, None, None, True))
     assert_equal(refused.value().kind, AccountsError.LAST_ENABLED)
     var kept = with_user_edited(held, "zed", _Mutate(True, None, None, False))
     assert_true(kept.user("zed").value().must_change)
-    var both = _with(List[String]("alice", "zed"))
+    var both = _with(["alice", "zed"])
     assert_equal(enabled_users(with_user_edited(both, "zed", _Mutate(False, None, None, True))), 1)
 
 
@@ -323,7 +323,7 @@ def test_a_record_without_an_owner_reads_as_owned_by_its_maker_and_is_written_wi
 # token whose owner is no user (a legacy record) acts as no one, and a name that is no token's acts as no one.
 # Catches: a disabled person's script that keeps working, and a token that falls back to acting as its own name or its maker's.
 def test_a_token_acts_as_its_owner_only_while_the_owner_is_an_enabled_user() raises:
-    var held = with_token(_with(List[String]("erin", "zed")), _token("devbox", "a", "erin"))
+    var held = with_token(_with(["erin", "zed"]), _token("devbox", "a", "erin"))
     assert_equal(acting_owner(held, "devbox").value().name, "erin")
     var disabled = with_enabled(held, "erin", False)
     assert_false(Bool(acting_owner(disabled, "devbox")))
@@ -343,8 +343,8 @@ def test_a_token_acts_as_its_owner_only_while_the_owner_is_an_enabled_user() rai
 # a token with no owner is owned by its maker, and a refused add adds nothing.
 # Catches: a token owned by no one, which would be stored and refused at every call, or owned by a name a user made later would inherit.
 def test_a_token_is_added_only_for_an_owner_who_is_a_user() raises:
-    var held = with_enabled(_with(List[String]("erin", "zed")), "zed", False)
-    var no_user = _err_token(held, _token("robot", "a", "bob")).value()
+    var held = with_enabled(_with(["erin", "zed"]), "zed", False)
+    var no_user = _err_token(held, _token("robot", "a", "bob")).value().copy()
     assert_equal(no_user.kind, AccountsError.NO_USER)
     assert_equal(no_user.name, "bob")
     assert_equal(String(no_user), "there is no user named bob")
@@ -361,7 +361,7 @@ def test_a_token_is_added_only_for_an_owner_who_is_a_user() raises:
 # name owns none of them.
 # Catches: a deleted person's token that comes back to life when a user of the same name is made, and a deletion that takes another user's token.
 def test_deleting_a_user_removes_the_tokens_they_own_and_no_other() raises:
-    var held = _with(List[String]("erin", "zed"))
+    var held = _with(["erin", "zed"])
     held = with_token(held, _token("devbox", "a", "zed"))
     held = with_token(held, _token("ci-ops", "b", "zed"))
     held = with_token(held, _token("laptop", "c", "erin"))

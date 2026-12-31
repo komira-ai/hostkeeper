@@ -85,6 +85,12 @@ def _svc_host(node: String, role: String, var b: Heartbeat) -> ServiceHostStatus
     )
 
 
+def _one_host(var host: ServiceHostStatus) -> List[ServiceHostStatus]:
+    var out = List[ServiceHostStatus]()
+    out.append(host^)
+    return out^
+
+
 def _svc(var hosts: List[ServiceHostStatus]) -> ServiceStatus:
     var out = ServiceStatus(_conv(State.CONVERGED))
     out.hosts = hosts^
@@ -99,7 +105,7 @@ def _status_of(var one: ServiceStatus, var ops: OpsState) -> Status:
     return out^
 
 
-def _mapped(var one: ServiceStatus, var ops: OpsState) -> ProtoServiceStatus:
+def _mapped(var one: ServiceStatus, var ops: OpsState) raises -> ProtoServiceStatus:
     """The one service `web` of a status, mapped."""
     var out = status(_status_of(one^, ops^), String())
     assert_equal(len(out.services), 1)
@@ -108,7 +114,7 @@ def _mapped(var one: ServiceStatus, var ops: OpsState) -> ProtoServiceStatus:
 
 def _mapped_host(var host: ServiceHostStatus, var members: List[Member], var ops: OpsState) raises -> ProtoServiceHost:
     """The one host of the service `web`, mapped, with `members` the service does not count."""
-    var one = _svc(List[ServiceHostStatus](host^))
+    var one = _svc(_one_host(host^))
     one.members = members^
     var out = _mapped(one^, ops^)
     assert_equal(len(out.hosts), 1)
@@ -255,7 +261,7 @@ def test_service_without_desired_or_marks_leaves_them_unset() raises:
 def test_service_counts_pass_through_and_saturate_at_the_largest_uint32() raises:
     """Proves: a service's counts pass through and a count above the largest uint32 is the largest uint32."""
     var one = _svc(List[ServiceHostStatus]())
-    one.up = 18446744073709551615
+    one.up = 9223372036854775807
     one.slots_held = 7
     var out = _mapped(one^, OpsState())
     assert_equal(out.up, 4294967295)
@@ -343,9 +349,9 @@ def test_convergence_carries_desired_halt_hosts_and_roles() raises:
     c.desired = Optional[Version](version("3.0"))
     c.quiet = True
     c.roles.append(RoleCounts(String("storage"), 4, 3, 2, 1))
-    c.roles.append(RoleCounts(String("frontend"), 18446744073709551615, 0, 0, 0))
+    c.roles.append(RoleCounts(String("frontend"), 9223372036854775807, 0, 0, 0))
     c.halt = Optional[HaltNote](HaltNote(String("d1"), String("disk_full"), version("3.0")))
-    c.hosts = Optional[HostCounts](HostCounts(1, 2, 3, 4, 18446744073709551615))
+    c.hosts = Optional[HostCounts](HostCounts(1, 2, 3, 4, 9223372036854775807))
 
     var got = convergence(c)
 
@@ -596,7 +602,7 @@ def test_a_service_host_is_installed_unset_only_when_absent_and_a_stopped_one_is
 
 def test_the_service_plan_is_carried_to_the_status() raises:
     """Proves: the service's plan passes through to the status as the coordinator made it, and a service with no plan has none."""
-    var one = _svc(List[ServiceHostStatus](_svc_host("d1", "storage", beat("2.0"))))
+    var one = _svc(_one_host(_svc_host("d1", "storage", beat("2.0"))))
     one.plan = Optional[RolloutPlan](_two_stage_plan())
     var out = _mapped(one^, OpsState())
     var plan = out.plan.value().copy()
@@ -616,7 +622,7 @@ def test_the_service_plan_is_carried_to_the_status() raises:
     assert_equal(plan.eligible, 3)
     assert_equal(plan.waiting.value, PlanWait.PLAN_WAIT_MANUAL_ADVANCE)
 
-    var bare = _mapped(_svc(List[ServiceHostStatus](_svc_host("d1", "storage", beat("2.0")))), OpsState())
+    var bare = _mapped(_svc(_one_host(_svc_host("d1", "storage", beat("2.0")))), OpsState())
     assert_false(Bool(bare.plan))
 
 

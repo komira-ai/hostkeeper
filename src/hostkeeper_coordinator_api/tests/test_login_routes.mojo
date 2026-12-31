@@ -344,7 +344,7 @@ def test_a_login_stores_the_last_sign_in_and_a_stronger_hash() raises:
     with_users(rig)
     rig.at(START + 5)
     assert_equal(_login(rig, "alice", PASSWORD).status, 200)
-    var alice = rig.api.accounts.snapshot().user("alice").value()
+    var alice = rig.api.accounts.snapshot().user("alice").value().copy()
     assert_equal(alice.last_login_at.value(), UNIX + UInt64(START + 5))
     assert_true(alice.hash.startswith("$argon2id$v=19$m=16,t=1,p=1$"), alice.hash)
     var stronger = Passwords.new(PasswordSettings(16, 1, 1, 12))
@@ -445,7 +445,7 @@ def test_a_password_stored_after_the_checks_is_not_undone_by_a_rehash() raises:
     assert_equal(sent.status, 401)
     assert_equal(sent.text(), _error("invalid_credentials"))
     assert_equal(rig.api.sessions.len(), 0)
-    var alice = rig.api.accounts.snapshot().user("alice").value()
+    var alice = rig.api.accounts.snapshot().user("alice").value().copy()
     assert_equal(alice.hash, other)
     assert_false(Bool(alice.last_login_at))
 

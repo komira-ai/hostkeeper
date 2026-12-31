@@ -23,6 +23,10 @@ from hostkeeper_proto.operator import StatusRequest, StatusResponse
 from hostkeeper_proto.rollouts import PlanWait, StageAdvance
 from hostkeeper_wire import ServiceBeat
 
+from hostkeeper_proto.agent import ServiceBeat as ProtoServiceBeat
+from hostkeeper_coordinator_store._json import parse_document
+from hostkeeper_coordinator_store.audit import AuditEntry
+from hostkeeper_coordinator_store.releases import Release as Kept
 from hostkeeper_coordinator_store.desired import Desired as StoreDesired
 from hostkeeper_coordinator_store.desired_store import KeepAll
 from hostkeeper_coordinator_store.ops_store import Write
@@ -33,7 +37,9 @@ from hostkeeper_coordinator_store.holds import HoldMark, HoldScope
 from hostkeeper_coordinator_fleet.heartbeat import heartbeat_with_orders
 from hostkeeper_coordinator_fleet.host_cert import TrustedRootSaid
 from hostkeeper_coordinator_fleet.seams import NoSeams
-from hostkeeper_coordinator_fleet.testing import beat_of, new_daemon, runs, web_db_services, who
+from hostkeeper_coordinator_fleet.testing import beat_of, heartbeat_request, new_daemon, runs, service_beat, web_db_services, who
+from hostkeeper_decide.consts import TARGET_FEATURE
+from hostkeeper_decide.testing import digest
 from hostkeeper_coordinator_groups.testing import caller
 
 from hostkeeper_coordinator_api.grpc_status import GrpcStatus
@@ -52,14 +58,30 @@ def _rig(extra: String, hosts: Int) raises -> ApiRig:
         services.append(runs(String("web"), String("1.0")))
         var b = beat_of(new_daemon(), services^)
         var seams = NoSeams()
-        _ = heartbeat_with_orders(rig.api.coordinator.core, seams, who(String("d", i), "daemon"), b^, TrustedRootSaid())
+        var identity = who(String("d", i), "daemon")
+        var listed = List[ProtoServiceBeat]()
+        var names = rig.api.coordinator.core.services.names()
+        for j in range(len(names)):
+            listed.append(service_beat(names[j], Optional[String](String("apt"))))
+        var features = List[String]()
+        features.append(String(TARGET_FEATURE))
+        var installers = List[String]()
+        installers.append(String("apt"))
+        _ = rig.api.coordinator.core.hear_installers(
+            identity.host_id.copy(), heartbeat_request(features^, installers^, listed^, Optional[UInt64]())
+        )
+        _ = heartbeat_with_orders(rig.api.coordinator.core, seams, identity^, b^, TrustedRootSaid())
     return rig^
 
 
 def _set(mut rig: ApiRig, version: String) raises:
     """CI's set of `web` to `version`, no limit."""
     var wanted = StoreDesired.parse(String('{"version":"', version, '","min_up":{"storage":0,"frontend":0}}'))
-    _ = rig.api.coordinator.core.desired.record_as(String("web"), wanted^, KeepAll(), WriteAsk(), None)
+    var targets = String('{"linux-x86_64":{"entries":[{"installer":"apt","digest":"', digest(1), '"}]}}')
+    var release = Kept.new(parse_document(targets), None)
+    _ = rig.api.coordinator.core.desired.record_as(
+        String("web"), wanted^, KeepAll(), WriteAsk(), Optional[Kept](release^)
+    )
     rig.api.coordinator.core.waits.changed()
 
 
@@ -155,7 +177,7 @@ def test_a_held_host_is_in_no_stage_and_the_others_are_staged_without_it() raise
     _set(rig, "2.0")
     var change = rig.api.coordinator.core.ops.open_change(Write.BEFORE_MEMORY)
     change.state.holds.append(HoldMark(String("web"), HoldScope.host("d1"), String("investigating"), String("alice"), 1))
-    _ = rig.api.coordinator.core.ops.land(change^)
+    _ = rig.api.coordinator.core.ops.land(change^, AuditEntry.new("alice", "hold.set"))
     var plan = _plan_of(rig).services[0].plan.value().copy()
     assert_equal(plan.eligible, 3)
     assert_equal(plan.stages[len(plan.stages) - 1].hosts, 3)

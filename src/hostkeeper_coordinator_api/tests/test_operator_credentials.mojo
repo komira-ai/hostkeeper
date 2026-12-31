@@ -48,7 +48,7 @@ from hostkeeper_coordinator_api.grpc_status import GRPC_PERMISSION_DENIED, GRPC_
 from hostkeeper_coordinator_api.operator_admit import admit_via
 from hostkeeper_coordinator_api.operator_table import is_pending, operator_grpc
 from hostkeeper_coordinator_api.testing import ApiRig, RigSetup, TestApi
-from hostkeeper_coordinator_api.testing_replay import updater_der
+from hostkeeper_coordinator_api.testing_replay import updater_der_in
 from hostkeeper_coordinator_api.tokens import OperatorTokens
 from hostkeeper_coordinator_api.types import ApiRequest, Header, Peer, Surface
 
@@ -220,11 +220,11 @@ def test_ci_token_reaches_only_set_desired_and_converge() raises:
     """Proves: two methods refuse CI, the operator is answered on the first, and SetDesired and Converge answer CI."""
     var rig = _rig()
     var none = List[UInt8]()
-    assert_equal(_said(_call(rig.api, LIST, none, _ci("jti-reach-0"))), String(FORBIDDEN))
-    assert_equal(_said(_call(rig.api, FORCE, none, _ci("jti-reach-1"))), String(FORBIDDEN))
-    assert_equal(_said(_call(rig.api, LIST, none, _operator())), String(OK))
+    assert_equal(_said(_call(rig.api, String(LIST), none, _ci("jti-reach-0"))), String(FORBIDDEN))
+    assert_equal(_said(_call(rig.api, String(FORCE), none, _ci("jti-reach-1"))), String(FORBIDDEN))
+    assert_equal(_said(_call(rig.api, String(LIST), none, _operator())), String(OK))
 
-    var set = _call(rig.api, SET_DESIRED, encode_proto(_set_request("kbf", "2.0")), _ci("jti-reach-2"))
+    var set = _call(rig.api, String(SET_DESIRED), encode_proto(_set_request("kbf", "2.0")), _ci("jti-reach-2"))
     assert_equal(_said(set), String(OK))
     var stored = decode_proto[SetDesiredResponse](set.body.copy())
     var desired = stored.desired.value().copy()
@@ -232,7 +232,7 @@ def test_ci_token_reaches_only_set_desired_and_converge() raises:
     assert_equal(desired.min_up["storage"], UInt32(1))
     assert_equal(desired.min_up["frontend"], UInt32(1))
 
-    var converge = _call(rig.api, CONVERGE, encode_proto(ConvergeRequest(String(), String())), _ci("jti-reach-3"))
+    var converge = _call(rig.api, String(CONVERGE), encode_proto(ConvergeRequest(String(), String())), _ci("jti-reach-3"))
     assert_equal(_said(converge), String(OK))
     var read = decode_proto[ConvergeResponse](converge.body.copy())
     assert_equal(read.convergence.value().desired.value(), "2.0")
@@ -263,7 +263,7 @@ def test_every_other_releases_method_still_refuses_ci_and_no_token() raises:
         assert_equal(_said(with_ci), String(FORBIDDEN), String(path, " with CI's token"))
         assert_equal(len(with_ci.body), 0)
         assert_equal(_said(_call(rig.api, path, none, Optional[String]())), String(UNAUTHORIZED), String(path, " with no token"))
-    assert_equal(_said(_call(rig.api, STATUS, none, _operator())), String(OK))
+    assert_equal(_said(_call(rig.api, String(STATUS), none, _operator())), String(OK))
     assert_equal(len(rig.api.coordinator.core.ops.audit_after(0)), 0)
 
 
@@ -281,8 +281,8 @@ def test_unreachable_keys_are_unavailable_for_ci_only() raises:
     ci_paths.append(String(WAIT_CONVERGED))
     for i in range(len(ci_paths)):
         assert_equal(_said(_call(rig.api, ci_paths[i], none, _ci(String("jti-keys-", i)))), String(KEYS_UNAVAILABLE), ci_paths[i])
-    assert_equal(_said(_call(rig.api, ABORT, none, _ci("jti-keys-abort"))), String(UNAUTHORIZED))
-    assert_equal(_said(_call(rig.api, STATUS, none, _operator())), String(OK))
+    assert_equal(_said(_call(rig.api, String(ABORT), none, _ci("jti-keys-abort"))), String(UNAUTHORIZED))
+    assert_equal(_said(_call(rig.api, String(STATUS), none, _operator())), String(OK))
 
 
 # Proves: the operator token is no credential for a heartbeat, which takes a client certificate that names an updater: with the token and no
@@ -296,21 +296,21 @@ def test_heartbeat_refuses_an_operator_token() raises:
     var stranger = List[UInt8]()
     stranger.append(0x30)
     stranger.append(0x00)
-    for case in range(4):
+    for idx in range(4):
         var bearer = Optional[String]()
         var peer = Peer()
-        if case == 0:
+        if idx == 0:
             bearer = _operator()
-        elif case == 1:
+        elif idx == 1:
             bearer = _operator()
             peer = Peer(Optional[List[UInt8]](stranger.copy()), Optional[String]())
-        elif case == 2:
+        elif idx == 2:
             bearer = _ci("jti-heartbeat")
-        var answer = grpc_call(rig.api, _grpc_request(HEARTBEAT, none, bearer, Surface(Surface.HEARTBEAT), peer^))
-        assert_equal(Int(answer.grpc_status), Int(GRPC_PERMISSION_DENIED), String("case ", case))
-        assert_equal(answer.grpc_message, "forbidden", String("case ", case))
-    var host = Peer(Optional[List[UInt8]](updater_der("storage", "host-1")), Optional[String]())
-    var admitted = grpc_call(rig.api, _grpc_request(HEARTBEAT, none, _operator(), Surface(Surface.HEARTBEAT), host^))
+        var answer = grpc_call(rig.api, _grpc_request(String(HEARTBEAT), none, bearer, Surface(Surface.HEARTBEAT), peer^))
+        assert_equal(Int(answer.grpc_status), Int(GRPC_PERMISSION_DENIED), String("case ", idx))
+        assert_equal(answer.grpc_message, "forbidden", String("case ", idx))
+    var host = Peer(Optional[List[UInt8]](updater_der_in("storage", "host-1", rig.api.coordinator.core.prefixes)), Optional[String]())
+    var admitted = grpc_call(rig.api, _grpc_request(String(HEARTBEAT), none, _operator(), Surface(Surface.HEARTBEAT), host^))
     var refused_as_forbidden = admitted.grpc_status == GRPC_PERMISSION_DENIED and admitted.grpc_message == "forbidden"
     assert_false(refused_as_forbidden)
 

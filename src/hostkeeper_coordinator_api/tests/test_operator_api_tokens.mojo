@@ -190,9 +190,9 @@ def test_a_created_token_is_shown_once_and_only_its_digest_is_kept() raises:
     var answer = _create(rig, _op("alice"), "robot")
     assert_equal(answer.status, GrpcStatus.ok())
     var made = decode_proto[CreateApiTokenResponse](answer.body.copy())
-    assert_equal(len(made.secret), len(String(PREFIX)) + 43)
+    assert_equal(made.secret.byte_length(), String(PREFIX).byte_length() + 43)
     assert_true(made.secret.startswith(PREFIX))
-    var body = String(made.secret[byte = len(String(PREFIX)) :])
+    var body = String(made.secret[byte = String(PREFIX).byte_length() :])
     assert_equal(len(base64_url_decode(body)), 32)
     var stored = rig.api.accounts.snapshot().token("robot").value().copy()
     assert_equal(stored.sha256, _digest(made.secret))
@@ -201,14 +201,14 @@ def test_a_created_token_is_shown_once_and_only_its_digest_is_kept() raises:
     assert_equal(stored.created_at, START + 7)
     var info = made.token.value().copy()
     assert_equal(info.name, "robot")
-    assert_equal(info.source, ApiTokenSource(ApiTokenSource.API_TOKEN_SOURCE_STORE))
+    assert_true(info.source == ApiTokenSource(ApiTokenSource.API_TOKEN_SOURCE_STORE))
     assert_equal(info.created_by, "alice")
     assert_equal(info.created_unix, START + 7)
     assert_equal(info.owner, "alice")
     var listed = decode_proto[ListApiTokensResponse](_list(rig, _op("alice")).body.copy()).tokens.copy()
     assert_equal(len(listed), 2)
     assert_equal(listed[0].name, "operator")
-    assert_equal(listed[0].source, ApiTokenSource(ApiTokenSource.API_TOKEN_SOURCE_TOKENS_FILE))
+    assert_true(listed[0].source == ApiTokenSource(ApiTokenSource.API_TOKEN_SOURCE_TOKENS_FILE))
     assert_equal(listed[0].created_by, "")
     assert_equal(listed[0].created_unix, UInt64(0))
     assert_equal(listed[0].owner, "")
@@ -259,7 +259,7 @@ def test_a_token_cannot_be_made_under_a_name_that_is_not_free() raises:
     var before = rig.api.accounts.snapshot()
     var invalid = _status(GRPC_INVALID_ARGUMENT, "invalid_request")
     var taken = _status(GRPC_ALREADY_EXISTS, "name_taken")
-    var names = List[String]("", "Bad Name", "coordinator", "alice", "operator", "robot")
+    var names: List[String] = ["", "Bad Name", "coordinator", "alice", "operator", "robot"]
     for i in range(len(names)):
         var want = invalid.copy() if i < 3 else taken.copy()
         assert_equal(_create(rig, _op("alice"), names[i]).status, want, names[i])
@@ -292,8 +292,8 @@ def test_a_token_that_is_one_of_the_tokens_files_is_not_made() raises:
 def test_no_call_is_served_to_a_caller_who_is_not_an_operator() raises:
     var rig = _world()
     var before = rig.api.accounts.snapshot()
-    var callers = List[Caller](Caller.anonymous(), Caller.ci())
-    var wants = List[GrpcStatus](_status(GRPC_UNAUTHENTICATED, "unauthorized"), _status(GRPC_PERMISSION_DENIED, "forbidden"))
+    var callers: List[Caller] = [Caller.anonymous(), Caller.ci()]
+    var wants: List[GrpcStatus] = [_status(GRPC_UNAUTHENTICATED, "unauthorized"), _status(GRPC_PERMISSION_DENIED, "forbidden")]
     for i in range(2):
         assert_equal(_list(rig, callers[i]).status, wants[i])
         assert_equal(_create(rig, callers[i], "robot").status, wants[i])
@@ -311,7 +311,8 @@ def test_an_unknown_name_is_refused_and_nothing_is_written() raises:
     var rig = _world()
     var before = rig.api.accounts.snapshot()
     var unknown = _status(GRPC_NOT_FOUND, "unknown_token")
-    for name in List[String]("ghost", "Not A Name", "", "operator"):
+    var each_name: List[String] = ["ghost", "Not A Name", "", "operator"]
+    for name in each_name:
         assert_equal(_revoke(rig, _op("ops"), name).status, unknown, name)
     assert_true(_operator_is(rig, String(OPERATOR_TOKEN), "operator", None), "a file token is removed by editing the file")
     assert_true(rig.api.accounts.snapshot() == before)

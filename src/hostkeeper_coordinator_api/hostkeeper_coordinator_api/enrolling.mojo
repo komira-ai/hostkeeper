@@ -17,11 +17,22 @@
 # one, and a call that needs one while there is none is the caller's to answer (the agent service answers `UNAVAILABLE`).
 # =============================================================================
 
+from hostkeeper_coordinator_enrollment.approve import ApproveInput
+from hostkeeper_coordinator_enrollment.approve_parts import Approved, Refused
 from hostkeeper_coordinator_enrollment.errors import RpcError
 from hostkeeper_coordinator_enrollment.identity import Admission, Identity
 from hostkeeper_coordinator_enrollment.rpc import Method
 from hostkeeper_coordinator_groups.seams import EnrolledError, EnrolledHost, EnrolledHosts, NoEnrollment
+from hostkeeper_coordinator_store.host_groups import HostGroups
 from hostkeeper_coordinator_store.inventory import InventoryRecord
+from hostkeeper_proto.enrollment import (
+    EnrollmentRefusal,
+    ListPendingRequest,
+    ListPendingResponse,
+    PendingEnrollment,
+    RejectRequest,
+    RejectResponse,
+)
 from hostkeeper_enrollment.store_running import RunningReport
 from hostkeeper_wire.names import HostId
 
@@ -69,6 +80,25 @@ trait Enrolling(EnrolledHosts, Copyable, Movable, Deinitable):
     def retire_host(mut self, host: HostId):
         """Makes the deny row of the retiring `host` final (`Enrollment.retire`); `retire` of `EnrolledHosts` frees a slot."""
         ...
+
+    def list_pending(
+        mut self, request: ListPendingRequest, records: List[InventoryRecord], now: UInt64, by_group: Bool
+    ) raises Refused -> ListPendingResponse:
+        """`Enrollment.list` (`list_pending` of hostkeeper_coordinator_enrollment): the requests waiting for an operator, each shown
+        against the inventory `records` at `now`. An enrollment that holds none answers none (the default)."""
+        return ListPendingResponse(List[PendingEnrollment](), String())
+
+    def approve_pending(
+        mut self, input: ApproveInput, held: Optional[HostGroups], by: String
+    ) raises Refused -> Approved:
+        """`Enrollment.approve` (`approve` of hostkeeper_coordinator_enrollment) by the operator `by`. An enrollment that holds
+        none refuses `unknown_request` (the default)."""
+        raise Refused(EnrollmentRefusal(EnrollmentRefusal.ENROLLMENT_REFUSAL_UNKNOWN_REQUEST))
+
+    def reject_pending(mut self, request: RejectRequest, by: String) raises Refused -> RejectResponse:
+        """`Enrollment.reject` (`reject` of hostkeeper_coordinator_enrollment) by the operator `by`. An enrollment that holds none
+        refuses `unknown_request` (the default)."""
+        raise Refused(EnrollmentRefusal(EnrollmentRefusal.ENROLLMENT_REFUSAL_UNKNOWN_REQUEST))
 
 
 struct NoEnrolling(Enrolling, Copyable, Movable):

@@ -325,7 +325,7 @@ def _beat_over_json(mut rig: BareRig, peer: Peer, body: String) -> ApiResponse:
 
 def _response(answer: GrpcAnswer) raises -> HeartbeatResponse:
     assert_equal(answer.status.code, GRPC_OK)
-    return decode_proto[HeartbeatResponse](answer.body)
+    return decode_proto[HeartbeatResponse](answer.body.copy())
 
 
 def _heard_hosts(rig: BareRig) -> List[String]:
@@ -475,9 +475,10 @@ def _beat_step(host: String, role: String, var services: List[_Svc], want_update
 
 
 def _clear_halt(mut rig: BareRig) raises:
+    var no_seams = NoSeams()
     _ = operate_as(
         rig.api.coordinator,
-        NoSeams(),
+        no_seams,
         Named(String("operator")),
         String('{"action":"clear_halt","service":"kbf","reason":"disk replaced"}'),
     )
@@ -627,8 +628,8 @@ def test_a_bad_optional_fact_is_dropped_alike_on_grpc_and_json() raises:
     assert_equal(over_grpc.api.coordinator.core.services_dropped(), UInt64(1))
     assert_equal(over_json.api.coordinator.core.extras_dropped("step"), UInt64(1))
     assert_equal(over_grpc.api.coordinator.core.extras_dropped("step"), UInt64(1))
-    assert_equal(over_json.api.coordinator.core.extras_counts().len(), 1)
-    assert_equal(over_grpc.api.coordinator.core.extras_counts().len(), 1)
+    assert_equal(over_json.api.coordinator.core.extras_counts().__len__(), 1)
+    assert_equal(over_grpc.api.coordinator.core.extras_counts().__len__(), 1)
 
 
 def test_a_heartbeat_the_coordinator_cannot_read_is_invalid_heartbeat() raises:
@@ -784,7 +785,7 @@ def _padded(message: List[UInt8], total: Int) -> List[UInt8]:
     out.append(0xFA)
     out.append(0x7F)
     var written = _varint(length)
-    out.extend(written)
+    out.extend(written.copy())
     out.extend(List[UInt8](length=length, fill=0))
     return out^
 
@@ -818,15 +819,20 @@ def test_a_service_list_over_the_limit_is_refused_on_grpc_and_json_alike() raise
     var json_legacy = String(
         '{"platform":"linux-x86_64","version":"1.0","health":"healthy","services":['
     )
-    for i in range(1, len(over)):
-        if i > 1:
+    # The Rust test lists MAX_SERVICES + 1 others besides the legacy top level: s01 .. s17.
+    var others = List[String]()
+    for n in range(1, 18):
+        others.append(_name_of(n))
+    for i in range(len(others)):
+        if i > 0:
             json_legacy += ","
-        json_legacy += String('{"name":"', over[i].name, '","version":"1.0","health":"healthy"}')
+        json_legacy += String('{"name":"', others[i], '","version":"1.0","health":"healthy"}')
     json_legacy += "]}"
     assert_equal(_beat_over_json(json_rig, who, json_legacy).status, 200)
     var message = _legacy_beat("1.0")
-    for i in range(1, len(over)):
-        message.services.append(_beat(over[i].name, "1.0"))
+    for i in range(len(others)):
+        message.services.append(_beat(others[i], "1.0"))
+    assert_equal(len(message.services), 18)
     assert_equal(_beat_over_grpc(grpc_rig, who, message).status.code, GRPC_OK)
     assert_equal(len(_heard_hosts(json_rig)), 1)
     assert_equal(len(_heard_hosts(grpc_rig)), 1)
@@ -927,9 +933,10 @@ def test_a_grpc_heartbeat_is_answered_the_facts_until_the_daemon_reports_them() 
     var reported = _response(_beat_over_grpc(rig, who, _facts_beat(Optional[UInt64](facts.generation))))
     assert_false(Bool(reported.facts))
 
+    var no_seams = NoSeams()
     _ = operate_as(
         rig.api.coordinator,
-        NoSeams(),
+        no_seams,
         Named(String("operator")),
         String('{"action":"set_labels","node_id":"d1","labels":{"zone":"a"}}'),
     )

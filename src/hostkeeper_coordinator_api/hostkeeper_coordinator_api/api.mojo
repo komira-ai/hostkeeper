@@ -32,6 +32,7 @@ from hostkeeper_coordinator_api.health import Serving
 from hostkeeper_coordinator_api.initial_admin import InitialAdmin
 from hostkeeper_coordinator_api.login_limiter import LoginLimiter
 from hostkeeper_coordinator_api.operator_keys import OperatorKeys
+from hostkeeper_coordinator_groups.prerequisites import HostPrerequisites
 from hostkeeper_coordinator_api.passwords import HashSlots, Passwords
 from hostkeeper_coordinator_api.random import ApiRandom
 from hostkeeper_coordinator_api.sessions import Sessions
@@ -73,6 +74,7 @@ struct Api[B: Backend, E: Enrolling, K: KeySource, S: SpentJtis, C: Clock](Movab
     var config: ApiConfig
     var tokens: OperatorTokens
     var keys: OperatorKeys
+    var prerequisites: HostPrerequisites
     var accounts: AccountStore[Self.B]
     var passwords: Passwords
     var slots: HashSlots
@@ -109,6 +111,7 @@ struct Api[B: Backend, E: Enrolling, K: KeySource, S: SpentJtis, C: Clock](Movab
         self.config = config^
         self.tokens = tokens^
         self.keys = keys^
+        self.prerequisites = HostPrerequisites()
         self.accounts = accounts^
         self.passwords = passwords^
         self.slots = slots^

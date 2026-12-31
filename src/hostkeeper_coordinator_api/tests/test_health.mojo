@@ -31,7 +31,7 @@ comptime _TEXT = "text/plain; charset=utf-8"
 
 def _ask(core: Core[Fake], serving: Serving, method: String, path: String) raises -> ApiResponse:
     """The probe's answer; raises when the function says it is not a probe."""
-    var answered = health_answer(rig.api.coordinator.core, serving, method, path)
+    var answered = health_answer(core, serving, method, path)
     if not answered:
         raise Error(String("no health answer for ", method, " ", path))
     return answered.take()

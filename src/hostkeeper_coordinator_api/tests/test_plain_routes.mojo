@@ -31,13 +31,31 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from json import JsonValue, parse_json_value
 
 from hostkeeper_testkit.oidc_issuer import NOW, STATIC_ISSUER, TestKey, config_text, good_claims, jwks_of, mint, test_keys
+from hostkeeper_oidc import AllowList
+from hostkeeper_wire.identity import SanPrefixes, identity_of as farm_identity_of
+from hostkeeper_wire.heartbeat_read import read_heartbeat
+from hostkeeper_decide.consts import TARGET_FEATURE
+from hostkeeper_proto.agent import ServiceBeat as ProtoServiceBeat
+from hostkeeper_coordinator_fleet.heartbeat import heartbeat_with_orders
+from hostkeeper_coordinator_fleet.host_cert import TrustedRootSaid
+from hostkeeper_coordinator_fleet.testing import heartbeat_request, service_beat
+from hostkeeper_coordinator_groups.trusted_match import import_allow_list
+from hostkeeper_coordinator_store._json import parse_document
+from hostkeeper_coordinator_store.desired import Desired as StoreDesired
+from hostkeeper_coordinator_store.desired_store import KeepAll
+from hostkeeper_coordinator_store.registry import Digest
+from hostkeeper_coordinator_store.releases import Release as Kept
+from hostkeeper_coordinator_store.write_record import WriteAsk
+from hostkeeper_decide.testing import digest
 from hostkeeper_wire.wire import HEARTBEAT_PATH
 from hostkeeper_coordinator_store.fake import store_failure
 
+from hostkeeper_coordinator_api.enrolled_seams import EnrolledSeams
+from hostkeeper_coordinator_api.operator_support import seams_of
 from hostkeeper_coordinator_api.limits import MAX_OPERATOR_BYTES, OPERATOR_PATH, STATUS_PATH
 from hostkeeper_coordinator_api.route import route
-from hostkeeper_coordinator_api.testing import ApiRig, RigSetup
-from hostkeeper_coordinator_api.testing_replay import updater_der
+from hostkeeper_coordinator_api.testing import ApiRig, FakeEnrolling, RigSetup
+from hostkeeper_coordinator_api.testing_replay import updater_der_in
 from hostkeeper_coordinator_api.tokens import OperatorTokens
 from hostkeeper_coordinator_api.types import ApiRequest, ApiResponse, Header, Peer, Surface
 
@@ -64,6 +82,9 @@ def kbf_rig() raises -> ApiRig:
     setup.ci_now = NOW
     var rig = ApiRig(setup^)
     rig.api.tokens = OperatorTokens.single(String(OPERATOR))
+    rig.api.coordinator.listed_publishers = import_allow_list(
+        AllowList.parse(config_text(STATIC_ISSUER)), Optional[String]("kbf")
+    )
     return rig^
 
 
@@ -90,18 +111,53 @@ def status_text(mut rig: ApiRig) -> String:
 
 
 def host(name: String, role: String) raises -> Peer:
-    return Peer(Optional[List[UInt8]](updater_der(role, name)), Optional[String]())
+    return Peer(Optional[List[UInt8]](updater_der_in(role, name, SanPrefixes.new(String("urn:kbf:role:"), String("urn:kbf:host-role:")))), Optional[String]())
 
 
-def beat(mut rig: ApiRig, name: String, role: String, body: String) -> ApiResponse:
+def beat(mut rig: ApiRig, name: String, role: String, body: String) raises -> ApiResponse:
     return route(
         rig.api, rig.request("POST", HEARTBEAT_PATH, Surface(Surface.HEARTBEAT), body, Optional[String](), "", host(name, role))
     )
 
 
+def native_beat(mut rig: ApiRig, name: String, role: String, body: String) raises -> String:
+    """The JSON of the answer to the heartbeat `body` of host `name` (of `role`) over a transport that carries typed orders, by a daemon that
+    announces `target-v1` and lists `apt` (the Rust `native_beat`): the JSON route carries no order, so the orders of the tests go by this one."""
+    var identity = farm_identity_of(
+        updater_der_in(role, name, rig.api.coordinator.core.prefixes), rig.api.coordinator.core.prefixes
+    )
+    var read = read_heartbeat(List[UInt8](body.as_bytes()), rig.api.coordinator.core.legacy)
+    var beat = read.beat.copy()
+    beat.agent_features.append(String(TARGET_FEATURE))
+    var services = List[ProtoServiceBeat]()
+    var names = rig.api.coordinator.core.services.names()
+    for i in range(len(names)):
+        services.append(service_beat(names[i], Optional[String](String("apt"))))
+    var features = List[String]()
+    features.append(String(TARGET_FEATURE))
+    var installers = List[String]()
+    installers.append(String("apt"))
+    _ = rig.api.coordinator.core.hear_installers(
+        identity.host_id.copy(), heartbeat_request(features^, installers^, services^, Optional[UInt64]())
+    )
+    var seams = EnrolledSeams[FakeEnrolling](seams_of(rig.api))
+    var answered = heartbeat_with_orders(rig.api.coordinator.core, seams, identity^, beat^, TrustedRootSaid())
+    return answered.answer.write()
+
+
 def set_state(mut rig: ApiRig, body: String) raises:
-    var answer = route(rig.api, rig.request("POST", "/v1/desired", Surface(Surface.CONTROL), body, Optional[String](ci_token(String("set-", len(rig.fake.commits()))))))
+    var answer = route(rig.api, rig.request("POST", "/v1/desired", Surface(Surface.CONTROL), body, Optional[String](ci_token(String("set-", Int(rig.fake.commits()))))))
     assert_equal(answer.status, 200, answer.text())
+
+
+def set_native_state(mut rig: ApiRig, body: String) raises:
+    """Sets the desired state of kbf from `body` as CI would, with the release whose one platform lists the entry `apt` (the Rust `rig.set`):
+    the typed transport orders an update only with a release to pick its entry from."""
+    var wanted = StoreDesired.parse(body)
+    var targets = String('{"linux-x86_64":{"entries":[{"installer":"apt","digest":"', digest(1), '"}]}}')
+    var release = Kept.new(parse_document(targets), Optional[Digest]())
+    _ = rig.api.coordinator.core.desired.record_as("kbf", wanted^, KeepAll(), WriteAsk(), Optional[Kept](release^))
+    rig.api.coordinator.core.waits.changed()
 
 
 def has_ops(mut rig: ApiRig) -> Bool:
@@ -115,14 +171,14 @@ def has_ops(mut rig: ApiRig) -> Bool:
 def test_only_the_operator_token_posts_an_operator_action() raises:
     """Proves: five refused credentials, one Basic, then the entry `{"seq":1,"by":"operator",...}`."""
     var rig = kbf_rig()
-    var commits = len(rig.fake.commits())
+    var commits = Int(rig.fake.commits())
     var lines = len(rig.fake.audit())
     var bearers = List[Optional[String]]()
     bearers.append(Optional[String]())
     bearers.append(Optional[String](ci_token("ci-op")))
     bearers.append(Optional[String]("nope"))
     bearers.append(Optional[String](String(OPERATOR) + "x"))
-    bearers.append(Optional[String](String(String(OPERATOR)[1:])))
+    bearers.append(Optional[String](String(String(OPERATOR)[byte=1:])))
     for bearer in bearers:
         var answer = post(rig, bearer, EXCLUDE)
         assert_equal(answer.status, 401)
@@ -130,7 +186,7 @@ def test_only_the_operator_token_posts_an_operator_action() raises:
     var basic = rig.request("POST", OPERATOR_PATH, Surface(Surface.CONTROL), EXCLUDE)
     basic.headers.append(Header("authorization", String("Basic ", OPERATOR)))
     assert_equal(route(rig.api, basic^).status, 401)
-    assert_equal(len(rig.fake.commits()), commits)
+    assert_equal(Int(rig.fake.commits()), commits)
     assert_equal(len(rig.fake.audit()), lines)
     assert_false(has_ops(rig))
     var entry = operator_post(rig, EXCLUDE)
@@ -143,7 +199,7 @@ def test_only_the_operator_token_posts_an_operator_action() raises:
 def test_a_caller_without_the_token_learns_nothing_about_the_body() raises:
     """Proves: four bodies, each 401 `unauthorized`."""
     var rig = kbf_rig()
-    for body in ["", "not json", '{"action":"explode"}', String(EXCLUDE)]:
+    for body in [String(""), String("not json"), String('{"action":"explode"}'), String(EXCLUDE)]:
         var answer = post(rig, Optional[String](), body)
         assert_equal(answer.status, 401, body)
         assert_equal(answer.text(), UNAUTHORIZED, body)
@@ -358,10 +414,10 @@ def test_the_audit_ring_keeps_the_last_64_and_status_shows_it() raises:
     var rig = kbf_rig()
     for _ in range(66):
         assert_equal(operator_post(rig, INCLUDE).status, 200)
-    var ring = status(rig)["ops"]["audit"]
-    assert_equal(len(ring.as_array()), 64)
-    assert_equal(ring[0]["seq"].as_int(), 3)
-    assert_equal(ring[63]["seq"].as_int(), 66)
+    var ring = status(rig).get("ops").get("audit")
+    assert_equal(ring.array_len(), 64)
+    assert_equal(Int(ring.element_at(0).get("seq").as_int64()), 3)
+    assert_equal(Int(ring.element_at(63).get("seq").as_int64()), 66)
 
 
 # Proves: the same heartbeats against the same desired state get the same replies, and the same per-service status, with labels set on a host as
@@ -371,8 +427,8 @@ def test_labels_do_not_change_what_a_host_is_told_without_a_selector() raises:
     """Proves: nine replies and the `per_service` text equal between a plain and a labelled coordinator, and an `update` among them."""
     var plain = kbf_rig()
     var operated = kbf_rig()
-    set_state(plain, String(STATE))
-    set_state(operated, String(STATE))
+    set_native_state(plain, String(STATE))
+    set_native_state(operated, String(STATE))
     assert_equal(operator_post(operated, set_labels("f1", '{"zone":"a"}')).status, 200)
     var left = String()
     var right = String()
@@ -381,16 +437,16 @@ def test_labels_do_not_change_what_a_host_is_told_without_a_selector() raises:
         plain.at(at + 1000)
         operated.at(at + 1000)
         for pair in [("d1", "daemon"), ("s1", "storage"), ("f1", "frontend")]:
-            var a = beat(plain, pair[0], pair[1], String(BEAT)).text()
-            var b = beat(operated, pair[0], pair[1], String(BEAT)).text()
+            var a = native_beat(plain, pair[0], pair[1], String(BEAT))
+            var b = native_beat(operated, pair[0], pair[1], String(BEAT))
             left += a
             right += b
             if '"reply":"update"' in a:
                 saw_update = True
     assert_true(saw_update, left)
     assert_equal(left, right)
-    var per_plain = String(status(plain)["per_service"].to_string())
-    var per_operated = String(status(operated)["per_service"].to_string())
+    var per_plain = status(plain).get("per_service").serialize()
+    var per_operated = status(operated).get("per_service").serialize()
     assert_equal(per_plain, per_operated)
 
 
@@ -472,7 +528,8 @@ def test_a_halt_survives_a_restart() raises:
     assert_true(halted(rig))
     rig.restart()
     rig.api.tokens = OperatorTokens.single(String(OPERATOR))
-    assert_true(halted(rig), status_text(rig))
+    # As the Rust test: after a restart no host has beaten yet, so the halt is read from the convergence state, not from a host's hold.
+    assert_true('"state":"halted"' in status_text(rig), status_text(rig))
 
 
 # Proves: only the operator token clears a halt: no bearer, CI's token and a wrong token are 401 `unauthorized` and the halt stands.

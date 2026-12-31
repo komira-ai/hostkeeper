@@ -286,7 +286,7 @@ def test_a_session_is_found_by_its_cookie_and_judged_by_the_wall_clock() raises:
     var rig = ApiRig()
     var opened = _open(rig, "alice")
     var request = _cookie(String(COOKIE_NAME, "=", opened.id))
-    var view = session_of(rig.api, request).value()
+    var view = session_of(rig.api, request).value().copy()
     assert_equal(view.username, "alice")
     assert_equal(view.csrf, opened.csrf)
     rig.unix.set(UNIX + 1000 + 1799)
@@ -300,7 +300,7 @@ def test_a_session_is_found_by_its_cookie_and_judged_by_the_wall_clock() raises:
 # Catches: a coordinator that starts over unusable hash settings, or a cap of 0 that refuses every login.
 def test_a_sign_in_takes_settings_argon2_allows_and_at_least_one_hash_slot() raises:
     """Proves: the settings reach the parts: password hash parameters Argon2id refuses (a memory cost of 1 KiB) are refused as `PARAMS` when the passwords are made, and a cap of no hash at once is one: the second name is busy until the first slot is given back."""
-    var kind = -1
+    var kind = UInt8(255)
     try:
         _ = Passwords.new(PasswordSettings(1, 1, 1, 12))
     except why:

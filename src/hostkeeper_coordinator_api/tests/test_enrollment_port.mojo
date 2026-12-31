@@ -31,14 +31,15 @@ from hostkeeper_coordinator_enrollment.identity import Admission
 from hostkeeper_coordinator_enrollment.ops import MemoryOps
 from hostkeeper_coordinator_enrollment.random import FixedRandom
 from hostkeeper_coordinator_enrollment.rpc import Method
-from hostkeeper_coordinator_enrollment.testing import AuditedLine, Rig, audited, enroll_request, enrolled, mac_request, signed_poll
+from hostkeeper_coordinator_enrollment.testing import AuditedLine, Rig, audited, enroll_request, mac_request, signed_poll
 from hostkeeper_coordinator_fleet.clock import Time
 from hostkeeper_coordinator_groups.testing import UNIX
 from hostkeeper_coordinator_store.fake import Fake
 from hostkeeper_coordinator_store.unix_clock import UnixClock
 from hostkeeper_decide.testing import KBF_ENTRY
 from hostkeeper_enrollment.memory_records import MemoryRecords
-from hostkeeper_enrollment.store_approve import approve as store_approve
+from hostkeeper_enrollment.names import Role, ServiceName
+from hostkeeper_enrollment.store_approve import Decision, approve as store_approve
 from hostkeeper_enrollment.store_core import EnrollmentStore
 from hostkeeper_enrollment.store_reject import deny
 from hostkeeper_enrollment.testing import HostKey, NOW, SettableClock, decision, host_id
@@ -115,7 +116,7 @@ def _world_over(var rig: Rig[MemoryRecords], var records: MemoryRecords) raises 
     var time = Time.manual(UNIX)
     time.advance_secs(1000)
     var unix = UnixClock.fixed(UNIX + 1000)
-    var api = built_with(fake, time, unix, Port(rig.enrollment^), CiClock(setup.ci_now), setup)
+    var api = built_with(fake, time, unix, Port(rig.enrollment_copy()), CiClock(setup.ci_now), setup)
     var world = _World(api^, records^, clock^, ops^)
     return world^
 
@@ -127,11 +128,33 @@ def _world() raises -> _World:
     return _world_over(rig^, records^)
 
 
-def _world_with_host(key: HostKey, machine: String, host: String, mut certificate: List[UInt8]) raises -> _World:
+def _enrolled_as(mut rig: Rig[MemoryRecords], key: HostKey, machine: String, host: String, role: String) raises -> List[UInt8]:
+    """`key` enrolled from `machine`, approved as `host` in the role `role` (the Rust tests' `enrolled` approves `storage`, one of
+    kbf's roles, so the fleet counts the host; `web` is no role of kbf) and its certificate taken by a poll: the certificate, DER."""
+    _ = rig.enrollment.enroll(enroll_request(key, machine))
+    var approved = Decision(
+        host_id=host_id(host),
+        role=Role(_checked=role.copy()),
+        services=List[ServiceName](),
+        replace=False,
+        host_group=Optional[String](),
+    )
+    _ = store_approve(rig.enrollment.store, key.key_hash(), key.key_hash(), approved^, rig.clock.now_unix())
+    var id = key.key_hash()
+    var challenge = rig.enrollment.poll(PollRequest(id.to_hex(), List[UInt8](), List[UInt8]()))
+    var issued = rig.enrollment.poll(signed_poll(key, id, Span(challenge.nonce)))
+    if issued.state.number() != PollState.POLL_STATE_ISSUED:
+        raise Error("the request was not issued")
+    return issued.certificate_der.copy()
+
+
+def _world_with_host(
+    key: HostKey, machine: String, host: String, mut certificate: List[UInt8], role: String = String("web")
+) raises -> _World:
     """An `Api` over an enrollment that approved `host` for `key` and issued it its certificate (written to `certificate`)."""
     var records = MemoryRecords()
     var rig = Rig[MemoryRecords].over(records.copy(), NOW)
-    certificate = enrolled(rig, key, machine, host)
+    certificate = _enrolled_as(rig, key, machine, host, role)
     return _world_over(rig^, records^)
 
 
@@ -213,14 +236,14 @@ def test_copies_of_a_port_share_one_enrollment() raises:
     var enrolled_answer = world.api.enrolled.call(
         Method(Method.ENROLL), Span(encode_proto(enroll_request(key, "machine-1"))), Optional[List[UInt8]]()
     )
-    var reply = decode_proto[EnrollResponse](enrolled_answer)
+    var reply = decode_proto[EnrollResponse](enrolled_answer.copy())
     assert_equal(reply.request_id, key.key_hash().to_hex())
     var polled = other.call(
         Method(Method.POLL),
         Span(encode_proto(PollRequest(key.key_hash().to_hex(), List[UInt8](), List[UInt8]()))),
         Optional[List[UInt8]](),
     )
-    var challenge = decode_proto[PollResponse](polled)
+    var challenge = decode_proto[PollResponse](polled.copy())
     assert_true(len(challenge.nonce) > 0, "the other copy found the request and gave a nonce")
 
 
@@ -298,14 +321,14 @@ def test_enroll_poll_and_renew_are_the_enrollments_own_answers() raises:
 
     var asked = _call(world, Peer(), String(ENROLL), encode_proto(enroll_request(key, "machine-1")))
     assert_equal(asked.status.code, GRPC_OK)
-    var enrolled_reply = decode_proto[EnrollResponse](asked.body)
+    var enrolled_reply = decode_proto[EnrollResponse](asked.body.copy())
     assert_equal(enrolled_reply.request_id, request_id)
     assert_equal(enrolled_reply.state.number(), EnrollState.ENROLL_STATE_PENDING)
 
     var challenge_answer = _call(
         world, Peer(), String(POLL), encode_proto(PollRequest(request_id, List[UInt8](), List[UInt8]()))
     )
-    var challenge = decode_proto[PollResponse](challenge_answer.body)
+    var challenge = decode_proto[PollResponse](challenge_answer.body.copy())
     assert_equal(challenge.state.number(), PollState.POLL_STATE_UNSPECIFIED)
     assert_true(len(challenge.nonce) > 0, "a nonce to sign")
 
@@ -314,7 +337,7 @@ def test_enroll_poll_and_renew_are_the_enrollments_own_answers() raises:
     var signed = signed_poll(key, key.key_hash(), Span(challenge.nonce))
     var issued_answer = _call(world, Peer(), String(POLL), encode_proto(signed))
     assert_equal(issued_answer.status.code, GRPC_OK)
-    var issued = decode_proto[PollResponse](issued_answer.body)
+    var issued = decode_proto[PollResponse](issued_answer.body.copy())
     assert_equal(issued.state.number(), PollState.POLL_STATE_ISSUED)
     assert_equal(issued.host_id, "s1")
     assert_true(len(issued.certificate_der) > 0)
@@ -323,7 +346,7 @@ def test_enroll_poll_and_renew_are_the_enrollments_own_answers() raises:
     var renewal = RenewRequest(key.pending_csr())
     var renewed_answer = _call(world, _peer_of(issued.certificate_der), String(RENEW), encode_proto(renewal))
     assert_equal(renewed_answer.status.code, GRPC_OK)
-    var renewed = decode_proto[RenewResponse](renewed_answer.body)
+    var renewed = decode_proto[RenewResponse](renewed_answer.body.copy())
     assert_true(len(renewed.certificate_der) > 0)
     assert_true(renewed.certificate_der != issued.certificate_der)
     assert_equal(renewed.ca_bundle_pem, issued.ca_bundle_pem)
@@ -363,7 +386,7 @@ def test_an_enroll_carrying_a_mac_nonce_waits_for_an_operator() raises:
     var request = mac_request(key, "machine-mac", "C02XK1ABJG5J", Span(nonce))
     var answer = _call(world, Peer(), String(ENROLL), encode_proto(request))
     assert_equal(answer.status.code, GRPC_OK)
-    var reply = decode_proto[EnrollResponse](answer.body)
+    var reply = decode_proto[EnrollResponse](answer.body.copy())
     assert_equal(reply.request_id, key.key_hash().to_hex())
     assert_equal(reply.state.number(), EnrollState.ENROLL_STATE_PENDING)
     var entries = world.ops.entries()
@@ -377,7 +400,7 @@ def test_a_denied_host_is_refused_denied_and_a_retiring_one_is_heard_for_its_fin
     """Proves: an enrolled host is answered until it is denied; a denied host that was updating is refused PERMISSION_DENIED `denied` with its report heard (it stays retiring), its final report is refused `denied` and ends the retirement, and a later heartbeat is refused `denied` before it is decoded."""
     var key = HostKey.new()
     var certificate = List[UInt8]()
-    var world = _world_with_host(key, "machine-1", "s1", certificate)
+    var world = _world_with_host(key, "machine-1", "s1", certificate, String("storage"))
     var who = _peer_of(certificate)
     var store = world.store()
     var s1 = host_id("s1")

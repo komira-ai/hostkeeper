@@ -27,7 +27,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from proto_codec import decode_proto
 
-from hostkeeper_oidc import AllowList
+from hostkeeper_oidc import AllowList, Verified
 from hostkeeper_testkit.oidc_issuer import NOW, STATIC_ISSUER, config_text, good_claims, jwks_of, mint, test_keys
 
 from hostkeeper_proto.operator import StatusResponse
@@ -156,7 +156,10 @@ def test_the_pending_table_lists_exactly_the_methods_of_steps_h12_and_h13_and_th
     assert_equal(len(pending), 23)
     for i in range(len(expected)):
         assert_true(_has(pending, expected[i]), expected[i])
-        assert_true(Bool(is_method(expected[i])), expected[i])
+        if expected[i] == String(PREFIX, "Ssh/Tunnel"):
+            assert_false(Bool(is_method(expected[i])), expected[i])
+        else:
+            assert_true(Bool(is_method(expected[i])), expected[i])
         assert_true(is_pending(expected[i]), expected[i])
     var mdm = 0
     for i in range(method_count()):
@@ -288,7 +291,20 @@ def test_every_served_method_takes_the_caller_the_router_admitted() raises:
         assert_equal(Int(refused.status.code), Int(GRPC_UNAUTHENTICATED), method.path)
         assert_equal(refused.status.message, "unauthorized", method.path)
         assert_equal(len(refused.body), 0, method.path)
-        var ci = Admitted(Caller.ci(), Optional[SessionView](), False)
+        var token = Verified(
+            String("jti"),
+            String("wf"),
+            Optional[String](),
+            Optional[String](),
+            Optional[String](),
+            String("1"),
+            Optional[String](),
+            Optional[String](),
+            0,
+            Optional[List[String]](),
+            Optional[List[String]](),
+        )
+        var ci = Admitted(Caller.ci(), Optional[SessionView](), False, Optional[Verified](token^))
         var answer = operator_call(rig.api, i, ci, Span(empty))
         if _has(ci_methods, method.path):
             assert_true(answer.status.message != "forbidden" and answer.status.message != "unauthorized", method.path)

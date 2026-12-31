@@ -189,7 +189,8 @@ def test_a_wrong_password_never_makes_a_rehash() raises:
 # Catches: a replacement that weakens a hash.
 def test_a_hash_stronger_than_the_settings_is_kept() raises:
     var strong = _hash_under(PasswordSettings(16, 2, 2, 12), String(GOOD))
-    assert_true(_kept(_passwords().verify(String(GOOD), strong)))
+    var passwords = _passwords()
+    assert_true(_kept(passwords.verify(String(GOOD), strong)))
 
 
 # Proves: the difference with the Rust: an Argon2i hash is not one komira reads, so it is wrong for the right password and spends one run.
@@ -364,6 +365,7 @@ def test_a_cap_of_zero_is_a_cap_of_one() raises:
     var held = slots.try_acquire()
     assert_true(Bool(held))
     assert_false(Bool(slots.try_acquire()))
+    held.value().release()
 
 
 # Proves: an unreadable stored hash ("", "placeholder", "$argon2id$garbage") is wrong and spends exactly one Argon2 run, as a real verify does.

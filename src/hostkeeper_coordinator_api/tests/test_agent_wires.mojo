@@ -164,7 +164,7 @@ def _send(mut rig: ApiRig, peer: Peer, message: HeartbeatRequest) raises -> Hear
     var answer = agent_call(rig.api, String(HEARTBEAT), peer, Span(bytes))
     assert_equal(answer.status.code, GRPC_OK)
     assert_equal(answer.status.message, "")
-    return decode_proto[HeartbeatResponse](answer.body)
+    return decode_proto[HeartbeatResponse](answer.body.copy())
 
 
 def _host(mut rig: ApiRig, node: String) raises -> Host:
@@ -173,11 +173,11 @@ def _host(mut rig: ApiRig, node: String) raises -> Host:
     var answer = hosts_call(rig.api, String("Get"), caller(), Span(get))
     assert_equal(answer.status.code, GRPC_OK)
     assert_equal(answer.status.message, "")
-    var host = decode_proto[GetHostResponse](answer.body).host.value().copy()
+    var host = decode_proto[GetHostResponse](answer.body.copy()).host.value().copy()
     var list = encode_proto(ListHostsRequest(UInt32(0), String()))
     var listed = hosts_call(rig.api, String("List"), caller(), Span(list))
     assert_equal(listed.status.code, GRPC_OK)
-    var rows = decode_proto[ListHostsResponse](listed.body).hosts.copy()
+    var rows = decode_proto[ListHostsResponse](listed.body.copy()).hosts.copy()
     var seen = 0
     for i in range(len(rows)):
         if rows[i].node_id == node:
@@ -331,7 +331,7 @@ def test_a_grpc_heartbeat_is_answered_the_keys_of_its_group_until_the_daemon_rep
     assert_equal(said.keys[0], first[0])
     assert_equal(said.keys[1], first[1])
     assert_false(Bool(_send(rig, d1, _keys_message(Optional[OperatorKeysReport](_holding(said.digest)))).operator_keys))
-    var again = _send(rig, d1, _keys_message(Optional[OperatorKeysReport](_holding(String())))).operator_keys
+    var again = _send(rig, d1, _keys_message(Optional[OperatorKeysReport](_holding(String())))).operator_keys.copy()
     assert_equal(again.value().digest, said.digest, "a daemon that started again holds none")
 
     var second = _keys_of(_key(3, "ops laptop"))

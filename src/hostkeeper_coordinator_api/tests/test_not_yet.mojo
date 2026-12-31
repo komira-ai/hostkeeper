@@ -91,8 +91,8 @@ struct _Listed(Copyable, Movable):
         self.since = since^
 
 
-def _listed(var host: ServiceHost, read: Read) -> _Listed:
-    var made = waiting_host(host^, read)
+def _listed(var host: ServiceHost, rd: Read) -> _Listed:
+    var made = waiting_host(host^, rd)
     if not made:
         return _Listed(False, 0, String(), None)
     var one = made.take()
@@ -146,9 +146,10 @@ def test_an_updating_host_says_its_target_and_its_step() raises:
     var beat = _beat_at(String("1.0"))
     beat.updating = Optional[String](String(VERSION))
     beat.step = Optional[ProtoStepRun](ProtoStepRun(String("verify"), 2, None))
-    var waiting = waiting_host(
+    var made_waiting = waiting_host(
         _row(Optional[String](String("1.0")), G.GATE_REASON_UPDATING, beat.copy()), _read(Optional[UInt64](3))
-    ).take()
+    )
+    var waiting = made_waiting.take()
     assert_equal(waiting.node_id, "s1")
     assert_equal(waiting.role, "storage")
     assert_equal(waiting.state.value, W.WAITING_STATE_UPDATING)
@@ -159,9 +160,10 @@ def test_an_updating_host_says_its_target_and_its_step() raises:
     assert_equal(waiting.reason, "")
     assert_false(Bool(waiting.since_unix))
     beat.step = None
-    var bare = waiting_host(
+    var made_bare = waiting_host(
         _row(Optional[String](String("1.0")), G.GATE_REASON_UPDATING, beat^), _read(Optional[UInt64](3))
-    ).take()
+    )
+    var bare = made_bare.take()
     assert_false(Bool(bare.step))
     assert_equal(bare.step_attempt, 0)
 

@@ -26,8 +26,10 @@ from hostkeeper_coordinator_fleet.host_cert import TrustedRootSaid
 from hostkeeper_coordinator_fleet.seams import NoSeams
 from hostkeeper_coordinator_fleet.testing import heartbeat_request, runs, service_beat, who
 from hostkeeper_coordinator_store._json import parse_document
+from hostkeeper_coordinator_store.audit import AuditEntry
 from hostkeeper_coordinator_store.desired import Desired as StoreDesired
 from hostkeeper_coordinator_store.desired_store import KeepAll
+from hostkeeper_coordinator_store.ops_store import Write
 from hostkeeper_coordinator_store.registry import Digest
 from hostkeeper_coordinator_store.releases import Release as Kept
 from hostkeeper_coordinator_store.write_record import WriteAsk
@@ -57,6 +59,12 @@ def _set(rig: ApiRig, service: String, body: String) raises:
     var wanted = StoreDesired.parse(body)
     var targets = String('{"linux-x86_64":{"entries":[{"installer":"apt","digest":"', digest(1), '"}]}}')
     var release = Kept.new(parse_document(targets), Optional[Digest]())
+    # CI's set writes the audit entry of the set before it records the state; `record_as` alone writes none.
+    var entry = AuditEntry.new("ci", "set_desired")
+    entry.service = Optional[String](service.copy())
+    entry.reason = Optional[String](String("set by CI"))
+    var open = rig.api.coordinator.core.ops.open_change(Write.BEFORE_MEMORY)
+    _ = rig.api.coordinator.core.ops.land(open^, entry^)
     _ = rig.api.coordinator.core.desired.record_as(service, wanted^, KeepAll(), WriteAsk(), Optional[Kept](release^))
     rig.api.coordinator.core.waits.changed()
 

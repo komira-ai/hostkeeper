@@ -93,7 +93,7 @@ def _hash_of(rig: ApiRig, name: String) -> String:
 def _keep_alive(mut rig: ApiRig, session: Signed, until: Int) raises:
     """Uses the session at three times, the last `until`, so it is never idle for its 30 minutes: what the page does while a person types
     a new password."""
-    var times = List[Int](START + 1700, START + 3400, until)
+    var times: List[Int] = [START + 1700, START + 3400, until]
     for i in range(len(times)):
         rig.at(times[i])
         assert_equal(send(rig, session.get("/v1/session")).status, 200)
@@ -204,7 +204,7 @@ def test_a_password_change_ends_other_sessions_and_keeps_this_one() raises:
     assert_equal(sent.status, 200)
     assert_equal(sent.text(), _session("newbie", first.csrf))
     assert_equal(sent.header("cache-control").value(), "no-store")
-    var newbie = rig.api.accounts.snapshot().user("newbie").value()
+    var newbie = rig.api.accounts.snapshot().user("newbie").value().copy()
     assert_false(newbie.must_change)
     assert_false(Bool(newbie.initial_expires_at))
     assert_equal(send(rig, first.get("/v1/session")).text(), _session("newbie", first.csrf))
@@ -212,7 +212,7 @@ def test_a_password_change_ends_other_sessions_and_keeps_this_one() raises:
     assert_equal(send(rig, other.get("/v1/session")).status, 200)
     assert_equal(_login(rig, "newbie", PASSWORD).status, 401)
     assert_equal(_login(rig, "newbie", NEW_PASSWORD).status, 200)
-    var entry = said(rig)[3]
+    var entry = said(rig)[3].copy()
     assert_equal(entry.by, "newbie")
     assert_equal(entry.action, "password_changed")
     assert_false(Bool(entry.subject))

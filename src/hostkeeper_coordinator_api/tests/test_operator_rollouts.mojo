@@ -74,7 +74,7 @@ def _world(extra: String = "") raises -> ApiRig:
     var rig = ApiRig()
     rig.api.coordinator.core.services = web_db_services(extra)
     rig.at(2000)
-    var wanted = StoreDesired.parse(String('{"version":"2.0","max_updating":{"daemon":1}}'))
+    var wanted = StoreDesired.parse(String('{"version":"2.0","max_updating":{"daemon":1},"min_up":{"storage":0,"frontend":0}}'))
     var targets = String('{"linux-x86_64":{"entries":[{"installer":"apt","digest":"', digest(1), '"}]}}')
     var release = Kept.new(parse_document(targets), Optional[Digest]())
     _ = rig.api.coordinator.core.desired.record_as(
@@ -92,7 +92,7 @@ def _world(extra: String = "") raises -> ApiRig:
     return rig^
 
 
-def _call(mut rig: ApiRig, method: String, who: Caller, service: String, reason: String) -> GrpcAnswer:
+def _call(mut rig: ApiRig, method: String, who: Caller, service: String, reason: String) raises -> GrpcAnswer:
     var bytes = List[UInt8]()
     if method == "Advance":
         bytes = encode_proto(AdvanceRequest(service.copy(), reason.copy(), String()))
@@ -287,6 +287,9 @@ def test_a_store_that_cannot_write_and_an_audit_that_cannot_be_kept() raises:
     rig.fake.refuse(store_failure())
     _refused(rig, "Pause", "web", String(REASON), GRPC_INTERNAL, "store_failed")
     rig.fake.heal()
+    # A pause is written memory first (rollouts.rs, `Write::AfterMemory`): the refused one stands pending in memory, so it is lifted
+    # before the pause whose audit cannot be kept is made.
+    assert_equal(_resume(rig).entry.value().action, "rollout_resume")
     rig.fake.refuse(audit_failure())
     var paused = _pause(rig)
     assert_true(paused.plan.value().paused)

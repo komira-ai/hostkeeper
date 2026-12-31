@@ -19,7 +19,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from proto_codec import decode_proto, encode_proto
+from proto_codec import Serializable, decode_proto, encode_proto
 
 from hostkeeper_proto.hosts_orders import ClearRecordRequest, ClearRecordResponse, RetryRequest, RetryResponse
 from hostkeeper_proto.operator import (
@@ -65,15 +65,33 @@ from hostkeeper_coordinator_api.grpc_status import (
 from hostkeeper_coordinator_api.operator_hosts import hosts_call
 from hostkeeper_coordinator_api.testing import ApiRig
 
-comptime UNKNOWN_HOST = GrpcStatus(GRPC_NOT_FOUND, "unknown_host")
-comptime UNKNOWN_SERVICE = GrpcStatus(GRPC_NOT_FOUND, "unknown_service")
-comptime INVALID = GrpcStatus(GRPC_INVALID_ARGUMENT, "invalid_request")
-comptime DAEMON_TOO_OLD = GrpcStatus(GRPC_FAILED_PRECONDITION, "daemon_too_old")
-comptime NOTHING_TO_RETRY = GrpcStatus(GRPC_FAILED_PRECONDITION, "nothing_to_retry")
-comptime STORE_FAILED = GrpcStatus(GRPC_INTERNAL, "store_failed")
-comptime AUDIT_UNAVAILABLE = GrpcStatus(GRPC_UNAVAILABLE, "audit_unavailable")
-comptime FORBIDDEN = GrpcStatus(GRPC_PERMISSION_DENIED, "forbidden")
-comptime UNAUTHORIZED = GrpcStatus(GRPC_UNAUTHENTICATED, "unauthorized")
+def UNKNOWN_HOST() -> GrpcStatus:
+    return GrpcStatus(GRPC_NOT_FOUND, "unknown_host")
+
+def UNKNOWN_SERVICE() -> GrpcStatus:
+    return GrpcStatus(GRPC_NOT_FOUND, "unknown_service")
+
+def INVALID() -> GrpcStatus:
+    return GrpcStatus(GRPC_INVALID_ARGUMENT, "invalid_request")
+
+def DAEMON_TOO_OLD() -> GrpcStatus:
+    return GrpcStatus(GRPC_FAILED_PRECONDITION, "daemon_too_old")
+
+def NOTHING_TO_RETRY() -> GrpcStatus:
+    return GrpcStatus(GRPC_FAILED_PRECONDITION, "nothing_to_retry")
+
+def STORE_FAILED() -> GrpcStatus:
+    return GrpcStatus(GRPC_INTERNAL, "store_failed")
+
+def AUDIT_UNAVAILABLE() -> GrpcStatus:
+    return GrpcStatus(GRPC_UNAVAILABLE, "audit_unavailable")
+
+def FORBIDDEN() -> GrpcStatus:
+    return GrpcStatus(GRPC_PERMISSION_DENIED, "forbidden")
+
+def UNAUTHORIZED() -> GrpcStatus:
+    return GrpcStatus(GRPC_UNAUTHENTICATED, "unauthorized")
+
 
 
 def _rig() raises -> ApiRig:
@@ -84,11 +102,11 @@ def _rig() raises -> ApiRig:
     return rig^
 
 
-def _call[M: Serializable](mut rig: ApiRig, method: String, who_calls: Caller, request: M) -> GrpcAnswer:
+def _call[M: Serializable](mut rig: ApiRig, method: String, who_calls: Caller, request: M) raises -> GrpcAnswer:
     return hosts_call(rig.api, method, who_calls, Span(encode_proto(request)))
 
 
-def _as_operator[M: Serializable](mut rig: ApiRig, method: String, request: M) -> GrpcAnswer:
+def _as_operator[M: Serializable](mut rig: ApiRig, method: String, request: M) raises -> GrpcAnswer:
     return hosts_call(rig.api, method, caller(), Span(encode_proto(request)))
 
 
@@ -134,7 +152,7 @@ def _lines(mut rig: ApiRig, action: String) raises -> List[AuditEntry]:
     return out^
 
 
-def _clear(mut rig: ApiRig, node: String, service: String) -> GrpcAnswer:
+def _clear(mut rig: ApiRig, node: String, service: String) raises -> GrpcAnswer:
     return _as_operator(rig, "ClearRecord", ClearRecordRequest(node.copy(), service.copy()))
 
 
@@ -156,10 +174,10 @@ def test_hosts_refuses_a_caller_that_is_not_the_operator() raises:
     methods.append(String("Retry"))
     for i in range(len(methods)):
         var none = hosts_call(rig.api, methods[i], Caller.anonymous(), Span(List[UInt8]()))
-        assert_equal(none.status, UNAUTHORIZED, methods[i])
+        assert_equal(none.status, UNAUTHORIZED(), methods[i])
         assert_equal(len(none.body), 0)
         var ci = hosts_call(rig.api, methods[i], Caller.ci(), Span(List[UInt8]()))
-        assert_equal(ci.status, FORBIDDEN, methods[i])
+        assert_equal(ci.status, FORBIDDEN(), methods[i])
         assert_equal(len(ci.body), 0)
     assert_equal(len(rig.api.coordinator.core.ops.audit_after(0)), 0)
 
@@ -168,12 +186,12 @@ def test_hosts_refuses_a_request_the_coordinator_cannot_honour_with_the_value_fo
     """Proves: a service nobody manages is `unknown_service`, a node id that is no host id `invalid_request`, a host nobody heard from `unknown_host`, each as the whole (code, message), and none writes an audit line."""
     var rig = _rig()
     assert_true(_heartbeat(rig, "d1", _web_at("1.0", False)).answer.reply == ServiceReply.nothing())
-    assert_equal(_as_operator(rig, "Exclude", ExcludeRequest(String("nope"), String("d1"), String("why"), False)).status, UNKNOWN_SERVICE)
-    assert_equal(_as_operator(rig, "Exclude", ExcludeRequest(String("web"), String("D1"), String("why"), False)).status, INVALID)
-    assert_equal(_as_operator(rig, "Abort", AbortRequest(String("d9"), String("web"), String("why"))).status, UNKNOWN_HOST)
-    assert_equal(_as_operator(rig, "Abort", AbortRequest(String("d1"), String("nope"), String("why"))).status, UNKNOWN_SERVICE)
-    assert_equal(_as_operator(rig, "Retire", RetireRequest(String("d9"), String("gone"))).status, UNKNOWN_HOST)
-    assert_equal(_as_operator(rig, "Retire", RetireRequest(String("-d1"), String("gone"))).status, INVALID)
+    assert_equal(_as_operator(rig, "Exclude", ExcludeRequest(String("nope"), String("d1"), String("why"), False)).status, UNKNOWN_SERVICE())
+    assert_equal(_as_operator(rig, "Exclude", ExcludeRequest(String("web"), String("D1"), String("why"), False)).status, INVALID())
+    assert_equal(_as_operator(rig, "Abort", AbortRequest(String("d9"), String("web"), String("why"))).status, UNKNOWN_HOST())
+    assert_equal(_as_operator(rig, "Abort", AbortRequest(String("d1"), String("nope"), String("why"))).status, UNKNOWN_SERVICE())
+    assert_equal(_as_operator(rig, "Retire", RetireRequest(String("d9"), String("gone"))).status, UNKNOWN_HOST())
+    assert_equal(_as_operator(rig, "Retire", RetireRequest(String("-d1"), String("gone"))).status, INVALID())
     assert_equal(len(rig.api.coordinator.core.ops.audit_after(0)), 0)
 
 
@@ -182,7 +200,7 @@ def test_hosts_answers_a_failed_write_of_the_ops_file_store_failed() raises:
     var rig = _rig()
     assert_true(_heartbeat(rig, "d1", _web_at("1.0", False)).answer.reply == ServiceReply.nothing())
     rig.fake.fail()
-    assert_equal(_as_operator(rig, "Exclude", ExcludeRequest(String("web"), String("d1"), String("why"), False)).status, STORE_FAILED)
+    assert_equal(_as_operator(rig, "Exclude", ExcludeRequest(String("web"), String("d1"), String("why"), False)).status, STORE_FAILED())
     rig.fake.heal()
     assert_equal(len(_lines(rig, "exclude")), 0)
     var ok = _as_operator(rig, "Exclude", ExcludeRequest(String("web"), String("d1"), String("why"), False))
@@ -237,19 +255,19 @@ def test_retire_and_reject_answer_by_grpc_and_the_gateway() raises:
     assert_equal(answer.entry.value().node_id.value(), "d1")
     assert_equal(answer.entry.value().reason.value(), "decommissioned")
     assert_false(answer.update_in_flight)
-    assert_equal(_as_operator(rig, "Retire", RetireRequest(String("d2"), String("gone"))).status, UNKNOWN_HOST)
+    assert_equal(_as_operator(rig, "Retire", RetireRequest(String("d2"), String("gone"))).status, UNKNOWN_HOST())
 
 
 def test_clear_record_is_refused_daemon_too_old_and_nothing_is_ordered() raises:
     """Proves: a host whose last heartbeat did not announce `clear-record-v1` is refused `daemon_too_old` as the whole (code, message), nothing is audited, and nothing is ordered at its next typed heartbeat or after its daemon later announces the feature."""
     var rig = _rig()
     assert_true(_heartbeat(rig, "d1", _web_at("1.0", False)).answer.reply == ServiceReply.nothing())
-    assert_equal(_clear(rig, "d1", "web").status, DAEMON_TOO_OLD)
+    assert_equal(_clear(rig, "d1", "web").status, DAEMON_TOO_OLD())
     assert_equal(len(_lines(rig, "record_cleared")), 0)
     assert_false(Bool(_heartbeat(rig, "d1", _web_at("1.0", False)).order))
     assert_false(Bool(_heartbeat(rig, "d1", _web_at("1.0", True)).order))
     assert_false(Bool(_heartbeat(rig, "d1", _web_at("1.0", False)).order))
-    assert_equal(_clear(rig, "d1", "web").status, DAEMON_TOO_OLD)  # the last heartbeat decides
+    assert_equal(_clear(rig, "d1", "web").status, DAEMON_TOO_OLD())  # the last heartbeat decides
 
 
 def test_clear_record_is_ordered_once_to_a_daemon_that_announced_it() raises:
@@ -305,18 +323,18 @@ def test_clear_record_refuses_an_unknown_host_service_or_id_and_other_callers() 
     """Proves: a host never heard from is `unknown_host`, a service nobody manages `unknown_service`, a node id that is no host id `invalid_request`, no caller `unauthorized` and CI `forbidden`; each audits nothing and orders nothing."""
     var rig = _rig()
     assert_true(_heartbeat(rig, "d1", _web_at("1.0", True)).answer.reply == ServiceReply.nothing())
-    assert_equal(_clear(rig, "d9", "web").status, UNKNOWN_HOST)
-    assert_equal(_clear(rig, "d1", "nope").status, UNKNOWN_SERVICE)
+    assert_equal(_clear(rig, "d9", "web").status, UNKNOWN_HOST())
+    assert_equal(_clear(rig, "d1", "nope").status, UNKNOWN_SERVICE())
     var bad = List[String]()
     bad.append(String(""))
     bad.append(String("D1"))
     bad.append(String("-d1"))
     bad.append(String("d_1"))
     for i in range(len(bad)):
-        assert_equal(_clear(rig, bad[i], "web").status, INVALID, bad[i])
+        assert_equal(_clear(rig, bad[i], "web").status, INVALID(), bad[i])
     var request = encode_proto(ClearRecordRequest(String("d1"), String("web")))
-    assert_equal(hosts_call(rig.api, "ClearRecord", Caller.anonymous(), Span(request)).status, UNAUTHORIZED)
-    assert_equal(hosts_call(rig.api, "ClearRecord", Caller.ci(), Span(request)).status, FORBIDDEN)
+    assert_equal(hosts_call(rig.api, "ClearRecord", Caller.anonymous(), Span(request)).status, UNAUTHORIZED())
+    assert_equal(hosts_call(rig.api, "ClearRecord", Caller.ci(), Span(request)).status, FORBIDDEN())
     assert_equal(len(_lines(rig, "record_cleared")), 0)
     assert_false(Bool(_heartbeat(rig, "d1", _web_at("1.0", True)).order))
 
@@ -326,14 +344,14 @@ def test_clear_record_whose_audit_line_cannot_be_written_orders_nothing() raises
     var rig = _rig()
     assert_true(_heartbeat(rig, "d1", _web_at("1.0", True)).answer.reply == ServiceReply.nothing())
     rig.fake.fail()
-    assert_equal(_clear(rig, "d1", "web").status, STORE_FAILED)
+    assert_equal(_clear(rig, "d1", "web").status, STORE_FAILED())
     assert_false(Bool(_heartbeat(rig, "d1", _web_at("1.0", True)).order))
     rig.fake.heal()
 
     var down = _rig()
     assert_true(_heartbeat(down, "d1", _both(True)).answer.reply == ServiceReply.nothing())
     down.fake.refuse_lines(audit_failure())
-    assert_equal(_clear(down, "d1", "web").status, AUDIT_UNAVAILABLE)
+    assert_equal(_clear(down, "d1", "web").status, AUDIT_UNAVAILABLE())
     assert_false(Bool(_heartbeat(down, "d1", _both(True)).order))
     down.fake.heal()
     var made = _order_of(_clear(down, "d1", "web"))
@@ -343,10 +361,11 @@ def test_clear_record_whose_audit_line_cannot_be_written_orders_nothing() raises
 def test_retry_answers_by_grpc_and_the_gateway() raises:
     """Proves: Retry of a host whose last report of `web` is no failure is `nothing_to_retry` as the whole (code, message); once the host reports a failure the call answers the report set aside (its target 2.0) and the `retry` entry naming the host and the service; an unknown host is `unknown_host`."""
     var rig = _rig()
+    rig.api.coordinator.core.legacy = Optional[String](String("web"))
     assert_true(_heartbeat(rig, "d1", web_beat(None, False)).answer.reply == ServiceReply.nothing())
     var ask = RetryRequest(String("d1"), String("web"))
-    assert_equal(_as_operator(rig, "Retry", ask.copy()).status, NOTHING_TO_RETRY)
-    assert_equal(_as_operator(rig, "Retry", RetryRequest(String("d9"), String("web"))).status, UNKNOWN_HOST)
+    assert_equal(_as_operator(rig, "Retry", ask.copy()).status, NOTHING_TO_RETRY())
+    assert_equal(_as_operator(rig, "Retry", RetryRequest(String("d9"), String("web"))).status, UNKNOWN_HOST())
     _ = _heartbeat(rig, "d1", web_beat(Optional[UpdateResult](failed(1)), False))
     var out = _as_operator(rig, "Retry", ask^)
     assert_equal(out.status, GrpcStatus.ok())

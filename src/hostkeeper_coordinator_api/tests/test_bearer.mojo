@@ -135,7 +135,7 @@ def test_a_token_whose_owner_is_no_user_is_unauthorized() raises:
 # Catches: a comparison that accepts a prefix or the digest, or that raises another error.
 def test_no_other_bearer_is_an_operator() raises:
     var rig = _rig(_seeded())
-    var bad = List[String](
+    var bad: List[String] = [
         "",
         "correct horse battery",
         "eyJhbGciOiJSUzI1NiJ9.e30.c2lnbmF0dXJl",
@@ -144,7 +144,7 @@ def test_no_other_bearer_is_an_operator() raises:
         "x" + String(String(ALICE_BOT)[byte=1:]),
         _digest(String(ALICE_BOT)),
         _digest(String(FILE_TOKEN)),
-    )
+    ]
     for i in range(len(bad)):
         var denied = _denied(rig, Optional[String](bad[i]))
         assert_true(Bool(denied), bad[i])

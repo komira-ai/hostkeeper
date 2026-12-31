@@ -350,7 +350,7 @@ def test_a_ui_dir_is_a_directory_resolved_once_and_read_from_disk() raises:
     try:
         _ = UiDir(missing)
     except e:
-        unreadable = Optional[UiDirError](e)
+        unreadable = Optional[UiDirError](e.copy())
     assert_true(Bool(unreadable))
     assert_equal(unreadable.value().kind, UiDirError.UNREADABLE)
     assert_true(unreadable.value().text.startswith(missing + ": "), unreadable.value().text)
@@ -361,7 +361,7 @@ def test_a_ui_dir_is_a_directory_resolved_once_and_read_from_disk() raises:
     try:
         _ = UiDir(file)
     except e:
-        not_a_dir = Optional[UiDirError](e)
+        not_a_dir = Optional[UiDirError](e.copy())
     assert_true(Bool(not_a_dir))
     assert_equal(not_a_dir.value().kind, UiDirError.NOT_A_DIRECTORY)
     assert_equal(not_a_dir.value().text, file + " is not a directory")

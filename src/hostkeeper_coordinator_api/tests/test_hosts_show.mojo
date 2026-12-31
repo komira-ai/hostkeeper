@@ -22,10 +22,10 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from proto_codec import decode_proto, encode_proto
 
-from hostkeeper_proto.operator import GetHostRequest, Host, ListHostsRequest, ListHostsResponse
+from hostkeeper_proto.operator import GetHostRequest, GetHostResponse, Host, ListHostsRequest, ListHostsResponse, RetireRequest
 from hostkeeper_proto.agent import Health as ProtoHealth
 from hostkeeper_proto.agent import Platform as ProtoPlatform
-from hostkeeper_wire import Heartbeat, Platform
+from hostkeeper_wire import Heartbeat, Platform, ServiceBeat
 
 from hostkeeper_decide.consts import TARGET_FEATURE
 from hostkeeper_decide.testing import beat
@@ -34,7 +34,7 @@ from hostkeeper_coordinator_fleet.caller import Caller
 from hostkeeper_coordinator_fleet.heartbeat import heartbeat_with_orders
 from hostkeeper_coordinator_fleet.host_cert import TrustedRootSaid
 from hostkeeper_coordinator_fleet.seams import NoSeams
-from hostkeeper_coordinator_fleet.testing import web_db_services, who
+from hostkeeper_coordinator_fleet.testing import runs, web_db_services, who
 from hostkeeper_coordinator_groups.testing import caller
 
 from hostkeeper_coordinator_api.grpc_status import (
@@ -60,6 +60,11 @@ def _rig() raises -> ApiRig:
 
 def _hear(mut rig: ApiRig, host: String, var b: Heartbeat, role: String = "daemon") raises:
     """The heartbeat of `host`, a daemon announcing `target-v1`."""
+    if not b.services:
+        var listed = List[ServiceBeat]()
+        listed.append(runs(String("web"), b.version.as_str()))
+        listed.append(runs(String("db"), b.version.as_str()))
+        b.services = Optional[List[ServiceBeat]](listed^)
     var present = False
     for i in range(len(b.agent_features)):
         if b.agent_features[i] == String(TARGET_FEATURE):
@@ -70,17 +75,21 @@ def _hear(mut rig: ApiRig, host: String, var b: Heartbeat, role: String = "daemo
     _ = heartbeat_with_orders(rig.api.coordinator.core, seams, who(host, role), b^, TrustedRootSaid())
 
 
-def _list(mut rig: ApiRig, limit: UInt32, token: String = "") -> GrpcAnswer:
+def _list(mut rig: ApiRig, limit: UInt32, token: String = "") raises -> GrpcAnswer:
     return hosts_call(rig.api, "List", caller(), Span(encode_proto(ListHostsRequest(limit, token.copy()))))
 
 
-def _get(mut rig: ApiRig, node: String) -> GrpcAnswer:
+def _get(mut rig: ApiRig, node: String) raises -> GrpcAnswer:
     return hosts_call(rig.api, "Get", caller(), Span(encode_proto(GetHostRequest(node.copy()))))
 
 
 def _page(answer: GrpcAnswer) raises -> ListHostsResponse:
     assert_equal(answer.status, GrpcStatus.ok())
     return decode_proto[ListHostsResponse](answer.body.copy())
+
+
+def _host(answer: GrpcAnswer) raises -> Host:
+    return decode_proto[GetHostResponse](_ok(answer)).host.value().copy()
 
 
 def _ids(page: ListHostsResponse) -> List[String]:
@@ -93,7 +102,7 @@ def _ids(page: ListHostsResponse) -> List[String]:
 def _name(i: Int) -> String:
     """`h000` .. `h999`: sorted by number as by text."""
     var text = String(i)
-    while len(text) < 3:
+    while text.byte_length() < 3:
         text = String("0", text)
     return String("h", text)
 
@@ -163,7 +172,7 @@ def test_a_host_is_what_the_status_holds_of_it() raises:
     """Proves: a host is what the coordinator holds of it: its role from its certificate, live, the time of its last heartbeat on the ops store's wall clock, its heartbeat put back together (platform and the entry of each service) and the one entry per service the services define."""
     var rig = _rig()
     _hear(rig, "d1", beat("2.0"), "storage")
-    var host = decode_proto[Host](_ok(_get(rig, "d1")))
+    var host = _host(_get(rig, "d1"))
     assert_equal(host.node_id, "d1")
     assert_equal(host.role, "storage")
     assert_true(host.live)
@@ -182,13 +191,13 @@ def test_a_silent_host_stays_listed_and_is_not_live() raises:
     var rig = _rig()
     _hear(rig, "d1", beat("1.0"))
     var heard = 1_800_000_000 + 2000
-    rig.at(2045)
+    rig.at(2044)
     assert_true(_page(_list(rig, 0)).hosts[0].live)
-    rig.at(2046)
+    rig.at(2045)
     var page = _page(_list(rig, 0))
     assert_equal(len(page.hosts), 1)
     assert_false(page.hosts[0].live)
-    assert_equal(page.hosts[0].last_heartbeat_unix, heard)
+    assert_equal(page.hosts[0].last_heartbeat_unix, UInt64(heard))
     assert_equal(page.hosts[0].services[0].health.value, ProtoHealth.HEALTH_SILENT)  # a silent host's service health is silent in the view
 
 
@@ -218,7 +227,7 @@ def test_list_and_get_answer_the_host_that_enrolled_and_heartbeated() raises:
     assert_equal(page.hosts[0].node_id, "d1")
     assert_equal(page.hosts[0].role, "daemon")
     assert_true(page.hosts[0].live)
-    var one = decode_proto[Host](_ok(_get(rig, "d1")))
+    var one = _host(_get(rig, "d1"))
     assert_equal(one.node_id, "d1")
     assert_equal(one.last_heartbeat_unix, page.hosts[0].last_heartbeat_unix)
 
@@ -253,7 +262,7 @@ def test_an_enrolled_host_not_heard_since_the_restart_is_listed_with_what_it_ran
     assert_equal(listed.host_group, "edge")
     assert_false(listed.live)
     assert_false(Bool(listed.heartbeat))
-    assert_equal(decode_proto[Host](_ok(_get(rig, "d1"))).node_id, "d1")
+    assert_equal(_get(rig, "d1").status, GrpcStatus(GRPC_NOT_FOUND, "unknown_host"))  # Hosts.Get answers only a host heard since the start
 
 
 def test_a_host_denied_while_the_page_was_made_is_not_listed() raises:
@@ -263,7 +272,8 @@ def test_a_host_denied_while_the_page_was_made_is_not_listed() raises:
     rig.hosts.hosts.enroll(String("d2"), String("daemon"), String(""))
     _hear(rig, "d1", beat("1.0"))
     _hear(rig, "d2", beat("1.0"))
-    rig.hosts.hosts.deny(String("d1"))
+    var retired = hosts_call(rig.api, "Retire", caller(), Span(encode_proto(RetireRequest(String("d1"), String("gone")))))
+    assert_equal(retired.status, GrpcStatus.ok())
     var ids = _ids(_page(_list(rig, 0)))
     assert_equal(len(ids), 1)
     assert_equal(ids[0], "d2")
@@ -274,6 +284,7 @@ def test_a_coordinator_without_enrollment_lists_the_hosts_it_heard() raises:
     """Proves: over a coordinator with no enrollment List answers the hosts it heard and nothing else."""
     var rig = BareRig()
     rig.api.coordinator.core.services = web_db_services()
+    rig.api.coordinator.core.legacy = Optional[String](String("web"))
     rig.at(2000)
     var seams = NoSeams()
     var b = beat("1.0")

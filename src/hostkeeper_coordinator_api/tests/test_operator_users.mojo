@@ -265,9 +265,9 @@ struct _SomeThenNone(RandomSource):
 # Catches: a modulo bias that favours a character, an alphabet with `0 1 I O l`, a loop that never ends on a source of high bytes, a password of fewer
 # than 24 characters.
 def test_a_temporary_password_is_drawn_without_favouring_a_character() raises:
-    assert_equal(len(String(ALPHABET)), 57)
+    assert_equal(String(ALPHABET).byte_length(), 57)
     var look_alikes = String("01IOl")
-    for i in range(len(look_alikes)):
+    for i in range(look_alikes.byte_length()):
         assert_equal(String(ALPHABET).find(String(look_alikes[byte=i : i + 1])), -1)
     assert_equal(PASSWORD_CHARS, 24)
     var ascending = _Ascending()
@@ -289,8 +289,8 @@ def test_a_created_user_has_a_temporary_password_good_for_an_hour() raises:
     var answer = _create(rig, _op("ops"), "carol")
     assert_equal(answer.status, GrpcStatus.ok())
     var made = decode_proto[CreateUserResponse](answer.body.copy())
-    assert_equal(len(made.password), PASSWORD_CHARS)
-    for i in range(len(made.password)):
+    assert_equal(made.password.byte_length(), PASSWORD_CHARS)
+    for i in range(made.password.byte_length()):
         assert_true(String(ALPHABET).find(String(made.password[byte=i : i + 1])) >= 0)
     var info = made.user.value().copy()
     assert_equal(info.name, "carol")
@@ -324,7 +324,7 @@ def test_a_user_cannot_be_made_under_a_name_that_is_not_free() raises:
     var before = rig.api.accounts.snapshot()
     var invalid = _status(GRPC_INVALID_ARGUMENT, "invalid_request")
     var taken = _status(GRPC_ALREADY_EXISTS, "name_taken")
-    var names = List[String]("", "Bad Name", String("a") * 33, "coordinator", "ci", "alice", "robot", "operator")
+    var names: List[String] = ["", "Bad Name", String("a") * 33, "coordinator", "ci", "alice", "robot", "operator"]
     for i in range(len(names)):
         var want = invalid.copy() if i < 5 else taken.copy()
         assert_equal(_create(rig, _op("ops"), names[i]).status, want, names[i])
@@ -340,8 +340,8 @@ def test_a_user_cannot_be_made_under_a_name_that_is_not_free() raises:
 def test_no_call_is_served_to_a_caller_who_is_not_an_operator() raises:
     var rig = _world()
     var before = rig.api.accounts.snapshot()
-    var callers = List[Caller](Caller.anonymous(), Caller.ci())
-    var wants = List[GrpcStatus](_status(GRPC_UNAUTHENTICATED, "unauthorized"), _status(GRPC_PERMISSION_DENIED, "forbidden"))
+    var callers: List[Caller] = [Caller.anonymous(), Caller.ci()]
+    var wants: List[GrpcStatus] = [_status(GRPC_UNAUTHENTICATED, "unauthorized"), _status(GRPC_PERMISSION_DENIED, "forbidden")]
     for i in range(2):
         assert_equal(_list(rig, callers[i]).status, wants[i])
         assert_equal(_create(rig, callers[i], "carol").status, wants[i])
@@ -368,9 +368,9 @@ def test_the_list_of_users_says_what_the_page_shows_and_no_hash() raises:
     var answer = _list(rig, _op("ops"))
     assert_equal(answer.status, GrpcStatus.ok())
     var listed = decode_proto[ListUsersResponse](answer.body.copy()).users.copy()
-    var names = List[String]("alice", "bob", "dora", "late", "newbie")
-    var enabled = List[Bool](True, True, False, True, True)
-    var must = List[Bool](False, False, False, True, True)
+    var names: List[String] = ["alice", "bob", "dora", "late", "newbie"]
+    var enabled: List[Bool] = [True, True, False, True, True]
+    var must: List[Bool] = [False, False, False, True, True]
     assert_equal(len(listed), 5)
     for i in range(5):
         assert_equal(listed[i].name, names[i])
@@ -425,7 +425,7 @@ def test_disabling_a_user_ends_their_sessions_and_enabling_lets_them_back() rais
     assert_false(dora.user.value().enabled)
     assert_equal(rig.fake.commits(), commits + 2, "the two audit lines, and no change of the accounts")
     var said = _audit(rig)
-    var wants = List[String]("user_disable alice", "user_enable alice", "user_enable alice", "user_disable dora")
+    var wants: List[String] = ["user_disable alice", "user_enable alice", "user_enable alice", "user_disable dora"]
     var got = List[String]()
     for i in range(len(said)):
         if said[i].action.startswith("user_"):
@@ -441,7 +441,8 @@ def test_disabling_a_user_ends_their_sessions_and_enabling_lets_them_back() rais
 # Catches: a farm locked out of its own UI by its own admin.
 def test_the_last_enabled_user_can_be_neither_disabled_nor_deleted() raises:
     var rig = _world()
-    for name in List[String]("bob", "newbie", "late"):
+    var each_name: List[String] = ["bob", "newbie", "late"]
+    for name in each_name:
         assert_equal(_disable(rig, _op("alice"), name).status, GrpcStatus.ok())
     var written = len(_audit(rig))
     var last = _status(GRPC_FAILED_PRECONDITION, "last_enabled")
@@ -458,7 +459,8 @@ def test_an_unknown_name_is_refused_and_nothing_is_written() raises:
     var rig = _world()
     var before = rig.api.accounts.snapshot()
     var unknown = _status(GRPC_NOT_FOUND, "unknown_user")
-    for name in List[String]("ghost", "Not A Name", ""):
+    var each_name: List[String] = ["ghost", "Not A Name", ""]
+    for name in each_name:
         assert_equal(_disable(rig, _op("ops"), name).status, unknown, name)
         assert_equal(_enable(rig, _op("ops"), name).status, unknown, name)
         assert_equal(_reset(rig, _op("ops"), name).status, unknown, name)
@@ -481,7 +483,7 @@ def test_a_reset_gives_a_temporary_password_and_ends_the_sessions() raises:
     var answer = _reset(rig, _op("bob"), "alice")
     assert_equal(answer.status, GrpcStatus.ok())
     var made = decode_proto[ResetPasswordResponse](answer.body.copy())
-    assert_equal(len(made.password), PASSWORD_CHARS)
+    assert_equal(made.password.byte_length(), PASSWORD_CHARS)
     var info = made.user.value().copy()
     assert_true(info.must_change)
     assert_equal(info.password_valid_until_unix.value(), START + 100 + HOUR)

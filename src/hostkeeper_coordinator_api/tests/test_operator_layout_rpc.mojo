@@ -83,7 +83,7 @@ def _ok(mut rig: ApiRig, method: String, bytes: List[UInt8]) raises -> List[UInt
     """The encoded answer of the operator's call, which must be an OK one."""
     var answer = _call(rig, method, caller(), bytes)
     assert_equal(answer.status, GrpcStatus.ok())
-    return answer.body^
+    return answer.body.copy()
 
 
 def _refused(mut rig: ApiRig, method: String, bytes: List[UInt8], code: UInt8, token: String) raises:
@@ -118,7 +118,7 @@ def _all_methods() -> List[String]:
     return out^
 
 
-def _requests() -> List[List[UInt8]]:
+def _requests() raises -> List[List[UInt8]]:
     """A well-formed request for each of `_all_methods`, in its order, that the operator's call would accept on a layout that has a
     row-1, a rack-1 and placements."""
     var out = List[List[UInt8]]()
@@ -153,12 +153,14 @@ def test_the_calls_build_the_layout_and_each_write_is_audited() raises:
     assert_equal(rack.height_u, 24)
     var placed = decode_proto[PlaceLayoutResponse](_ok(rig, "Place", encode_proto(place_at(host_subject("n1"), String("rack-1"), 5, 2))))
     assert_equal(placed.placement.value().u, 5)
-    var on_a_sled = decode_proto[PutLayoutSledResponse](_ok(rig, "PutSled", encode_proto(sled_at(String("rack-1"), 10, 3))))
-    assert_equal(on_a_sled.sled.value().id, "sled-1")
+    var wide = sled_at(String("rack-1"), 10, 3)
+    wide.slots = 8  # a sled left with no slots has one (operator_layout.rs, `request.slots == 0`), and the test places on slot 1
+    var on_a_sled = decode_proto[PutLayoutSledResponse](_ok(rig, "PutSled", encode_proto(wide)))
+    assert_equal(on_a_sled.sled.value().id, "sled-2")
     var carried = decode_proto[PlaceLayoutResponse](
-        _ok(rig, "Place", encode_proto(on_sled(host_subject("n2"), String("sled-1"), Optional[UInt32](1))))
+        _ok(rig, "Place", encode_proto(on_sled(host_subject("n2"), String("sled-2"), Optional[UInt32](1))))
     )
-    assert_equal(carried.placement.value().sled, "sled-1")
+    assert_equal(carried.placement.value().sled, "sled-2")
     assert_equal(carried.placement.value().slot, 1)
     var device = decode_proto[PutLayoutDeviceResponse](_ok(rig, "PutDevice", encode_proto(switch(String("bmc-switch"), _BMC))))
     assert_equal(device.device.value().id, "net.1")
@@ -169,11 +171,11 @@ def test_the_calls_build_the_layout_and_each_write_is_audited() raises:
     assert_equal(len(read.racks), 1)
     assert_equal(len(read.placements), 3)
     assert_equal(len(read.devices), 1)
-    assert_equal(len(read.sleds), 1)
+    assert_equal(len(read.sleds), 3)
     var lines = _audit_lines(rig)
     assert_equal(lines, 8)
     _ = _ok(rig, "Unplace", encode_proto(unplace(String("n2"))))
-    _ = _ok(rig, "RemoveSled", encode_proto(remove_sled(String("sled-1"))))
+    _ = _ok(rig, "RemoveSled", encode_proto(remove_sled(String("sled-2"))))
     _ = _ok(rig, "RemoveDevice", encode_proto(remove_device(String("net.1"))))
     _ = _ok(rig, "Unplace", encode_proto(unplace(String("n1"))))
     _ = _ok(rig, "RemoveRack", encode_proto(remove_rack(String("rack-1"))))

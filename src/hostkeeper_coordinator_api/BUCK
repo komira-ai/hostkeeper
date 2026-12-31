@@ -88,9 +88,15 @@ mojo_library(
         "//src/hostkeeper_testkit:hostkeeper_testkit",
     ],
     # The files the tests read, at the same path in each test's directory: the password hashes the Rust coordinator verifies (read by its
-    # own test too), the doc table of the gateway's statuses, the routes the private listener answers, and the recorded calls the frozen
-    # routes replay, with the rollout files they run under.
+    # own test too), the doc table of the gateway's statuses, the routes the private listener answers, the recorded calls the frozen
+    # routes replay, with the rollout files they run under, the CA the enrollment rig signs with, and the hello group file `hk` puts.
     test_data = {
+        "tests/test_agent_service.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_enrollment_port.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
         "tests/test_frozen_routes.mojo": {
             "recorded/kbf.services.toml": "//crates/hostkeeper-coordinator:tests/fixtures/recorded/kbf.services.toml",
             "recorded/sequences": "//crates/hostkeeper-coordinator:tests/fixtures/recorded/sequences",
@@ -118,6 +124,15 @@ mojo_library(
         },
         "tests/test_gateway_status.mojo": {
             "docs/gateway.md": "//:docs/gateway.md",
+        },
+        "tests/test_grpc_route.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_operator_enrollment.mojo": {
+            "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
+        },
+        "tests/test_operator_wires.mojo": {
+            "examples/hello/host-group.json": "//examples/hello:host-group.json",
         },
         "tests/test_password_rust_fixture.mojo": {
             "fixtures/passwords": "//crates/hostkeeper-coordinator:tests/fixtures/passwords",

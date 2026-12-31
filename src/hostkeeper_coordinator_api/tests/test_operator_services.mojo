@@ -89,7 +89,7 @@ def _rig() raises -> ApiRig:
     rig.fake = seeded_fake()
     rig.restart()
     rig.at(2000)
-    _set_native(rig.api, "other", '{"version":"2.0"}')
+    _set_native(rig.api, "other", '{"version":"2.0","min_up":{"storage":0,"frontend":0}}')
     return rig^
 
 
@@ -109,7 +109,7 @@ def _ok(mut rig: ApiRig, method: String, message: List[UInt8]) raises -> List[UI
     var answer = _call(rig, method, caller(), message)
     assert_equal(Int(answer.status.code), Int(GRPC_OK), method)
     assert_equal(answer.status.message, "", method)
-    return answer.body^
+    return answer.body.copy()
 
 
 def _refused(mut rig: ApiRig, method: String, message: List[UInt8], code: UInt8, token: String) raises:
@@ -128,36 +128,36 @@ def _fleet() -> Optional[ProtoScope]:
     return Optional[ProtoScope](ProtoScope(3, Optional[String](), Optional[String](), Optional[WholeFleet](WholeFleet())))
 
 
-def _hold(service: String, scope: Optional[ProtoScope]) -> List[UInt8]:
+def _hold(service: String, scope: Optional[ProtoScope]) raises -> List[UInt8]:
     return encode_proto(HoldRequest(scope.copy(), service.copy(), String("freeze")))
 
 
-def _unhold(scope: Optional[ProtoScope]) -> List[UInt8]:
+def _unhold(scope: Optional[ProtoScope]) raises -> List[UInt8]:
     return encode_proto(UnholdRequest(scope.copy(), String("kbf"), String("thaw")))
 
 
-def _assign(role: String) -> List[UInt8]:
+def _assign(role: String) raises -> List[UInt8]:
     return encode_proto(AssignRequest(String(), String("other"), role.copy()))
 
 
-def _unassign(service: String) -> List[UInt8]:
+def _unassign(service: String) raises -> List[UInt8]:
     return encode_proto(UnassignRequest(String(), service.copy(), False, String("search")))
 
 
-def _floor(version: String) -> List[UInt8]:
+def _floor(version: String) raises -> List[UInt8]:
     var floor = ProtoMinVersion(version.copy(), 1, Optional[String](String("search")), Optional[String]())
     return encode_proto(SetMinVersionRequest(String("other"), Optional[ProtoMinVersion](floor^)))
 
 
-def _put(service: String, repository_name: String) -> List[UInt8]:
+def _put(service: String, repository_name: String) raises -> List[UInt8]:
     return encode_proto(PutServiceRequest(service.copy(), repository_name.copy(), String("registered")))
 
 
-def _remove(service: String) -> List[UInt8]:
+def _remove(service: String) raises -> List[UInt8]:
     return encode_proto(RemoveServiceRequest(service.copy(), String("gone")))
 
 
-def _set_repository(repository_name: String) -> List[UInt8]:
+def _set_repository(repository_name: String) raises -> List[UInt8]:
     return encode_proto(SetRepositoryRequest(String("kbf"), repository_name.copy(), String("moved")))
 
 
@@ -251,17 +251,13 @@ def test_put_and_remove_are_answered_and_refused() raises:
     assert_equal(entry.service.value(), "js-agent")
     assert_equal(entry.reason.value(), "repository spare: registered")
     assert_equal(_audited(rig), before + 1)
-    var listed = decode_proto[ListServicesResponse](_ok(rig, "List", encode_proto(ListServicesRequest())))
-    var found = False
-    for i in range(len(listed.services)):
-        if listed.services[i].service == "js-agent":
-            found = True
-    assert_true(found)
+    # a coordinator that places by the rollout file lists the services it defines (`Services.List` of a legacy coordinator), so the registration is read in the operations state
+    var marks = rig.api.coordinator.core.ops.state().services.get("js-agent")
+    assert_true(Bool(marks))
+    assert_equal(marks.value().repository.value(), "spare")
     var gone = decode_proto[RemoveServiceResponse](_ok(rig, "Remove", _remove("js-agent")))
     assert_equal(gone.entry.value().action, "service_remove")
-    var listed_after = decode_proto[ListServicesResponse](_ok(rig, "List", encode_proto(ListServicesRequest())))
-    for i in range(len(listed_after.services)):
-        assert_false(listed_after.services[i].service == "js-agent")
+    assert_false(Bool(rig.api.coordinator.core.ops.state().services.get("js-agent")))
 
 
 # Proves: a `Put` whose package name breaks the grammar ("Bad Name") is INVALID_ARGUMENT `invalid_request` and writes nothing.
@@ -301,8 +297,11 @@ def test_a_method_services_does_not_have_is_unimplemented() raises:
     """Proves: `NoSuchMethod` is UNIMPLEMENTED alone for the operator and for no one."""
     var rig = _rig()
     var nothing = List[UInt8]()
-    for who in [caller(), Caller.anonymous()]:
-        var answer = _call(rig, "NoSuchMethod", who.copy(), nothing)
+    for which in range(2):
+        var who = caller()
+        if which == 1:
+            who = Caller.anonymous()
+        var answer = _call(rig, "NoSuchMethod", who^, nothing)
         assert_equal(Int(answer.status.code), 12)
         assert_equal(answer.status.message, "")
         assert_equal(len(answer.body), 0)

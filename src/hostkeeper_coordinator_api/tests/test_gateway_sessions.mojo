@@ -31,7 +31,9 @@ from hostkeeper_coordinator_store.accounts import Accounts, User
 from hostkeeper_coordinator_store.fake import Fake
 from hostkeeper_coordinator_store.ordered import OrderedMap
 from hostkeeper_coordinator_store.accounts import ApiToken
+from hostkeeper_oidc import AllowList
 from hostkeeper_coordinator_groups.testing import UNIX
+from hostkeeper_coordinator_groups.trusted_match import import_allow_list
 from hostkeeper_testkit.oidc_issuer import NOW, STATIC_ISSUER, TestKey, config_text, good_claims, jwks_of, mint, test_keys
 
 from hostkeeper_coordinator_api.account_store import AccountStore
@@ -112,6 +114,9 @@ def world() raises -> ApiRig:
     setup.ci_now = NOW
     var rig = ApiRig(setup^)
     rig.api.tokens = OperatorTokens.single(String(OPERATOR))
+    rig.api.coordinator.listed_publishers = import_allow_list(
+        AllowList.parse(config_text(STATIC_ISSUER)), Optional[String]("kbf")
+    )
     var hash = rig.api.passwords.hash(String(PASSWORD)).as_str()
     var users = OrderedMap[User]()
     var none = Optional[UInt64]()
@@ -370,7 +375,7 @@ def test_an_answer_to_a_bearer_call_never_sets_a_cookie() raises:
         var grpc = rig.request("POST", LIST, Surface(Surface.CONTROL), "", Optional[String](token))
         grpc.http2 = True
         grpc.headers.append(Header("content-type", "application/grpc"))
-        grpc.body = List[UInt8](0, 0, 0, 0, 0)
+        grpc.body = [UInt8(0), 0, 0, 0, 0]
         requests.append(grpc^)
         requests.append(rig.request("POST", LIST, Surface(Surface.CONTROL), "{}", Optional[String](token)))
         requests.append(rig.request("POST", "/v1/operator", Surface(Surface.CONTROL), '{"action":"nothing"}', Optional[String](token)))

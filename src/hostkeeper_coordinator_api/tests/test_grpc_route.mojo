@@ -29,16 +29,21 @@
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_testkit.oidc_issuer import NOW, STATIC_ISSUER, TestKey, config_text, good_claims, jwks_of, mint, test_keys
+from hostkeeper_wire.identity import SanPrefixes
 from hostkeeper_wire.wire import HEARTBEAT_PATH, MAX_HEARTBEAT_BYTES
 from hostkeeper_wire.wire_report import MAX_SERVICES
 from hostkeeper_coordinator_enrollment.rpc import MAX_MESSAGE_BYTES
-from hostkeeper_coordinator_enrollment.testing import Rig as EnrollmentRig, enroll_request
+from hostkeeper_coordinator_enrollment.enrollment import Enrollment
+from hostkeeper_coordinator_enrollment.ops import MemoryOps
+from hostkeeper_coordinator_enrollment.random import FixedRandom
+from hostkeeper_coordinator_enrollment.testing import enroll_request
 from hostkeeper_coordinator_fleet.clock import Time
 from hostkeeper_coordinator_groups.testing import UNIX
 from hostkeeper_coordinator_store.fake import Fake
 from hostkeeper_coordinator_store.unix_clock import UnixClock
 from hostkeeper_enrollment.memory_records import MemoryRecords
-from hostkeeper_enrollment.testing import HostKey
+from hostkeeper_enrollment.store_core import EnrollmentStore
+from hostkeeper_enrollment.testing import HostKey, NOW as ENROLLMENT_NOW, SettableClock as EnrollmentClock, fixture_ca
 from hostkeeper_oidc.testing import SettableClock
 from hostkeeper_proto.agent import EnrollResponse
 from proto_codec import decode_proto, encode_proto
@@ -50,7 +55,7 @@ from hostkeeper_coordinator_api.grpc_route import grpc_call
 from hostkeeper_coordinator_api.limits import MAX_OPERATOR_BYTES
 from hostkeeper_coordinator_api.route import route
 from hostkeeper_coordinator_api.testing import ApiRig, RigSetup, built_with
-from hostkeeper_coordinator_api.testing_replay import updater_der
+from hostkeeper_coordinator_api.testing_replay import updater_der_in
 from hostkeeper_coordinator_api.tokens import OperatorTokens
 from hostkeeper_coordinator_api.types import ApiRequest, ApiResponse, Header, Peer, Surface
 
@@ -89,7 +94,8 @@ def kbf_rig() raises -> ApiRig:
 
 def updater(role: String, host: String) raises -> Peer:
     """The peer that holds the certificate of the farm's updater `host` of host role `role`."""
-    return Peer(Optional[List[UInt8]](updater_der(role, host)), Optional[String]())
+    var prefixes = SanPrefixes.new(String("urn:kbf:role:"), String("urn:kbf:host-role:"))
+    return Peer(Optional[List[UInt8]](updater_der_in(role, host, prefixes)), Optional[String]())
 
 
 def grpc_request(
@@ -580,7 +586,14 @@ def test_oversize_grpc_messages_are_refused_at_the_json_limits() raises:
 # Catches: an enrollment message read past 8 KiB, or a limit applied before the certificate is judged.
 def test_enrollment_messages_are_refused_over_eight_kib() raises:
     """Proves: 8192 bytes are read by Enroll, Poll and Renew and 8193 are OUT_OF_RANGE on each."""
-    var enrollment = EnrollmentRig[MemoryRecords].memory()
+    var enrollment_clock = EnrollmentClock(ENROLLMENT_NOW)
+    var enrollment = Enrollment[MemoryRecords, EnrollmentClock, MemoryOps, FixedRandom](
+        EnrollmentStore[MemoryRecords](MemoryRecords()),
+        fixture_ca(enrollment_clock),
+        enrollment_clock.copy(),
+        MemoryOps(),
+        FixedRandom(),
+    )
     var setup = RigSetup()
     setup.services_text = String(KBF)
     setup.legacy = Optional[String]("kbf")
@@ -590,7 +603,7 @@ def test_enrollment_messages_are_refused_over_eight_kib() raises:
     var time = Time.manual(UNIX)
     time.advance_secs(2000)
     var unix = UnixClock.fixed(UNIX + 2000)
-    var api = built_with(fake, time, unix, EnrollmentPort(enrollment.enrollment^), SettableClock(setup.ci_now), setup)
+    var api = built_with(fake, time, unix, EnrollmentPort(enrollment^), SettableClock(setup.ci_now), setup)
     var key = HostKey.new()
     var enroll = encode_proto(enroll_request(key, "machine-1"))
     var poll = List[UInt8]()

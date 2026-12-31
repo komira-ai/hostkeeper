@@ -77,37 +77,39 @@ def _restarted(mut rig: ApiRig) raises:
     _trust(rig)
 
 
-def _put_message(service: String) -> PutTrustedPublisherRequest:
-    return PutTrustedPublisherRequest(
-        service=service.copy(),
-        repository=String(REPOSITORY),
-        workflow=String(WORKFLOW),
-        ref_=String(),
-        environment=String(),
-        reason=String("trust it"),
-    )
+def _put_message(service: String) raises -> PutTrustedPublisherRequest:
+    var message = decode_proto[PutTrustedPublisherRequest](List[UInt8]())
+    message.service = service.copy()
+    message.repository = String(REPOSITORY)
+    message.workflow = String(WORKFLOW)
+    message.ref_ = String()
+    message.environment = String()
+    message.reason = String("trust it")
+    return message^
 
 
-def _remove_message(service: String, ref: String) -> RemoveTrustedPublisherRequest:
-    return RemoveTrustedPublisherRequest(
-        service=service.copy(),
-        repository=String(REPOSITORY),
-        workflow=String(WORKFLOW),
-        ref_=ref.copy(),
-        environment=String(),
-        reason=String("gone"),
-    )
+def _remove_message(service: String, branch: String) raises -> RemoveTrustedPublisherRequest:
+    var message = decode_proto[RemoveTrustedPublisherRequest](List[UInt8]())
+    message.service = service.copy()
+    message.repository = String(REPOSITORY)
+    message.workflow = String(WORKFLOW)
+    message.ref_ = branch.copy()
+    message.environment = String()
+    message.reason = String("gone")
+    return message^
 
 
-def _list(mut rig: ApiRig, who: Caller, service: String) -> GrpcAnswer:
-    return trusted_call(rig.api, "ListTrustedPublishers", who, Span(encode_proto(ListTrustedPublishersRequest(service=service.copy()))))
+def _list(mut rig: ApiRig, who: Caller, service: String) raises -> GrpcAnswer:
+    var message = decode_proto[ListTrustedPublishersRequest](List[UInt8]())
+    message.service = service.copy()
+    return trusted_call(rig.api, "ListTrustedPublishers", who, Span(encode_proto(message)))
 
 
-def _put(mut rig: ApiRig, who: Caller, request: PutTrustedPublisherRequest) -> GrpcAnswer:
+def _put(mut rig: ApiRig, who: Caller, request: PutTrustedPublisherRequest) raises -> GrpcAnswer:
     return trusted_call(rig.api, "PutTrustedPublisher", who, Span(encode_proto(request)))
 
 
-def _remove(mut rig: ApiRig, who: Caller, request: RemoveTrustedPublisherRequest) -> GrpcAnswer:
+def _remove(mut rig: ApiRig, who: Caller, request: RemoveTrustedPublisherRequest) raises -> GrpcAnswer:
     return trusted_call(rig.api, "RemoveTrustedPublisher", who, Span(encode_proto(request)))
 
 
@@ -235,7 +237,7 @@ def test_a_field_that_is_too_long_unprintable_or_missing_is_invalid_request() ra
     no_reason.reason = String()
     assert_equal(_put(rig, caller(), no_reason).status, invalid)
     var at_the_limit = _put_message("web")
-    at_the_limit.repository = String("a") * 200
+    at_the_limit.repository = String("o/") + String("a") * 198
     assert_equal(_put(rig, caller(), at_the_limit).status, GrpcStatus.ok())
     assert_equal(len(_held(rig, "web").publishers), 2)
 

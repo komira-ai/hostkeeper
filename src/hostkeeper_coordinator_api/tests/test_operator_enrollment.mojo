@@ -90,13 +90,18 @@ struct _World(Movable):
 
 def _over(var rig: Rig[MemoryRecords]) raises -> _World:
     """An `Api` whose enrollment is the one of `rig` and whose coordinator is the groups' rig's, past its quiet start."""
+    var ops = rig.ops.copy()
+    var clock = rig.clock.copy()
     var setup = RigSetup()
     setup.services_text = String(KBF_ENTRY)
     setup.legacy = Optional[String]("kbf")
     var time = Time.manual(UNIX)
     time.advance_secs(1000)
     var unix = UnixClock.fixed(UNIX + 1000)
-    return _World(built_with(Fake(), time, unix, Port(rig.enrollment^), CiClock(setup.ci_now), setup))
+    var api = built_with(Fake(), time, unix, Port(rig.enrollment_copy()), CiClock(setup.ci_now), setup)
+    _ = ops^
+    _ = clock^
+    return _World(api^)
 
 
 def _world() raises -> _World:
@@ -122,7 +127,7 @@ def _refused(mut world: _World, method: String, bytes: List[UInt8], code: UInt8,
 def _ok(mut world: _World, method: String, bytes: List[UInt8]) raises -> List[UInt8]:
     var answer = _call(world, method, caller(), bytes)
     assert_equal(answer.status, GrpcStatus.ok())
-    return answer.body^
+    return answer.body.copy()
 
 
 def _add_of(host: String, mac: String) raises -> AddRecordRequest:
@@ -149,6 +154,7 @@ def _remove_of(host: String) raises -> RemoveRecordRequest:
 def _approval(key: HostKey, host: String) raises -> ApproveRequest:
     var request = decode_proto[ApproveRequest](_bytes_of_blank())
     request.request_id = key.key_hash().to_hex()
+    request.key_sha256 = key.key_hash().to_hex()
     request.host_id = host.copy()
     request.role = String("storage")
     request.services = List[String]()
@@ -171,7 +177,7 @@ def _open_of(host: String, until: UInt64, secs: UInt64) raises -> OpenRecordRequ
 # Catches: a method open to CI or to no one, or a request read before the caller is known.
 def test_every_method_refuses_a_caller_that_is_not_the_operator() raises:
     var world = _world()
-    var key = HostKey()
+    var key = HostKey.new()
     var reject = decode_proto[RejectRequest](_bytes_of_blank())
     reject.request_id = key.key_hash().to_hex()
     var junk: List[UInt8] = [0xFF, 0xFF, 0xFF]
@@ -209,7 +215,7 @@ def test_every_method_refuses_a_caller_that_is_not_the_operator() raises:
 # as the first page.
 def test_list_and_approve_answer_what_the_coordinator_answers() raises:
     var rig = Rig[MemoryRecords].memory()
-    var key = HostKey()
+    var key = HostKey.new()
     _ = rig.enrollment.enroll(enroll_request(key, "machine-1"))
     var world = _over(rig^)
     var listed = decode_proto[ListPendingResponse](_ok(world, "List", encode_proto(decode_proto[ListPendingRequest](_bytes_of_blank()))))
@@ -221,19 +227,19 @@ def test_list_and_approve_answer_what_the_coordinator_answers() raises:
     assert_true(approved.certificate_issued_at_poll)
     assert_true(Bool(approved.entry), "the approval is audited")
 
-    _refused(world, "Approve", encode_proto(_approval(HostKey(), "s2")), GRPC_NOT_FOUND, "unknown_request")
+    _refused(world, "Approve", encode_proto(_approval(HostKey.new(), "s2")), GRPC_NOT_FOUND, "unknown_request")
     var paged = decode_proto[ListPendingRequest](_bytes_of_blank())
     paged.limit = 1
     paged.page_token = String("not a token")
     _refused(world, "List", encode_proto(paged), GRPC_INVALID_ARGUMENT, "invalid_request")
 
 
-# Proves: `Reject` of a pending request answers the audit entry and takes it off the list; a second `Reject` of it is NOT_FOUND
-# `unknown_request`.
+# Proves: `Reject` of a pending request answers the audit entry and takes it off the list; a second `Reject` of it is answered as
+# success with no entry (crates/hostkeeper-coordinator/src/enrollment/reject.rs: `Ok(None)` for a repeat).
 # Catches: a rejection that leaves the request listed, or one that is not audited.
 def test_a_pending_request_is_rejected_once() raises:
     var rig = Rig[MemoryRecords].memory()
-    var key = HostKey()
+    var key = HostKey.new()
     _ = rig.enrollment.enroll(enroll_request(key, "machine-1"))
     var world = _over(rig^)
     var reject = decode_proto[RejectRequest](_bytes_of_blank())
@@ -243,7 +249,8 @@ def test_a_pending_request_is_rejected_once() raises:
     assert_true(len(answered) > 0, "the answer carries the audit entry")
     var listed = decode_proto[ListPendingResponse](_ok(world, "List", encode_proto(decode_proto[ListPendingRequest](_bytes_of_blank()))))
     assert_equal(len(listed.requests), 0)
-    _refused(world, "Reject", encode_proto(reject), GRPC_NOT_FOUND, "unknown_request")
+    # A repeat is answered as success with no entry (Enrollment::reject returns Ok(None) for a request denied before).
+    assert_equal(len(_ok(world, "Reject", encode_proto(reject))), 0)
 
 
 # Proves: a coordinator with no enrollment (the groups' fake one) lists no pending request (an empty answer) and refuses an approval
@@ -255,7 +262,7 @@ def test_a_coordinator_without_enrollment_lists_nothing_and_approves_nothing() r
     var listed = enrollment_call(rig.api, "List", caller(), Span(none))
     assert_equal(listed.status, GrpcStatus.ok())
     assert_equal(len(decode_proto[ListPendingResponse](listed.body.copy()).requests), 0)
-    var approval = encode_proto(_approval(HostKey(), "s1"))
+    var approval = encode_proto(_approval(HostKey.new(), "s1"))
     var approved = enrollment_call(rig.api, "Approve", caller(), Span(approval))
     assert_equal(approved.status, GrpcStatus(GRPC_NOT_FOUND, "unknown_request"))
 

@@ -20,7 +20,7 @@ from std.os import listdir
 from std.pathlib import Path
 from std.testing import TestSuite, assert_equal, assert_true
 
-from hostkeeper_testkit.oidc_issuer import STATIC_ISSUER, config_text, good_claims, jwks_of, mint, test_keys
+from hostkeeper_testkit.oidc_issuer import STATIC_ISSUER, TestKey, config_text, good_claims, jwks_of, mint, test_keys
 
 from hostkeeper_coordinator_api.replay import CiMinter, Difference, replay_all
 
@@ -28,12 +28,13 @@ comptime SEQUENCES: StaticString = "recorded/sequences/"
 comptime SERVICES_TOML: StaticString = "recorded/services.toml"
 comptime SERVICES_DIR: StaticString = "recorded"
 
-comptime ROUTES: List[Tuple[StaticString, StaticString]] = [
-    ("02-farm-restart", "heartbeat and restart"),
-    ("08-halt-raise-hold-clear", "operator"),
-    ("13-kbf-status-and-convergence-bytes", "desired, status, convergence"),
-    ("14-v0018-updater-and-deploy-farm", "desired and heartbeat"),
-]
+def routes() -> List[Tuple[StaticString, StaticString]]:
+    var out = List[Tuple[StaticString, StaticString]]()
+    out.append((StaticString("02-farm-restart"), StaticString("heartbeat and restart")))
+    out.append((StaticString("08-halt-raise-hold-clear"), StaticString("operator")))
+    out.append((StaticString("13-kbf-status-and-convergence-bytes"), StaticString("desired, status, convergence")))
+    out.append((StaticString("14-v0018-updater-and-deploy-farm"), StaticString("desired and heartbeat")))
+    return out^
 
 
 struct KitMinter(CiMinter, Movable):
@@ -64,7 +65,7 @@ struct KitMinter(CiMinter, Movable):
 
     def jwks(self) -> String:
         try:
-            var keys = List[type_of(test_keys()[0])]()
+            var keys = List[TestKey]()
             keys.append(test_keys()[0].copy())
             return jwks_of(keys)
         except:
@@ -76,7 +77,7 @@ def sequence_stems() raises -> List[String]:
     var stems = List[String]()
     for name in listdir(String(SEQUENCES)):
         if String(name).endswith(".json"):
-            stems.append(String(name)[:-5])
+            stems.append(String(String(name)[byte=0 : String(name).byte_length() - 5]))
     for i in range(1, len(stems)):
         var j = i
         while j > 0 and stems[j] < stems[j - 1]:
@@ -96,7 +97,8 @@ def test_the_frozen_json_routes_are_byte_identical() raises:
     """Proves: at least 30 sequences, the four named ones among them, and no difference through `route`."""
     var stems = sequence_stems()
     assert_true(len(stems) >= 30, String("the recorded sequences are missing: ", len(stems)))
-    for covered in ROUTES:
+    var covers = routes()
+    for covered in covers:
         var found = False
         for stem in stems:
             if stem == covered[0]:

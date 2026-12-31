@@ -64,7 +64,7 @@ def _blob(kind: String, fill: UInt8) -> String:
     bytes.append(0)
     bytes.append(0)
     bytes.append(0)
-    bytes.append(UInt8(len(kind)))
+    bytes.append(UInt8(kind.byte_length()))
     for b in kind.as_bytes():
         bytes.append(b)
     bytes.append(0)

@@ -55,7 +55,7 @@ def committed_routes() raises -> List[String]:
     var rows = List[String]()
     for line in Path(String(ROUTES_FILE)).read_text().split("\n"):
         var row = String(line)
-        if len(row) > 0 and not row.startswith("#"):
+        if row.byte_length() > 0 and not row.startswith("#"):
             rows.append(row^)
     return rows^
 
@@ -72,14 +72,22 @@ def built(rows: List[String]) -> List[String]:
 
 def path_of(row: String) -> String:
     """The path a row asks: `/ui/*` as `/ui/`."""
-    return String(row.split(" ")[1]).replace("*", "")
+    var parts = row.split(" ")
+    return String(parts[1]).replace("*", "")
 
 
-comptime PROBES: List[StaticString] = [
-    "/", "/index.html", "/ui", "/ui/index.html", "/ui/sub/", "/ui/v1/status", "/ui/login", "/ui/session", "/ui/config.json",
-    "/ui/api", "/v1", "/v1/", "/v1/ui", "/v1/ui/", "/v1/token", "/v1/whoami", "/v1/status/",
-]
-comptime METHODS: List[StaticString] = ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]
+def probes() -> List[String]:
+    var out = List[String]()
+    var text = String("/ /index.html /ui /ui/index.html /ui/sub/ /ui/v1/status /ui/login /ui/session /ui/config.json ")
+    text += "/ui/api /v1 /v1/ /v1/ui /v1/ui/ /v1/token /v1/whoami /v1/status/"
+    for part in text.split(" "):
+        out.append(String(part))
+    return out^
+
+
+def methods() -> List[StaticString]:
+    var out: List[StaticString] = ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]
+    return out^
 
 
 def answered(mut rig: ApiRig, surface: Surface, rows: List[String]) raises -> List[String]:
@@ -87,10 +95,10 @@ def answered(mut rig: ApiRig, surface: Surface, rows: List[String]) raises -> Li
     var paths = List[String]()
     for row in rows:
         paths.append(path_of(row))
-    for probe in PROBES:
+    for probe in probes():
         paths.append(String(probe))
     var found = List[String]()
-    for method in METHODS:
+    for method in methods():
         for path in paths:
             var request = rig.request(String(method), path, surface, "", Optional[String](String(OPERATOR)))
             var answer = route(rig.api, request^)
@@ -198,7 +206,7 @@ def test_no_route_sets_a_cors_header_and_an_options_request_is_refused() raises:
     paths.append(String(HEARTBEAT_PATH))
     paths.append("/nowhere")
     for surface in [Surface.CONTROL, Surface.HEARTBEAT]:
-        for method in METHODS:
+        for method in methods():
             for path in paths:
                 var request = rig.request(String(method), path, Surface(surface), "", Optional[String](String(OPERATOR)))
                 request.headers.append(Header("origin", "https://elsewhere.example"))
