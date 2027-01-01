@@ -10,10 +10,10 @@
 #   - covered here at the level of the function the Rust test reaches through the Farm: a_convergence_with_no_group_is_every_groups_that_lists_the_package,
 #     a_convergence_that_names_a_group_is_that_groups_alone (`scope_of`), a_group_with_no_hosts_is_converged and
 #     a_pair_with_no_desired_version_is_left_out_of_the_verdict (`pair_convergence`).
-#   - not ported, deferred to the unit that holds the coordinator's `Core`: the_write_record_is_the_groups_when_one_group_is_meant,
-#     a_release_is_read_for_a_group_that_lists_the_package, a_wait_ends_by_the_groups_it_reaches,
-#     the_status_has_a_service_for_each_pair_of_a_group_and_a_package and get_answers_each_packages_convergence_in_the_group
-#     (the stores under the coordinator's locks, the wait, `Releases.Status` and `GET`).
+#   - the groups package's test_group_converge_calls.mojo ports, over the coordinator that holds the stores under its locks:
+#     the_write_record_is_the_groups_when_one_group_is_meant, a_release_is_read_for_a_group_that_lists_the_package,
+#     a_wait_ends_by_the_groups_it_reaches and get_answers_each_packages_convergence_in_the_group.
+#   - not ported, the status (H11): the_status_has_a_service_for_each_pair_of_a_group_and_a_package.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

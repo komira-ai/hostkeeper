@@ -7,7 +7,8 @@
 //! `openrc_tests.rs`; those of `pr-device.yml`, the one workflow with jobs as root on a pull request, and of
 //! no secret and no macOS job on a pull request, in `pr_device_tests.rs`; those of the Mac's
 //! tests, the macOS stage of `release.yml` (no macOS job runs for a pull request), in
-//! `release_macos_tests.rs`; those of `farm.yml`, the farm lane and the one pull-request workflow
+//! `release_macos_tests.rs`; those of the Linux tests on native arm64, the linux-arm64 stage of
+//! `release.yml` (no arm64 job runs for a pull request either), in `release_arm64_tests.rs`; those of `farm.yml`, the farm lane and the one pull-request workflow
 //! whose job holds `id-token: write`, in `farm_tests.rs`, and of the time limits of its steps and of
 //! `mac-farm.yml`'s, in `step_bounds_tests.rs`, and of the tests that lane leaves to the
 //! Mac (the build files of the members with macOS-only code say so), in `farm_macos_tests.rs`;
@@ -85,6 +86,8 @@ mod previous_release;
 mod previous_release_tests;
 mod privileged_tests;
 mod release;
+mod release_arm64;
+mod release_arm64_tests;
 mod release_assets;
 mod release_assets_tests;
 mod release_files;
@@ -100,6 +103,9 @@ mod services_tests;
 mod set_desired;
 mod set_desired_calls;
 mod set_desired_calls_tests;
+mod set_desired_confirm_run_tests;
+mod set_desired_confirm_tests;
+mod set_desired_docs_tests;
 mod set_desired_install_tests;
 mod set_desired_outputs_tests;
 mod set_desired_reach_tests;

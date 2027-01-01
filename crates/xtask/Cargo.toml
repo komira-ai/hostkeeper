@@ -114,6 +114,15 @@ name = "xtask-gh-fixture"
 path = "tests/bin/gh_fixture.rs"
 required-features = ["test-support"]
 
+# The `hk` the workflow lint's run test of the confirm step of set-desired.yml
+# (tests/workflows/set_desired_confirm_run_tests.rs) runs the committed steps with: it has no
+# answer to the set and answers the read of the desired version from a file beside it. A program
+# of the tests, not shipped.
+[[bin]]
+name = "xtask-hk-fixture"
+path = "tests/bin/hk_fixture.rs"
+required-features = ["test-support"]
+
 # The `docker` the database backup test (tests/coordinator_deploy.rs) runs the committed backup
 # unit's command with: it prints its arguments as the dump, or fails, as files beside it say. A
 # program of the tests, not shipped.

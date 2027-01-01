@@ -11,7 +11,7 @@
 # Not ported, with the reason: the part of the abort test that reads the JSON route and a daemon that predates `abort-v1`
 # (the route and the transport that maps a bearer to a caller are H11's), the end of the halt test that lifts it with the
 # JSON route's `clear_halt` (H11's `operate`; the lift itself is the fleet's `clear_halt` tests), the alert log lines (no log
-# capture here), the status that says why a host is held (a later step's: the tests read what the host is told), and the
+# capture here), the status that says why a host is held (H11's: the tests read what the host is told), and the
 # bearer mapping of `every_new_operator_method_refuses_a_ci_token_and_no_token`.
 # =============================================================================
 

@@ -6,7 +6,9 @@
 # halt_heal_force_tests.rs assert of crates/.../halt_heal.rs. The Rust tests run a coordinator: a rig of heartbeats answered
 # through `heartbeat_native`, so each test here is the Rust test of the same behaviour less its replies: `heal_halts` is what the
 # coordinator does to a heartbeat before it decides, and the ops store, the audit and the answer (`Healing`: the services
-# cleared and the repair forces to queue) are read directly. The Rust names are those of the rig tests deferred to the Core unit.
+# cleared and the repair forces to queue) are read directly. The rig versions are test_halt_heal_rig.mojo's (the reply that clears
+# the halt), test_halt_heal_repair.mojo's (a repair force the host did not do) and the groups package's test_halt_heal_served.mojo
+# and test_group_self_heal.mojo.
 #
 #   - state-level, one test each: a_halt_is_retried_once_when_a_newer_version_is_desired,
 #     a_host_that_holds_its_own_halt_too_lifts_it_and_is_ordered_the_newer_version,
@@ -19,9 +21,8 @@
 #     repair force of halt_heal_force_tests.rs (a_retried_host_is_forced_..., the_repair_force_carries_the_generation_...,
 #     a_daemon_that_cannot_be_forced_..., a_heartbeat_that_carries_no_typed_order_..., a_version_with_no_entry_for_the_host_...,
 #     a_standing_force_of_an_operator_wins_over_the_repair_force).
-#   - not ported, the replies of the decision and the audit of a repair force that failed
-#     (a_failed_repair_force_is_audited_and_the_host_is_then_ordered_the_update): the queue the repair forces enter, and what
-#     is sent from it, are the forces row's (auto_force).
+#   - not ported here, the replies of the decision and the audit of a repair force that failed
+#     (a_failed_repair_force_is_audited_and_the_host_is_then_ordered_the_update): test_halt_heal_repair.mojo's.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

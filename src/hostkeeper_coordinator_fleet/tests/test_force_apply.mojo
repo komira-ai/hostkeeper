@@ -2,15 +2,15 @@
 # test_force_apply.mojo -- what a force writes to the marks, and the end of a force.
 # =============================================================================
 #
-# The port of the behaviour crates/hostkeeper-coordinator/src/force_tests.rs and force_end tests assert of `Forcing::apply`
-# (force.rs) and of `end`, `end_by_setter` and `end_by_ci` (force_end.rs; the Rust tests of the end are in force_tests.rs and
-# desired_tests.rs). Ported as `test_<rust_name>`: end_by_ci_ends_a_force_only_for_another_version (at the level of the store,
-# over a fake backend).
+# The port of the behaviour crates/hostkeeper-coordinator/src/force_tests.rs and force_targets_tests.rs assert of `Forcing::apply`
+# and of `end`, `end_by_setter` and `end_by_ci` (all of force.rs; force_end.mojo holds the three ends). Ported as
+# `test_<rust_name>`: end_by_ci_ends_a_force_only_for_another_version (force_targets_tests.rs, at the level of the store, over a
+# fake backend).
 #
 # The other tests of those files run a coordinator: a force, the heartbeat that follows it and the order read off the reply. The
-# marks the force makes are asserted here on `Forcing.apply` over an ops state, under descriptive names; the Rust names are those
-# of the rig tests deferred to the Core unit: a_force_marks_the_versions_it_leaves_bad_and_lifts_the_one_it_forces,
-# a_force_clears_a_standing_halt_and_remembers_who_reported_it, a_set_desired_of_another_version_ends_the_force_and_audits_it.
+# marks the force makes are asserted here on `Forcing.apply` over an ops state, under descriptive names; the same behaviour over a
+# coordinator is the groups package's test_force_world.mojo (force_lifts_the_target_bad_mark_and_marks_each_version_left_bad,
+# force_suspends_automatic_rollback_until_a_newer_desired_version) and test_force_targets_world.mojo.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

@@ -7,7 +7,7 @@
 # device_tests.rs, over `with_device`, `without_device` and the placement changes.
 #
 # Not ported: `the_file_and_the_records_hold_the_devices` (the layout file and the records of `lab_devices`: the coordinator
-# store's tests/test_types_layout_device.mojo reads the records, and the file is the files backend's, a later step).
+# store's tests/test_types_layout_device.mojo reads the records, and the file is the files backend's, Decision D5).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

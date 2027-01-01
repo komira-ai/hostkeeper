@@ -35,7 +35,8 @@ one credential is the OIDC token GitHub issues to the job.
    release waits for `privileged`, which runs beside it: a red run of it opens an issue
    `RELEASE-RED: hostkeeper privileged: ...` (`release-red.yml`) and releases go on.
 3. **Into the repository.** The release's package-channel jobs (`testing-apt-*`), which start
-   once `verify` passed, beside `publish`, put the
+   once `verify` passed, beside `publish`, and once the Linux tests on native arm64
+   (`linux-arm64-test`) passed, put the
    daemon's `.deb` into the repository's `testing` suite. The deploy does not wait for the
    repository: a host ordered before the `.deb` is in the suite defers its `stage`
    (`not_in_repository`, an environment deferral) and tries again on the deferral's schedule.
@@ -162,7 +163,7 @@ federation's client ID are all public values, so they are variables, not secrets
 | `HOSTKEEPER_COORDINATOR_URL` | The coordinator's private listener, `https://<host>[:<port>]` (shared with `hello-desired.yml`). |
 | `HOSTKEEPER_COORDINATOR_CA` | The PEM certificates of the CA the coordinator's certificate chains to (shared). |
 | `HOSTKEEPER_CI_AUDIENCE` | The audience of the OIDC token, as the allow-list entry names it (shared). |
-| `HOSTKEEPER_TAILNET_CLIENT_ID` | The client ID of the tailnet's federated identity (shared). Set: both calls of the CI client and the job `coordinator` join the tailnet. Empty: none joins, and the coordinator must be reachable from the runner some other way. |
+| `HOSTKEEPER_TAILNET_CLIENT_ID` | The client ID of the tailnet's federated identity (shared). Set: every call of the CI client and the job `coordinator` join the tailnet. Empty: none joins, and the coordinator must be reachable from the runner some other way. |
 | `HOSTKEEPER_TAILNET_AUDIENCE` | The audience of that federated identity (shared). |
 | `HOSTKEEPER_TAILNET_COORDINATOR` | The coordinator's name on the tailnet (shared). The CI client no longer reads it (its join pings nothing; it waits for the coordinator at `HOSTKEEPER_COORDINATOR_URL`); its callers still pass it. |
 | `HOSTKEEPER_TAILNET_TAG` | The tag the join gives the runner's node, the one the federation's trust credential issues: `tag:ci` (shared). Both callers pass it as `tailnet_tag`. It must be set, even with `HOSTKEEPER_TAILNET_CLIENT_ID` empty: the CI client checks the tag at its first step, with or without the join, and an empty one ends the job there, before anything is downloaded or set. |
@@ -273,6 +274,11 @@ went out: a failure of the Mac's beta stage, an install check or the promotion t
 beside or after the deploy, holds nothing and is not released again; a failure of a deploy job
 (`set-desired` or a job it waits for) is released again by the next release run (`release plan`).
 The next release run that releases something and succeeds closes the issue.
+
+A failure of `linux-arm64-test`, the Linux tests on native arm64 that the package channels wait
+for, is a failure of the deploy: the release's files and image are published, but no deb or rpm of
+either architecture goes into `testing`, so the desired version is not set, and the next release
+run releases it again. A test that fails on arm64 is fixed forward, like any red test.
 
 A failure of any of the four jobs (`targets`, `coordinator`, `no-downgrade`, `set-desired`) leaves the release published; only the deploy did not happen.
 Once the cause is fixed, use **Re-run failed jobs** on the release run: it runs the jobs that

@@ -6,7 +6,7 @@
 # `converge_service` and `role_counts` answer, over the hosts of `native` as the Rust `testutil::converge` wrappers are.
 #
 # Every Rust test of the file is ported but `status_lists_roles_in_the_legacy_order`, which asks a coordinator's `status` after
-# its heartbeats (it needs the `Core` of a later unit; the order of the roles it asserts is the one
+# its heartbeats (the status is H11's; the order of the roles it asserts is the one
 # `kbf_roles_in_convergence_keep_the_legacy_order` asserts of the convergence).
 # =============================================================================
 

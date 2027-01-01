@@ -5,12 +5,15 @@
 # No Rust counterpart as a test of its own: the Rust `parse::<u64>` of an id's number, the saturating next number, the text of a
 # refusal, the conversion of a backend's error and the refusal of a change whose fresh copy differs from the snapshot it was
 # judged on are covered there by the language or by the crate's other tests. Here each is a small behaviour with its own test.
+# `place_entry` (operator_layout.rs), which the Rust calls from the approval of an enrollment (operator_enrollment.rs, step H10),
+# is tested here alone.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_proto.layout import LayoutRefusal
 
+from hostkeeper_coordinator_store.audit import Named
 from hostkeeper_coordinator_store.edit import Fresh
 from hostkeeper_coordinator_store.errors_backend import BackendError
 from hostkeeper_coordinator_store.errors_layout import LayoutError
@@ -18,7 +21,7 @@ from hostkeeper_coordinator_store.fake import store_failure
 from hostkeeper_coordinator_store.layout import Layout
 
 from hostkeeper_coordinator_groups.layout_edit import _next_number, parse_u64
-from hostkeeper_coordinator_groups.layout_proto import LayoutRefused
+from hostkeeper_coordinator_groups.layout_proto import LayoutRefused, place_entry
 from hostkeeper_coordinator_groups.layout_store import layout_error
 from hostkeeper_coordinator_groups.operator_layout import layout_add_row
 from hostkeeper_coordinator_groups.testing import GroupsRig, caller
@@ -79,6 +82,23 @@ def test_a_change_the_fresh_copy_refuses_is_refused() raises:
     assert_equal(len(rig.fake.audit()), lines + 1)
     assert_equal(len(get(rig).rows), 0)
     rig.fake.release_edits()
+
+
+# Proves: the audit entry an approval's placement writes is a `layout_place` by the approver about the subject's key, with the
+# reason `approval` and no other field set.
+# Catches: a placement audited under another action, about another subject, or with the default reason, so the audit cannot
+# tell an approval's placement from an operator's.
+def test_an_approvals_placement_is_audited_as_a_layout_place_for_approval() raises:
+    var entry = place_entry(Named(String("coordinator")), String("sled:sled-1"))
+    assert_equal(entry.by, "coordinator")
+    assert_equal(entry.action, "layout_place")
+    assert_equal(entry.subject.value(), "sled:sled-1")
+    assert_equal(entry.reason.value(), "approval")
+    assert_false(Bool(entry.api_token))
+    assert_false(Bool(entry.service))
+    assert_false(Bool(entry.node_id))
+    assert_false(Bool(entry.host_group))
+    assert_false(Bool(entry.source))
 
 
 def main() raises:

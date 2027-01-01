@@ -343,5 +343,32 @@ def test_a_retry_with_nothing_pending_commits_nothing() raises:
     assert_false(exists(path))
 
 
+# Proves: a failed retry is logged at most once every `UNWRITTEN_LOG_EVERY` seconds, and a commit that lands starts that count over: a
+# failure that comes soon after a landed commit is logged, as the first one of its run.
+# Catches: a rate limit that survives a recovery, so that a halt's error line is lost when the store fails again within a minute.
+def test_a_landed_commit_starts_the_rate_limit_of_the_failure_log_over() raises:
+    var fake = Fake()
+    fake.fail()
+    var store = ops_on_fake(fake, OpsState())
+    assert_true(_refused_io(store, Write.HALT, "halt"))
+    assert_true(store.unwritten_logged_at() == Optional[UInt64]())
+    store.retry_unwritten(100)
+    assert_true(store.unwritten_logged_at() == Optional[UInt64](100))
+    store.retry_unwritten(110)
+    assert_true(store.unwritten_logged_at() == Optional[UInt64](100), "a second failure within the minute is not logged")
+    store.retry_unwritten(160)
+    assert_true(store.unwritten_logged_at() == Optional[UInt64](160), "a minute later it is")
+
+    fake.heal()
+    store.retry_unwritten(161)
+    assert_false(store.halt_unwritten())
+    assert_true(store.unwritten_logged_at() == Optional[UInt64](), "the commit that landed clears it")
+
+    fake.fail()
+    assert_true(_refused_io(store, Write.HALT, "halt"))
+    store.retry_unwritten(170)
+    assert_true(store.unwritten_logged_at() == Optional[UInt64](170), "a failure after the recovery is logged")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

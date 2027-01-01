@@ -2,7 +2,7 @@
 //! environment rules of [`set_desired`](super::set_desired) that the two calls brought: each case
 //! adds one defect to [`CLIENT`] (or the real file) and reads the exact problems the lint
 //! reports. [`CLIENT`]'s steps are, from 1: download, checksum, attestation, commit, install,
-//! version, tailnet, ca, request, set-desired, wait, outputs.
+//! version, tailnet, ca, request, set-desired, confirm, wait, outputs.
 
 use super::lint::entry;
 use super::set_desired::{ALWAYS_IF, CALL_STEPS, ORDERED, WAIT_IF};
@@ -98,7 +98,7 @@ fn a_call_takes_the_jobs_own_token_and_no_other() {
     );
     assert_client(&set_with(AUDIENCE, ""), &[no_audience]);
     // Given twice, or with another value.
-    let wait_audience = "step 13 (`wait`) does not pass `--github-oidc-audience \"$AUDIENCE\"` before the method exactly once";
+    let wait_audience = "step 14 (`wait`) does not pass `--github-oidc-audience \"$AUDIENCE\"` before the method exactly once";
     let waited = |to: &str| {
         let start = CLIENT.find("      - id: wait\n").expect("the wait step");
         let (head, tail) = CLIENT.split_at(start);
@@ -166,12 +166,12 @@ fn a_call_is_one_hk_command_of_the_table_into_its_own_files() {
     );
     assert_client(
         &with_in(CLIENT, "releases wait \\", "releases converge \\"),
-        &["step 13 (`wait`) does not call `releases wait`"],
+        &["step 14 (`wait`) does not call `releases wait`"],
     );
     // The one held call of half an hour, which a path that drops a silent connection cuts.
     assert_client(
         &with_in(CLIENT, "releases wait \\", "releases wait-converged \\"),
-        &["step 13 (`wait`) does not call `releases wait`"],
+        &["step 14 (`wait`) does not call `releases wait`"],
     );
     assert_client(
         &with_in(
@@ -179,7 +179,7 @@ fn a_call_is_one_hk_command_of_the_table_into_its_own_files() {
             WAIT_SECS,
             &format!("{WAIT_SECS}            --max-polls \"$MAX_POLLS\" \\\n"),
         ),
-        &["step 13 (`wait`) passes `--max-polls`, which is not a flag of `releases wait`"],
+        &["step 14 (`wait`) passes `--max-polls`, which is not a flag of `releases wait`"],
     );
     assert_client(
         &set_with(SET_RESPONSE, ""),
@@ -233,7 +233,7 @@ fn a_call_is_one_hk_command_of_the_table_into_its_own_files() {
             "2> \"$RUNNER_TEMP/hk-wait.err\"\n",
         ),
         &[
-            "step 13 (`wait`) does not end with `2> >(tee \"$RUNNER_TEMP/hk-wait.err\" >&2)`, which sends its diagnostics to `$RUNNER_TEMP/hk-wait.err`, the file the outputs step reads",
+            "step 14 (`wait`) does not end with `2> >(tee \"$RUNNER_TEMP/hk-wait.err\" >&2)`, which sends its diagnostics to `$RUNNER_TEMP/hk-wait.err`, the file the outputs step reads",
         ],
     );
 }
@@ -260,7 +260,7 @@ fn the_set_sends_the_request_and_the_wait_is_bounded_by_max_polls() {
             "the request step does not end by writing `\"$RUNNER_TEMP/hk-request.json\"`, the file the set step reads",
         ],
     );
-    let no_bound = "step 13 (`wait`) does not pass `--wait-secs \"${MAX_POLLS}0\"` exactly once";
+    let no_bound = "step 14 (`wait`) does not pass `--wait-secs \"${MAX_POLLS}0\"` exactly once";
     for changed in [
         String::new(),
         "            --wait-secs 1800 \\\n".to_owned(),
@@ -275,7 +275,7 @@ fn the_set_sends_the_request_and_the_wait_is_bounded_by_max_polls() {
             "MAX_POLLS: ${{ inputs.max_polls }}",
             "MAX_POLLS: 180",
         ),
-        &["step 13 (`wait`)'s `MAX_POLLS` is not `${{ inputs.max_polls }}`"],
+        &["step 14 (`wait`)'s `MAX_POLLS` is not `${{ inputs.max_polls }}`"],
     );
     assert_client(
         &with_in(CLIENT, "        type: number\n", "        type: string\n"),
@@ -304,7 +304,7 @@ fn only_the_two_calls_run_on_past_a_failure_and_the_outputs_run_always() {
             &format!("{wait_if}        continue-on-error: false\n"),
         ),
         &[
-            "step 13 (`wait`) does not have `continue-on-error: true`: the outputs step reads how it ended",
+            "step 14 (`wait`) does not have `continue-on-error: true`: the outputs step reads how it ended",
         ],
     );
     let download = "      - id: download\n";
@@ -315,7 +315,7 @@ fn only_the_two_calls_run_on_past_a_failure_and_the_outputs_run_always() {
     let always = format!("        if: {ALWAYS_IF}\n");
     assert_client(
         &with_in(CLIENT, &always, &format!("{always}{continues}")),
-        &["step 14 (`outputs`) has `continue-on-error`, which could run the job on past it"],
+        &["step 15 (`outputs`) has `continue-on-error`, which could run the job on past it"],
     );
     for to in [
         String::new(),
@@ -324,10 +324,10 @@ fn only_the_two_calls_run_on_past_a_failure_and_the_outputs_run_always() {
     ] {
         assert_client(
             &with_in(CLIENT, &wait_if, &to),
-            &[&format!("step 13 (`wait`) does not have `if: {WAIT_IF}`")],
+            &[&format!("step 14 (`wait`) does not have `if: {WAIT_IF}`")],
         );
     }
-    let no_always = format!("step 14 (`outputs`) does not have `if: {ALWAYS_IF}`");
+    let no_always = format!("step 15 (`outputs`) does not have `if: {ALWAYS_IF}`");
     for to in ["", "        if: ${{ !cancelled() }}\n"] {
         assert_client(&with_in(CLIENT, &always, to), &[&no_always]);
     }
@@ -370,7 +370,7 @@ fn the_calls_come_after_what_they_read_and_the_outputs_come_last() {
         CLIENT,
         "      - id: request\n",
         "      - id: set-desired\n",
-        "      - id: wait\n",
+        "      - id: confirm\n",
     );
     assert_client(
         &request,
@@ -386,7 +386,10 @@ fn the_calls_come_after_what_they_read_and_the_outputs_come_last() {
     );
     assert_client(
         &wait_first,
-        &["the wait step `wait` (step 12) comes before the set step `set-desired` (step 13)"],
+        &[
+            "the wait step `wait` (step 12) comes before the set step `set-desired` (step 13)",
+            "the wait step `wait` (step 12) comes before the confirm step `confirm` (step 14)",
+        ],
     );
     let outputs = &CLIENT[CLIENT.find("      - id: outputs\n").expect("outputs")..];
     let without = with_in(CLIENT, outputs, "");
@@ -398,12 +401,12 @@ fn the_calls_come_after_what_they_read_and_the_outputs_come_last() {
     );
     assert_client(
         &outputs_early,
-        &["the outputs step `outputs` (step 13) is not the last step"],
+        &["the outputs step `outputs` (step 14) is not the last step"],
     );
     let late = format!("{CLIENT}      - id: after\n        run: echo done\n");
     assert_client(
         &late,
-        &["the outputs step `outputs` (step 14) is not the last step"],
+        &["the outputs step `outputs` (step 15) is not the last step"],
     );
 }
 
@@ -419,7 +422,7 @@ fn no_step_hands_a_token_or_an_environment_on() {
             wait_env,
             &format!("{wait_env}          URL: ${{{{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}}}\n"),
         ),
-        &["step 13 (`wait`)'s `env` names the OIDC token request"],
+        &["step 14 (`wait`)'s `env` names the OIDC token request"],
     );
     assert_client(
         &with_in(
@@ -470,7 +473,7 @@ fn the_outputs_step_reads_exactly_the_files_the_calls_leave() {
         ),
         &[&format!(
             "the outputs step's `SET_BODY` is not `{}`",
-            OUTPUTS_ENV[5].1
+            OUTPUTS_ENV[6].1
         )],
     );
     assert_client(
@@ -538,7 +541,7 @@ fn the_calls_name_the_callers_service_and_version_and_the_outputs_reach_the_call
         &["step 12 (`set-desired`) does not pass `--service \"$SERVICE\"` exactly once"],
     );
     let version = "            --version \"$VERSION\" \\\n";
-    let no_version = "step 13 (`wait`) does not pass `--version \"$VERSION\"` exactly once";
+    let no_version = "step 14 (`wait`) does not pass `--version \"$VERSION\"` exactly once";
     assert_client(&with_in(CLIENT, version, ""), &[no_version]);
     assert_client(
         &with_in(CLIENT, version, "            --version \"$OTHER\" \\\n"),
@@ -562,7 +565,7 @@ fn the_calls_name_the_callers_service_and_version_and_the_outputs_reach_the_call
             wait_version,
             "          VERSION: ${{ inputs.service }}\n          HOST_GROUP",
         ),
-        &["step 13 (`wait`)'s `VERSION` is not `${{ inputs.version }}`"],
+        &["step 14 (`wait`)'s `VERSION` is not `${{ inputs.version }}`"],
     );
     assert_client(
         &with_in(
@@ -835,7 +838,7 @@ fn the_host_group_is_passed_only_as_the_one_conditional_word_in_both_calls() {
         )
     };
     let set = "step 12 (`set-desired`)";
-    let wait = "step 13 (`wait`)";
+    let wait = "step 14 (`wait`)";
     assert_client(
         &set_with(
             HOST_GROUP_WORD,
@@ -854,7 +857,7 @@ fn the_host_group_is_passed_only_as_the_one_conditional_word_in_both_calls() {
     assert_client(&set_with(HOST_GROUP_WORD, ""), &[&once(set)]);
     assert_client(
         &CLIENT.replace(HOST_GROUP_WORD, ""),
-        &[&once(set), &once(wait)],
+        &[&once(set), &once("step 13 (`confirm`)"), &once(wait)],
     );
     assert_client(
         &set_with(
@@ -918,7 +921,7 @@ fn the_host_group_is_passed_only_as_the_one_conditional_word_in_both_calls() {
             "          HOST_GROUP: ${{ inputs.host_group }}\n          COORDINATOR_URL: ${{ inputs.coordinator_url }}\n          AUDIENCE: ${{ inputs.audience }}\n          MAX_POLLS",
             "          COORDINATOR_URL: ${{ inputs.coordinator_url }}\n          AUDIENCE: ${{ inputs.audience }}\n          MAX_POLLS",
         ),
-        &["step 13 (`wait`)'s `HOST_GROUP` is not `${{ inputs.host_group }}`"],
+        &["step 14 (`wait`)'s `HOST_GROUP` is not `${{ inputs.host_group }}`"],
     );
 }
 

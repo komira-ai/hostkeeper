@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # The port of the methods of the `Coordinator` that read the convergence: `convergence_of_def` (service_ci.rs), and `scope_of`
-# and `read_groups` (group_converge.rs), which the wait (wait.mojo) reads and the calls of a later step answer. The
+# and `read_groups` (group_converge.rs), which the wait (wait.mojo) reads and the calls of the groups package's group_converge.mojo answer. The
 # convergence itself (`convergence_of`, `pair_convergence`, `aggregate`) is the fleet's own, in convergence_of.mojo and
 # group_converge.mojo.
 #

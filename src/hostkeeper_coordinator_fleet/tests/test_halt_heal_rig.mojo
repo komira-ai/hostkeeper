@@ -12,7 +12,8 @@
 # a_halt_with_a_report_not_older_than_the_desired_version_stands, an_operator_halt_is_not_retried, a_held_host_is_not_retried_until_the_hold_is_lifted,
 # a_host_that_is_updating_or_not_counted_is_not_retried, a_halt_is_not_healed_in_the_quiet_start,
 # the_legacy_service_is_retried_and_a_write_that_fails_leaves_the_halt (each is asserted at the decision in test_halt_heal.mojo, and
-# asserts no reply the rule does not); a_group_that_paused_self_healing_is_not_retried_until_it_resumes (the groups package's host groups).
+# asserts no reply the rule does not); (the groups package's test_group_self_heal.mojo ports a_group_that_paused_self_healing_is_not_retried_until_it_resumes over its host
+# groups, and test_halt_heal_repair.mojo a_failed_repair_force_is_audited_and_the_host_is_then_ordered_the_update).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

@@ -7,7 +7,10 @@
 # Those tests run a coordinator: a rig that hears `heartbeat_with_orders` every 15 seconds and reads the `Order::Force` of the
 # reply. Here the decision of one heartbeat (`readiness_restarts`) runs on a fleet state and an ops store over a fake backend,
 # and what it did is read from the audit log and the queue of the forces (auto_queue.mojo), under descriptive names. The Rust
-# names are those of the tests deferred to the Core unit, which assert the reply that carries the order:
+# tests, which assert the reply that carries the order, are ported in test_readiness_restart_rig.mojo,
+# test_readiness_restart_cap.mojo, test_readiness_restart_reasons.mojo and test_readiness_restart_never.mojo (the header of the
+# first lists the ones asserted at the decision here), and the groups package's test_group_self_heal.mojo. The Rust names, with
+# what each asserts at the decision:
 # an_unready_service_is_restarted_once_its_window_is_over_and_again_after_another (the audit and the queue are asserted here),
 # a_heartbeat_in_the_quiet_start_opens_no_window, a_host_that_was_silent_starts_its_window_again (the tracker's, in
 # test_readiness_tracker.mojo), an_unreachable_service_is_restarted, the_restarts_of_an_hour_are_capped_and_the_cap_said_once,
@@ -19,7 +22,7 @@
 # reply's order queue), a_queued_restart_is_dropped_for_a_heartbeat_that_cannot_carry_it, a_restart_that_cannot_be_audited_is_not_
 # ordered, a_running_version_with_no_pick_is_not_restarted, a_standing_force_of_an_operator_wins_over_the_restart and
 # a_restart_carries_the_generation_issued_and_raises_none; readiness_restart_verdict_tests.rs is asserted in test_auto_force.mojo.
-# Not ported, the reply and its order (the Core unit's): the `abort`, the `clear_record` and the typed `Order::Force`.
+# Not ported here, the reply and its order: the `abort`, the `clear_record` and the typed `Order::Force` are orders.mojo's.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

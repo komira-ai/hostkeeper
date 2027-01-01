@@ -4,7 +4,7 @@
 #
 # Ports crates/hostkeeper-coordinator/src/state_safety_rollout_tests.rs, its canary half
 # (a_canary_release_failure_meets_the_rollback_threshold_and_alerts, a_non_canary_failure_does_not), as the plan the first asks
-# for and the failed canary `reconcile` notes in the fleet (the alert is the observer's, a later unit's), and adds tests of
+# for and the failed canary `reconcile` notes in the fleet (the alert is the observer's, H12), and adds tests of
 # `apply` and of `reconcile` for a service made for a host group, which the Rust crate runs through its rig.
 # =============================================================================
 

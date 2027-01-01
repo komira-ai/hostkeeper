@@ -11,8 +11,8 @@
 # (a_manifest_without_readiness_is_never_restarted, a_daemon_that_cannot_take_a_restart_is_never_sent_one and
 # a_held_service_is_not_restarted): one file each, since a test file that runs long is killed under coverage.
 #
-# Not ported: a_group_that_paused_self_healing_is_not_restarted and a_host_a_halt_saw_or_an_excluded_host_is_not_restarted (the groups
-# package's host groups), an_updating_or_halted_service_is_not_restarted, the_agents_own_service_is_not_restarted,
+# Not ported here: a_group_that_paused_self_healing_is_not_restarted and a_host_a_halt_saw_or_an_excluded_host_is_not_restarted (the
+# groups package's test_group_self_heal.mojo), an_updating_or_halted_service_is_not_restarted, the_agents_own_service_is_not_restarted,
 # a_service_with_an_update_outstanding_is_not_restarted, a_restart_waits_behind_an_abort_and_is_sent_at_the_next_heartbeat,
 # a_queued_restart_is_dropped_for_a_heartbeat_that_cannot_carry_it, a_restart_that_cannot_be_audited_is_not_ordered,
 # a_running_version_with_no_pick_is_not_restarted, a_standing_force_of_an_operator_wins_over_the_restart and

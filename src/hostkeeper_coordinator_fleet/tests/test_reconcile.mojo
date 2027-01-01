@@ -5,7 +5,8 @@
 # The effects half of crates/hostkeeper-coordinator/src/rollback_tests.rs (its pure half is test_rollback.mojo's), which the
 # Rust crate runs on a coordinator over the files of a directory with a rig of heartbeats. Here `reconcile` runs on a fleet
 # state, an ops store and a desired store over fake backends, so each test is the Rust test of the same behaviour less its
-# replies and status; the Rust names are those of the rig tests deferred to the Core unit:
+# replies and status; the Rust tests themselves, over a coordinator answering heartbeats, are test_rollback_rig.mojo's, under
+# these names:
 #
 #   - release_failures_past_the_threshold_roll_desired_back_and_mark_the_version_bad,
 #   - a_crash_between_the_two_writes_is_completed_by_the_next_beat (a mark that cannot be written, the ops store over a backend
@@ -16,9 +17,9 @@
 #   - a_mark_that_cannot_be_written_stays_raised_and_the_rollback_waits,
 #   - a_manual_service_records_nothing_and_creates_no_ops_file.
 #
-# Not ported, the replies and the status of the coordinator (the decision's and the convergence's tests hold them):
-# a_marked_version_is_held_in_the_status_and_ordered_to_nobody, a_manual_service_stays_blocked_on_the_failed_version,
-# an_automatic_service_with_no_last_good_stays_blocked.
+# Not here, the replies and the status of the coordinator (the decision's and the convergence's tests hold them, and
+# test_rollback_rig.mojo asserts them over a coordinator): a_marked_version_is_held_in_the_status_and_ordered_to_nobody,
+# a_manual_service_stays_blocked_on_the_failed_version, an_automatic_service_with_no_last_good_stays_blocked.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

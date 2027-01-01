@@ -4,7 +4,7 @@
 #
 # New behaviour tests of the types of crates/hostkeeper-coordinator/src/converge.rs (`State`, `RoleCounts`, `HaltNote`,
 # `PickCounts`, `Convergence::halted`) and of `HostCounts` of membership.rs, which the Rust crate tests through the
-# convergence's answer (converge_tests.rs) that a later step ports.
+# convergence's answer (converge_tests.rs), which the groups package's convergence_proto.mojo carries to the status (H11).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

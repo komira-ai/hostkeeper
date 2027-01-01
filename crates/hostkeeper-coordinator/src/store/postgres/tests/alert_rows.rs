@@ -272,7 +272,8 @@ async fn a_cleared_alert_is_forgotten_and_logged_again_when_it_returns() {
     pair.stop();
 }
 
-/// Proves: a coordinator whose rows cannot be written (its sessions are gone) still logs each
+/// Proves: a coordinator whose rows cannot be written (its sessions are gone and the database
+/// does not give them back: another session holds the coordinator's lock) still logs each
 /// alert it finds, once, from its memory, answers them with its own clock, and does not log them
 /// again at the next observation; nothing it found is in the rows.
 ///
@@ -281,7 +282,7 @@ async fn a_cleared_alert_is_forgotten_and_logged_again_when_it_returns() {
 #[tokio::test]
 async fn an_observation_over_a_lost_store_falls_back_to_memory() {
     let pair = Pair::start("alerts-lost", "9.4271.4", AT + 500).await;
-    pair.farm.database.end_sessions();
+    let cut = pair.farm.database.cut();
     let first = observe(pair.first());
     assert_eq!(
         halts(&first),
@@ -292,6 +293,7 @@ async fn an_observation_over_a_lost_store_falls_back_to_memory() {
     assert_eq!(halts(&again), halts(&first));
     assert_eq!(pair.logged(), 2, "not logged again");
     assert_eq!(pair.rows(), Vec::<Vec<Option<String>>>::new());
+    cut.heal();
     pair.stop();
 }
 

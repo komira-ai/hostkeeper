@@ -4,12 +4,12 @@
 #
 # The port of the behaviour crates/hostkeeper-coordinator/src/auto_force_tests.rs asserts of auto_force.rs. Ported as
 # `test_<rust_name>`: the_order_id_of_an_automatic_force_is_told_from_others and a_queued_force_is_taken_once_for_its_host (its
-# last assertion, the typed `Order::Force` the queued force becomes (`into_order`), is the orders step's, with the typed order).
+# last assertion, the typed `Order::Force` the queued force becomes (`into_order`), is orders.mojo's, asserted in test_orders.mojo).
 #
 # Added, because the Rust asserts the verdicts through a coordinator's heartbeats (readiness_restart_verdict_tests.rs and
 # halt_heal_force_tests.rs): the verdicts taken out of a heartbeat, audited once for each order, and the order that is acknowledged
 # whether it was audited or not, asserted on `take_order_verdicts` over the stores of a fake backend. Not ported, the heartbeat
-# that carries the order and the reply that acknowledges it (the Core unit's).
+# that carries the order and the reply that acknowledges it (test_readiness_restart_rig.mojo's and test_halt_heal_rig.mojo's).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

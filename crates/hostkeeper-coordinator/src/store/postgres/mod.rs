@@ -20,10 +20,13 @@
 //!   commits of one store land in the order the coordinator makes them.
 //! - **Reads** that are not decisions (`Audit.List`, the enrollment lists, the alerts' scans) run
 //!   on a second, read-only session, so a long list never holds a commit; they see committed rows.
-//! - **A lost session**: every call is answered at once that it is lost ([`Health::Lost`]), and
-//!   each heartbeat asks for a revival ([`Backend::revive`]), which the writer's thread makes. A
-//!   commit of unknown outcome is settled at the revival by its row of `tx_ledger`, and what it
-//!   turned out to be is taken by the stores ([`Landing`]).
+//! - **A lost session**: a session a write finds gone before its commit is opened again at once
+//!   by its writer, and only that write fails ([`writer`]). One that cannot be opened again, or
+//!   that was lost with a commit in flight, leaves the store lost: every call is answered at once
+//!   that it is lost ([`Health::Lost`]), and each heartbeat asks for a revival
+//!   ([`Backend::revive`]), which the writer's thread makes. A commit of unknown outcome is
+//!   settled at the revival by its row of `tx_ledger`, and what it turned out to be is taken by
+//!   the stores ([`Landing`]).
 
 mod accounts;
 pub(crate) mod admin_rows;

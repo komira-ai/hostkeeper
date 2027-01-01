@@ -21,7 +21,7 @@ use hostkeeper_enrollment::names::{HostId, Role};
 use hostkeeper_proto::hostkeeper::operator::v1 as proto;
 use hostkeeper_wire::wire::{Heartbeat, ServiceReply};
 
-use super::{AT, TestDatabase, admin};
+use super::{AT, Cut, TestDatabase, admin};
 use crate::desired::DesiredStore;
 use crate::enrollment::tests::support::{Files, FixedClock, HostKey, NOW};
 use crate::enrollment::{Admission, Enrollment, StoreAt, os_random, setup};
@@ -170,9 +170,26 @@ impl Farm {
         timeouts: Timeouts,
         records: impl FnOnce(&Postgres) -> Option<Arc<dyn Records>>,
     ) -> Farm {
+        Farm::start_in(test, timeouts, &super::pooled(1), records)
+    }
+
+    /// [`Farm::start`] with enrollment over a pool of `pool` writing sessions.
+    pub(super) fn enrolled_in_pool(test: &str, timeouts: Timeouts, pool: usize) -> Farm {
+        Farm::start_in(test, timeouts, &super::pooled(pool), |store| {
+            Some(Arc::new(crate::store::postgres::PgRecords::over(store)) as Arc<dyn Records>)
+        })
+    }
+
+    /// [`Farm::start_over`] with the store opened with `options`.
+    fn start_in(
+        test: &str,
+        timeouts: Timeouts,
+        options: &crate::store::postgres::Options,
+        records: impl FnOnce(&Postgres) -> Option<Arc<dyn Records>>,
+    ) -> Farm {
         let database = TestDatabase::new();
         let (store, loaded) = database
-            .open_tuned(timeouts, &super::pooled(1), "coordinator")
+            .open_tuned(timeouts, options, "coordinator")
             .expect("the store opens");
         let mut rig = Rig::new(test);
         let marker = rig.dir.path().join("halt.marker");
@@ -225,15 +242,18 @@ impl Farm {
         self
     }
 
-    /// Makes the session lost the way the world does: every session of the store is ended, and
-    /// then the first write finds out (the exclusion of `d1` it refuses).
-    pub(super) fn lose_session(&self) {
-        self.database.end_sessions();
+    /// Makes the session lost for as long as the returned [`Cut`] is not healed: every session of
+    /// the store is ended and the coordinator's lock is held by another, so the first write finds
+    /// out (the exclusion of `d1` it refuses) and cannot open its session again. Heal the cut
+    /// before the revival the test expects to succeed.
+    pub(super) fn lose_session(&self) -> Cut {
+        let cut = self.database.cut();
         assert_eq!(
             self.rig.coordinator.exclude(&operator(), exclude("d1")),
             Err(proto::HostsRefusal::StoreFailed)
         );
         assert_eq!(self.store.health(), Health::Lost);
+        cut
     }
 
     /// Waits until the lock the ended sessions held is free: the server frees it when the backend
@@ -326,9 +346,9 @@ async fn a_lost_session_holds_orders_and_resumes_on_the_same_epoch() {
     let leased = farm.lease();
     assert_eq!(leased.0, epoch.to_string());
 
-    // Another session holds the lock, so a revival cannot succeed while the test looks.
-    farm.database.end_sessions();
-    let holding = Holding::the_lock(&farm.database);
+    // Another session holds the lock, so neither the writer nor a revival can open a session
+    // while the test looks.
+    let cut = farm.database.cut();
     assert_eq!(
         rig.coordinator.exclude(&operator(), exclude("d1")),
         Err(proto::HostsRefusal::StoreFailed)
@@ -357,7 +377,7 @@ async fn a_lost_session_holds_orders_and_resumes_on_the_same_epoch() {
     assert!(farm.status_quiet(), "the status says it is quiet");
     assert_eq!(ask(rig, "d1", DAEMON, daemon("1.0")), ServiceReply::Nothing);
 
-    holding.release();
+    cut.heal();
     farm.revive();
     assert_eq!(farm.store.health(), Health::Up);
     assert_eq!(farm.store.epoch(), Some(epoch));
@@ -572,9 +592,10 @@ async fn store_unreachable_stands_while_the_session_is_lost() {
     };
     assert_eq!(unreachable(&farm), Vec::<String>::new());
 
-    farm.lose_session();
+    let cut = farm.lose_session();
     assert_eq!(unreachable(&farm), [LOST_MESSAGE.to_owned()]);
 
+    cut.heal();
     farm.revive();
     assert_eq!(unreachable(&farm), Vec::<String>::new());
 }
@@ -612,7 +633,7 @@ async fn store_unreachable_is_listed_when_the_enrollment_store_cannot_be_read() 
     );
     table.release();
     // Ending the coordinator's sessions ends every other one too, so the table is held again.
-    farm.lose_session();
+    let cut = farm.lose_session();
     let table = hold(&farm);
     let kinds: Vec<i32> = list(&farm)
         .expect("the alerts")
@@ -622,6 +643,37 @@ async fn store_unreachable_is_listed_when_the_enrollment_store_cannot_be_read() 
         .collect();
     assert_eq!(kinds, [i32::from(proto::AlertKind::StoreUnreachable)]);
     table.release();
+    cut.heal();
+}
+
+/// Proves: a write that finds its session gone fails, and only that write: the writer opens a
+/// session again on its own thread at once, so the store stays `Up`, and the same exclusion made
+/// again lands on the new session with no revival.
+///
+/// Catches: a lost session that holds every later write refused until a revival, though the
+/// database is reachable and the coordinator's lock is free.
+#[tokio::test]
+async fn a_write_that_finds_its_session_gone_fails_alone_and_the_next_write_lands() {
+    let farm = Farm::plain("pg-reopen-at-once").seeded().await;
+    farm.database.end_sessions();
+
+    assert_eq!(
+        farm.rig.coordinator.exclude(&operator(), exclude("d1")),
+        Err(proto::HostsRefusal::StoreFailed)
+    );
+    assert_eq!(farm.store.health(), Health::Up);
+    assert_eq!(
+        farm.count("exclusions"),
+        0,
+        "the refused write landed nothing"
+    );
+
+    farm.rig
+        .coordinator
+        .exclude(&operator(), exclude("d1"))
+        .expect("the next write lands on the session opened again");
+    assert_eq!(farm.count("exclusions"), 1);
+    assert_eq!(farm.store.health(), Health::Up);
 }
 
 fn host_record(host: &str, role: &str) -> pb::Host {

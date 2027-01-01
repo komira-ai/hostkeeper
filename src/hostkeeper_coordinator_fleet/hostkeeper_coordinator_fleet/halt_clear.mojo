@@ -4,8 +4,8 @@
 #
 # The port of the helpers of crates/hostkeeper-coordinator/src/operate.rs that lift a halt and say so: `clear_standing`,
 # `Lifted`, `past_held`, `lifted_entry` and `cleared`. They are pure over the marks of one service, and the halts of a
-# host that clears itself (halt.rs, halt_heal.rs) and an operator's `clear_halt` (the operator call, a later unit's) lift
-# a halt the same way, so they are here, below both. The rest of operate.rs (the operator actions of the JSON route,
+# host that clears itself (halt.rs, halt_heal.rs) and an operator's `clear_halt` (the operator call, `clear_halt` of the groups
+# package's operate.mojo) lift a halt the same way, so they are here, below both. The rest of operate.rs (the operator actions of the JSON route,
 # `exclude`, `label`, `reason`) is the groups package's.
 #
 # A clear lifts the standing halt, acknowledges its report and every report kept while it stood (one per host, so that a

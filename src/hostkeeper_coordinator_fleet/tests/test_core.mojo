@@ -4,7 +4,8 @@
 #
 # The port of the heartbeat-only tests of crates/hostkeeper-coordinator/src/service_tests.rs and of
 # crates/hostkeeper-coordinator/src/extras_dropped_tests.rs. The desired state is set through the desired-state store, as CI's
-# call does (the call is a later step's), and a heartbeat is answered by `heartbeat_with_orders`; a test reads the reply.
+# call does (`set_desired_by` of the groups package's service_ci.mojo), and a heartbeat is answered by `heartbeat_with_orders`; a
+# test reads the reply.
 #
 #   - service_tests.rs: with_no_desired_state_every_host_is_told_nothing_and_is_noted,
 #     after_a_restart_a_host_that_was_updating_is_still_counted, hosts_that_beat_before_the_ordered_one_reports_are_not_ordered,
@@ -13,9 +14,9 @@
 #     a_failure_for_another_target_does_not_end_the_order, a_success_for_another_target_does_not_end_the_order,
 #     an_order_for_a_new_version_replaces_the_old_one, a_silent_ordered_host_keeps_the_slot_past_order_age.
 #   - extras_dropped_tests.rs: all three (a_dropped_fact_is_counted_by_name, a_host_and_fact_log_once_an_hour_and_every_beat_is_counted,
-#     a_beat_logs_if_any_of_its_facts_is_due); the status that shows the counts is a later step's, so a count is read from the
+#     a_beat_logs_if_any_of_its_facts_is_due); the status that shows the counts is H11's, so a count is read from the
 #     coordinator.
-#   - not ported, the calls of CI and the operator and the status (a later step's): a_valid_ci_token_sets_the_state_hosts_are_told_about,
+#   - not ported, the calls of CI and the operator (the groups package's) and the status (H11): a_valid_ci_token_sets_the_state_hosts_are_told_about,
 #     a_token_the_allow_list_refuses_sets_nothing, the_operator_token_does_not_set_the_state, a_valid_token_with_a_bad_body_sets_nothing,
 #     failures_that_are_not_the_callers_are_told_apart, the_status_is_for_the_operator_token_only,
 #     the_coordinators_debug_text_holds_no_secret, the_convergence_is_read_with_a_ci_token_and_nothing_else,

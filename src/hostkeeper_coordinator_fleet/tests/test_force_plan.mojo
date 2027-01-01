@@ -9,13 +9,14 @@
 #
 # The other tests of those files run a coordinator: a rig of heartbeats answered through `heartbeat_native`, the order a host is
 # sent read off the reply. The plan is a pure function, so each behaviour is asserted on `plan` over a fleet state under a
-# descriptive name; the Rust names are those of the rig tests deferred to the Core unit: force_skips_a_held_pair_unless_
-# include_held_and_then_removes_no_hold, a_force_with_include_held_leaves_a_role_hold_in_place,
-# force_reaches_every_target_in_one_heartbeat_round_and_passes_the_slot, a_daemon_that_did_not_announce_force_gets_no_force_order,
+# descriptive name. The rig tests of the same files are test_force_rig.mojo's (a_daemon_that_did_not_announce_force_gets_no_force_order,
 # a_host_the_force_does_not_target_gets_no_force, a_target_that_runs_or_is_updating_to_the_version_gets_no_force,
-# a_force_of_a_healthy_host_is_skipped_already_runs_version, a_host_whose_daemon_no_longer_announces_force_gets_none,
-# a_forced_host_that_is_updating_takes_no_update_slot. Not ported: the order a host is sent and the hold set after a force
-# (orders.mojo's), the slot a forced pair takes in the decision (hostkeeper_decide's).
+# a_force_of_the_version_a_healthy_host_runs_is_skipped_already_runs_version,
+# a_host_whose_daemon_no_longer_announces_force_gets_none, force_skips_a_held_pair_unless_include_held_and_then_removes_no_hold)
+# and the groups package's test_force_world.mojo (a_force_with_include_held_leaves_a_role_hold_in_place,
+# force_reaches_every_target_in_one_heartbeat_round_and_passes_the_slot) and test_force_targets_world.mojo
+# (a_forced_host_that_is_updating_takes_no_update_slot). The order a host is sent and the hold set after a force are orders.mojo's,
+# the slot a forced pair takes in the decision is hostkeeper_decide's.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_raises, assert_true

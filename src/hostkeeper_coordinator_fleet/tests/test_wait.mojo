@@ -7,7 +7,7 @@
 # a sleep: a scripted parker says what ends each park, and a test that has the fleet change between two reads reads the wait
 # a step at a time (`read_wait`).
 #
-# Not ported, the limits the listener puts on a call and on a connection (the listener's, a later step's):
+# Not ported, the limits the listener puts on a call and on a connection (the listener's, H11):
 #   - a_call_not_held_is_cut_at_one_patience,
 #   - a_held_call_is_cut_at_its_wait_plus_one_patience,
 #   - a_connection_is_kept_one_patience_after_its_last_held_wait,

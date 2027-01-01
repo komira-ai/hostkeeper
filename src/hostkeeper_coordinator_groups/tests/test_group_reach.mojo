@@ -3,10 +3,10 @@
 # =============================================================================
 #
 # No Rust test of its own: crates/hostkeeper-coordinator/src/group_reach.rs is tested through the calls that use it
-# (group_calls_tests.rs: `a_resume_or_an_advance_without_a_group_acts_on_the_one_group_that_lists_the_package...`, the pause and
-# minimum-version tests), which a later step of the Rollouts calls ports. These tests drive the functions over groups held in
-# memory: a group that is named, none named, a name that is no group name, a package no group lists, the definition of a package
-# only a group lists, the `GroupReach` seam of a force, and a role scope that names no group.
+# (group_calls_tests.rs: `a_resume_without_a_group_needs_exactly_one_group_to_list_the_package`, the pause and minimum-version
+# tests, ported in test_group_rollouts.mojo, test_group_advance.mojo and test_group_assign.mojo). These tests drive the functions
+# over groups held in memory: a group that is named, none named, a name that is no group name, a package no group lists, the
+# definition of a package only a group lists, the `GroupReach` seam of a force, and a role scope that names no group.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

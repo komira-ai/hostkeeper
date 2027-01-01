@@ -3,8 +3,8 @@
 # =============================================================================
 #
 # New behaviour tests of `said`, `Kept` and `note_running` of crates/hostkeeper-coordinator/src/running.rs. The fifteen Rust tests
-# of running_tests.rs run a coordinator (its enrollment store, its JSON and gRPC heartbeats and `Hosts.List` / `Hosts.Get`), which a
-# later unit ports with the coordinator's `Core`; the behaviour each asserts of the record is asserted here at the function:
+# of running_tests.rs run a coordinator (its enrollment store, its JSON and gRPC heartbeats and `Hosts.List` / `Hosts.Get`), which
+# are the listener's and the enrollment's (H11); the behaviour each asserts of the record is asserted here at the function:
 #   - a daemon that did not announce target-v1 runs its services from archives, and the legacy service is listed first by name;
 #   - a daemon that announced it and whose installers were read names the installer of each service, else archives;
 #   - a daemon that announced it over the JSON route keeps the installer its last record held, else none is known;

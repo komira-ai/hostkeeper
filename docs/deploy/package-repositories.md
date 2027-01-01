@@ -536,7 +536,11 @@ names a `boot` step: that step, run right after, decides which of the units run.
 All of these run for the newest release of a run only: when one run releases several versions, the
 package channels take the last, since a repository serves the newest version and it carries the
 changes of the older ones. They start once every `verify` of the run passed (job `newest`), beside
-`publish` and the image push: they read the files `verify` checked, never the GitHub release. A
+`publish` and the image push: they read the files `verify` checked, never the GitHub release. The
+`testing` chains (`testing-apt-read`, `testing-rpm-read`, `testing-fail-apt-read`) also wait for
+the Linux tests on native arm64 (`linux-arm64-test`) and run only when they passed: a release is
+one version for every architecture in one signed index of each suite, so a red arm64 test publishes
+no package of either architecture, and holds the deploy that waits for `testing`. A
 failure of a check, `promote-check` or a stable job opens the release's `RELEASE-RED` issue
 ([github-actions.md](github-actions.md#when-it-fails)) and holds no deploy. Each job is a green no-op until the settings below exist.
 

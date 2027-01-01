@@ -6,7 +6,7 @@
 # conformance data: each row names a field of the fleet's `Marks` and what it must hold for that state, the way the Rust
 # `marks_of` reads the state. With it the cases of `halt.rs` `HaltScope::of`, of `maintenance_runs.rs` `Step::in_turn` and
 # `Run::cordons_for_repair`, of `bad_version` and of the conversion of a desired state, which the Rust crate tests through
-# its rig (marks_tests.rs, halt_tests.rs, maintenance_runs tests, holds_tests.rs).
+# its rig (marks_tests.rs, state_safety_halt_tests.rs, maintenance_runs_tests.rs, holds_tests.rs).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

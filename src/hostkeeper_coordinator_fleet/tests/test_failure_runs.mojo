@@ -5,7 +5,8 @@
 # The port of `a_run_of_failures_counts_each_failure_once_and_ends_at_another_report` of
 # crates/hostkeeper-coordinator/src/failed_hosts_tests.rs, which hostkeeper_decide's test_failed_hosts.mojo leaves out for it needs
 # the retry of a fleet (`FleetState` here). The other tests of that Rust file are held by decide's tests, or run a `Farm` (a
-# coordinator over its enrollment and its alerts), which a later unit ports:
+# coordinator over its enrollment and its alerts), which the groups package ports (test_failed_hosts_plan.mojo,
+# test_failed_hosts_slots.mojo, test_failed_hosts_retry.mojo, test_failed_hosts_backoff.mojo and test_failed_hosts_deferral.mojo):
 #   a_failed_host_counts_as_done_failed_and_the_rest_of_the_group_is_ordered, under_stop_a_failed_host_holds_its_stage,
 #   failed_hosts_that_reach_the_ceiling_stop_the_plan, failures_the_host_can_clear_count_for_no_ceiling,
 #   a_failed_host_that_is_not_healthy_holds_no_slot_of_a_plan_that_goes_on,

@@ -28,7 +28,9 @@ defines it (`from hostkeeper_coordinator_fleet.caller import Caller`).
   `lifted_entry`: the lift a `clear_halt` makes), `halt_heal` (`heal_halts`, `mend`, `RepairForce`: the halts that heal
   themselves), `group_halt` (`halt_in_groups`: a halt of a package in its host groups), `reconcile` (`plan`, `apply`,
   `reconcile`: the last good version, the bad ones and the automatic rollback), `rollouts_advance` (`advance`: a plan
-  entering the stages it may enter by itself), `desired_groups` (`group_desired`, `of_def`: the desired state of a package in
+  entering the stages it may enter by itself), `rollouts_plan` (`plan_in`, `plan_proto`, `queue_position`, `live_proto`,
+  `wait_proto`: a plan as `hostkeeper.operator.v1` says it), `rollouts_calls` (`rollout_advance`, `rollout_pause` and
+  `rollout_resume` of a service of the rollout file, and `RolloutsRefused`), `desired_groups` (`group_desired`, `of_def`: the desired state of a package in
   a host group), `clear_record` (the queue of `clear_record` orders and their verdicts) and `clear_record_call`
   (`Hosts.ClearRecord`).
 - Forces: `force_call` (`force`: `Releases.Force` of a service of the rollout file), `group_force` (`force_in_groups`, `split`:
@@ -57,7 +59,24 @@ defines it (`from hostkeeper_coordinator_fleet.caller import Caller`).
   move and the maintenance turns, which later steps build), `wait` and `waits` (`Releases.WaitConverged`: the slots, the read,
   and the loop over a `Parker`).
 - Time and tests: `clock` (the monotonic and wall clocks the coordinator reads, and the manual one a test drives),
-  `testing`, `testing_calls`, `testing_halts`, `testing_forces`, `testing_groups` and `testing_releases` (the builders the tests
+  `testing`, `testing_calls`, `testing_halts`, `testing_forces`, `testing_groups`, `testing_releases` and `testing_rollouts` (the builders the tests
   share, among them the rig: a `Core` over a fake backend on the manual clock; `testing_calls` holds what the tests that answer
   heartbeats use: the operator's calls made over the rig's stores, a host that heartbeats every 15 seconds, the legacy service
   over a definition, and the holds, labels and clears an operator makes).
+
+A test drives the coordinator's clock by hand: a `ManualTime` starts at zero seconds on the wall clock it is given, moves both
+readings only when told, and its copies share the time. A `Time` says whether a test drives it:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from hostkeeper_coordinator_fleet.clock import ManualTime, Time
+
+var clock = ManualTime(1_800_000_000)
+var copy = clock.copy()
+assert_equal(clock.elapsed_secs(), 0)
+clock.advance_secs(30)
+assert_equal(copy.elapsed_secs(), 30)
+assert_equal(copy.unix_now(), UInt64(1_800_000_030))
+assert_true(Time.manual(1_800_000_000).is_manual())
+assert_false(Time.system().is_manual())
+```

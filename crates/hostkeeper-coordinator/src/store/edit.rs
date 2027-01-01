@@ -255,6 +255,19 @@ impl Edit {
         self.open.is_some() || self.joined.is_some()
     }
 
+    /// Whether the transaction it holds is its own, open from its beginning to its commit, and not
+    /// the heartbeat's decision it is made in.
+    pub(crate) fn owns_transaction(&self) -> bool {
+        self.open.is_some()
+    }
+
+    /// Drops it without a commit, and returns once its own transaction, if it has one, is rolled
+    /// back: for a caller that waits on something other than the database before its commit,
+    /// which it then makes in an edit begun after the wait.
+    pub(crate) fn abandon(self) {
+        self.open.into_iter().for_each(Open::abandon);
+    }
+
     /// The number its first audit line takes: none over a backend that numbers no lines itself.
     pub(crate) fn next_seq(&self) -> Option<u64> {
         self.next_seq

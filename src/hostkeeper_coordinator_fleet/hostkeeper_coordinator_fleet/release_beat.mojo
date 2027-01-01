@@ -7,7 +7,7 @@
 # the update to `version`, the host does not run `version`, and it failed after the commit or at the release gate, and
 # the hook did not blame the environment. A failure that says nothing about where it happened (an updater without
 # phases) is not counted, nor is one before the commit, at the environment gate, or a halt. The rest of reconcile.rs
-# (the plan of changes) is a later step's.
+# (the plan of changes) is reconcile.mojo's.
 #
 # Differences from the Rust: none.
 # =============================================================================

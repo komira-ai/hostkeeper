@@ -147,7 +147,10 @@ impl OpsStore {
     }
 
     /// A memory-first change: in memory, then held pending under the marker and committed. Answers
-    /// the entries and how the commit went; a commit that failed leaves the change pending.
+    /// the entries and how the commit went; a commit that failed leaves the change pending. Over
+    /// a backend whose edit holds a transaction of its own (Postgres) the change is made in an
+    /// edit, on the state as the rows hold it, and that edit is rolled back before the marker is
+    /// written: the change is committed in a new edit once it is.
     pub(super) fn held_first<E>(
         &self,
         edit: impl FnOnce(&mut OpsState) -> Result<Vec<AuditEntry>, E>,
@@ -171,12 +174,31 @@ impl OpsStore {
         let lines = self.numbered(&mut next, &mut entries, first);
         *self.lock() = next;
         entries.iter().for_each(announce);
-        self.hold(before, lines);
+        // The marker is written with no transaction open: its disk may be waited on, and a
+        // transaction left idle across that wait is ended by the server, with the change.
+        let (held, owned) = match &tx {
+            Ok(tx) => (tx.holds(), tx.owns_transaction()),
+            Err(_) => (false, false),
+        };
+        self.hold(before, lines, !held);
         let committed = match tx {
+            // An edit with a transaction of its own is rolled back first; the change is then
+            // committed, with what else is pending, in an edit begun after the marker is written.
+            Ok(tx) if owned => {
+                tx.abandon();
+                self.mark_pending();
+                self.flush()
+            }
+            // An edit joined to a heartbeat's decision writes its rows in the decision's
+            // transaction at once; the marker is written only if that write fails, which ends the
+            // decision's transaction.
             Ok(tx) => self.commit_pending(tx),
             Err(None) => self.flush(),
             Err(Some(why)) => Err(why.into()),
         };
+        if committed.is_err() && held && !owned {
+            self.mark_pending();
+        }
         if let Err(why) = &committed {
             tracing::error!(
                 alert = "halt",

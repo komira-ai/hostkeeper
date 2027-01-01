@@ -37,6 +37,7 @@ use super::desired;
 use super::lint::{entries, entry, pinned_by_digest, runs_on_pull_requests, triggers};
 use super::packages;
 use super::pkg_signing;
+use super::release_arm64;
 use super::release_macos;
 use super::yaml::{self, Node, Value};
 
@@ -83,12 +84,14 @@ pub const RELEASE_EXEMPT: &[(&str, &str)] = &[(
 /// (`plan`, `verify`, `publish`, `image`), hostkeeper's own deploy ([`desired::TARGETS_JOB`],
 /// [`desired::COORDINATOR_JOB`], [`super::no_downgrade::JOB`], [`desired::JOB`]) and the
 /// coordinator's deploy to the control plane ([`cp_deploy::JOB`], [`cp_deploy::DIGEST_JOB`]), and
-/// the Mac's tests ([`super::release_macos::JOBS`]).
-pub const RELEASE_JOBS: [&str; 12] = [
+/// the Mac's tests ([`super::release_macos::JOBS`]) and the Linux tests on arm64
+/// ([`super::release_arm64::JOB`]).
+pub const RELEASE_JOBS: &[&str] = &[
     "coordinator",
     "cp-deploy",
     "cp-deploy-digest",
     "image",
+    "linux-arm64-test",
     "macos-device",
     "macos-test",
     "no-downgrade",
@@ -401,7 +404,7 @@ fn release_problems(doc: &Node) -> Vec<String> {
     want.sort();
     if jobs != want {
         problems.push(format!(
-            "release.yml: jobs are {jobs:?}, not plan, verify, publish, image, targets, coordinator, no-downgrade, set-desired, cp-deploy-digest, cp-deploy, macos-test, macos-device and the jobs of the package channels ({want:?})"
+            "release.yml: jobs are {jobs:?}, not plan, verify, publish, image, targets, coordinator, no-downgrade, set-desired, cp-deploy-digest, cp-deploy, macos-test, macos-device, linux-arm64-test and the jobs of the package channels ({want:?})"
         ));
     }
     for (name, condition, needs) in [
@@ -446,13 +449,15 @@ fn release_problems(doc: &Node) -> Vec<String> {
     }
     for (name, j) in entry(doc, "jobs").map_or(&[][..], entries) {
         let name = name.as_str().unwrap_or_default();
-        // The Mac's tests build the repository to test it, not to release it
-        // ([`super::release_macos`] holds them to their own shape).
-        if !release_macos::is_stage_job(name) {
+        // The Mac's tests and the Linux tests on arm64 build the repository to test it, not to
+        // release it ([`super::release_macos`] and [`super::release_arm64`] hold them to their
+        // own shape).
+        if !release_macos::is_stage_job(name) && !release_arm64::is_stage_job(name) {
             problems.extend(build_problems(name, Some(j)));
         }
     }
     problems.extend(release_macos::problems(doc));
+    problems.extend(release_arm64::problems(doc));
     problems.extend(desired::problems(doc));
     problems.extend(cp_deploy::problems(doc));
     problems.extend(packages::problems(doc));

@@ -8,16 +8,10 @@
 #
 # The other tests run a coordinator: a rig of heartbeats answered through `heartbeat_native` and `Order`s read off the answers.
 # Here the call (`clear_record`) runs on a fleet state, an ops store and the services, over a fake backend, and the queue is read
-# directly, under descriptive names; the Rust names are those of the rig tests deferred to the Core unit:
-#
-#   - clear_record_is_refused_daemon_too_old_and_nothing_is_ordered, clear_record_is_ordered_once_to_a_daemon_that_announced_it
-#     (the order id and the audit line; the typed heartbeat that carries it is the order queue's),
-#     clear_record_refuses_an_unknown_host_service_or_id_and_other_callers,
-#     clear_record_whose_audit_line_cannot_be_written_orders_nothing, and the verdict's a_clear_record_verdict_leaves_the_failure_
-#     the_gate_reads (the queue takes the verdict out of the heartbeat).
-#   - not ported, the reply of the coordinator and the order's wire form (`Order::ClearRecord`, `agent::Order`):
-#     a_queued_clear_record_waits_for_a_daemon_that_announces_it_and_after_an_abort (the order queue's `next`),
-#     a_failed_clear_record_verdict_on_an_unhealthy_host_holds_no_update_slot (the update slot of the decision).
+# directly, under descriptive names. The rig tests are test_clear_record_rig.mojo's (clear_record_tests.rs, all five) and
+# test_clear_record_verdict_rig.mojo's (a_clear_record_verdict_leaves_the_failure_the_gate_reads and
+# a_failed_clear_record_verdict_on_an_unhealthy_host_holds_no_update_slot); the order's wire form (`Order::ClearRecord`,
+# `agent::Order`) is test_orders.mojo's.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

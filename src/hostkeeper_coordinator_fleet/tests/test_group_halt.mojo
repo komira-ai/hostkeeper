@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # The port of the behaviour crates/hostkeeper-coordinator/src/group_halt_scope_tests.rs asserts of group_halt.rs and of
-# the halt's scope, as state-level tests; the Rust names are those of the rig tests deferred to the Core unit:
+# the halt's scope, as state-level tests; the rig tests of that file are the groups package's test_group_halt_scope.mojo:
 #
 #   - ported as `test_<rust_name>`, none: `a_scope_holds_every_host_at_a_halted_version_and_its_hosts_after` is
 #     hostkeeper_decide's (test_fleet_marks.mojo); the tests here are the group halt's own.

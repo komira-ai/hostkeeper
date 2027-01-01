@@ -18,7 +18,8 @@
 #
 # Not here, the methods of the coordinator that read the stores under its locks and make the answers of the calls
 # (`release_verified_in`, `convergence_in`, `write_record_in`, `read_groups`, `group_statuses`), and the conversions of
-# `Unreached` to the errors of those calls: they need the `Core` of a later unit.
+# `Unreached` to the errors of those calls: the first three are the groups package's group_converge.mojo, `read_groups` is
+# core_read.mojo's, and `group_statuses` feeds the status (H11).
 #
 # Differences from the Rust: `scope_of` takes what the coordinator reads (whether it holds host groups, the groups, whether
 # the rollout file defines the package) as arguments and raises `Unreached`; `pair_convergence` and `group_has_hosts` take

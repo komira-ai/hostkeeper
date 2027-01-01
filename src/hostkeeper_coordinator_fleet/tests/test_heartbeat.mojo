@@ -7,7 +7,7 @@
 # stands where the later steps' do. The Rust tests that port in part:
 #
 #   - first_heartbeat_tests.rs and first_serving_tests.rs: the enrollment-side behaviour (the time kept with an enrollment, a
-#     re-approval clearing it, the Postgres variants) is a later step's, and what the coordinator itself decides for it is
+#     re-approval clearing it, the Postgres variants) is the enrollment's (H10), and what the coordinator itself decides for it is
 #     tested here: the turn is asked once for each heartbeat that is accepted and for none that is refused
 #     (a_refused_heartbeat_is_not_asked_a_turn), and `serves` says a service serves exactly as the Rust rule does
 #     (the_first_heartbeat_with_a_managed_service_serving_is_noted,

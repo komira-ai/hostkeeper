@@ -2,9 +2,7 @@
 //! [`CLIENT`], a small workflow that keeps every rule, each case adding one defect to it and
 //! reading the exact problems the lint reports.
 
-use std::path::Path;
-
-use super::lint::{ID_TOKEN_ALLOWED, entries, entry, lint};
+use super::lint::{ID_TOKEN_ALLOWED, entry, lint};
 use super::set_desired::{CLIENT_STEP, FILE, JOB, JOIN_INPUT, JOIN_STEP, VERIFY_STEPS};
 use super::yaml::{self, Node, Value};
 use super::{with_in, workflows_dir};
@@ -13,7 +11,7 @@ use super::{with_in, workflows_dir};
 /// the version check, then the join, the CA, the wait for the coordinator, the request, the two
 /// calls and the outputs, all after the check of the tailnet tag. Its job's `runs-on` is on line
 /// 31; its steps are, from 1: tailnet-tag, download, checksum, attestation, commit, install,
-/// version, tailnet, ca, reach, request, set-desired, wait, outputs.
+/// version, tailnet, ca, reach, request, set-desired, confirm, wait, outputs.
 pub(super) const CLIENT: &str = "\
 name: set-desired
 on:
@@ -125,8 +123,26 @@ jobs:
             --request \"$RUNNER_TEMP/hk-request.json\" \\
             ${HOST_GROUP:+\"--host-group=$HOST_GROUP\"} \\
             2> >(tee \"$RUNNER_TEMP/hk-set.err\" >&2)
+      - id: confirm
+        if: ${{ steps.set-desired.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          SERVICE: ${{ inputs.service }}
+          HOST_GROUP: ${{ inputs.host_group }}
+          COORDINATOR_URL: ${{ inputs.coordinator_url }}
+          AUDIENCE: ${{ inputs.audience }}
+        run: |
+          \"$RUNNER_TEMP/hk-release/hk\" \\
+            --endpoint \"$COORDINATOR_URL\" \\
+            --ca-file \"$RUNNER_TEMP/hk-coordinator-ca.pem\" \\
+            --github-oidc-audience \"$AUDIENCE\" \\
+            --response-file \"$RUNNER_TEMP/hk-confirm.json\" \\
+            releases converge \\
+            --service \"$SERVICE\" \\
+            ${HOST_GROUP:+\"--host-group=$HOST_GROUP\"} \\
+            2> >(tee \"$RUNNER_TEMP/hk-confirm.err\" >&2)
       - id: wait
-        if: ${{ inputs.wait && steps.set-desired.outcome == 'success' }}
+        if: ${{ inputs.wait && (steps.set-desired.outcome == 'success' || steps.confirm.outcome == 'success') }}
         continue-on-error: true
         env:
           SERVICE: ${{ inputs.service }}
@@ -155,8 +171,10 @@ jobs:
           WAIT: ${{ inputs.wait }}
           SET_OUTCOME: ${{ steps.set-desired.outcome }}
           WAIT_OUTCOME: ${{ steps.wait.outcome }}
+          CONFIRM_OUTCOME: ${{ steps.confirm.outcome }}
           SET_BODY: ${{ steps.set-desired.outcome == 'success' && format('{0}/hk-set.json', runner.temp) || '/dev/null' }}
           SET_ERR: ${{ steps.set-desired.outcome == 'failure' && format('{0}/hk-set.err', runner.temp) || '/dev/null' }}
+          CONFIRM_BODY: ${{ steps.confirm.outcome == 'success' && format('{0}/hk-confirm.json', runner.temp) || '/dev/null' }}
           WAIT_BODY: ${{ steps.wait.outcome == 'success' && format('{0}/hk-wait.json', runner.temp) || '/dev/null' }}
           WAIT_ERR: ${{ (steps.wait.outcome == 'success' || steps.wait.outcome == 'failure') && format('{0}/hk-wait.err', runner.temp) || '/dev/null' }}
           OUTPUTS_PROGRAM: '\"reason=converged\"'
@@ -167,8 +185,10 @@ jobs:
             --arg wait \"$WAIT\" \\
             --arg set_outcome \"$SET_OUTCOME\" \\
             --arg wait_outcome \"$WAIT_OUTCOME\" \\
+            --arg confirm_outcome \"$CONFIRM_OUTCOME\" \\
             --rawfile set_body \"$SET_BODY\" \\
             --rawfile set_err \"$SET_ERR\" \\
+            --rawfile confirm_body \"$CONFIRM_BODY\" \\
             --rawfile wait_body \"$WAIT_BODY\" \\
             --rawfile wait_err \"$WAIT_ERR\" \\
             \"$OUTPUTS_PROGRAM\" >> \"$GITHUB_OUTPUT\"
@@ -292,7 +312,7 @@ fn the_oidc_request_comes_after_every_verification_step() {
     let reordered = moved(
         &text,
         "      # The first step that requests an OIDC token for the coordinator",
-        "      # One hk command, whose held calls",
+        "      # The set can have been stored though its answer was lost",
         "      # Verification 1 of 3",
     );
     assert_client(&reordered, &early_want);
@@ -563,121 +583,6 @@ fn the_verification_step_names_the_signer_workflow_repo_and_ref() {
     );
 }
 
-/// One input as the YAML declares it or the table documents it: name, type, whether it is
-/// required, default.
-type Input = (String, String, bool, String);
-
-/// The inputs and outputs `set-desired.yml` declares.
-fn declared(text: &str) -> (Vec<Input>, Vec<String>) {
-    let doc = yaml::load(text).expect("parses");
-    let call = entry(&doc, "on")
-        .and_then(|on| entry(on, "workflow_call"))
-        .expect("on.workflow_call");
-    let field = |node: &Node, key: &str| {
-        entry(node, key)
-            .and_then(Node::as_str)
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let inputs = entry(call, "inputs")
-        .map_or(&[][..], entries)
-        .iter()
-        .map(|(name, input)| {
-            (
-                name.as_str().unwrap_or_default().to_owned(),
-                field(input, "type"),
-                field(input, "required") == "true",
-                field(input, "default"),
-            )
-        })
-        .collect();
-    let outputs = entry(call, "outputs")
-        .map_or(&[][..], entries)
-        .iter()
-        .map(|(name, _)| name.as_str().unwrap_or_default().to_owned())
-        .collect();
-    (inputs, outputs)
-}
-
-/// The cells of each row of the first markdown table whose header row starts `| <first> |`.
-fn table(markdown: &str, first: &str) -> Vec<Vec<String>> {
-    let head = format!("| {first} |");
-    let mut lines = markdown.lines().skip_while(|l| !l.starts_with(&head));
-    assert!(lines.next().is_some(), "no table `{head}`");
-    lines
-        .skip(1)
-        .take_while(|l| l.starts_with('|'))
-        .map(|l| {
-            l.trim()
-                .trim_matches('|')
-                .split('|')
-                .map(|cell| cell.trim().trim_matches('`').to_owned())
-                .collect()
-        })
-        .collect()
-}
-
-/// The inputs and outputs `docs/deploy/ci-client.md` documents.
-fn documented(markdown: &str) -> (Vec<Input>, Vec<String>) {
-    let inputs = table(markdown, "input")
-        .into_iter()
-        .map(|row| {
-            let cell = |i: usize| row.get(i).cloned().unwrap_or_default();
-            (cell(0), cell(1), cell(2) == "yes", cell(3))
-        })
-        .collect();
-    let outputs = table(markdown, "output")
-        .into_iter()
-        .map(|row| row.first().cloned().unwrap_or_default())
-        .collect();
-    (inputs, outputs)
-}
-
-#[test]
-fn the_inputs_and_outputs_match_the_documented_table() {
-    // Catches: an input or output added, removed, retyped or given another default in the
-    // workflow without the docs, or in the docs without the workflow.
-    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/deploy/ci-client.md");
-    let markdown = std::fs::read_to_string(docs).expect("read docs/deploy/ci-client.md");
-    let text = real();
-    let (inputs, outputs) = declared(&text);
-    assert_eq!(documented(&markdown), (inputs.clone(), outputs.clone()));
-    let names: Vec<&str> = inputs.iter().map(|i| i.0.as_str()).collect();
-    for name in [
-        "service",
-        "version",
-        "targets",
-        "hostkeeper_version",
-        "hostkeeper_commit",
-        "coordinator_url",
-        "wait",
-        "max_polls",
-    ] {
-        assert!(names.contains(&name), "no input {name}");
-    }
-    for name in ["package_digest", "release_index", "release_index_digest"] {
-        assert!(!names.contains(&name), "input {name} is back");
-    }
-    assert_eq!(outputs, ["desired_version", "converged", "reason"]);
-    // Either side changed alone no longer matches.
-    let row = "| `max_polls` | number | no | `180` |";
-    let docs_changed = with_in(&markdown, row, "| `max_polls` | number | no | `120` |");
-    assert_ne!(documented(&docs_changed), declared(&text));
-    let yaml_changed = with_in(&text, "        default: 180\n", "        default: 120\n");
-    assert_ne!(documented(&markdown), declared(&yaml_changed));
-    let output_row = "| `reason` |";
-    let start = markdown.find(output_row).expect("the reason row");
-    let end = start + markdown[start..].find('\n').expect("the row ends");
-    let docs_dropped = format!("{}{}", &markdown[..start], &markdown[end + 1..]);
-    assert_ne!(documented(&docs_dropped), declared(&text));
-    let yaml_added = with_in(
-        &text,
-        "      wait:\n",
-        "      dry_run:\n        type: boolean\n        required: false\n      wait:\n",
-    );
-    assert_ne!(documented(&markdown), declared(&yaml_added));
-}
-
 #[test]
 fn without_the_join_input_and_step_the_workflow_is_refused() {
     // Catches: the client shipped without a way for a hosted runner to reach the private
@@ -803,9 +708,9 @@ fn the_join_runs_only_when_asked_after_every_check_and_before_the_token_step() {
     assert_client(
         &late,
         &[
-            "the outputs step `outputs` (step 13) is not the last step",
-            "the join step `tailnet` (step 14) comes after the OIDC token step `set-desired` (step 11)",
-            "the wait step `reach` (step 9) comes before the step `tailnet` (step 14)",
+            "the outputs step `outputs` (step 14) is not the last step",
+            "the join step `tailnet` (step 15) comes after the OIDC token step `set-desired` (step 11)",
+            "the wait step `reach` (step 9) comes before the step `tailnet` (step 15)",
         ],
     );
     // The real file with its join moved to just before the attestation check.

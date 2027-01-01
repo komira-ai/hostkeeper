@@ -4,7 +4,7 @@
 #
 # Ports no test of crates/hostkeeper-coordinator by name: it holds the branches of crates/hostkeeper-coordinator/src/assign.rs
 # and group_assign.rs that the tests of those files reach through the enrollment's approval (step H10) and through the
-# `Services.SetRepository` call (a later step): the repository an operator set for a package, the assignments of a role as
+# `Services.SetRepository` call (service_repository.mojo): the repository an operator set for a package, the assignments of a role as
 # `Services.List` says them, the unassign of a service the rollout file lacks, and the assignment an approval makes when the
 # store cannot write.
 # =============================================================================

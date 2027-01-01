@@ -13,8 +13,8 @@
 #
 # Differences from the Rust:
 # - `stale_acks` answers the node ids whose ack is to be dropped, where the Rust answers a `Change::DropAck` of each (the
-#   `Change` of the reconcile is a later step's);
-# - `audit_entry` is `reconcile::entry`, which the next step ports whole;
+#   `Change` of the reconcile is reconcile.mojo's);
+# - `audit_entry` is `reconcile::entry`, which reconcile.mojo uses;
 # - a change is the open and land pair of `OpsStore` where the Rust takes a closure.
 # =============================================================================
 

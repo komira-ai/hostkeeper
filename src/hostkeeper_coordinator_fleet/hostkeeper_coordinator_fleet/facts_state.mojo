@@ -9,7 +9,7 @@
 # that did not announce the feature, one that beats over the JSON route and a coordinator that does not advertise the
 # feature have no facts and are not held for them. The generations themselves (`Generations`) and the audit actions that raise
 # one (`facts_raises`) are the store's (facts_generations.mojo, pg_edit.mojo); the facts a heartbeat's answer carries
-# (`host_facts`, `approved_group`) need the enrollment, a later step's.
+# (`host_facts`, `approved_group`) need the enrollment (H10).
 #
 # Differences from the Rust: `hear_facts` is a function of the `Reported` and the facts of the request, where the Rust's is a
 # method of the coordinator that takes the fleet's lock.

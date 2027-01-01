@@ -314,8 +314,22 @@ A failure holds back the macOS installer alone: `promote-pkg` needs both jobs an
 both succeeded, and no other job waits for them, so the Linux packages, the coordinator and the
 fleet's desired version are never held by a Mac that is red or a macOS runner that never comes.
 Re-run the failed jobs of the release run once the cause is fixed; the installer is promoted then.
-linux-arm64 is tested in the same way by the jobs it already has in `release.yml` (`check-apt` and
-`check-rpm` on `ubuntu-24.04-arm`), which no pull request runs.
+
+### The linux-arm64 beta stage
+
+`release.yml` runs the Linux tests on native arm64 for the newest release of a run, after its
+build and verify and before any deb or rpm of it is published: the job `linux-arm64-test`, on
+`ubuntu-24.04-arm`, holding `contents: read` alone, runs the tests of every crate of the workspace
+through cargo-nextest against a throwaway Postgres, as `ci.yml`'s test shards do on x86_64 (without
+coverage, which `ci.yml` measures). A release is one version for every architecture in one signed
+index of each suite, so the first job of each `testing` chain of the package channels
+(`testing-apt-read`, `testing-rpm-read`, `testing-fail-apt-read`) needs it and runs only when it
+succeeded: a red arm64 test publishes no deb or rpm of either architecture, and so holds the
+desired version and, through `promote-check`, every promotion to stable (the macOS installer's
+too), as a failed write into `testing` does; the release's files and image are published, and the
+Mac's stage and its installers' upload into `testing` go on. It is a job of the deploy, so the next release run tries the release again; fix a failing test
+forward like any red test. After the publish, `check-apt` and `check-rpm` install the arm64
+packages on `ubuntu-24.04-arm` too. No pull request runs either.
 
 The tests, in `crates/hostkeeper-privileged/tests/`, drive the production code:
 

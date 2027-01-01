@@ -8,7 +8,7 @@
 # behaviour tests of the lists and of `sends`.
 #
 # Not ported: http_tests/features.rs, force_tests.rs and membership_tests.rs read `FEATURES` while they drive the HTTP
-# and gRPC routes through the coordinator's rig, which is a later step's; the exact bytes of the answers there are theirs.
+# and gRPC routes through the coordinator's rig, which is H11's; the exact bytes of the answers there are theirs.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
