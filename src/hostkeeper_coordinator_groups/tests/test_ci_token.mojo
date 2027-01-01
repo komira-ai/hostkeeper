@@ -3,13 +3,16 @@
 # publisher of the package decides which package the token may set, and a set made with it changes the state.
 # =============================================================================
 #
-# Ports of the parts of crates/hostkeeper-coordinator/src/release_set_tests.rs and group_ci_tests.rs that run the coordinator over a
-# signed token: a_ci_token_sets_the_service_its_publisher_names, a_bearer_that_is_missing_or_too_long_or_bad_is_unauthorized,
-# an_issuer_that_cannot_be_reached_is_unavailable, a_token_no_publisher_admits_is_unauthorized_for_the_rule_it_broke and
-# a_spent_token_is_not_accepted_again.
+# New behaviour tests of the set a CI token makes over a coordinator holding host groups, each the counterpart of Rust tests that
+# run the coordinator over a signed token (no Rust test has these names). Of service_tests.rs:
+# a_valid_ci_token_sets_the_state_hosts_are_told_about, a_token_the_allow_list_refuses_sets_nothing (its wrong environment and
+# replayed token), the_operator_token_does_not_set_the_state (its missing bearer and one longer than a token is) and
+# failures_that_are_not_the_callers_are_told_apart (its unreachable issuer). Of group_ci_tests.rs: the tests of a limited token.
+# The too long bearer is also the one grpc/tests/gateway.rs refuses.
 #
-# Not ported: the same tests over `POST /v1/desired` and its headers (step H11), and the allow-list read from a file
-# (`with_allow_list`'s file read is the files backend's).
+# Not ported: the same tests over `POST /v1/desired` and its headers (http_tests.rs, step H11), the limited-token tests of
+# group_ci_tests.rs beyond the one of this file (test_set_gaps.mojo has a refusal of a limited token), and the allow-list read
+# from a file (`with_allow_list`'s file read is the files backend's).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

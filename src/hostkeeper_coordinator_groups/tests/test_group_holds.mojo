@@ -3,7 +3,8 @@
 # =============================================================================
 #
 # Ports `a_hold_of_a_group_stops_that_group_only` of crates/hostkeeper-coordinator/src/group_calls_tests.rs. The other tests of
-# the file are about calls of other rows (the minimum versions, `Assign`, `Services.List`: H10 and H11) and are not ported here.
+# the file are ported in test_group_rollouts.mojo, test_group_advance.mojo, test_group_assign.mojo and test_audit_list.mojo, but
+# `hosts_name_their_group`, which reads `Hosts.Get` (H11), is not ported.
 # Not Rust tests: the refusal of a role scope that names no group (also read from `holds_calls_tests.rs`'s grammar), the text a
 # refusal writes, and the unhold that takes the same checks as the hold.
 # =============================================================================

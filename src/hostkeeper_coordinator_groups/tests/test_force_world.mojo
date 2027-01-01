@@ -11,10 +11,10 @@
 # force_lifts_the_target_bad_mark_and_marks_each_version_left_bad, force_suspends_automatic_rollback_until_a_newer_desired_version
 # and force_audit_entry_names_token_targets_and_slot_holders_passed.
 #
-# Not ported: nothing of force_tests.rs. Differences from the Rust: the state a refused call must leave as it was is the
-# world's `state()` (the desired state, the operations state and the enrollment's records, compared whole), where the Rust compares the
-# bytes of the ops file; the status's reads (`status_ops`) are the operations state and the audit read directly, the status being
-# the operator's view (H11).
+# The other tests of force_tests.rs are the fleet package's, in test_force_rig.mojo. Differences from the Rust: the state a refused
+# call must leave as it was is the world's `state()` (the desired state, the operations state and the enrollment's records,
+# compared whole), where the Rust compares the bytes of the ops file; the status's reads (`status_ops`) are the operations state
+# and the audit read directly, the status being the operator's view (H11).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

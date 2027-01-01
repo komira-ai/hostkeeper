@@ -3,10 +3,11 @@
 # replaces the reason, the cap, each refusal, and the audit entry that says each scope.
 # =============================================================================
 #
-# Ports seven of the tests of crates/hostkeeper-coordinator/src/holds_calls_tests.rs: the five that drive the two calls, the audit
+# Ports eight of the tests of crates/hostkeeper-coordinator/src/holds_calls_tests.rs: the six that drive the two calls, the audit
 # test and the store-failure test. Not ported: `an_ops_file_from_the_previous_release_still_reads` and
-# `a_newer_schema_ops_file_is_refused` (the store's, in its own tests of the operations state's file), and
-# `list_services_lists_every_service_in_name_order_with_its_holds` (the `Services.List` call, which reads the report's types: step H11).
+# `a_newer_schema_ops_file_is_refused` (they read the ops file through the previous release's reader and `OpsStore::open`, which
+# the calls here do not reach). `list_services_lists_every_service_in_name_order_with_its_holds` (the `Services.List` call) is
+# ported in test_services_list.mojo.
 # Differences: the audit's entries are read from the store's log; `Coordinator::caller` (the bearer's kind) is the transport's, step
 # H11, so a caller is built as the kind it names.
 # =============================================================================

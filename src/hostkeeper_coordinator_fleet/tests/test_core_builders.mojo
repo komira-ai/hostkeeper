@@ -2,12 +2,15 @@
 # test_core_builders.mojo -- what a `Core`'s builders change, the features its gRPC answer offers, and its clock's mode.
 # =============================================================================
 #
-# Ports the `offering` checks of crates/hostkeeper-coordinator/src/service.rs (`Coordinator::offering`, which grpc/agent.rs
-# calls with the features a heartbeat announced and those its answer agreed), over a `Core` built with `with_features` and
-# `with_ssh_ca`. New behaviour tests: `with_commit` names the commit a convergence reports (the Rust reads the build's commit,
-# so it has no builder), and `Time.is_manual` says which clock a `Core` reads.
+# Ports in part `ssh_v1_is_offered_unnamed_only_with_a_ca_and_while_advertised` of crates/hostkeeper-coordinator/src/grpc/tests/
+# ssh_offer.rs: its `offering` checks (`Coordinator::offering` of service.rs, which grpc/agent.rs calls with the features a
+# heartbeat announced and those its answer agreed), over a `Core` built with `with_features` and `with_ssh_ca`. New behaviour
+# tests: `with_commit` names the commit a convergence reports (the Rust reads the build's commit, so it has no builder), and
+# `Time.is_manual` says which clock a `Core` reads.
 #
-# Not ported: the gRPC answer `offering` fills (grpc/tests/ssh_offer.rs drives the route), which is step H11's.
+# Not ported: the host-health feature of that test's lists and its coordinator that advertises fewer features (the `offered`
+# checks at its end are test_features.mojo's), and the gRPC answer `offering` fills (the route the other tests of ssh_offer.rs
+# drive), which is step H11's.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

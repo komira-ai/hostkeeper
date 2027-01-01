@@ -8,7 +8,9 @@
 #
 # The targets are asserted on `targets_of` itself, under descriptive names (force_targets_tests.rs asserts them through a
 # coordinator's `force`): the fleet confirmation, the role name, the sorted and deduplicated host list and the empty request.
-# Not ported, the other tests of those files, which run a coordinator (see test_force_plan.mojo and test_force_call.mojo).
+# The other tests of those files run a coordinator and are ported elsewhere: the fleet package's test_force_rig.mojo and
+# test_force_plan.mojo, the groups package's test_force_targets_world.mojo, test_group_force_world.mojo and
+# test_group_force_marks.mojo, and the store's test_types_force.mojo.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

@@ -5,9 +5,11 @@
 # Ports crates/hostkeeper-coordinator/src/agent_service_tests.rs: only_an_order_v1_agent_named_after_a_managed_service_runs_it
 # (without its last assertions, on `runs_itself` of a node, which hostkeeper_decide ports and tests with the node).
 #
-# Not ported: the tests that ask a coordinator rig for a heartbeat answer or the convergence of a service whose agent is the
-# service (the Core's), and an_order_of_the_other_kind_to_the_same_version_takes_the_next_try, which hostkeeper_decide asserts
-# on the pure fleet (its test of the tries of an uninstall).
+# The rest of agent_service_tests.rs, the tests that ask a coordinator rig for a heartbeat answer or the convergence of a
+# service whose agent is the service, is ported in test_agent_service_rig.mojo.
+# an_order_of_the_other_kind_to_the_same_version_takes_the_next_try is ported on the pure fleet, under another name, by
+# hostkeeper_decide (test_an_order_given_again_is_past_the_try_it_replaces in test_fleet_model.mojo, its test of the tries of an
+# uninstall).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

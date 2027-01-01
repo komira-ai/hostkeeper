@@ -2,10 +2,11 @@
 # test_inventory_calls.mojo -- the host inventory's calls: `Enrollment.AddRecord`, `ListRecords` and `RemoveRecord`.
 # =============================================================================
 #
-# Ports eleven of the thirteen tests of crates/hostkeeper-coordinator/src/inventory_tests.rs (the record calls; the two matching
-# tests are in test_inventory_matching.mojo). Not ported:
+# Ports ten of the eleven record-call tests of crates/hostkeeper-coordinator/src/inventory_tests.rs (the two matching tests are
+# in test_inventory_matching.mojo). Ported in part:
 # - `the_record_calls_take_the_operator_token_only` is ported but for its last call, `enrollment_list`, which reads the
-#   enrollment store's pending requests (step H10);
+#   enrollment store's pending requests (step H10).
+# Not ported:
 # - `the_ops_file_has_no_inventory_key_until_a_record_is_added`, which reads the ops file and the reader of the release before:
 #   the ops file's format is the store's, tested in its package.
 # Differences: the rig's enrollment store is the fake that holds nothing, so a record answers `host_held` as `none` where the Rust

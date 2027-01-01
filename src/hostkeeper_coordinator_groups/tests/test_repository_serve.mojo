@@ -6,10 +6,12 @@
 # `is_pkg_of`), in the cases of crates/hostkeeper-coordinator/src/grpc/tests/repository_serve.rs that are not transport:
 # a_host_is_served_its_groups_files_with_the_credential, a_rotated_credential_is_sent_without_a_restart,
 # what_a_host_may_not_read_is_a_404_and_a_warning, a_path_that_leaves_the_grammar_is_a_404_the_origin_never_sees,
-# the_origins_404_is_the_hosts_404, an_origin_that_fails_is_a_502_and_a_logged_kind, an_unusable_credential_or_no_origin_client_is_a_502,
+# the_origins_404_is_the_hosts_404, an_origin_that_fails_is_a_502_and_a_logged_kind,
+# an_unusable_credential_or_no_origin_client_is_a_502,
 # a_host_that_changes_group_is_served_the_new_groups_paths_only, a_group_the_repository_does_not_list_is_not_served,
-# in_group_mode_a_host_is_served_the_group_its_record_holds, a_host_is_served_a_pkg_of_a_public_repository and
-# what_is_outside_the_layout_is_a_404.
+# in_group_mode_a_host_is_served_the_group_its_record_holds, a_host_is_served_a_pkg_of_a_public_repository,
+# the_origins_failures_and_the_callers_are_judged_as_the_other_routes (its origin statuses; its callers are the route's, below)
+# and what_is_outside_the_layout_is_a_404.
 #
 # Not ported (the route and its transport are step H11's, and its tests with it): the same file's only_an_admitted_host_may_get,
 # a_denied_host_is_refused_denied and the 403 and 405 answers, the streamed body and its Content-Length, the HTTP status and the

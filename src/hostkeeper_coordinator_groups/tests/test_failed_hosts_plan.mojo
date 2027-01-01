@@ -10,8 +10,9 @@
 #
 # Not ported: the alert `Alerts.List` answers for the failed host in the first test (the step that raises the alerts, H12). The
 # tests of the file that run over no coordinator are hostkeeper_decide's (the reasons a failure clears by itself, the streak of a
-# deferral, the schedule of the retry, the run of failures); the rest of the file is test_failed_hosts_slots.mojo's,
-# test_failed_hosts_retry.mojo's, test_failed_hosts_backoff.mojo's and test_failed_hosts_deferral.mojo's.
+# deferral, the schedule of the retry) or the fleet package's test_failure_runs.mojo (the run of failures); the
+# rest of the file is test_failed_hosts_slots.mojo's, test_failed_hosts_retry.mojo's,
+# test_failed_hosts_backoff.mojo's and test_failed_hosts_deferral.mojo's.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal

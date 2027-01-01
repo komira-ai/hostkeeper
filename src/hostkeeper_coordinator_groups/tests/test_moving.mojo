@@ -3,17 +3,16 @@
 # old group's packages and the installs and updates of the new group's, and the end of the move.
 # =============================================================================
 #
-# Ports eleven of the tests of crates/hostkeeper-coordinator/src/moving_tests.rs. The tests drive heartbeats of enrolled hosts over
+# Ports ten of the tests of crates/hostkeeper-coordinator/src/moving_tests.rs. The tests drive heartbeats of enrolled hosts over
 # a transport that carries typed orders and say what the host was told as `verb package` (`World.told`). The two tests of the
 # waits for a plan, `a_moving_host_waits_while_a_plan_it_needs_is_paused_halted_bad_or_full` and
-# `a_moving_host_waits_for_a_free_place_in_the_stage_of_a_plan`, are in test_moving_waits.mojo. Not ported here, with the
-# reason: `an_admitted_host_goes_past_the_plans_gate_and_under_every_other_rule`, `a_held_pair_is_left_alone_and_does_not_stop_the_move_ending`,
-# `a_running_update_is_not_cut`, `a_package_staged_but_not_run_is_still_to_install`, `a_move_does_not_end_while_an_uninstall_is_to_run`,
-# `an_intent_for_a_package_the_host_does_not_list_does_not_hold_the_move`, `a_host_the_group_forces_takes_no_place_and_waits_for_none`,
-# `a_plan_that_has_rolled_every_other_host_admits_the_host`, `a_plan_waiting_for_its_first_advance_admits_no_one` and `an_update_outside_the_counted_services_holds_the_host_only_while_it_moves`:
-# they set up pauses, halts, bad versions, holds, forces and plans through the operator's calls of the later rows (their halts, holds, forces
-# and rollout calls), which are not yet in this package; `a_failed_write_of_the_end_of_a_move_is_tried_again_at_the_next_heartbeat`
-# is ported with the enrollment's failing write (`break_writes`) in place of the Rust records' failing operation number.
+# `a_moving_host_waits_for_a_free_place_in_the_stage_of_a_plan`, are in test_moving_waits.mojo. The nine that set up holds, forces
+# and plans through the operator's calls are in test_moving_held.mojo, and
+# `an_update_outside_the_counted_services_holds_the_host_only_while_it_moves` and
+# `the_fleets_move_of_a_host_is_what_its_record_says` in hostkeeper_decide's test_fleet_model.mojo. Not ported:
+# `an_exclusion_and_a_minimum_version_are_left_aside_and_the_move_ends`.
+# `a_failed_write_of_the_end_of_a_move_is_tried_again_at_the_next_heartbeat` is ported with the enrollment's failing write
+# (`break_writes`) in place of the Rust records' failing operation number.
 # Differences: the reason a host is held (`Why::Gate(Gate::Moving)`) is whether the fleet holds the host back for its move
 # (`World.moving`).
 # =============================================================================

@@ -3,12 +3,13 @@
 # =============================================================================
 #
 # The port of two rig tests of crates/hostkeeper-coordinator/src/picks_tests.rs: only_a_good_list_of_a_target_v1_daemon_is_kept
-# and the proof that `target-v1` is acted on (`target_v1_is_acted_on`). The bounds of a list (a_list_is_read_only_within_its_bounds) are
-# hostkeeper_decide's, and picked_entries_compare_by_their_encoding is test_macos_resolve.mojo's.
+# and the proof that `target-v1` is acted on (`target_v1_is_acted_on`). The bounds of a list (a_list_is_read_only_within_its_bounds)
+# are hostkeeper_decide's (test_picks.mojo).
 #
 # Not ported here: the_gate_the_plan_and_a_force_follow_the_pick (the groups package's test_picks_gate.mojo: its Mac, its force and its
 # JSON route) and a_drift_is_kept_beside_the_list_and_a_bad_one_is_left_out
-# (the drift is read by `Hosts.List` and `Hosts.Get`, H11).
+# (the drift is read by `Hosts.List` and `Hosts.Get`, H11). Not ported anywhere: picked_entries_compare_by_their_encoding (no Mojo
+# test compares two picked entries by their encoding).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

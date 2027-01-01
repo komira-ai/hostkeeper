@@ -8,8 +8,10 @@
 # coordinator's rig (fleet_orders_tests.rs, try_refusal_tests.rs, verdict_acks_tests.rs, force_tests.rs). The report set
 # aside, the orders named and the cache of the rows have tests of their own (test_retries.mojo, test_shared.mojo).
 #
-# Not ported: the tests of the rig (Coordinator, the verdict file, the gRPC route) which drive these calls: they are the
-# steps' that port the rig.
+# Not ported here: the tests of the rig (Coordinator, the verdict file, the gRPC route) which drive these calls. Some of those
+# Rust tests are ported elsewhere: the pure tests of fleet_orders_tests.rs and try_refusal_tests.rs in the decide package's
+# test_fleet_model.mojo, and those of force_tests.rs in test_force_rig.mojo and the groups package's test_force_world.mojo. The
+# rest, among them the tests of verdict_acks_tests.rs, are not ported in this package.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
