@@ -17,8 +17,10 @@ their stand-in coordinator in the test-only `src/hostkeeper_testkit`, section 4,
 (`src/hostkeeper_coordinator_fleet` and `src/hostkeeper_coordinator_groups`, section 4, "What step H9 settled"), step H10's (`src/hostkeeper_coordinator_enrollment`,
 the enrollment store in `src/hostkeeper_enrollment` with its generated records `src/hostkeeper_enrollment_store`, and
 `PgRecords` in `src/hostkeeper_coordinator_store`, section 4, "What step H10 settled"), step H11's package (`src/hostkeeper_coordinator_api`,
-section 4, "What step H11 settled"), step H13's packages (`src/hostkeeper_coordinator_ssh`, `src/hostkeeper_coordinator_console` and
-`src/hostkeeper_console`, section 4, "What step H13 settled"), step H20's package
+section 4, "What step H11 settled"), step H12's packages (`src/hostkeeper_coordinator_xcode`,
+`src/hostkeeper_coordinator_maintenance` and `src/hostkeeper_coordinator_alerts`, section 4, "What step H12 settled"), step H13's
+packages (`src/hostkeeper_coordinator_ssh`, `src/hostkeeper_coordinator_console` and `src/hostkeeper_console`, section 4, "What step
+H13 settled"), step H20's package
 (`src/hostkeeper_daemon`, section 4, "What step H20 settled"), step H21's package (`src/hostkeeper_daemon_health`,
 section 4, "What step H21 settled"), step H22's (`src/hostkeeper_daemon_maintenance` and the maintenance turn in
 `src/hostkeeper_steps`, section 4, "What step H22 settled") and step H27's packages and program (`src/hostkeeper_pxe`,
@@ -764,6 +766,22 @@ what the Rust does on a timer is a tick the caller drives, and every test runs o
 The enrolled hosts (step H10) and the outbound reads are seams with fakes. Not ported: the files backend (Decision D5),
 the token table, status, the listeners and the streaming origin route (H11), alert text, maintenance and Xcode (H12),
 and ssh (H13); each test file names the Rust tests it leaves out and why.
+
+**What step H12 settled.** The komira pin is step H9's: its commit holds K51 (`http_server`'s `FileBody`, the ranged answer of a
+file). `src/hostkeeper_coordinator_xcode`, `src/hostkeeper_coordinator_maintenance` and `src/hostkeeper_coordinator_alerts`
+port the coordinator's Xcode, maintenance and alerts module rows of section 2.2 as they are on main, over step H9's `Core` and
+`Coordinator`; the layering is Xcode below maintenance below alerts, and maintenance reaches the hardware log only through its
+`HardwareNotes` trait, which the alerts package implements over the real log. The Xcode store is generic over its file calls
+(`StoreFs`; `RealFs` is komira's `libc`, a test's fake injects the failure a real directory cannot make), a partial upload's lock
+is refreshed by a write over the start of its file, and the token of an upload comes from komira's `crypto`. The upload and the
+download are functions over komira's `http_core` request and `FileBody`, so an upload resumed at a byte offset and a range read
+of a stored archive are tested without a listener. This step does not route them: `src/hostkeeper_coordinator_api` (step H11) still
+answers the operator methods of these packages from its table of methods not served, and the pull request that routes them shrinks
+it. The Postgres rows (`PgReleases`, `PgHardwareLog`, `PgBaselines`, `PgAlerts`) are ported and tested over `src/hostkeeper_testdb`.
+What the Rust does on a timer (the Xcode list's read, the store's prune, the lapse of uploads, the observation of the alerts) is a
+tick the caller drives, and the reports the maintenance decision reads are kept in `KeptReports`, which the heartbeat's
+handler fills. Not ported: the files backend (Decision D5) and the loops, the flags and the start (H14); each test file names the
+Rust tests it leaves out and why.
 
 **What step H19 settled.** `src/hostkeeper_observe` and `src/hostkeeper_openrc` port their crates; the deviations
 are in each module's header: the observer's ports are type parameters, the runner is komira's `run_with_timeout` (it
