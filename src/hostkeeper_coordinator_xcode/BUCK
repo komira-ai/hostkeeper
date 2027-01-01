@@ -109,6 +109,7 @@ mojo_library(
         "tests/test_xcode_put_dropped.mojo",
         "tests/test_xcode_put_kept.mojo",
         "tests/test_xcode_put_range.mojo",
+        "tests/test_xcode_put_range_faults.mojo",
         "tests/test_xcode_put_range_finish.mojo",
         "tests/test_xcode_put_range_remove.mojo",
         "tests/test_xcode_put_refused.mojo",

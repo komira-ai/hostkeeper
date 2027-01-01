@@ -19,7 +19,7 @@ from hostkeeper_coordinator_store.backend import Backend
 from hostkeeper_coordinator_store.audit import AuditEntry
 from hostkeeper_coordinator_store.audit_actions import XCODE_REMOVE
 from hostkeeper_coordinator_groups.testing_host_groups import SELF, World, empty_policy, packages_of
-from hostkeeper_coordinator_xcode.testing_store import Scratch, exists, make_dir
+from hostkeeper_coordinator_xcode.testing_store import FaultyFs, Scratch, exists, make_dir
 from hostkeeper_coordinator_xcode.xcode_fs import RealFs, StoreFs
 from hostkeeper_coordinator_xcode.xcode_service import xcode_list, xcode_remove
 from hostkeeper_coordinator_xcode.xcode_known import KnownError, KnownReleases, MemoryReleases, NoXcodeStore, XcodeHeld
@@ -195,3 +195,23 @@ struct Farm(Movable):
             self.xcode.store.value().record_path(archive.sha256)
         )
 
+
+
+struct FaultyFarm(Movable):
+    """A coordinator over a world of groups whose Xcode store is over `FaultyFs`: a `Farm` whose store calls a test can make fail."""
+
+    var world: World
+    """The groups' world: the coordinator and its enrollment."""
+    var xcode: Xcode[MemoryReleases, NoXcodeStore, FaultyFs]
+    """What the coordinator has of Xcode, with the store over `dir` and `FaultyFs`, no fault set."""
+    var dir: String
+    """The store's directory."""
+
+    def __init__(out self, max_bytes: UInt64 = 1 << 20) raises:
+        """A farm whose store takes archives of at most `max_bytes` (1 MiB)."""
+        self.world = World()
+        self.dir = Scratch().at("xcode")
+        make_dir(self.dir)
+        self.xcode = Xcode[MemoryReleases, NoXcodeStore, FaultyFs](MemoryReleases(), NoXcodeStore()).with_store(
+            XcodeStore[FaultyFs].open(FaultyFs(), self.dir, max_bytes, 0)
+        )

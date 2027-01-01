@@ -224,6 +224,45 @@ def test_a_lock_that_cannot_be_examined_or_made_is_a_store_failure() raises:
     assert_equal(_kind_of(made.failure), Int(LockError.STORE))
 
 
+# Proves: a lock whose link fails for a reason other than a taken name is a store failure naming the lock, and the writer holds
+# nothing: no lock, no mark that the upload is being written, and no file of the attempt.
+# Catches: a failed link answered as another writer's lock, which a client retries for ever, or one that leaves the attempt's file.
+def test_a_lock_that_cannot_be_linked_is_a_store_failure_and_leaves_no_file() raises:
+    var dir = Scratch()
+    var store = faulty_over(dir.path, UnixClock.fixed(START))
+    store.fs.link_fails = True
+    var lock = dir.at(".partial-" + sha("a") + ".lock")
+
+    var refused = try_lock(store, sha("a"))
+
+    assert_equal(_kind_of(refused.failure), Int(LockError.STORE))
+    assert_equal(String(refused.failure.value()), lock + ": Input/output error (os error 5)")
+    assert_false(is_writing(store, sha("a")))
+    assert_equal(len(names(dir.path)), 0)
+
+
+# Proves: a lock name found taken whose lock is gone when it is read is made again: the writer takes the lock as if it had been free.
+# Catches: a writer that answers "held" or a store failure for a lock that ended between its link and its read.
+def test_a_lock_that_ends_as_it_is_found_taken_is_made_again() raises:
+    var dir = Scratch()
+    var clock = UnixClock.fixed(START)
+    var lock = dir.at(".partial-" + sha("a") + ".lock")
+    var first = store_over(dir.path, clock)
+    var other = try_lock(first, sha("a"))
+    assert_true(Bool(other.lock))
+    var late = faulty_over(dir.path, clock)
+    late.fs.vanish_on_taken = True
+
+    var mine = try_lock(late, sha("a"))
+
+    assert_true(Bool(mine.lock))
+    assert_true(late.fs.vanished)
+    assert_true(read_text(lock).startswith(late.token))
+    unlock(mine, late)
+    assert_false(exists(lock))
+    unlock(other, first)
+
+
 # Proves: a stale lock that cannot be moved out of its name (a directory is where the takeover puts it) is a store failure naming the
 # lock, not a refusal and not a takeover, the stale lock stays, and the writer holds nothing after it.
 # Catches: a failed takeover answered as another writer's lock, which a client retries for ever, or as a lock taken while the stale

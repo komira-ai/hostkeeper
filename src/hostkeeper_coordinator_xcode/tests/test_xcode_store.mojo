@@ -47,7 +47,7 @@ from hostkeeper_coordinator_xcode.testing_store import (
     write_text,
     written_ago,
 )
-from hostkeeper_coordinator_xcode.xcode_fs import FsError, RealFs
+from hostkeeper_coordinator_xcode.xcode_fs import FsEntry, FsError, RealFs
 from hostkeeper_coordinator_xcode.xcode_store import (
     Archive,
     Held,
@@ -58,6 +58,7 @@ from hostkeeper_coordinator_xcode.xcode_store import (
     XcodeStore,
     bytes_of,
     remove_quietly,
+    sweep,
 )
 from hostkeeper_coordinator_xcode.testing_xcode import id
 
@@ -264,6 +265,53 @@ def test_a_directory_that_cannot_be_synced_fails_a_commit_and_a_removal() raises
     assert_true(remove_why.byte_length() > 0)
     assert_false(exists(store.archive_path(stored.sha256)))
     assert_false(exists(store.record_path(stored.sha256)))
+
+
+# Proves: a commit whose record is written and synced but whose last directory sync fails fails as a whole: it names the failure, and
+# neither the archive nor its record is left.
+# Catches: a commit that reports success for an archive a crash could lose, or that leaves the renamed archive where a later upload
+# of the same release finds it held.
+def test_a_commit_whose_final_directory_sync_fails_leaves_nothing() raises:
+    var dir = Scratch()
+    var store = XcodeStore[FaultyFs].open(FaultyFs(), dir.path, 1024, START)
+    var held = archive("27.2", "27B52", "a")
+    store.fs.sync_dir_fails = True
+    store.fs.sync_dir_ok_first = 1
+    var made = store.upload_file(held.sha256)
+    made.file.write_all(bytes_of("hello"))
+    _ = store.changing()
+    var why = String()
+    try:
+        store.commit(made.path, held)
+    except e:
+        why = String(e)
+    store.done_changing()
+    assert_equal(why, dir.path + ": Input/output error (os error 5)")
+    assert_false(exists(store.archive_path(held.sha256)))
+    assert_false(exists(store.record_path(held.sha256)))
+    assert_equal(len(store.archives()), 0)
+
+
+# Proves: the sweep takes the names in any order and answers those it removes in the order of their partial upload and then of their
+# name, whatever the order it was given them in.
+# Catches: a sweep whose answer follows the order of the listing, which a directory need not give in byte order.
+def test_the_sweep_answers_in_name_order_whatever_order_it_is_given() raises:
+    var dir = Scratch()
+    var first = ".partial-" + sha("a")
+    var second = ".partial-" + sha("b")
+    write_text(dir.at(first), "x")
+    write_text(dir.at(second), "y")
+    var entries = List[FsEntry]()
+    entries.append(FsEntry(second, 0))
+    entries.append(FsEntry(first, 0))
+    var fs = RealFs()
+
+    var removed = sweep(fs, dir.path, entries, START)
+
+    assert_equal(len(removed), 2)
+    assert_equal(removed[0], first)
+    assert_equal(removed[1], second)
+    assert_equal(len(names(dir.path)), 0)
 
 
 # Proves: an archive file that cannot be examined is an error naming it, not an archive the store lacks.

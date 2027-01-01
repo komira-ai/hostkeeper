@@ -9,6 +9,8 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from libc.at_calls import OpenFlags, at_cwd, openat
+
 from hostkeeper_coordinator_xcode.testing_store import (
     Scratch,
     exists,
@@ -21,7 +23,7 @@ from hostkeeper_coordinator_xcode.testing_store import (
     write_text,
     written_ago,
 )
-from hostkeeper_coordinator_xcode.xcode_fs import FsError, RealFs, dir_of, join, write_whole
+from hostkeeper_coordinator_xcode.xcode_fs import FsError, RealFs, StoreFile, dir_of, join, write_whole
 from hostkeeper_coordinator_xcode.xcode_store import bytes_of
 
 
@@ -182,6 +184,44 @@ def test_a_new_file_is_private_and_made_once_and_an_append_goes_after() raises:
     second.write_all(bytes_of("two"))
     assert_equal(read_text(dir.at("log")), "onetwo")
     assert_equal(mode_of(dir.at("log")), 0o600)
+
+
+# Proves: a file that is not open for writing fails a write and a sync, the sync with the error of the system (`Bad file descriptor`),
+# and leaves the file as it was.
+# Catches: a write or a sync of an upload whose failure is swallowed, so that the store commits bytes that were never written.
+def test_a_file_that_cannot_be_written_or_synced_is_an_error() raises:
+    var dir = Scratch()
+    write_text(dir.at("held"), "abc")
+    var file = StoreFile(openat(at_cwd(), dir.at("held"), OpenFlags.PATH, 0o600))
+    var written = Optional[FsError]()
+    try:
+        file.write_all(bytes_of("more"))
+    except e:
+        written = Optional[FsError](e^)
+    assert_true(Bool(written))
+    assert_true(written.value().message.byte_length() > 0)
+    var synced = Optional[FsError]()
+    try:
+        file.sync()
+    except e:
+        synced = Optional[FsError](e^)
+    assert_true(Bool(synced))
+    assert_equal(String(synced.value()), "Bad file descriptor (os error 9)")
+    assert_equal(read_text(dir.at("held")), "abc")
+
+
+# Proves: a block read of a file that is not there is an error and makes no file.
+# Catches: a read of an upload's bytes that answers no bytes for a file it could not open, which hashes as an empty archive.
+def test_a_block_read_of_a_missing_file_is_an_error() raises:
+    var dir = Scratch()
+    var fs = RealFs()
+    var failed = False
+    try:
+        _ = fs.read_block(dir.at("missing"), 0, 10)
+    except e:
+        failed = e.message.byte_length() > 0
+    assert_true(failed)
+    assert_false(exists(dir.at("missing")))
 
 
 # Proves: a write over the start of a file changes those bytes and leaves the rest and the length, a file that is not there is an

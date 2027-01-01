@@ -465,6 +465,74 @@ def test_a_file_that_cannot_be_opened_is_answered_by_why() raises:
     assert_equal(Got(xcode_get(set.farm.world.rig.c.core, set.farm.world.enrolled, bare, host("m1"), post)).status, 405)
 
 
+struct Faulty(Movable):
+    """A store over `FaultyFs` holding one archive (`hello`), read by the host `m1` of a `Set`'s farm."""
+
+    var xcode: Xcode[MemoryReleases, NoXcodeStore, FaultyFs]
+    var built: Archive
+
+    def __init__(out self, set: Set, name: String) raises:
+        var dir = Scratch().at(name)
+        make_dir(dir)
+        var faulty = faulty_over(dir, set.farm.xcode.store.value().clock)
+        self.built = stored(faulty, "27.2", "27B52", bytes_of("hello"))
+        self.xcode = Xcode[MemoryReleases, NoXcodeStore, FaultyFs](MemoryReleases(), NoXcodeStore()).with_store(faulty^)
+
+    def archive_path(mut self) -> String:
+        var sha256 = self.built.sha256.copy()
+        return self.xcode.store.value().archive_path(sha256)
+
+    def get(mut self, mut set: Set) raises -> Got:
+        var req = HttpRequest(HttpMethod.get(), String(PREFIX) + self.built.sha256)
+        return Got(xcode_get(set.farm.world.rig.c.core, set.farm.world.enrolled, self.xcode, host("m1"), req))
+
+
+# Proves: an archive that is there when the store's record is checked and gone when it is opened is 404 `not_found`, not a failure of
+# the store.
+# Catches: a file removed between the check and the open (a removal while the host reads) answered as a failure of the disk.
+def test_an_archive_removed_between_the_check_and_the_open_is_a_404() raises:
+    var set = Set()
+    var faulty = Faulty(set, "xcode-vanishes")
+    var path = faulty.archive_path()
+    faulty.xcode.store.value().fs.stat_fails_for = path
+    faulty.xcode.store.value().fs.stat_ok_first = 1
+    faulty.xcode.store.value().fs.stat_fails_not_found = True
+    var got = faulty.get(set)
+    assert_equal(got.status, 404)
+    assert_equal(text(got.body), _json("not_found"))
+    assert_false(got.had_body)
+
+
+# Proves: an archive that is there when the store's record is checked and cannot be examined when it is opened is 500 `store_failed`
+# with the exact body, and no body follows.
+# Catches: a file that cannot be examined answered as an archive, or as a missing one.
+def test_an_archive_that_cannot_be_examined_when_opened_is_a_server_error() raises:
+    var set = Set()
+    var faulty = Faulty(set, "xcode-unexamined")
+    var path = faulty.archive_path()
+    faulty.xcode.store.value().fs.stat_fails_for = path
+    faulty.xcode.store.value().fs.stat_ok_first = 1
+    var got = faulty.get(set)
+    assert_equal(got.status, 500)
+    assert_equal(text(got.body), _json("store_failed"))
+    assert_false(got.had_body)
+
+
+# Proves: an archive whose file the store finds and the host's reader cannot open (it is not on the disk) is 500 `store_failed` with
+# the exact body, and no body follows.
+# Catches: an open that fails after the route said the archive is held and is left unanswered, or answered with an empty body.
+def test_an_archive_that_cannot_be_opened_for_reading_is_a_server_error() raises:
+    var set = Set()
+    var faulty = Faulty(set, "xcode-unopened")
+    var path = faulty.archive_path()
+    faulty.xcode.store.value().fs.stat_answers_for = path
+    remove_file(path)
+    var got = faulty.get(set)
+    assert_equal(got.status, 500)
+    assert_equal(text(got.body), _json("store_failed"))
+    assert_false(got.had_body)
+
+
 # Proves: a file that ends before the length the route gave (it was cut after it was opened) ends the body with an error after the bytes
 # that were there.
 # Catches: a short file answered as a complete archive, which a Mac would install as it is.

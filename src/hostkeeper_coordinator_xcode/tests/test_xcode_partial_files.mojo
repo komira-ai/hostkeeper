@@ -20,9 +20,11 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_coordinator_store.unix_clock import UnixClock
 from hostkeeper_coordinator_xcode.testing_store import (
+    FaultyFs,
     START,
     Scratch,
     exists,
+    faulty_over,
     joined,
     link_to_itself,
     make_dir,
@@ -390,6 +392,41 @@ def test_an_upload_record_reads_and_writes_as_serde_does() raises:
     var one = Upload(sha("a"), _record(1), 2, 3)
     assert_true(one == Upload(sha("a"), _record(1), 2, 3))
     assert_true(one != Upload(sha("a"), _record(1), 2, 4))
+
+
+# Proves: an upload whose record was read but whose file is not there, and whose record then cannot be examined for its time, is an
+# error naming the partial file, and not an upload written at some other time.
+# Catches: a record that cannot be examined taken as an upload of no age, which the sweep or the list would then misjudge.
+def test_an_upload_whose_record_cannot_be_examined_for_its_time_is_an_error() raises:
+    var dir = Scratch()
+    var store = faulty_over(dir.path, UnixClock.fixed(START))
+    begin_upload(store, sha("a"), _record(100))
+    store.fs.stat_fails_for = store.dir + "/.partial-" + sha("a") + ".json"
+    var why = String()
+    try:
+        _ = upload(store, sha("a"))
+    except e:
+        why = String(e)
+    assert_equal(why, store.dir + "/.partial-" + sha("a") + ": Input/output error (os error 5)")
+
+
+# Proves: a removal of a partial upload whose files are gone but whose directory cannot be synced is an error naming the directory, and
+# both files are gone.
+# Catches: a removal that reports success for a directory a crash could bring the files back in.
+def test_a_removal_of_an_upload_whose_directory_cannot_be_synced_is_an_error() raises:
+    var dir = Scratch()
+    var store = faulty_over(dir.path, UnixClock.fixed(START))
+    begin_upload(store, sha("a"), _record(100))
+    var file = append_upload(store, sha("a"))
+    file.write_all(bytes_of("abc"))
+    store.fs.sync_dir_fails = True
+    var why = String()
+    try:
+        remove_upload(store, sha("a"))
+    except e:
+        why = String(e)
+    assert_equal(why, dir.path + ": Input/output error (os error 5)")
+    assert_equal(joined(names(dir.path)), "")
 
 
 def main() raises:

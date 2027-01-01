@@ -8,7 +8,11 @@
 # the stat of one path, `sync_dir_fails`), one refuses the write over the start of a file (`refuse_write_at_start`: a
 # file the writer may not write, which root always may), the other makes what another coordinator of the directory does between
 # two calls of one lock's making (`after_read`: once, right after the first read of `hook_path`, the file is replaced by a fresh
-# text, or removed).
+# text, or removed). More: a stat that answers first and then fails (`stat_ok_first`) or says the file is gone
+# (`stat_fails_not_found`) or answers for a file that is not there (`stat_answers_for`), a link that fails (`link_fails`), a lock
+# that vanishes as the link finds its name taken (`vanish_on_taken`), a removal that fails (`remove_fails_for`), a block read that
+# fails (`read_block_fails`), a file opened to append that cannot be written or synced (`append_path_only`), and a directory sync
+# that fails after so many (`sync_dir_ok_first`).
 #
 # The Rust tests' `scratch`, `now`, `written_ago`, `sha`, `archive`, `put` and `names`, and the clock that runs a closure
 # (`store_with_hook`) as `FaultyFs.after_read`.
@@ -17,7 +21,7 @@
 from std.tempfile import mkdtemp
 
 from byte_buffer.file_identity import set_file_mtime_ns
-from libc.at_calls import at_cwd, fstatat, mkdirat, symlinkat, unlinkat
+from libc.at_calls import OpenFlags, at_cwd, fstatat, mkdirat, openat, symlinkat, unlinkat
 from libc.dir_walk import list_dir
 from libc.path_calls import FileKind
 
@@ -181,8 +185,28 @@ struct FaultyFs(Copyable, Movable, StoreFs):
     """How many listings answer before every later one fails (`Input/output error`); less than 0: none fails."""
     var stat_fails_for: String
     """The path whose `stat` fails (`Input/output error`); empty: none."""
+    var stat_ok_first: Int
+    """How many stats of `stat_fails_for` answer before the failing ones."""
+    var stat_fails_not_found: Bool
+    """Whether the failing stat says the file is not there (`No such file or directory`) and not `Input/output error`."""
+    var stat_answers_for: String
+    """The path whose `stat` answers an empty file without looking at the disk; empty: none."""
     var sync_dir_fails: Bool
-    """Whether `sync_dir` fails (`Input/output error`)."""
+    """Whether `sync_dir` fails (`Input/output error`), after `sync_dir_ok_first` syncs that answer."""
+    var sync_dir_ok_first: Int
+    """How many directory syncs answer before the failing ones."""
+    var link_fails: Bool
+    """Whether `link_new` fails (`Input/output error`)."""
+    var vanish_on_taken: Bool
+    """Whether, once, the name a `link_new` finds taken is removed right after: the other writer's lock ended."""
+    var vanished: Bool
+    """Whether that removal has happened."""
+    var remove_fails_for: String
+    """The path whose `remove` fails (`Input/output error`); empty: none."""
+    var read_block_fails: Bool
+    """Whether `read_block` fails (`Input/output error`)."""
+    var append_path_only: Bool
+    """Whether `open_append` makes the file and answers a handle that can be neither written nor synced (`Bad file descriptor`)."""
     var refuse_write_at_start: Bool
     """Whether `write_at_start` is refused (`Permission denied`)."""
     var after_read: UInt8
@@ -200,7 +224,17 @@ struct FaultyFs(Copyable, Movable, StoreFs):
         self.real = RealFs()
         self.list_fails_after = -1
         self.stat_fails_for = String()
+        self.stat_ok_first = 0
+        self.stat_fails_not_found = False
+        self.stat_answers_for = String()
         self.sync_dir_fails = False
+        self.sync_dir_ok_first = 0
+        self.link_fails = False
+        self.vanish_on_taken = False
+        self.vanished = False
+        self.remove_fails_for = String()
+        self.read_block_fails = False
+        self.append_path_only = False
         self.refuse_write_at_start = False
         self.after_read = Self.NO_HOOK
         self.hook_path = String()
@@ -228,17 +262,32 @@ struct FaultyFs(Copyable, Movable, StoreFs):
         return got^
 
     def read_block(mut self, path: String, offset: UInt64, max: Int) raises FsError -> List[UInt8]:
+        if self.read_block_fails:
+            raise FsError.os(5)
         return self.real.read_block(path, offset, max)
 
     def stat(mut self, path: String) raises FsError -> FsStat:
         if path == self.stat_fails_for:
-            raise FsError.os(5)
+            if self.stat_ok_first > 0:
+                self.stat_ok_first -= 1
+            elif self.stat_fails_not_found:
+                raise FsError.os(2)
+            else:
+                raise FsError.os(5)
+        if path == self.stat_answers_for:
+            return FsStat(0, 0)
         return self.real.stat(path)
 
     def create_new(mut self, path: String) raises FsError -> StoreFile:
         return self.real.create_new(path)
 
     def open_append(mut self, path: String) raises FsError -> StoreFile:
+        if self.append_path_only:
+            _ = self.real.open_append(path)
+            try:
+                return StoreFile(openat(at_cwd(), path, OpenFlags.PATH, 0o600))
+            except e:
+                raise FsError.from_sys(e)
         return self.real.open_append(path)
 
     def write_at_start(mut self, path: String, bytes: List[UInt8]) raises FsError:
@@ -250,14 +299,25 @@ struct FaultyFs(Copyable, Movable, StoreFs):
         self.real.rename(from_path, to_path)
 
     def remove(mut self, path: String) raises FsError:
+        if path == self.remove_fails_for:
+            raise FsError.os(5)
         self.real.remove(path)
 
     def link_new(mut self, existing: String, new_path: String) raises FsError -> Bool:
-        return self.real.link_new(existing, new_path)
+        if self.link_fails:
+            raise FsError.os(5)
+        var linked = self.real.link_new(existing, new_path)
+        if not linked and self.vanish_on_taken and not self.vanished:
+            self.vanished = True
+            self.real.remove(new_path)
+        return linked
 
     def sync_dir(mut self, dir: String) raises FsError:
         if self.sync_dir_fails:
-            raise FsError.os(5)
+            if self.sync_dir_ok_first > 0:
+                self.sync_dir_ok_first -= 1
+            else:
+                raise FsError.os(5)
         self.real.sync_dir(dir)
 
 

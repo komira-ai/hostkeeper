@@ -218,6 +218,21 @@ def test_a_directory_that_lists_the_archives_but_not_the_uploads_is_store_failed
     assert_equal(list_refusal(farm.world.rig.c.core, xcode, caller()), _R.XCODE_REFUSAL_STORE_FAILED)
 
 
+# Proves: a store whose directory lists the releases it holds and the archives and then fails is `store_failed` at the list of the
+# uploads in progress.
+# Catches: a `List` that answers the archives and says nothing of the partial uploads it could not read.
+def test_a_directory_that_lists_twice_and_fails_at_the_uploads_is_store_failed() raises:
+    var farm = Farm()
+    var dir = Scratch().at("faulty-twice")
+    make_dir(dir)
+    var xcode = Xcode[MemoryReleases, NoXcodeStore, FaultyFs](MemoryReleases(), NoXcodeStore()).with_store(
+        XcodeStore[FaultyFs].open(FaultyFs(), dir, 1024, 0)
+    )
+    xcode.store.value().fs.list_fails_after = 2
+    assert_equal(list_refusal(farm.world.rig.c.core, xcode, caller()), _R.XCODE_REFUSAL_STORE_FAILED)
+    assert_equal(xcode.store.value().fs.list_fails_after, 0)
+
+
 # Proves: an upload whose last write is dated before 1970 is listed as written at second 0.
 # Catches: a time that wraps to a huge unsigned number.
 def test_a_partial_upload_last_written_before_the_epoch_is_listed_as_written_at_0() raises:

@@ -21,7 +21,7 @@ from hostkeeper_coordinator_fleet.caller import Caller
 from hostkeeper_coordinator_groups.testing import caller, entries
 from hostkeeper_coordinator_store.audit_actions import XCODE_PUT
 from hostkeeper_coordinator_store.unix_clock import UnixClock
-from hostkeeper_coordinator_xcode.testing_service import Farm
+from hostkeeper_coordinator_xcode.testing_service import Farm, FaultyFarm
 from hostkeeper_coordinator_xcode.testing_store import names
 from hostkeeper_coordinator_xcode.testing_xcode import bytes_of, id, release
 from hostkeeper_coordinator_xcode.upload_body import BodyFailed, UploadBody
@@ -305,6 +305,19 @@ def put_farm(max_bytes: UInt64 = ROOMY) raises -> Farm:
     farm.xcode.known.keep(feed())
     farm.xcode.store.value().clock.set(LOCK_EPOCH)
     return farm^
+
+
+def faulty_put_farm(max_bytes: UInt64 = ROOMY) raises -> FaultyFarm:
+    """`put_farm` over a store whose file calls a test makes fail (`FaultyFs`)."""
+    var farm = FaultyFarm(max_bytes)
+    farm.xcode.known.keep(feed())
+    farm.xcode.store.value().clock.set(LOCK_EPOCH)
+    return farm^
+
+
+def send_faulty[Body: UploadBody](mut farm: FaultyFarm, req: HttpRequest, mut body: Body) -> Answer:
+    """The answer of the private surface to `req` of the operator, with no certificate and no Xcode installed, over a `FaultyFarm`."""
+    return answered(xcode_put(farm.world.rig.c.core, farm.xcode, caller(), False, List[XcodeId](), req, body))
 
 
 def send[

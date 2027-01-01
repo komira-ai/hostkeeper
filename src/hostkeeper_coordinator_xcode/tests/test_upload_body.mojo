@@ -58,5 +58,15 @@ def test_a_streamed_body_cut_short_raises_body_failed() raises:
     assert_true(failed)
 
 
+# Proves: a body that failed writes as `the request body failed: ` and the reason the reader gave, and two failures are the same when
+# their reasons are.
+# Catches: a failure logged without its reason, or two different reasons taken as one.
+def test_a_failed_body_says_why_and_compares_by_its_reason() raises:
+    var failed = BodyFailed("the client went away")
+    assert_equal(String(failed), "the request body failed: the client went away")
+    assert_true(failed == BodyFailed("the client went away"))
+    assert_true(failed != BodyFailed("no byte came within the wait"))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
