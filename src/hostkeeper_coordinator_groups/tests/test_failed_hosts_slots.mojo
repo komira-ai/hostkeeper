@@ -6,7 +6,8 @@
 # a_failed_host_that_is_not_healthy_holds_no_slot_of_a_plan_that_goes_on,
 # under_continue_a_host_that_updates_or_waits_for_its_promotion_holds_its_slot and a_plan_that_entered_no_stage_has_no_stage_done.
 #
-# Not ported: nothing of these tests. The rest of the file is test_failed_hosts_plan.mojo's and test_failed_hosts_retry.mojo's.
+# Not ported: nothing of these tests. The rest of the file is test_failed_hosts_plan.mojo's, test_failed_hosts_retry.mojo's,
+# test_failed_hosts_backoff.mojo's and test_failed_hosts_deferral.mojo's, or of the tests that run over no coordinator.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

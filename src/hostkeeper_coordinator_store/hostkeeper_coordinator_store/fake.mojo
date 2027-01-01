@@ -103,6 +103,8 @@ struct _Durable(Movable):
     """The error a commit that carries an operations state is refused with (`Fake.refuse_ops`)."""
     var desired_refusal: Optional[BackendError]
     """The error a commit that carries a desired state is refused with (`Fake.refuse_desired`)."""
+    var accounts_refusal: Optional[BackendError]
+    """The error a commit that carries accounts is refused with (`Fake.refuse_accounts`)."""
     var begin_refusal: Optional[BackendError]
     """The error every begin fails with (`Fake.refuse_begin`)."""
     var read_refusal: Optional[BackendError]
@@ -120,6 +122,10 @@ struct _Durable(Movable):
     """What an edit that holds a transaction has read afresh (`Fake.hold_edits`)."""
     var landings: List[Landing]
     """The commits of unknown outcome a test has had the fake settle (`Fake.settle`), until `take_landings` hands them out."""
+    var stale_parts: List[Int]
+    """The parts (`Part.index`) another coordinator is said to have changed (`Fake.mark_stale`), until `reload` reads each."""
+    var reloaded_parts: List[Int]
+    """The parts (`Part.index`) `reload` has been asked for, in order (`Fake.refreshed`)."""
 
     def __init__(out self):
         self.mutex = SpinMutex()
@@ -137,6 +143,7 @@ struct _Durable(Movable):
         self.line_refusal = Optional[BackendError]()
         self.ops_refusal = Optional[BackendError]()
         self.desired_refusal = Optional[BackendError]()
+        self.accounts_refusal = Optional[BackendError]()
         self.begin_refusal = Optional[BackendError]()
         self.read_refusal = Optional[BackendError]()
         self.claims = 0
@@ -145,6 +152,8 @@ struct _Durable(Movable):
         self.watched = List[String]()
         self.held = Optional[_HeldEdits]()
         self.landings = List[Landing]()
+        self.stale_parts = List[Int]()
+        self.reloaded_parts = List[Int]()
 
 
 def _text_at(path: String) -> String:
@@ -175,6 +184,10 @@ def _commit_in(durable: ArcPointer[_Durable], change: Commit) raises BackendErro
         raise why^
     if durable[].desired_refusal and change.desired:
         var why = durable[].desired_refusal.value().copy()
+        durable[].mutex.unlock()
+        raise why^
+    if durable[].accounts_refusal and change.accounts:
+        var why = durable[].accounts_refusal.value().copy()
         durable[].mutex.unlock()
         raise why^
     if change.desired:
@@ -275,6 +288,13 @@ struct Fake(Backend, Copyable):
         self._durable[].desired_refusal = Optional[BackendError](why^)
         self._durable[].mutex.unlock()
 
+    def refuse_accounts(self, var why: BackendError):
+        """From now on, a commit that carries accounts is refused with `why`, and nothing of it is kept; a commit with none is
+        taken (accounts that cannot be written while the audit line can: the test `test_a_commit_that_carries_accounts_is_refused_by_refuse_accounts`)."""
+        self._durable[].mutex.lock()
+        self._durable[].accounts_refusal = Optional[BackendError](why^)
+        self._durable[].mutex.unlock()
+
     def refuse_begin(self, var why: BackendError):
         """From now on, `begin` raises `why`; commits are unaffected."""
         self._durable[].mutex.lock()
@@ -316,6 +336,7 @@ struct Fake(Backend, Copyable):
         self._durable[].line_refusal = Optional[BackendError]()
         self._durable[].ops_refusal = Optional[BackendError]()
         self._durable[].desired_refusal = Optional[BackendError]()
+        self._durable[].accounts_refusal = Optional[BackendError]()
         self._durable[].begin_refusal = Optional[BackendError]()
         self._durable[].read_refusal = Optional[BackendError]()
         self._durable[].claims = 0
@@ -528,9 +549,41 @@ struct Fake(Backend, Copyable):
         return default_begin[Self.Txn](scope)
 
     def stale(self) -> List[Part]:
-        return default_stale()
+        self._durable[].mutex.lock()
+        var out = default_stale()
+        for index in self._durable[].stale_parts:
+            out.append(Part(index))
+        self._durable[].mutex.unlock()
+        return out^
+
+    def mark_stale(self, part_name: String):
+        """From now on, `stale` names the part called `part_name` (`DESIRED`, `OPS`, `ACCOUNTS`, `LAYOUT` or `VERDICTS`) until `reload`
+        reads it, as another coordinator's commit makes a part of this one's copy older than its rows. A name that is none is ignored."""
+        for index in range(5):
+            if String(Part(index).name()).upper() == part_name.upper():
+                self._durable[].mutex.lock()
+                self._durable[].stale_parts.append(index)
+                self._durable[].mutex.unlock()
+
+    def refreshed(self, part_name: String) -> Bool:
+        """Whether `reload` has been asked for the part called `part_name` since the fake was made."""
+        var found = False
+        self._durable[].mutex.lock()
+        for index in self._durable[].reloaded_parts:
+            if String(Part(index).name()).upper() == part_name.upper():
+                found = True
+        self._durable[].mutex.unlock()
+        return found
 
     def reload(self, part: Part) raises BackendError -> Fresh:
+        self._durable[].mutex.lock()
+        self._durable[].reloaded_parts.append(part.index)
+        var kept = List[Int]()
+        for index in self._durable[].stale_parts:
+            if index != part.index:
+                kept.append(index)
+        self._durable[].stale_parts = kept^
+        self._durable[].mutex.unlock()
         self._read_refused()
         self._durable[].mutex.lock()
         var held = self._durable[].held.copy()

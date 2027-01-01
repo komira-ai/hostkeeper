@@ -25,8 +25,7 @@
 #
 # The other tests are new behaviour tests of what the Rust tests reach through `status`: the placement of a node by every rule,
 # the standing of each, `account`, what `members` shows, how a place and a member are written, the hosts in repair that have not
-# reported, the picks and the halt on
-# `convergence_of`.
+# reported, and the picks and the halt on `convergence_of`.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

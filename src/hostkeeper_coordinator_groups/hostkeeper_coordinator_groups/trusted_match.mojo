@@ -4,13 +4,14 @@
 # =============================================================================
 #
 # The port of the matching of crates/hostkeeper-coordinator/src/trusted_publishers.rs: `rank`, `TrustedPublisher::admits`,
-# `broken` and `starts`, `import` (the entries an allow-list file stands for, per package), and `Coordinator::publishers_of`,
-# `judge_publishers` and `publisher_admits` (the data type is the store's, trusted_publishers.mojo).
+# `broken` and `starts`, `import` (`import_allow_list` here: the entries an allow-list file stands for, per package), and
+# `Coordinator::publishers_of`, `judge_publishers` and `publisher_admits` (the data type is the store's, trusted_publishers.mojo).
 #
 # A package's entries are the state's own once it holds any (`Some`, empty or not), else those the allow-list file stands for. A CI
 # call sets a package only when its verified claims match one of that package's entries (`publisher_admits`); a token that matches
-# no entry of any package is refused `publisher` before its `jti` is spent (`judge_publishers`, which the verifier asks through
-# `PublisherJudge`).
+# no entry of any package is refused (`judge_run`, which the verifier asks through `PublisherJudge`, the port of
+# `judge_publishers`), before its `jti` is spent, with the rule broken by the entry that got furthest (its repository when there
+# is no entry at all).
 #
 # The operator calls `Services.ListTrustedPublishers`, `PutTrustedPublisher` and `RemoveTrustedPublisher`, and the checks of their
 # fields (`publisher_of`, `publisher_listed`), are not ported here.

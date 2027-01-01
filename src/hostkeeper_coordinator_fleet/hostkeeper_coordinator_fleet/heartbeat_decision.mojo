@@ -13,11 +13,15 @@
 # puts the stores' memory back as it was before it, so nothing it made is answered or read.
 #
 # Differences from the Rust:
-# - the Rust takes the writers' locks of the desired and the operations store before it asks for the gate, so a change a
-#   store makes inside the decision takes them again; the Mojo stores name the holder of a change by a number each change
-#   makes up (writers.mojo), so a store's change inside the decision would wait for a lock the decision holds. The decision
-#   therefore does not hold them: it is the one thing of the Rust's order of locks not kept, until the stores' changes can
-#   name the decision that makes them;
+# - the Rust's order of locks is the fleet's lock (taken by the heartbeat before the host's group is read, so a move of the
+#   host never leaves it decided over a group it left), then the desired store's writers' lock, then the operations store's
+#   (the order every change takes them in, so two changes never wait on each other), then the gate, the writers' locks held
+#   until the decision has committed. The writers' locks before the gate keep a decision that holds the gate from waiting
+#   for a writers' lock held by a change that waits for the gate. The Mojo heartbeat keeps the fleet's lock (heartbeat.mojo)
+#   but the decision does not take the writers' locks: the Mojo stores name the holder of a change by a number each change
+#   makes up (writers.mojo), so a store's change inside the decision would wait for a lock the decision holds. Step H9 runs
+#   no threads, so the wait cannot happen yet; komira-ai/hostkeeper#728 ports the order, and blocks the Mojo coordinator
+#   from serving until it does;
 # - the decision is generic over the backend's transaction, and `begin_decision` takes the opened decision, which a test hands
 #   it, where `open_decision` asks the backend: the fake backend always opens `Alone`.
 # =============================================================================

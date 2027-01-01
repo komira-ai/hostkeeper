@@ -20,6 +20,7 @@ cargo_package(
         visibility = [
             "//crates/hostkeeper-coordinator:",
             "//src/hostkeeper_coordinator_alerts:",
+            "//src/hostkeeper_coordinator_api:",
             "//src/hostkeeper_coordinator_enrollment:",
             "//src/hostkeeper_enrollment:",
             "//src/hostkeeper_testkit:",

@@ -1,0 +1,21 @@
+# Password hashes the Rust coordinator's `Passwords::verify` accepts, as typed. One row a line: the password as typed (which
+# `Passwords` normalises to NFKC before it hashes), a tab, the Argon2id PHC string stored for it. A row is read by the Rust tests
+# `the_committed_hashes_verify_as_typed` and `the_committed_hashes_are_what_the_argon2_crate_writes` (src/password_tests.rs) and by
+# the Mojo package src/hostkeeper_coordinator_api (tests/test_password_rust_fixture.mojo), so a hash one verifies is a hash the other
+# verifies.
+#
+# Where the rows come from: the last is the vector of komira's `password` README, written by the Rust `argon2` crate; the others are
+# Argon2id (RFC 9106) of the NFKC form of the password, with the salt shown, first computed by OpenSSL 3.5:
+#   openssl kdf -keylen 32 -kdfopt pass:<password> -kdfopt hexsalt:<salt> -kdfopt iter:<t> -kdfopt memcost:<m> -kdfopt lanes:<p> \
+#     -kdfopt threads:1 -binary ARGON2ID | base64
+# and written in the unpadded PHC form the `argon2` crate writes. The Rust test `the_committed_hashes_are_what_the_argon2_crate_writes`
+# recomputes every row with the `argon2` crate at the row's own salt and cost and fails on a row that differs by a byte, so the file
+# is what Rust writes. (`Passwords::hash` draws a random salt, so a row cannot be its output byte for byte; the row's salt is fixed.)
+correct horse battery	$argon2id$v=19$m=8,t=1,p=1$AAECAwQFBgcICQoLDA0ODw$Df5QnPsxnm9jlneZqtPE2c4G1+mr75903MRdMO2p1gw
+correct horse battery	$argon2id$v=19$m=19456,t=2,p=1$EBESExQVFhcYGRobHB0eHw$+3lVp/WuruPKwyeD7mfxg14Rb1+5jC2MSD9q/xEK2dc
+find the ABCD key	$argon2id$v=19$m=8,t=1,p=1$ICEiIyQlJicoKSorLC0uLw$j1KLsxS546L/60xMwsKduypi3QN6F4lGg/f6y5Q+Jrs
+ﬁnd the ＡＢＣＤ key	$argon2id$v=19$m=8,t=1,p=1$ICEiIyQlJicoKSorLC0uLw$j1KLsxS546L/60xMwsKduypi3QN6F4lGg/f6y5Q+Jrs
+café au lait 123	$argon2id$v=19$m=8,t=1,p=1$MDEyMzQ1Njc4OTo7PD0+Pw$YDVQnhq9JY4tg8J5LAJT9i0wI9l8XafsP9SNsKUwD6Y
+café au lait 123	$argon2id$v=19$m=8,t=1,p=1$MDEyMzQ1Njc4OTo7PD0+Pw$YDVQnhq9JY4tg8J5LAJT9i0wI9l8XafsP9SNsKUwD6Y
+correct horse battery	$argon2id$v=19$m=16,t=1,p=2$QEFCQ0RFRkdISUpLTE1OTw$QVZnRNeUQaTYsV5wDbCO/xnW2S8x34YuanoSgYTJwsU
+tangerine-lamp-44	$argon2id$v=19$m=64,t=3,p=2$Ns9JtxZ0JjtiK4yYXzqqmg$FW0F1UjRCCycEpItbpRBiPhuLwlLGIgZTKAsYLQmQFw

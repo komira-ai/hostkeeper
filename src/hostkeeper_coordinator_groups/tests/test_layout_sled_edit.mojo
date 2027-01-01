@@ -8,10 +8,14 @@
 # of crates/hostkeeper-coordinator/src/layout/sled_tests.rs, over `with_sled`, `with_sled_placement`, `with_placement` and
 # `with_place_moved`. The addresses, the placements by rack and U and the removals are in test_layout_sled_place.mojo.
 #
-# Not ported: the record half of `a_sled_declares_its_slots_and_cannot_shrink_under_a_subject` (a sled record with no `slots`,
-# read and written by `parse_file` and `encode_file`: the coordinator store's tests/test_types_layout_sled.mojo reads and writes
-# the records), `the_layout_holds_at_most_4096_sleds_and_4096_placements`, `placements_from_before_sleds_become_one_slot_sleds`
-# and `the_file_and_the_records_hold_the_sleds` (built whole from records, which that test file holds).
+# The rest of sled_tests.rs is ported in the coordinator store's tests, which read and write the records with `Layout.of_records`
+# and `to_json` (the Rust reads and writes them with `parse_file` and `encode_file`): the record half of
+# `a_sled_declares_its_slots_and_cannot_shrink_under_a_subject` (a sled record with no `slots`) and
+# `the_file_and_the_records_hold_the_sleds` as test_the_records_hold_the_sleds, and
+# `the_layout_holds_at_most_4096_sleds_and_4096_placements` as test_the_layout_holds_at_most_4096_sleds (both in
+# test_types_layout_sled.mojo) with test_the_layout_holds_at_most_sixty_four_rows_512_racks_and_4096_placements (in
+# test_types_layout.mojo), and `placements_from_before_sleds_become_one_slot_sleds` as
+# test_placements_from_before_sleds_become_one_slot_sleds (in test_types_layout.mojo).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

@@ -10,6 +10,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from hostkeeper_coordinator_store.accounts import Accounts
 from hostkeeper_coordinator_store.audit import Filter, Query
 from hostkeeper_coordinator_store.backend import Health
 from hostkeeper_coordinator_store.commit import Commit, Landing, Owned, Pair
@@ -31,6 +32,7 @@ from hostkeeper_coordinator_store.conformance_data import (
     with_host_groups,
 )
 from hostkeeper_coordinator_store.desired import Held as DesiredHeld
+from hostkeeper_coordinator_store.edit import Part
 from hostkeeper_coordinator_store.errors_backend import BackendError
 from hostkeeper_coordinator_store.fake import Fake, audit_failure, store_failure
 from hostkeeper_coordinator_store.ops_state import HostOps, OpsState, ServiceOps
@@ -324,6 +326,49 @@ def test_a_commit_is_refused_by_the_part_it_carries() raises:
     fake.heal()
     fake.commit(desired_only)
     assert_equal(fake.commits(), 3)
+
+
+# Proves: a commit that carries accounts is refused after `refuse_accounts` while one that carries an operations state is taken, a refused
+# commit keeps nothing, and `heal` takes the accounts again.
+# Catches: a switch that refuses a commit with no accounts, or keeps the accounts it refused.
+def test_a_commit_that_carries_accounts_is_refused_by_refuse_accounts() raises:
+    var fake = Fake()
+    fake.refuse_accounts(store_failure())
+    var accounts_only = Commit()
+    accounts_only.accounts = Optional[Pair[Accounts]](Pair[Accounts](Accounts(), rich_accounts()))
+    var refused = False
+    try:
+        fake.commit(accounts_only)
+    except _:
+        refused = True
+    assert_true(refused)
+    assert_true(fake.accounts() == Accounts())
+    assert_equal(fake.commits(), 0)
+    fake.commit(_ops_commit(OpsState(), rich_ops()))
+    assert_equal(fake.commits(), 1)
+    fake.heal()
+    fake.commit(accounts_only)
+    assert_true(fake.accounts() == rich_accounts())
+    assert_equal(fake.commits(), 2)
+
+
+# Proves: `mark_stale` makes `stale` name a part (by name, in any case) until `reload` reads that part, `refreshed` says whether `reload` was asked
+# for a part, a name that is no part is ignored, and a part marked is named once for each mark.
+# Catches: a fake whose staleness cannot be set, so the invalidation of a store another coordinator wrote is never exercised.
+def test_mark_stale_names_a_part_until_it_is_reloaded() raises:
+    var fake = Fake()
+    assert_equal(len(fake.stale()), len(Fake().stale()))
+    var before = len(fake.stale())
+    assert_false(fake.refreshed("ACCOUNTS"))
+    fake.mark_stale("accounts")
+    fake.mark_stale("no such part")
+    var named = fake.stale()
+    assert_equal(len(named), before + 1)
+    assert_equal(named[before].index, Part.ACCOUNTS.index)
+    _ = fake.reload(Part.ACCOUNTS)
+    assert_equal(len(fake.stale()), before)
+    assert_true(fake.refreshed("ACCOUNTS"))
+    assert_false(fake.refreshed("OPS"))
 
 
 def main() raises:

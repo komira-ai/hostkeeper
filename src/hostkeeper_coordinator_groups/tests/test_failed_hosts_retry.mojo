@@ -7,8 +7,10 @@
 # under_stop_a_failure_the_host_can_clear_holds_its_stage_until_its_retry.
 #
 # Not ported here: the rest of the file, which is test_failed_hosts_plan.mojo's, test_failed_hosts_slots.mojo's,
-# test_failed_hosts_backoff.mojo's and test_failed_hosts_deferral.mojo's. The lines of those that read the `failed_update` and
-# `repeated_deferral` alerts are the step that raises the alerts's (H12), and are named in their headers.
+# test_failed_hosts_backoff.mojo's and test_failed_hosts_deferral.mojo's, and, for the tests that run over no coordinator,
+# hostkeeper_decide's test_failed_hosts.mojo and test_failed_ceiling.mojo and test_failure_runs.mojo of the fleet package. The
+# lines of those that read the `failed_update` and `repeated_deferral` alerts are the step that raises the alerts's (H12), and
+# are named in their headers.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal

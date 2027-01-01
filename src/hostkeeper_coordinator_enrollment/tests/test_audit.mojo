@@ -285,5 +285,26 @@ def test_an_audit_that_cannot_be_written_does_not_fail_the_call() raises:
     )
 
 
+# Proves: an approval answers the audit entry it wrote, as the ops port numbered it (`enroll_approve`, by the operator, with the
+# approval's reason), the same entry the port holds; the answer of an approval whose entry the port could not write carries none.
+# Catches: an approval that audits but hides the entry from the operator's answer, or one that answers an entry it never wrote.
+def test_an_approval_answers_the_entry_it_wrote() raises:
+    var rig = TestRig.memory()
+    var key = HostKey.new()
+    _ = rig.enrollment.enroll(enroll_request(key, "machine-1"))
+    var approved = approve(rig.enrollment, _approval(key, "s1"), Optional[HostGroups](), OPERATOR)
+    var entries = rig.ops.entries()
+    assert_true(Bool(approved.entry))
+    assert_equal(approved.entry.value().action, "enroll_approve")
+    assert_equal(approved.entry.value().by, OPERATOR)
+    assert_equal(approved.entry.value().seq, entries[len(entries) - 1].seq)
+
+    var second = HostKey.new()
+    _ = rig.enrollment.enroll(enroll_request(second, "machine-2"))
+    rig.ops.fail_at(len(rig.ops.entries()) + 1)
+    var unwritten = approve(rig.enrollment, _approval(second, "s2"), Optional[HostGroups](), OPERATOR)
+    assert_false(Bool(unwritten.entry))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

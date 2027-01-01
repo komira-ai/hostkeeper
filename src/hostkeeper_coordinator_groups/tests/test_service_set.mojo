@@ -4,8 +4,13 @@
 # =============================================================================
 #
 # Ports of the parts of crates/hostkeeper-coordinator/src/release_set_tests.rs and release_set_repository_tests.rs that need no
-# JSON route: a_set_with_release_targets_is_audited_and_kept, a_set_of_a_version_that_cannot_be_set_is_refused_and_changes_nothing,
-# a_version_set_before_as_another_release_is_refused, a_repository_entry_the_registry_lacks_is_refused,
+# JSON route, under the names of what each shows (no Rust test has these names, so the Rust tests they port are named in
+# brackets where they are known): a_set_with_release_targets_is_audited_and_kept
+# (a_set_with_targets_is_audited_by_ci_and_by_the_operator),
+# a_set_of_a_version_that_cannot_be_set_is_refused_and_changes_nothing, a_version_set_before_as_another_release_is_refused
+# (a_version_set_as_another_release_is_refused), a_repository_entry_the_registry_lacks_is_refused
+# (a_set_with_a_repository_entry_needs_the_repository_in_the_registry and
+# an_entry_must_name_a_channel_of_the_repository_the_service_names),
 # a_set_ends_the_force_and_lifts_the_halt_of_the_service and an_unknown_service_is_refused.
 #
 # Not ported: the tests that read the answer of `POST /v1/desired` and the audit file's bytes (step H11 and the files backend), and

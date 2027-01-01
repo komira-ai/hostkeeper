@@ -7,6 +7,8 @@
 # `each_error_of_the_layout_is_a_refusal` (the mapping of a `LayoutError` to its refusal, as a table) of
 # crates/hostkeeper-coordinator/src/operator_layout_tests.rs.
 #
+# Also a test with no Rust counterpart: a_store_that_cannot_begin_an_edit_is_store_failed_with_no_audit_line.
+#
 # Not ported: `each_refusal_is_a_status_with_its_code_and_token` (the gRPC adapter's status of each refusal: step H11).
 # =============================================================================
 

@@ -3,9 +3,12 @@
 # =============================================================================
 #
 # The port of the rig tests of crates/hostkeeper-coordinator/src/readiness_restart_tests.rs that need the fleet package alone,
-# the hosts that are never restarted: a host heartbeats on the manual clock (`tell` of testing_calls repeats its last heartbeat every 15 seconds, so that no
-# silence ends a window the test means to keep open) and the order of the reply is read. The decision itself, its audit and its
-# queue are test_readiness_restart.mojo's, and the tracker's windows test_readiness_tracker.mojo's. Ported here: a_manifest_without_readiness_is_never_restarted (without its heartbeat of a service the coordinator holds no desired state of), a_daemon_that_cannot_take_a_restart_is_never_sent_one and a_held_service_is_not_restarted.
+# the hosts that are never restarted: a host heartbeats on the manual clock (`tell` of testing_calls repeats its last heartbeat
+# every 15 seconds, so that no silence ends a window the test means to keep open) and the order of the reply is read. The
+# decision itself, its audit and its queue are test_readiness_restart.mojo's, and the tracker's windows
+# test_readiness_tracker.mojo's. Ported here: a_manifest_without_readiness_is_never_restarted (without its check of the audit and
+# its heartbeats of `db`, a service the coordinator holds no desired version of),
+# a_daemon_that_cannot_take_a_restart_is_never_sent_one and a_held_service_is_not_restarted.
 # The tests of the same Rust file not ported are listed in the header of test_readiness_restart_rig.mojo.
 # =============================================================================
 
