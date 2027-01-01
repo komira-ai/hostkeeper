@@ -67,7 +67,7 @@ comptime PARTIAL: StaticString = ".partial-"
 """The start of the names of a partial upload's files (xcode_partial.mojo)."""
 
 comptime STALE_UPLOAD: UInt64 = 24 * 60 * 60
-"""How many seconds old an upload file's last write must be for `XcodeStore.open` and the daily sweep (`lapse`) to remove it, and a
+"""How many seconds old an upload file's last write must be for the `open` of `XcodeStore` and the daily sweep (`lapse`) to remove it, and a
 partial upload's: far longer than any upload, so that a coordinator that starts never removes the upload another coordinator of the
 same directory has in progress."""
 

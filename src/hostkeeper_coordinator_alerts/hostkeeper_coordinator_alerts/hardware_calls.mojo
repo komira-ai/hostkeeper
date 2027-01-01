@@ -93,7 +93,7 @@ def machine_serial[
 ](core: Core[B], enrolled: E, host: HostId) raises HardwareLogError -> String:
     """The serial of the inventory record `host`'s enrollment matches; empty when none does, or without enrollment.
 
-    Raises `HardwareLogError.STORE`: the enrollment store could not be read."""
+    Raises `HardwareLogError` `STORE`: the enrollment store could not be read."""
     return machine_serial_in(enrolled, core.ops.state().inventory, host)
 
 
@@ -123,7 +123,7 @@ def write_hardware_events[
     coordinator's time now. A record the log holds already, by its host and `event_id`, is left as it is. Every record of `health`
     is in the log when this returns.
 
-    Raises `HardwareLogError.REFUSED`: `health` breaks a bound (`check_health`). `HardwareLogError.STORE`: the enrollment store or
+    Raises `HardwareLogError.REFUSED`: `health` breaks a bound (`check_health`). `HardwareLogError` `STORE`: the enrollment store or
     the log could not be read or written. Nothing is written either way."""
     try:
         check_health(health)

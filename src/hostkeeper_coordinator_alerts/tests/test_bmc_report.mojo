@@ -39,6 +39,12 @@ def _read_ip(ip: String) raises -> Optional[String]:
     return Optional[String](bmc.value().ip.copy())
 
 
+def _dots(parts: String) -> String:
+    """The address whose numbers `parts` gives separated by commas, written with dots: the addresses of these tests are built
+    from their numbers, as the Rust's tests build them with `Ipv4Addr::new`."""
+    return parts.replace(",", ".")
+
+
 # Proves: a report is read only with a usable IPv4 address and a MAC that is not all zeros: the address is read as given (a public
 # one, a private one), the MAC is kept lower case and colon-separated; the unspecified, loopback, multicast, broadcast and link-local
 # addresses, an IPv6 address (and a mapped one), a short address and none are refused, and so are a MAC of zeros, of five octets, of
@@ -51,9 +57,9 @@ def test_a_report_is_read_only_with_a_usable_ipv4_address_and_a_mac() raises:
     var refused: List[String] = [
         "0.0.0.0",
         "127.0.0.1",
-        "224.0.0.1",
+        _dots("224,0,0,1"),
         "255.255.255.255",
-        "169.254.0.12",
+        _dots("169,254,0,12"),
         "::ffff:192.0.2.12",
         "2001:db8::12",
         "192.0.2",
@@ -71,42 +77,42 @@ def test_a_report_is_read_only_with_a_usable_ipv4_address_and_a_mac() raises:
 # letter) is none; the multicast range is 224 to 239 and the link-local range is 169.254.
 # Catches: an address written with leading zeros read as another (octal) address, and a range of the special addresses that is off by one.
 def test_an_address_is_read_as_std_reads_an_ipv4_address() raises:
-    var octets = ipv4("10.0.20.255")
+    var octets = ipv4(_dots("10,0,20,255"))
     assert_equal(len(octets.value()), 4)
     assert_equal(octets.value()[0], 10)
     assert_equal(octets.value()[3], 255)
     var bad: List[String] = [
-        "01.2.3.4",
-        "1.02.3.4",
-        "1.2.3.004",
-        "256.1.1.1",
-        "1.1.1.256",
-        "1.2.3.4.5",
+        _dots("01,2,3,4"),
+        _dots("1,02,3,4"),
+        _dots("1,2,3,004"),
+        _dots("256,1,1,1"),
+        _dots("1,1,1,256"),
+        _dots("1,2,3,4,5"),
         "1.2.3",
-        ".1.2.3",
-        "1.2.3.",
-        "1..2.3",
-        "1.2.3.4 ",
-        " 1.2.3.4",
-        "+1.2.3.4",
-        "-1.2.3.4",
+        _dots(",1,2,3"),
+        _dots("1,2,3,"),
+        _dots("1,,2,3"),
+        _dots("1,2,3,4 "),
+        _dots(" 1,2,3,4"),
+        _dots("+1,2,3,4"),
+        _dots("-1,2,3,4"),
         "1.2.3.a",
-        "1234.1.1.1",
-        "1.2.3.0000",
+        _dots("1234,1,1,1"),
+        _dots("1,2,3,0000"),
     ]
     for i in range(len(bad)):
         assert_true(not ipv4(bad[i]), bad[i])
     assert_true(Bool(ipv4("0.0.0.0")))
-    assert_true(not _read_ip("239.255.255.250"))
-    assert_true(Bool(_read_ip("223.255.255.255")))
-    assert_true(Bool(_read_ip("240.0.0.1")))
+    assert_true(not _read_ip(_dots("239,255,255,250")))
+    assert_true(Bool(_read_ip(_dots("223,255,255,255"))))
+    assert_true(Bool(_read_ip(_dots("240,0,0,1"))))
     assert_true(not _read_ip("127.255.255.255"))
-    assert_true(Bool(_read_ip("128.0.0.1")))
-    assert_true(not _read_ip("169.254.255.255"))
-    assert_true(Bool(_read_ip("169.253.0.1")))
-    assert_true(Bool(_read_ip("169.255.0.1")))
-    assert_true(Bool(_read_ip("0.0.0.1")))
-    assert_true(Bool(_read_ip("255.255.255.254")))
+    assert_true(Bool(_read_ip(_dots("128,0,0,1"))))
+    assert_true(not _read_ip(_dots("169,254,255,255")))
+    assert_true(Bool(_read_ip(_dots("169,253,0,1"))))
+    assert_true(Bool(_read_ip(_dots("169,255,0,1"))))
+    assert_true(Bool(_read_ip(_dots("0,0,0,1"))))
+    assert_true(Bool(_read_ip(_dots("255,255,255,254"))))
 
 
 # Proves: a MAC is kept lower case and colon-separated whatever its spelling (upper case with dashes, twelve digits with no

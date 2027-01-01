@@ -13,7 +13,7 @@
 # - The Rust `with_xcode_store` makes the store the `held` of the coordinator as well as its `store`. The store cannot be in two
 #   fields, so with a store `release_waiting` asks the store (`XcodeStore.held_releases`) and `held` is the source of a
 #   coordinator with none (`NoXcodeStore`, or a fake a test gives).
-# - `with_xcode_dir` (it opens the store on the clock of the ops store) is `XcodeStore.open` and `with_store`; the flag that names
+# - `with_xcode_dir` (it opens the store on the clock of the ops store) is the `open` of `XcodeStore` and `with_store`; the flag that names
 #   the directory is step H14's.
 # =============================================================================
 

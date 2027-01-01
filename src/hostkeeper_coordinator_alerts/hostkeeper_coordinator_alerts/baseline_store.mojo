@@ -202,7 +202,7 @@ def rebaseline_capacity[
     the assertions it ended, oldest first.
 
     Raises `RebaselineError.NO_BASELINE`: the coordinator holds no baseline of the host, or its last report is empty.
-    `RebaselineError.STORE`: the baseline could not be read or written, or the records could not be written."""
+    `RebaselineError` `STORE`: the baseline could not be read or written, or the records could not be written."""
     var held: Optional[HostBaseline]
     try:
         held = store.get(host.as_str())

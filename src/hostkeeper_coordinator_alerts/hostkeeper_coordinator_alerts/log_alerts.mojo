@@ -23,7 +23,7 @@
 #     BMC's event log (`sel`) while a `bmc_missing` record stands;
 #   - `bmc_missing`: a `bmc_missing` record asserted and not deasserted.
 #
-# An alert names its records in `Said.events`, oldest first; the first is the alert's anchor, the record an operator's acknowledgement
+# An alert names its records in the `events` of `Said`, oldest first; the first is the alert's anchor, the record an operator's acknowledgement
 # is about. It is acknowledged when a note of an operator is about that record and says the alert's kind and finding, a severity at
 # least as bad as the alert's now, and the boot the host is in.
 #

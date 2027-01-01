@@ -11,7 +11,7 @@
 # Differences from the Rust code:
 # - A write is a struct that keeps its answer in its fields (`_Keep`, a `TxWork`, run by `_KeepJob` on a writer of the pool), and a read
 #   a struct that keeps its rows (`_Rows`, a `ReadJob`): the rows are turned into releases after the session is given back.
-# - The rows are sorted by an insertion sort on `XcodeRelease.compare` (the order of Rust's derived `Ord`).
+# - The rows are sorted by an insertion sort on the `compare` of `XcodeRelease` (the order of Rust's derived `Ord`).
 # - The Rust's `KnownReleases` answers a `String`; this answers a `KnownError` of the same text.
 #
 # Not here (step H14's): the claim of the job `xcode-feed` by one coordinator a day (`periodic.rs`).

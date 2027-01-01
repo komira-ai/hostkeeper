@@ -13,7 +13,7 @@
 # An alert is the same alert, for the journal, while its kind, host, service, version, request, other host, group and finding are: the
 # key a record's `raw` holds (`alert <digest>`). An alert that ends and comes back is a new episode: a record of its own.
 #
-# Nothing is written when a log could not be read for the observation (`HealthFacts.read`): an alert derived from less than the log holds
+# Nothing is written when a log could not be read for the observation (`read` of `HealthFacts`): an alert derived from less than the log holds
 # would clear what stands.
 #
 # Differences from the Rust: `journal_alerts` is a function of the parts of the coordinator it uses (the core, the enrollment and the

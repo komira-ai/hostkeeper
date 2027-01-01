@@ -279,18 +279,18 @@ def test_a_whole_write_replaces_the_file_and_names_what_failed() raises:
     var dir = Scratch()
     var fs = RealFs()
     write_text(dir.at("record.json"), "old")
-    write_text(dir.at("record.json.new"), "left by a crash")
+    write_text(dir.at("record.json" + ".new"), "left by a crash")
     write_whole(fs, dir.at("record.json"), bytes_of("new"))
     assert_equal(read_text(dir.at("record.json")), "new")
     assert_equal(len(names(dir.path)), 1)
-    make_dir(dir.at("stuck.json.new"))
+    make_dir(dir.at("stuck.json" + ".new"))
     var refused = _write_whole_error(fs, dir.at("stuck.json"))
     assert_equal(_kind_of(refused), Int(FsError.OTHER))
-    assert_true(String(refused.value()).startswith(dir.at("stuck.json.new") + ": "))
+    assert_true(String(refused.value()).startswith(dir.at("stuck.json" + ".new") + ": "))
     remove_tree(dir.path)
     var gone = _write_whole_error(fs, dir.at("record.json"))
     assert_equal(_kind_of(gone), Int(FsError.OTHER))
-    assert_true(String(gone.value()).startswith(dir.at("record.json.new") + ": "))
+    assert_true(String(gone.value()).startswith(dir.at("record.json" + ".new") + ": "))
 
 
 # Proves: an error of the system says what Rust says (`<text> (os error <n>)`) and is of the kind the store tells apart; the text

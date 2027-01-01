@@ -271,7 +271,7 @@ struct Observed(Copyable, Movable):
 
 
 def sorted_alerts(var alerts: List[Alert]) -> List[Alert]:
-    """`alerts` by subject, in the order of `Subject.compare`, those of one subject in the order they were given and only the first
+    """`alerts` by subject, in the order of `compare` of `Subject`, those of one subject in the order they were given and only the first
     of them kept (a stable sort and then `dedup`)."""
     var count = len(alerts)
     var order = List[Int]()

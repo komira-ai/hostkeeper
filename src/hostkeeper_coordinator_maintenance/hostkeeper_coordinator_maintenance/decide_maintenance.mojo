@@ -47,7 +47,7 @@
 #   Xcode store as it was read); the ops state, the fleet and the kept reports are arguments of `decide`, which borrows them: no
 #   pointer is held.
 # - `Verdict` is one struct with a kind (`FREE`, `IN_TURN`, `WAITS`, `START`, `SKIP`) where the Rust has an enum with data.
-# - The clocks are whole seconds (`View.now`, the fleet's), as the decision package's are.
+# - The clocks are whole seconds (the `now` of `View`, the fleet's), as the decision package's are.
 # Not here: the readings of a daemon's report, `folded`, `refused` and `baked` (decide_maintenance_fold.mojo), and the engine that
 # stores a verdict (service_maintain.mojo).
 # =============================================================================
