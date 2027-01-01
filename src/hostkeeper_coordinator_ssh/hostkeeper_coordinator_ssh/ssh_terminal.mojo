@@ -34,15 +34,20 @@
 # to say. The caller gives it the coordinator's state it acts on (the signing, the tunnels, the enrolled hosts and the sessions) and
 # the time in the coordinator's monotonic seconds, and steps the tunnels (`run` of `Tunnels`) between its own steps. Every queue has
 # a bound: the bytes read from the browser and not yet a message (`MAX_INBUF`), the messages held while a keystroke waits for the
-# host (`MAX_WAITING`), the output the SSH client holds (its window) and the bytes waiting to be written to the browser (what one
-# `output` of the client gave).
+# host (`MAX_WAITING`), the output the SSH client holds (its window) and the bytes waiting to be written to the browser. The last is
+# bounded because the client's output is taken only when that queue is empty (so it holds at most what one `output` gave), and the
+# browser is not read while more than `MAX_UNSENT` bytes wait (so a browser that pings and never reads is sent at most one pong past
+# them). A step's reads are bounded too: one read passes over at most `MAX_CONTROL` pings and pongs, and a step reads at most
+# `_READ_ROUNDS` messages.
 #
 # Differences from the Rust code:
 # - No tasks: the reader task and its channel of 8 messages are the decoding of the receive buffer in `step`; a ping is answered when
 #   its message is decoded, which a terminal stuck on a keystroke with 64 messages waiting does not do until the host reads.
 # - The first message's patience is a number of seconds compared with the time `step` is given, not a timeout.
-# - A write to the browser that fails ends the terminal (nothing is told) at the first step of the relay, or at the first output
-#   that cannot be sent, whichever is first; the Rust finds out at the first output.
+# - A write to the browser that fails ends the terminal (nothing is told) at the next step of the relay. A write that fails before
+#   the shell is open (a status message) is noticed there too, as in the Rust, which finds out at the first output.
+# - A browser that does not read is not read either once `MAX_UNSENT` bytes wait for it, where the Rust's reader task goes on
+#   reading until its answer of a ping waits on the socket.
 # - The SSH client's early output (before it answers the shell request) is capped at 64 KiB in all, where the Rust caps each of the
 #   two replies (the pty's and the shell's) at 64 KiB.
 # - The first message is read from a JSON object only (serde reads a struct from a sequence of its fields as well). As serde does for
@@ -111,8 +116,15 @@ comptime MAX_TEXT: Int = 1024
 comptime MAX_INBUF: Int = 2 * MAX_FRAME + 64
 """The most bytes read from the browser that are not yet a message: one message of the largest size and the start of the next."""
 
-comptime _TYPING_ROUNDS: Int = 256
-"""The most messages a step of the relay reads from the browser."""
+comptime _READ_ROUNDS: Int = 256
+"""The most messages a step reads from the browser while the shell opens, and in the relay."""
+
+comptime MAX_UNSENT: Int = 2 * MAX_FRAME
+"""The most bytes waiting to be written to the browser for the browser to be read: past them the browser is not read (so it is sent
+no pong) until it has taken enough of them."""
+
+comptime MAX_CONTROL: Int = 64
+"""The most pings and pongs one read of the browser passes over before it returns with nothing."""
 
 
 # =============================================================================
@@ -426,6 +438,8 @@ struct Terminal[B: PollStream & Deinitable](Movable):
     comptime END_GONE: Int = 1
     comptime END_BROWSER: Int = 2
     comptime END_BAD: Int = 3
+    comptime NO_END: Int = -1
+    """What `_typing` answers when the relay goes on: the browser has nothing more this round, or the round's reads are used up."""
 
     var browser: Self.B
     var start: TerminalStart
@@ -509,8 +523,12 @@ struct Terminal[B: PollStream & Deinitable](Movable):
             at += n
 
     def _poll_input(mut self) -> Input:
-        """The next message of the browser that is not a ping or a pong (pings are answered), if a whole one has arrived."""
+        """The next message of the browser that is not a ping or a pong (pings are answered), if a whole one has arrived. Nothing while
+        more than `MAX_UNSENT` bytes wait to be written to the browser, or once `MAX_CONTROL` pings and pongs were passed over."""
+        var control = 0
         while True:
+            if len(self.outq) - self.out_at > MAX_UNSENT or control >= MAX_CONTROL:
+                return Input(Input.NONE)
             var decoded = decode_message(Span(self.inbuf), MAX_FRAME)
             if decoded.state == WS_DECODE_FRAME:
                 var rest = List[UInt8](capacity=len(self.inbuf) - decoded.consumed)
@@ -527,10 +545,12 @@ struct Terminal[B: PollStream & Deinitable](Movable):
                 if kind == WS_OP_PING:
                     # A browser that is gone has nothing to be answered.
                     self._queue(encode_pong(Span(decoded.message.payload)))
+                    control += 1
                     continue
                 if kind == WS_OP_CLOSE:
                     return Input(Input.GONE)
                 # A pong is passed over.
+                control += 1
                 continue
             if decoded.state != WS_DECODE_NEED_MORE:
                 return Input(Input.BAD)
@@ -734,7 +754,7 @@ struct Terminal[B: PollStream & Deinitable](Movable):
             return
         self.bridge.value().pump_up(self.client.value(), tunnels.value())
         # Nothing is listening for what the browser types before the shell is open.
-        while True:
+        for _ in range(_READ_ROUNDS):
             var input = self._poll_input()
             if input.kind == Input.BAD:
                 self._finish(Optional[String]("bad_request"))
@@ -748,8 +768,8 @@ struct Terminal[B: PollStream & Deinitable](Movable):
     def _typing[S: TerminalSessions](mut self, mut sessions: S) -> Int:
         """Carries what the browser sent to the shell: a keystroke is written as far as the host's window takes it and the browser is
         read meanwhile (up to `MAX_WAITING` messages, kept in order for after the write), so a browser that leaves or breaks the protocol
-        ends the relay at once. The way the relay ended, if the browser ended it, else -1."""
-        for _ in range(_TYPING_ROUNDS):
+        ends the relay at once. The way the relay ended, if the browser ended it, else `NO_END`."""
+        for _ in range(_READ_ROUNDS):
             if self.pending_at < len(self.pending_in):
                 var took = len(self.pending_in) - self.pending_at
                 try:
@@ -760,7 +780,7 @@ struct Terminal[B: PollStream & Deinitable](Movable):
                 self.pending_at += took
                 if self.pending_at < len(self.pending_in):
                     if len(self.waiting) >= MAX_WAITING:
-                        return -1
+                        return Self.NO_END
                     var more = self._poll_input()
                     if more.kind == Input.TEXT or more.kind == Input.BINARY:
                         self.waiting.append(more^)
@@ -769,7 +789,7 @@ struct Terminal[B: PollStream & Deinitable](Movable):
                         return Self.END_BAD
                     if more.kind == Input.GONE:
                         return Self.END_BROWSER
-                    return -1
+                    return Self.NO_END
                 self.pending_in = List[UInt8]()
                 self.pending_at = 0
                 continue
@@ -779,7 +799,7 @@ struct Terminal[B: PollStream & Deinitable](Movable):
             else:
                 input = self._poll_input()
             if input.kind == Input.NONE:
-                return -1
+                return Self.NO_END
             if input.kind == Input.BINARY:
                 # What is typed is a use of the session: it does not idle out under a terminal that is in use.
                 _ = sessions.touch(self.start.session)
@@ -798,7 +818,7 @@ struct Terminal[B: PollStream & Deinitable](Movable):
                 return Self.END_BAD
             else:
                 return Self.END_BROWSER
-        return -1
+        return Self.NO_END
 
     def _relay[S: TerminalSessions](mut self, mut sessions: S, mut tunnels: Optional[Tunnels]):
         """The open shell: keystrokes go in, output comes out, until either end ends."""
@@ -811,7 +831,7 @@ struct Terminal[B: PollStream & Deinitable](Movable):
         except:
             broke = True
         var end = self._typing(sessions)
-        if end >= 0:
+        if end != Self.NO_END:
             self._relayed(end)
             return
         # What the host said is taken when the browser has taken what was queued before it, so the SSH window is what holds a host back
