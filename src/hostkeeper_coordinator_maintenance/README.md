@@ -70,13 +70,14 @@ A run's kinds, steps, skips and acts each have a proto value, and a proto kind r
 ```mojo
 from hostkeeper_proto.agent_maintenance import MaintainAction, MaintenanceKind
 from hostkeeper_proto.operator_maintenance import MaintenanceHostStep, MaintenanceSkip
-from hostkeeper_coordinator_store.maintenance_runs import Act, Kind, Skip, Step
+from hostkeeper_coordinator_store.maintenance_runs import Act, Skip, Step
+from hostkeeper_coordinator_store.maintenance_runs import Kind as Run_Kind
 from hostkeeper_coordinator_maintenance.maintenance_runs import (
     act_proto, kind_from_proto, kind_proto, skip_proto, step_may_start, step_proto,
 )
 
-assert_equal(kind_proto(Kind.XCODE).value, MaintenanceKind.MAINTENANCE_KIND_XCODE)
-assert_true(kind_from_proto(kind_proto(Kind.REPAIR)).value() == Kind.REPAIR)
+assert_equal(kind_proto(Run_Kind.XCODE).value, MaintenanceKind.MAINTENANCE_KIND_XCODE)
+assert_true(kind_from_proto(kind_proto(Run_Kind.REPAIR)).value() == Run_Kind.REPAIR)
 assert_false(Bool(kind_from_proto(MaintenanceKind(MaintenanceKind.MAINTENANCE_KIND_UNSPECIFIED))))
 assert_equal(step_proto(Step.NOT_BACK).value, MaintenanceHostStep.MAINTENANCE_HOST_STEP_NOT_BACK)
 assert_equal(skip_proto(Skip.HELD).value, MaintenanceSkip.MAINTENANCE_SKIP_HELD)
@@ -135,7 +136,8 @@ host (`state_at`, `RunState`, `ended_at`, `window_ended`, `halted_groups`, `hold
 <!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo
 from hostkeeper_proto.operator_maintenance import MaintenanceState
-from hostkeeper_coordinator_store.maintenance_runs import Kind, Step
+from hostkeeper_coordinator_store.maintenance_runs import Step
+from hostkeeper_coordinator_store.maintenance_runs import Kind as Run_Kind
 from hostkeeper_coordinator_maintenance.maintenance_runs import (
     RunState, cancel, ended_at, halted_groups, holds_for_repair, holds_turn, shown, state_at, window_ended,
 )
@@ -165,9 +167,9 @@ assert_equal(halted.state.value, MaintenanceState.MAINTENANCE_STATE_HALTED)
 cancel(r, 1_234)
 assert_equal(r.cancelled_unix.value(), 1_234)
 assert_true(r.hosts[0].step == Step.NOT_REACHED)
-var ended = state_at(r, NOW)
-assert_equal(ended.state.value, MaintenanceState.MAINTENANCE_STATE_CANCELLED)
-assert_equal(ended.at, 1_234)
+var state_ended = state_at(r, NOW)
+assert_equal(state_ended.state.value, MaintenanceState.MAINTENANCE_STATE_CANCELLED)
+assert_equal(state_ended.at, 1_234)
 assert_true(ended_at(r, NOW))
 assert_false(holds_turn(r, "host-a", NOW))
 
@@ -178,7 +180,7 @@ assert_true(shown(waiting, unstarted, 100).step == Step.NOT_REACHED)
 assert_true(shown(waiting, unstarted, 99).step == Step.WAITING)
 
 var repair = run("run-r")
-repair.kinds.append(Kind.REPAIR)
+repair.kinds.append(Run_Kind.REPAIR)
 add(repair, "host-a", "web", Step.HALTED, 0)
 assert_true(holds_for_repair(repair, "host-a"))
 assert_false(holds_for_repair(repair, "host-b"))
@@ -517,9 +519,9 @@ assert_equal(sent.value().order_try, 1)
 assert_equal(len(sent.value().maintain.kinds), 1)
 
 assert_true(b.starts("h1"))
-var open = turn_group(b.state, b.kept, h1, UNIX).value().copy()
-assert_equal(open.group, "web")
-assert_false(open.waits)
+var open_turn = turn_group(b.state, b.kept, h1, UNIX).value().copy()
+assert_equal(open_turn.group, "web")
+assert_false(open_turn.waits)
 assert_true(turn_group(b.state, b.kept, h2, UNIX).value().waits)
 assert_equal(places_of(b.state.maintenance_runs, "web", 0), 1)
 assert_equal(b.verdict("h2").kind, Verdict.WAITS)
@@ -595,7 +597,7 @@ from hostkeeper_proto.agent_maintenance import MaintenanceStep
 from hostkeeper_wire import HostId
 from hostkeeper_decide.ordered import SMap
 from hostkeeper_coordinator_store.maintenance_runs import Skip, Step
-from hostkeeper_coordinator_fleet.seams import MaintainNext
+from hostkeeper_coordinator_fleet.seams import MaintainNext as Maintain_Next
 from hostkeeper_coordinator_maintenance.decide_maintenance import Skipping
 from hostkeeper_coordinator_maintenance.decide_maintenance_fold import baked
 from hostkeeper_coordinator_maintenance.maintenance_tables import group_policies
@@ -620,9 +622,9 @@ var h1 = HostId.parse("h1")
 assert_equal(group_policy(rig.farm.world.rig.c.core, String(GROUP)).bake_beats, 2)
 assert_equal(group_policy(rig.farm.world.rig.c.core, "no such group").bake_beats, 0, "a group it does not hold reads every default")
 
-var audited = entry("maintenance_step", h1, String(GROUP), String(RUN), " drained")
-assert_equal(audited.by, "coordinator")
-assert_equal(audited.reason.value(), "run " + String(RUN) + " drained")
+var audited_entry = entry("maintenance_step", h1, String(GROUP), String(RUN), " drained")
+assert_equal(audited_entry.by, "coordinator")
+assert_equal(audited_entry.reason.value(), "run " + String(RUN) + " drained")
 assert_equal(order_of(plain_ordered(String(ORDER))).order_id, String(ORDER))
 
 rig.hear_report("h1", True, at_step(MaintenanceStep.MAINTENANCE_STEP_DRAINING))
@@ -648,9 +650,9 @@ bake_maintenance(rig.farm.world.rig.c.core, state, h1)
 assert_equal(turn_of(rig, "h1").baked_beats, 2)
 
 var h2 = HostId.parse("h2")
-assert_equal(start_turn(rig.farm.world.rig.c.core, h2, plain_ordered(String(ORDER)), UNIX).kind, MaintainNext.ORDER)
+assert_equal(start_turn(rig.farm.world.rig.c.core, h2, plain_ordered(String(ORDER)), UNIX).kind, Maintain_Next.ORDER)
 assert_true(turn_of(rig, "h2").step == Step.STAGING)
-assert_equal(start_turn(rig.farm.world.rig.c.core, h2, plain_ordered(String(ORDER)), UNIX).kind, MaintainNext.BUSY, "h2 is in its turn")
+assert_equal(start_turn(rig.farm.world.rig.c.core, h2, plain_ordered(String(ORDER)), UNIX).kind, Maintain_Next.BUSY, "h2 is in its turn")
 
 var before = len(rig.audit())
 skip_macos(rig.farm.world.rig.c.core, h2, Skipping(String(RUN), String(GROUP), Skip.MDM_CONFLICT), UNIX)
@@ -658,7 +660,7 @@ assert_equal(len(rig.audit()), before, "a turn that holds no macos is left as it
 
 var archives = FixedArchives.none_held()
 var next = maintenance_next(rig.farm.world.rig.c.core, rig.kept, rig.farm.world.enrolled, archives, state, HostId.parse("h9"), True, rig.farm.world.rig.c.core.now())
-assert_equal(next.kind, MaintainNext.FREE)
+assert_equal(next.kind, Maintain_Next.FREE)
 ```
 
 ## The report kept of each host
@@ -771,16 +773,16 @@ from hostkeeper_coordinator_store.maintenance_runs import Kind
 from hostkeeper_coordinator_fleet.caller import Caller
 from hostkeeper_coordinator_groups.testing import caller
 from hostkeeper_coordinator_maintenance.maintenance_service import (
-    Asked, MAX_HOST_IDS, MaintenanceRefused, Target, asked, invalid, kinds_proto, operator_of, ops_refusal, run_id,
+    Asked, MAX_HOST_IDS, MaintenanceRefused, Target as Ask_Target, asked, invalid, kinds_proto, operator_of, ops_refusal, run_id,
 )
 from hostkeeper_coordinator_maintenance.testing_calls import GROUP, group_request, hosts_request, ids
 
-var wanted: Asked = asked(group_request(GROUP))
-assert_equal(wanted.target.kind, Target.GROUP)
-assert_equal(wanted.target.group, GROUP)
-assert_equal(len(wanted.kinds), 0)
-assert_true(wanted.confirm)
-assert_equal(asked(hosts_request(ids("d1", "d2"))).target.kind, Target.HOSTS)
+var wanted_run: Asked = asked(group_request(GROUP))
+assert_equal(wanted_run.target.kind, Ask_Target.GROUP)
+assert_equal(wanted_run.target.group, GROUP)
+assert_equal(len(wanted_run.kinds), 0)
+assert_true(wanted_run.confirm)
+assert_equal(asked(hosts_request(ids("d1", "d2"))).target.kind, Ask_Target.HOSTS)
 
 var both = group_request(GROUP)
 both.host_ids = ids("d1")

@@ -266,28 +266,28 @@ assert_true(refused)
 
 var req = good_push(ARCHIVE)
 var asked = wanted_of(req)
-var wanted = asked.take()
-assert_equal(wanted.sha256, sha)
-assert_true(wanted.id == id("27.2", "27B52"))
+var wanted_upload = asked.take()
+assert_equal(wanted_upload.sha256, sha)
+assert_true(wanted_upload.id == id("27.2", "27B52"))
 assert_false(Bool(wanted_of(request_for(HttpMethod.put(), path_of(sha)))))
 assert_false(Bool(declared(req)))
 req.headers["content-length"] = "29"
 assert_equal(declared(req).value(), UInt64(29))
 
-listed(farm.xcode.known, wanted.id)
+listed(farm.xcode.known, wanted_upload.id)
 var unknown = good_push(ARCHIVE)
 unknown.query_string = "version=27.9&build=27Z1"
 refused = False
 try:
     var other_asked = wanted_of(unknown)
-    var unlisted = other_asked.take()
-    listed(farm.xcode.known, unlisted.id)
+    var unlisted_upload = other_asked.take()
+    listed(farm.xcode.known, unlisted_upload.id)
 except stop:
     refused = True
     assert_equal(stop.refusal, NOT_LISTED)
 assert_true(refused)
-unheld(farm.xcode.store.value(), wanted)
-stays(farm.world.rig.c.core, farm.xcode.store.value(), List[XcodeId](), wanted)
+unheld(farm.xcode.store.value(), wanted_upload)
+stays(farm.world.rig.c.core, farm.xcode.store.value(), List[XcodeId](), wanted_upload)
 
 var made = farm.xcode.store.value().upload_file(sha)
 var body = whole(ARCHIVE)
@@ -295,14 +295,14 @@ var hashed = receive(body, made.file, ROOMY)
 made.file.sync()
 assert_equal(hashed.bytes(), UInt64(29))
 assert_equal(hashed^.finish(), sha)
-var stored = commit(farm.world.rig.c.core, farm.xcode, List[XcodeId](), operator, wanted, UInt64(29), made.path)
-assert_equal(stored.sha256, sha)
-assert_equal(stored.by, "operator")
+var stored_record = commit(farm.world.rig.c.core, farm.xcode, List[XcodeId](), operator, wanted_upload, UInt64(29), made.path)
+assert_equal(stored_record.sha256, sha)
+assert_equal(stored_record.by, "operator")
 assert_equal(len(puts(farm)), 1)
 
 refused = False
 try:
-    unheld(farm.xcode.store.value(), wanted)
+    unheld(farm.xcode.store.value(), wanted_upload)
 except stop:
     refused = True
     assert_equal(stop.refusal, ALREADY_HELD)
@@ -581,7 +581,7 @@ and removes one, the refusals are the numbers of the `XcodeRefusal`, and the arc
 from hostkeeper_proto.xcode import ListXcodeRequest, XcodeRefusal
 from hostkeeper_coordinator_fleet.caller import Caller
 from hostkeeper_coordinator_groups.testing import caller
-from hostkeeper_coordinator_store.errors import OpsError
+from hostkeeper_coordinator_store.errors import OpsError as Ops_Error
 from hostkeeper_coordinator_xcode.testing_service import Farm, remove_of
 from hostkeeper_coordinator_xcode.xcode_partial import Upload, UploadRecord
 from hostkeeper_coordinator_xcode.xcode_service import (
@@ -603,10 +603,10 @@ assert_true(listed.configured)
 assert_equal(len(listed.archives), 2)
 assert_equal(listed.archives[0].sha256, newer.sha256)
 assert_equal(subject_of(newer), "Xcode 27.2 (27B20) " + newer.sha256)
-var proto = archive_proto(newer)
-assert_equal(proto.version, "27.2")
-assert_equal(proto.build, "27B20")
-assert_equal(proto.size_bytes, newer.size)
+var archive_msg = archive_proto(newer)
+assert_equal(archive_msg.version, "27.2")
+assert_equal(archive_msg.build, "27B20")
+assert_equal(archive_msg.size_bytes, newer.size)
 var partial = upload_proto(Upload(older.sha256, UploadRecord("27.3", "27C30", UInt64(200), "ci-dev"), UInt64(5), UInt64(1_800_000_000)))
 assert_equal(partial.version, "27.3")
 assert_equal(partial.received_bytes, UInt64(5))
@@ -619,8 +619,8 @@ try:
 except refused:
     refusal = refused.number
 assert_equal(refusal, XcodeRefusal.XCODE_REFUSAL_UNAUTHORIZED)
-assert_equal(ops_refusal(OpsError(OpsError.AUDIT_UNAVAILABLE)).number, XcodeRefusal.XCODE_REFUSAL_AUDIT_UNAVAILABLE)
-assert_equal(ops_refusal(OpsError(OpsError.IO)).number, XcodeRefusal.XCODE_REFUSAL_STORE_FAILED)
+assert_equal(ops_refusal(Ops_Error(Ops_Error.AUDIT_UNAVAILABLE)).number, XcodeRefusal.XCODE_REFUSAL_AUDIT_UNAVAILABLE)
+assert_equal(ops_refusal(Ops_Error(Ops_Error.IO)).number, XcodeRefusal.XCODE_REFUSAL_STORE_FAILED)
 
 assert_equal(len(xcode_taken(farm.xcode)), 0)
 farm.xcode.store.value().note_taken("27.2", "27B20", "27B21")
@@ -674,19 +674,19 @@ origin.serve(
     "/data.json",
     bytes_of('[{"version": {"number": "27.3", "build": "27C30", "release": {"release": true}}, "requires": "26.6"}]'),
 )
-var ran = xcode_feed_job(farm.world.rig.c.core, farm.xcode, origin, List[XcodeId]())
-assert_false(Bool(ran.read))
-assert_equal(ran.url, "https://origin.test/data.json")
-assert_equal(len(ran.pruned), 1)
-assert_equal(ran.pruned[0], oldest.sha256)
-assert_false(Bool(ran.warning()))
+var ran_job = xcode_feed_job(farm.world.rig.c.core, farm.xcode, origin, List[XcodeId]())
+assert_false(Bool(ran_job.read))
+assert_equal(ran_job.url, "https://origin.test/data.json")
+assert_equal(len(ran_job.pruned), 1)
+assert_equal(ran_job.pruned[0], oldest.sha256)
+assert_false(Bool(ran_job.warning()))
 assert_equal(farm.held()[0], newest.sha256)
 
 var down = FakeOrigin()
 down.answer_status("/data.json", 500)
-var failed = xcode_feed_job(farm.world.rig.c.core, farm.xcode, down, List[XcodeId]())
-assert_true(Bool(failed.read))
-assert_true(failed.warning().value().startswith("the list of Xcode releases could not be read"))
+var failed_job = xcode_feed_job(farm.world.rig.c.core, farm.xcode, down, List[XcodeId]())
+assert_true(Bool(failed_job.read))
+assert_true(failed_job.warning().value().startswith("the list of Xcode releases could not be read"))
 assert_equal(len(prune_xcode_store(farm.world.rig.c.core, farm.xcode, List[XcodeId]())), 0)
 ```
 
