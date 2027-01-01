@@ -4,7 +4,7 @@
 #
 # The port of `parse_boot_time` of crates/hostkeeper-daemon/src/maintenance_host.rs, which the health keeper, rasdaemon's
 # reader and the BMC's event log read the boot by, and of `SYSCTL`, `BOOTTIME_ARGS` and `parse_kern_boottime` of
-# crates/hostkeeper-daemon/src/maintenance_boot.rs, which the keeper reads a Mac's boot time with (`BootFacts.read`). It is
+# crates/hostkeeper-daemon/src/maintenance_boot.rs, which the keeper reads a Mac's boot time with (`BootFacts.read(...)`). It is
 # here, the package the maintenance look (step H22) builds on too, so one parse serves both.
 #
 # Deviations from the Rust: lines are split at `\n` and the number trimmed of ASCII white space (`/proc/stat` is ASCII);

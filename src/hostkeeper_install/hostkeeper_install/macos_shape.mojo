@@ -20,10 +20,9 @@
 
 from hostkeeper_steps._sys import IoError
 
-from hostkeeper_install._sys import fstat_fd, is_file, join, list_names, open_path, read_file
+from hostkeeper_install._sys import is_file, join, list_names, read_file, stat_follow
 from hostkeeper_install._text import is_utf8, utf8_lossy
 from hostkeeper_install.macos_xml import Element, XmlError, elements
-from libc.at_calls import OpenFlags
 from libc.path_calls import FileKind
 
 
@@ -208,8 +207,8 @@ struct ShapeError(Copyable, Equatable, Movable, Writable):
 def _is_dir(path: String) -> Bool:
     """Whether `path`, a link followed, is a directory: `Path::is_dir`."""
     try:
-        var fd = open_path(path, OpenFlags.PATH)
-        return fstat_fd(fd).kind == FileKind.DIRECTORY
+        var found = stat_follow(path)
+        return Bool(found) and found.value().kind == FileKind.DIRECTORY
     except:
         return False
 

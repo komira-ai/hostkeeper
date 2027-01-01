@@ -16,7 +16,7 @@
 #   * The password is a list of bytes (`Password`), as the file's value is, which it writes as `Password(withheld)`.
 #   * `UpdateAccountError` is one struct with the path and a `Problem` struct of a kind and the fields of every case; its text is the
 #     Rust's `Display`, and `Unreadable` writes the words of the Rust `ErrorKind` for the kinds that `IoError` has.
-#   * `UpdateAccount.run` is the update call: the password and a newline on the standard input of a `StdinRun`, the line said
+#   * `UpdateAccount.run(...)` is the update call: the password and a newline on the standard input of a `StdinRun`, the line said
 #     through a `Say` where the Rust gave a `Log`; `StdinRun` is `hostkeeper_launchd.stdin_process`.
 # Not ported: nothing.
 # =============================================================================

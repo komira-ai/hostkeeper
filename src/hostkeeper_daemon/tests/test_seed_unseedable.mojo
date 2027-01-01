@@ -12,6 +12,7 @@
 # Not ported: none. Deviation: `seed` is called directly (no packaged start, no exec), since the arms are the seed's.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_daemon.seed import SeedError, seed
@@ -86,8 +87,12 @@ def test_a_file_where_the_binary_directory_belongs_stops_the_seed_naming_it() ra
     assert_true(scratch.path.byte_length() > 0)
 
 
+comptime _UNLINK_OF_A_DIRECTORY: Int = 1 if CompilationTarget.is_macos() else 21
+"""What unlinking a directory fails with: `EPERM` on a Mac, `EISDIR` on Linux."""
+
+
 # Proves a `current` that is a directory (it starts nothing, and cannot be unlinked) stops the seed: the error names `current` and
-# carries the operating system's "is a directory" status (21); the directory is left as it was. Catches a seed that ignores the
+# carries the operating system's "is a directory" status (21; a Mac says 1); the directory is left as it was. Catches a seed that ignores the
 # failed removal and stages a version beside a `current` it never moved.
 def test_a_directory_where_current_belongs_stops_the_seed_naming_it() raises:
     var scratch = Scratch.new("seed-current-dir")
@@ -99,7 +104,7 @@ def test_a_directory_where_current_belongs_stops_the_seed_naming_it() raises:
     var error = _failed(state, binary)
     assert_equal(error.kind, SeedError.IO)
     assert_equal(error.path, current)
-    assert_equal(error.source.errno, 21)
+    assert_equal(error.source.errno, _UNLINK_OF_A_DIRECTORY)
     assert_equal(error.exit_code(), EXIT_FAILED)
     var kept = lstat(current)
     assert_true(Bool(kept), msg="the directory is still there")

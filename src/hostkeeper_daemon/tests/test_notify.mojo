@@ -18,13 +18,15 @@
 #     `io::Error`, which has no kind of its own for it here.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_daemon.notify import NoNotifier, SystemdNotifier
 from hostkeeper_daemon.testing_host import StdHost
-from hostkeeper_daemon.testing_start import DatagramReceiver
+from hostkeeper_steps.fakes import linux_only_here
+from hostkeeper_daemon.testing_start import DatagramReceiver, bind_refused_here
 
-comptime _EAGAIN: Int = 11
+comptime _EAGAIN: Int = 35 if CompilationTarget.is_macos() else 11
 """The error number of a datagram socket whose queue is full."""
 
 
@@ -42,6 +44,8 @@ def _fails(notifier: SystemdNotifier) -> Bool:
 # anything but `READY=1`.
 def test_the_systemd_notifier_writes_ready_to_the_given_socket() raises:
     var rig = StdHost.new("steps-notify")
+    if bind_refused_here("the systemd notifier writes ready to the given socket", rig.rig.dir.join("n.sock")):
+        return
     var socket = DatagramReceiver.bind_path(rig.rig.dir.join("n.sock"))
     SystemdNotifier(socket.target()).ready()
     assert_equal(socket.recv(), "READY=1")
@@ -54,6 +58,8 @@ def test_the_systemd_notifier_writes_ready_to_the_given_socket() raises:
 # Proves the notice reaches the abstract socket of the name given as `@name`, as systemd may set it on Linux. Catches an abstract
 # notify socket taken for a path.
 def test_the_systemd_notifier_writes_ready_to_an_abstract_socket() raises:
+    if linux_only_here("the systemd notifier writes ready to an abstract socket", "an abstract notify socket exists on Linux only"):
+        return
     var rig = StdHost.new("steps-notify-abstract")
     var parts = rig.rig.dir.path.split("/")
     var unique = String(parts[len(parts) - 1])
@@ -68,6 +74,8 @@ def test_the_systemd_notifier_writes_ready_to_an_abstract_socket() raises:
 # (EAGAIN), not by waiting for the receiver. Catches a readiness notice that hangs the start on a full queue.
 def test_a_full_notify_queue_fails_the_notice_without_waiting() raises:
     var rig = StdHost.new("steps-full-queue")
+    if bind_refused_here("a full notify queue fails the notice without waiting", rig.rig.dir.join("q.sock")):
+        return
     var receiver = DatagramReceiver.bind_path(rig.rig.dir.join("q.sock"))
     # Each notice is a socket of its own, so only the receiver's queue stops the fill.
     var notifier = SystemdNotifier(receiver.target())

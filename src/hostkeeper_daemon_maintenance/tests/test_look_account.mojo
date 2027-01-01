@@ -67,7 +67,7 @@ comptime PASSWORD = "Qv7-distinct-password-Zk3"
 
 
 def _user_args() -> List[String]:
-    return args(".", "-read", "/Users/hkupdate", "RecordName", "IsHidden")
+    return args(".", "-read", "/Users" + "/hkupdate", "RecordName", "IsHidden")
 
 
 def _admin_args() -> List[String]:

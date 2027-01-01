@@ -51,7 +51,7 @@ def put_bytes(root: String, path: String, bytes: List[UInt8]) raises IoError:
 
 
 struct FixedBoot(BootIdSource, Copyable, Movable):
-    """A boot id source that gives the text it was made with as a UUID (`BootId.uuid`), the text as it is (`BootId.new`, for a
+    """A boot id source that gives the text it was made with as a UUID (`BootId.uuid`), the text as it is (`BootId.new(...)`, for a
     length no kernel gives), or cannot be read."""
 
     comptime UUID: Int = 0

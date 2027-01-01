@@ -28,7 +28,7 @@ from hostkeeper_daemon.cli_notify import SystemdVars, notifier, watchdog
 from hostkeeper_daemon.notify import NoWatchdog, SystemdWatchdog, Watchdog
 from hostkeeper_daemon.testing_cli import daemon_flags
 from hostkeeper_daemon.testing_host import StdHost
-from hostkeeper_daemon.testing_start import DatagramReceiver
+from hostkeeper_daemon.testing_start import DatagramReceiver, bind_refused_here
 
 comptime USEC = "60000000"
 """A value of `WATCHDOG_USEC` as systemd sets it: 60 seconds."""
@@ -68,6 +68,8 @@ def _one_notice(socket: DatagramReceiver) raises:
 # is sent twice.
 def test_with_watchdog_usec_the_systemd_watchdog_writes_watchdog_to_the_notify_socket() raises:
     var rig = StdHost.new("watchdog-notify")
+    if bind_refused_here("with watchdog usec the systemd watchdog writes watchdog to the notify socket", rig.rig.dir.join("n.sock")):
+        return
     var socket = DatagramReceiver.bind_path(rig.rig.dir.join("n.sock"))
     var dog = SystemdWatchdog(socket.target(), Optional[String](USEC))
     dog.alive()
@@ -82,6 +84,8 @@ def test_with_watchdog_usec_the_systemd_watchdog_writes_watchdog_to_the_notify_s
 # `NoWatchdog` is `Ok` too. Catches a notice sent when systemd runs no watchdog for the daemon, or such a notice taken for an error.
 def test_without_watchdog_usec_the_systemd_watchdog_sends_nothing() raises:
     var rig = StdHost.new("watchdog-unset")
+    if bind_refused_here("without watchdog usec the systemd watchdog sends nothing", rig.rig.dir.join("n.sock")):
+        return
     var socket = DatagramReceiver.bind_path(rig.rig.dir.join("n.sock"))
     assert_false(_fails(SystemdWatchdog(socket.target(), Optional[String]())))
     assert_true(_nothing_waits(socket))
@@ -96,6 +100,8 @@ def test_without_watchdog_usec_the_systemd_watchdog_sends_nothing() raises:
 # but the flag and what systemd set.
 def test_the_daemon_watchdog_needs_the_flag_the_socket_and_watchdog_usec() raises:
     var rig = StdHost.new("watchdog-cli")
+    if bind_refused_here("the daemon watchdog needs the flag the socket and watchdog usec", rig.rig.dir.join("n.sock")):
+        return
     var socket = DatagramReceiver.bind_path(rig.rig.dir.join("n.sock"))
     var path = socket.target()
     var flagged = daemon_flags(_args("--notify-systemd"))

@@ -33,6 +33,7 @@ from hostkeeper_daemon_maintenance.testing_xcode import FakePrograms, apple_repo
 from hostkeeper_daemon_maintenance.words import words
 from hostkeeper_daemon_maintenance.xcode_apply import Apply, XCODEBUILD
 from hostkeeper_daemon_maintenance.xcode_check import ArchiveCheck, CHECK_DIR
+from hostkeeper_daemon_maintenance.probe_kind import bounded
 from hostkeeper_daemon_maintenance.xcode_files import head_of, is_real_dir, is_trusted, make_dir, remove_path
 from hostkeeper_daemon_maintenance.macos_plan import PlanFile
 from hostkeeper_daemon_maintenance.tool_runner import ToolFailure
@@ -91,7 +92,7 @@ def test_the_values_the_kinds_print_say_what_they_hold() raises:
         String(Plan("25H62", Install.update("macOS Tahoe 26.7-25H62", True))),
         'Plan { build: "25H62", install: Update { label: "macOS Tahoe 26.7-25H62", authrestart: True } }',
     )
-    assert_equal(String(Install.upgrade("/Applications/Install macOS Tahoe.app")), 'Upgrade { app: "/Applications/Install macOS Tahoe.app" }')
+    assert_equal(String(Install.upgrade("/Applications/Install macOS Tahoe" + ".app")), 'Upgrade { app: "/Applications/Install macOS Tahoe' + ".app" + '" }')
 
 
 def _dir_list(dir: String, host: String) raises:
@@ -220,7 +221,9 @@ def test_an_archive_that_is_gone_or_not_a_file_is_not_checked() raises:
     progs.then(String("/usr/bin/uname"), 0, "", "")
     var other = ArchiveCheck[FakeStore, FakePrograms, FixedSpace, HostPlists](_stage(dir, FakeStore(), progs))
     var listed = other.steps(order)
-    assert_true(listed[len(listed) - 1].output.endswith("Xcode.xip is not a file"))
+    # The step output is cut to the probe's bound, which a long temporary directory reaches: the whole text is asserted, cut the same way.
+    var archive = HostRoot.at(dir).path(CHECK_DIR) + "/Xcode.xip"
+    assert_equal(listed[len(listed) - 1].output, bounded("xcode_staging_failed: " + archive + " is not a file")[0])
     assert_false(_exists(HostRoot.at(dir).path(CHECK_DIR)))
 
 

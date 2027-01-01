@@ -90,7 +90,7 @@ thermal sources, the `runs` ring, the boot time through `sysctl`) is here too, i
 - **host_health.** `HealthKeeper[L, P]` is generic over its log and its shutdown probe, and a handle (copies share one keeper,
   through an `ArcPointer` and a spin lock; a lock cannot be poisoned). `at_host` takes the root and OpenRC's run directory, which
   the Rust reads from fixed places, and returns the keeper by value. If the health cannot be encoded its length counts as past the
-  bound (one arm no test can reach). `HealthKeeper.runs` keeps a Mac's `runs` ring (`mac_runs.record`), and a Mac's boot time is read through the `CommandRunner` that `BootFacts.read` and `at_host` take (`sysctl -n kern.boottime`).
+  bound (one arm no test can reach). `HealthKeeper.runs` keeps a Mac's `runs` ring (`mac_runs.record`), and a Mac's boot time is read through the `CommandRunner` that `BootFacts.read(...)` and `at_host` take (`sysctl -n kern.boottime`).
 - **capacity, filesystems.** komira's `statvfs` gives no mount flags, so a usage is never read-only (the Linux mount list already
   drops read-only mounts). A directory with a name that is not UTF-8 is refused by the listing: an SMBIOS directory with one reads
   as absent, a block or net directory as empty. `capacity_text` is an extra helper module.

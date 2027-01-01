@@ -41,6 +41,7 @@ from hostkeeper_proto.release import (
 from hostkeeper_release.grammar import check_locator
 from hostkeeper_release.installer import Installer
 from hostkeeper_steps._sys import join, mkdir_p, write_atomic
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_daemon.entry import MACOS_PKG_ATTESTED
@@ -380,7 +381,11 @@ def test_the_installers_announced_are_the_ones_the_receipt_check_lists() raises:
         world.apt.rig.daemon_config(), world.apt.rig.settings(), files, own_version(), FakeCommandRunner()
     ).announcement.copy()
     assert_equal(len(debian.names()), 0)
-    assert_true(Bool(debian.family) and debian.family.value() == Family.DEB)
+    # A Mac never reads os-release, so it has no family whatever the file says.
+    comptime if CompilationTarget.is_macos():
+        assert_false(Bool(debian.family))
+    else:
+        assert_true(Bool(debian.family) and debian.family.value() == Family.DEB)
     assert_true(root.byte_length() > 0 and world.apt.rig.dir.path.byte_length() > 0, "the world outlives the reads: its scratch directory goes with its last use")
 
     var other = _World("entries-announce-daemon")

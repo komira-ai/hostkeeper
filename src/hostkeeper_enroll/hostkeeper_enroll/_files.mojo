@@ -24,6 +24,7 @@ from libc.at_calls import MkdirAnswer, OpenFlags, at_cwd, mkdirat
 from libc.fd_calls import FlockAnswer, FlockMode, flock_try
 from libc.owned_fd import OwnedFd
 from libc.path_calls import FileKind, FileStat, LinkAnswer, link_create_only
+from std.sys.info import CompilationTarget
 
 from hostkeeper_steps._sys import (
     IoError,
@@ -80,14 +81,17 @@ def open_lock(path: String) raises IoError -> OwnedFd:
 
 def take_lock(fd: OwnedFd) raises StoreError:
     """Takes the exclusive `flock` on `fd` without waiting. Another holder is the error `Locked` with the system's
-    `Resource temporarily unavailable (os error 11)`; any other failure is `Locked` too, with komira's text."""
+    `Resource temporarily unavailable (os error 11)` (on a Mac, 35); any other failure is `Locked` too, with komira's text."""
     var answer: FlockAnswer
     try:
         answer = flock_try(fd.raw(), FlockMode.EXCLUSIVE)
     except e:
         raise StoreError.locked(IoError.other(String(e)))
     if answer == FlockAnswer.HELD:
-        raise StoreError.locked(IoError.os(11))
+        comptime if CompilationTarget.is_macos():
+            raise StoreError.locked(IoError.os(35))
+        else:
+            raise StoreError.locked(IoError.os(11))
 
 
 def hard_link(source: String, destination: String) raises IoError:

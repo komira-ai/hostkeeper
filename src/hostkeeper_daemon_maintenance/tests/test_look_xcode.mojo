@@ -13,14 +13,14 @@
 #   test_the_collector_is_named_xcode_and_is_built_over_the_host  -- the name. Catches a renamed collector.
 #   test_two_xcodes_are_reported_and_the_selected_one_is_flagged  -- name order, version and build, the selected one flagged, `-p`
 #       the one call. Catches Xcodes in directory order, or none selected.
-#   test_a_directory_not_named_for_its_version_is_foreign  -- `Xcode.app` and `Xcode-beta.app` are foreign, `Xcode-27.2.app` is
+#   test_a_directory_not_named_for_its_version_is_foreign  -- `Xcode.app` and `Xcode-beta.app` are foreign, `Xcode-27.2.app/` is
 #       not. Catches an Xcode a person put there offered to a run's removal.
 #   test_a_mac_with_no_xcode_reports_none_and_runs_nothing  -- no directory, a file named like an Xcode: none, `xcode-select` not
 #       run. Catches a program run on a Mac with no Xcode.
 #   test_no_developer_directory_selects_none  -- exit 2 selects none. Catches exit 2 as a failure.
 #   test_the_command_line_tools_select_none  -- their directory and an empty answer select none. Catches the tools taken for Xcode.
 #   test_a_directory_that_only_starts_with_the_path_does_not_select_it  -- `Xcode-27.2.app.old` does not select
-#       `Xcode-27.2.app`; the Xcode's own directory does. Catches a prefix match without the separator.
+#       `Xcode-27.2.app/`; the Xcode's own directory does. Catches a prefix match without the separator.
 #   test_a_failing_xcode_select_fails_the_collector  -- another exit code, or a program that does not start. Catches a failure
 #       read as no selection.
 #   test_an_unreadable_version_list_fails_the_collector  -- garbage is `<path> is not a property list`. Catches a clean answer.

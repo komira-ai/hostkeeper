@@ -9,6 +9,7 @@
 # by grpc_call from `GRPC_REPLY_MAX`.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
 from hostkeeper_config.daemon import DaemonConfig
@@ -37,13 +38,24 @@ def test_a_status_whose_message_is_one_token_is_the_coordinators_refusal() raise
     assert_equal(refusal(_status(7, "Forbidden: no")), LinkError.transport(ErrorKind.OTHER))
 
 
+def _by_platform(linux: Int, macos: Int) -> Int:
+    """`linux` on Linux, `macos` on a Mac: an error number the two number differently."""
+    comptime if CompilationTarget.is_macos():
+        return macos
+    else:
+        return linux
+
+
 # Proves a failure with no status is a transport error of the kind its text names: a refused connect, a reset, a timeout, a
 # response over the bound, and a certificate the handshake refused. Catches a transport failure read as a status or as one kind.
 def test_a_failure_with_no_status_is_a_transport_error_of_its_kind() raises:
+    var refused = String(_by_platform(111, 61))
+    var reset = String(_by_platform(104, 54))
     assert_equal(
-        refusal("TcpStream.connect: connect failed (errno=111)"), LinkError.transport(ErrorKind.CONNECTION_REFUSED)
+        refusal("TcpStream.connect: connect failed (errno=" + refused + ")"),
+        LinkError.transport(ErrorKind.CONNECTION_REFUSED),
     )
-    assert_equal(refusal("HttpError[IO_ERROR]: errno=104"), LinkError.transport(ErrorKind.CONNECTION_RESET))
+    assert_equal(refusal("HttpError[IO_ERROR]: errno=" + reset), LinkError.transport(ErrorKind.CONNECTION_RESET))
     assert_equal(refusal("HttpError[TIMEOUT]: request timed out"), LinkError.transport(ErrorKind.TIMED_OUT))
     assert_equal(refusal("HttpError[BODY_TOO_LARGE]: response"), LinkError.bad_reply(ReplyFault.OVER_BOUND))
     assert_equal(

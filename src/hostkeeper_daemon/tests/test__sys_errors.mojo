@@ -11,6 +11,7 @@
 # Not ported: none.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from libc.owned_fd import OwnedFd
@@ -134,7 +135,11 @@ def test_the_pid_is_the_number_the_link_names_and_0_when_it_names_none() raises:
     assert_equal(pid_named_by(text), 0)
     assert_equal(pid_named_by(scratch.join("missing")), 0)
     assert_true(getpid() > 0)
-    assert_equal(getpid(), pid_named_by("/proc/self"))
+    # `/proc/self` is Linux's: a Mac has no such link (it names no number), and its pid is the package's.
+    comptime if CompilationTarget.is_macos():
+        assert_equal(pid_named_by("/proc/self"), 0)
+    else:
+        assert_equal(getpid(), pid_named_by("/proc/self"))
     _ = scratch^
 
 

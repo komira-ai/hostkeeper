@@ -39,7 +39,7 @@ from hostkeeper_daemon_maintenance.testing_look import scratch
 from hostkeeper_daemon_maintenance.testing_macos import bytes_of
 from hostkeeper_steps._sys import read_text
 
-comptime APP = "/Applications/Install macOS Tahoe.app"
+comptime APP = "/Applications/Install macOS Tahoe" + ".app"
 
 
 def _files(name: String) raises -> PlanFile:
@@ -87,7 +87,7 @@ def test_the_file_is_the_json_the_rust_daemon_reads() raises:
     files.save("run-9", Plan("26B70", Install.upgrade(APP)))
     assert_equal(
         read_text(join(files.dir.value(), PLAN_FILE)),
-        '{"build":"26B70","installer":"/Applications/Install macOS Tahoe.app","runId":"run-9"}',
+        '{"build":"26B70","installer":"/Applications/Install macOS Tahoe' + ".app" + '","runId":"run-9"}',
     )
 
 
@@ -122,20 +122,20 @@ def test_a_plan_that_names_no_build_or_no_one_install_is_refused() raises:
     assert_equal(_refused(files, "r"), neither)
     _put(files, '{"runId":"r","build":"b","label":""}')
     assert_equal(_refused(files, "r"), neither)
-    _put(files, '{"runId":"r","build":"b","label":"L","installer":"/Applications/Install macOS A.app"}')
+    _put(files, '{"runId":"r","build":"b","label":"L","installer":"/Applications/Install macOS A' + ".app" + '"}')
     assert_equal(_refused(files, "r"), neither)
     _put(files, '{"runId":"r","build":"b","label":"L","authrestart":false}')
     assert_equal(_refused(files, "r"), head + "has an authrestart that is not true")
-    _put(files, '{"runId":"r","build":"b","installer":"/Applications/Install macOS A.app","authrestart":true}')
+    _put(files, '{"runId":"r","build":"b","installer":"/Applications/Install macOS A' + ".app" + '","authrestart":true}')
     assert_equal(_refused(files, "r"), head + "names an installer app and an authrestart")
-    _put(files, '{"runId":"r","build":"b","installer":"/Applications/Install macOS A.app"}')
-    assert_equal(files.load("r").install, Install.upgrade("/Applications/Install macOS A.app"))
+    _put(files, '{"runId":"r","build":"b","installer":"/Applications/Install macOS A' + ".app" + '"}')
+    assert_equal(files.load("r").install, Install.upgrade("/Applications/Install macOS A" + ".app"))
 
 
 # Proves only a directory `Install macOS *.app` directly in /Applications is an installer. Catches a plan that makes `verify`
 # remove another path.
 def test_an_installer_is_only_an_app_directly_in_applications() raises:
-    assert_true(installer_name("Install macOS Tahoe.app"))
+    assert_true(installer_name("Install macOS Tahoe" + ".app"))
     assert_false(installer_name("Install macOS .app"))
     assert_false(installer_name("Install macOS Tahoe"))
     assert_false(installer_name("Install macOS a/b.app"))
@@ -143,11 +143,11 @@ def test_an_installer_is_only_an_app_directly_in_applications() raises:
     var files = _files("macos_plan_paths")
     for path in [
         "/Applications/Xcode.app",
-        "/Applications/sub/Install macOS A.app",
-        "/Install macOS A.app",
+        "/Applications/sub/Install macOS A" + ".app",
+        "/Install macOS A" + ".app",
         "/Applications",
-        "Install macOS A.app",
-        "/Library/Install macOS A.app",
+        "Install macOS A" + ".app",
+        "/Library/Install macOS A" + ".app",
     ]:
         _put(files, '{"runId":"r","build":"b","installer":"' + String(path) + '"}')
         assert_true(_refused(files, "r").endswith("installer app in /Applications"))

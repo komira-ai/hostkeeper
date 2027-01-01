@@ -18,7 +18,8 @@ from hostkeeper_steps._sys import IoError, lstat, unlink
 
 from hostkeeper_daemon._sys import send_datagram
 from hostkeeper_daemon_health.testing_scratch import Scratch
-from hostkeeper_daemon.testing_start import DatagramReceiver, FakeLoops
+from hostkeeper_steps.fakes import linux_only_here
+from hostkeeper_daemon.testing_start import DatagramReceiver, FakeLoops, bind_refused_here
 
 
 def _send(socket: DatagramReceiver, text: String) raises:
@@ -45,6 +46,8 @@ def test_the_fake_loops_count_the_judgement_and_the_stop_in_order() raises:
 # another socket holds.
 def test_a_socket_path_that_is_taken_cannot_be_bound_again() raises:
     var scratch = Scratch.new("start-doubles-path")
+    if bind_refused_here("a socket path that is taken cannot be bound again", scratch.join("n.sock")):
+        return
     var first = DatagramReceiver.bind_path(scratch.join("n.sock"))
     var failed = False
     var message = String()
@@ -63,6 +66,8 @@ def test_a_socket_path_that_is_taken_cannot_be_bound_again() raises:
 # Proves an abstract name that is taken is not bound again, and the socket bound first still reads. Catches a bind that shares an
 # abstract name.
 def test_an_abstract_name_that_is_taken_cannot_be_bound_again() raises:
+    if linux_only_here("an abstract name that is taken cannot be bound again", "an abstract notify socket exists on Linux only"):
+        return
     var scratch = Scratch.new("start-doubles-abstract")
     var name = "hostkeeper-test-" + String(scratch.path).replace("/", "-")
     var first = DatagramReceiver.bind_abstract(name)
@@ -85,6 +90,8 @@ def test_an_abstract_name_that_is_taken_cannot_be_bound_again() raises:
 # behind the first, or gives them out of order.
 def test_datagrams_read_together_are_given_out_one_by_one_in_order() raises:
     var scratch = Scratch.new("start-doubles-queue")
+    if bind_refused_here("datagrams read together are given out one by one in order", scratch.join("q.sock")):
+        return
     var socket = DatagramReceiver.bind_path(scratch.join("q.sock"))
     _send(socket, "one")
     _send(socket, "two")
@@ -107,6 +114,8 @@ def test_datagrams_read_together_are_given_out_one_by_one_in_order() raises:
 # test.
 def test_only_the_marker_itself_is_kept_from_the_tests() raises:
     var scratch = Scratch.new("start-doubles-marker")
+    if bind_refused_here("only the marker itself is kept from the tests", scratch.join("m.sock")):
+        return
     var socket = DatagramReceiver.bind_path(scratch.join("m.sock"))
     var near = chr(0) + "hostkeeper-test-markeX"
     _send(socket, near)
@@ -124,6 +133,8 @@ def test_only_the_marker_itself_is_kept_from_the_tests() raises:
 def test_try_recv_fails_when_the_socket_file_is_gone() raises:
     var scratch = Scratch.new("start-doubles-gone")
     var path = scratch.join("g.sock")
+    if bind_refused_here("try recv fails when the socket file is gone", path):
+        return
     var socket = DatagramReceiver.bind_path(path)
     unlink(path)
     var failed = False

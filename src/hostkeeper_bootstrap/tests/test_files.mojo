@@ -20,7 +20,7 @@ from hostkeeper_bootstrap.files import (
 from hostkeeper_bootstrap.testing import exists, mode_of, read, repeat, write_mode
 from hostkeeper_package._sys import getpid
 from hostkeeper_steps._sys import chmod, join, list_names, mkdir_p, symlink, unlink, write_atomic
-from hostkeeper_steps.fakes import scratch
+from hostkeeper_steps.fakes import keeps_mode_bits, scratch
 from libc.process_calls import geteuid
 
 
@@ -264,7 +264,11 @@ def test_a_private_file_of_another_owner_or_mode_is_refused_and_left() raises:
     wrongs.append(0o640)
     wrongs.append(0o400)
     wrongs.append(0o4600)
+    # A file system that drops the setuid bit (a farm Mac does) cannot show that mode.
+    var kept = keeps_mode_bits(dir, 0o4600)
     for wrong in wrongs:
+        if wrong == 0o4600 and not kept:
+            continue
         chmod(path, wrong)
         var seen = -1
         try:

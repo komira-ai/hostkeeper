@@ -17,8 +17,10 @@ mojo_library(
     conda = False,
     # The full transitive closure of the Mojo libraries this package builds on: hostkeeper_observe with its own closure
     # (komira's `async_rt`, `clock`, `crypto`, `json`, `libc`, `supervisor`, `sync` and theirs; hostkeeper_config,
-    # hostkeeper_proto and hostkeeper_steps), and komira's `runtime_paths`, whose scratch directory the tests and the README's
-    # examples run in (README examples see `deps` only). One line per library, sorted.
+    # hostkeeper_proto and hostkeeper_steps), hostkeeper_package with hostkeeper_release and their closure (komira's `http_client`,
+    # `http_core` and `net`: the serial baseline names its temporary file by the process id, which a Mac has only from
+    # hostkeeper_package), and komira's `runtime_paths`, whose scratch directory the tests and the README's examples run in
+    # (README examples see `deps` only). One line per library, sorted.
     deps = [
         "komira//src/arrow:arrow",
         "komira//src/arrow_ipc:arrow_ipc",
@@ -40,6 +42,8 @@ mojo_library(
         "komira//src/hashing:hashing",
         "komira//src/host_probe:host_probe",
         "komira//src/hostkeeper_hook:hostkeeper_hook",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
         "komira//src/join_assembly:join_assembly",
         "komira//src/json:json",
         "komira//src/libc:libc",
@@ -47,6 +51,7 @@ mojo_library(
         "komira//src/lz4:lz4",
         "komira//src/metrics:metrics",
         "komira//src/name_registry:name_registry",
+        "komira//src/net:net",
         "komira//src/plan_expr:plan_expr",
         "komira//src/plan_ir:plan_ir",
         "komira//src/plan_stats:plan_stats",
@@ -67,7 +72,9 @@ mojo_library(
         "komira//src/zlib:zlib",
         "//src/hostkeeper_config:hostkeeper_config",
         "//src/hostkeeper_observe:hostkeeper_observe",
+        "//src/hostkeeper_package:hostkeeper_package",
         "//src/hostkeeper_proto:hostkeeper_proto",
+        "//src/hostkeeper_release:hostkeeper_release",
         "//src/hostkeeper_steps:hostkeeper_steps",
     ],
     # The SQLite driver, for the tests alone: they write rasdaemon-shaped databases with SQLite itself, and hold a write
@@ -77,9 +84,6 @@ mojo_library(
         "komira//src/datetime:datetime",
         "komira//src/db:db",
         "komira//src/db_sqlite:db_sqlite",
-        "komira//src/http_client:http_client",
-        "komira//src/http_core:http_core",
-        "komira//src/net:net",
         "komira//src/uuid:uuid",
     ],
     test_srcs = [

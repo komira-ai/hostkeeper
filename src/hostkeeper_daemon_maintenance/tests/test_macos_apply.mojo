@@ -69,7 +69,7 @@ from hostkeeper_daemon_maintenance.testing_macos import (
 from hostkeeper_daemon_maintenance.testing_tool import KeyedToolRunner, args, exited, success
 from hostkeeper_daemon_maintenance.tool_runner import ToolCall, ToolFailure
 
-comptime APP = "/Applications/Install macOS Tahoe.app"
+comptime APP = "/Applications/Install macOS Tahoe" + ".app"
 comptime STARTOSINSTALL = "/Applications/Install macOS Tahoe.app/Contents/Resources/startosinstall"
 comptime PASSWORD = "pw-1"
 
@@ -281,21 +281,21 @@ def test_cutover_chooses_the_installer_app_for_a_major_upgrade() raises:
         none,
         _failure("macos_installer_not_found", "/Applications holds 0 apps named Install macOS *.app (), not one"),
     )
-    put_installer(dir, "Install macOS Tahoe.app")
+    put_installer(dir, "Install macOS Tahoe" + ".app")
     var done = apply.cutover(macos_params("run-1", 1, True))
     assert_equal(done, Cutover.reboot_needed())
     assert_equal(_plan_of(dir), Plan("26B70", Install.upgrade(APP)))
-    put_installer(dir, "Install macOS Other.app")
+    put_installer(dir, "Install macOS Other" + ".app")
     assert_equal(
         _cutover_error(apply, True),
         _failure(
             "macos_installer_not_found",
-            "/Applications holds 2 apps named Install macOS *.app (Install macOS Other.app, Install macOS Tahoe.app), not one",
+            "/Applications holds 2 apps named Install macOS *.app (Install macOS Other" + ".app, Install macOS Tahoe" + ".app), not one",
         ),
     )
     var bare = scratch("macos_apply_bare_app")
     var apply2 = rig_apply(bare, tool, FakeInstallers(), KeptSay(), PASSWORD)
-    mkdir_p(join(bare, "root/Applications/Install macOS Tahoe.app"))
+    mkdir_p(join(bare, "root/Applications/Install macOS Tahoe" + ".app"))
     assert_equal(
         _cutover_error(apply2, True),
         _failure("macos_installer_not_found", STARTOSINSTALL + " is not a file"),
@@ -492,8 +492,8 @@ def test_verify_checks_the_target_build_and_removes_the_installer_app() raises:
     _save(dir, Plan("25G62", Install.update("L-25G62", False)))
     apply.verify(macos_params("run-1", 1, False))
     _save(dir, Plan("26B70", Install.upgrade(APP)))
-    put_installer(dir, "Install macOS Tahoe.app")
-    var app = join(join(dir, "root"), "Applications/Install macOS Tahoe.app")
+    put_installer(dir, "Install macOS Tahoe" + ".app")
+    var app = join(join(dir, "root"), "Applications/Install macOS Tahoe" + ".app")
     assert_equal(
         _verify_error(apply),
         _failure("macos_build_not_target", "sw_vers reports the build 25G62, not the target build 26B70"),

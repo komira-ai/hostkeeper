@@ -21,6 +21,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from hostkeeper_install.repository_config import Repository
 from hostkeeper_install.repository_mirror import MirrorError
 from hostkeeper_steps._sys import IoError, join, read_file
+from hostkeeper_steps.fakes import linux_only_here
 
 from hostkeeper_daemon.mirror import CoordinatorMirror, _fchmod
 from hostkeeper_daemon.mirror_index import MIRROR_FILE_MODE
@@ -164,6 +165,8 @@ def test_a_listed_file_that_is_already_there_is_io() raises:
 # closed behind the mirror's back, so the sync fails, and the index ends `Io` with no staging directory left.
 # Catches an index that takes a file it could not make durable.
 def test_a_file_that_cannot_be_synced_is_io() raises:
+    if linux_only_here("a file that cannot be synced", "the harness finds the open file through /proc/self/fd, which a Mac has not"):
+        return
     var rig = _rig("mirror_faults_sync", RELEASE, Tamper.CLOSE, "/.acme.next/dists/web/InRelease")
     _publish(rig.origin, listed())
     var failed = rig.index()
@@ -255,6 +258,8 @@ def test_an_entry_with_an_empty_suite_is_read_from_dists_itself() raises:
 # text, which the mirror reports as an unreachable origin naming the request.
 # Catches a harness that does nothing quietly and lets a test pass for the wrong reason.
 def test_the_harness_says_when_there_is_no_file_to_close() raises:
+    if linux_only_here("the harness with no file to close", "the harness finds the open file through /proc/self/fd, which a Mac has not"):
+        return
     var rig = _rig("mirror_faults_misused", RELEASE, Tamper.CLOSE, "/no-open-file-ends-like-this")
     _publish(rig.origin, listed())
     var failed = rig.index()

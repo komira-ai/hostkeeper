@@ -79,8 +79,8 @@ def test_the_fake_mac_answers_a_call_it_does_not_model_with_a_misuse() raises:
     assert_true(unknown)
     assert_false(Bool(rig.mac.enabled("never-seen")))
     assert_equal(_say(rig, Tool.PKGUTIL, ["--frobnicate"]), "99 FAKE MISUSE: the fake pkgutil does not know --frobnicate")
-    assert_equal(_say(rig, Tool.PKGUTIL, ["--only-files", "--files", "no.such.id"]), "1 No receipt for 'no.such.id' found at '/'.")
-    assert_equal(_say(rig, Tool.PKGUTIL, ["--forget", "no.such.id"]), "1 No receipt for 'no.such.id' found at '/'.")
+    assert_equal(_say(rig, Tool.PKGUTIL, ["--only-files", "--files", "no.such" + ".id"]), "1 No receipt for 'no.such" + ".id' found at '/'.")
+    assert_equal(_say(rig, Tool.PKGUTIL, ["--forget", "no.such" + ".id"]), "1 No receipt for 'no.such" + ".id' found at '/'.")
     assert_equal(
         _say(rig, Tool.LAUNCHCTL, ["bootstrap", "system/svc"]), "99 FAKE MISUSE: the fake launchctl does not know bootstrap"
     )

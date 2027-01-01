@@ -782,7 +782,7 @@ def start[
 
 
 def at_host_start(mac: Bool, running: String) raises -> Optional[ProbeSlot]:
-    """`start` on the host's own programs and places (`host_tools`, `Places.host`): the source the heartbeat loop reads, none on any
+    """`start` on the host's own programs and places (`host_tools`, `Places.host(...)`): the source the heartbeat loop reads, none on any
     host but a Mac. The probe's thread is left to run on."""
     var started = start(mac, host_tools(), Places.host(running), TcpConnect(), SystemUnixClock())
     if not started:

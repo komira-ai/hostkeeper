@@ -17,6 +17,7 @@
 #       alone, and a file is hashed and its head read. Catches a removal through a link.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_proto.agent_maintenance import XcodeEntry
@@ -172,6 +173,14 @@ def test_the_store_says_what_failed() raises:
     assert_true(got.value().detail.endswith("the coordinator cannot be reached: the fake has no answer"))
 
 
+def _false() -> String:
+    """The path of `false`: a Mac keeps it in `/usr/bin`, Linux in `/bin`."""
+    comptime if CompilationTarget.is_macos():
+        return "/usr/bin/false"
+    else:
+        return "/bin/false"
+
+
 # Proves `ProcessPrograms` runs in the directory given with only the fixed PATH, and that a missing program is a spawn failure.
 # Catches a program run in the daemon's directory or with the daemon's environment.
 def test_a_host_program_runs_in_its_directory_with_a_fixed_environment() raises:
@@ -183,7 +192,7 @@ def test_a_host_program_runs_in_its_directory_with_a_fixed_environment() raises:
     var env = programs.run("/usr/bin/env", List[String](), dir, 30)
     assert_true("PATH=/usr/bin:/bin:/usr/sbin:/sbin" in env.stdout_text())
     assert_false("HOME=" in env.stdout_text())
-    var bad = programs.run("/bin/false", List[String](), dir, 30)
+    var bad = programs.run(_false(), List[String](), dir, 30)
     assert_equal(bad.code.value(), 1)
     var failure = Optional[ToolFailure]()
     try:

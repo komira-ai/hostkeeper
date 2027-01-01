@@ -23,6 +23,7 @@
 # =============================================================================
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 
 from hostkeeper_hook import Step
 from sync import SpinMutex
@@ -70,6 +71,17 @@ def keeps_mode_bits(dir: String, mode: Int) raises -> Bool:
     if not kept:
         print("skipped: " + dir + " does not keep the set-user-id, set-group-id or sticky bit of a file")
     return kept
+
+
+def linux_only_here(test: String, why: String) -> Bool:
+    """True, after saying so on standard output with `why`, when this build is for macOS and the case `test` is of a Linux host's
+    own files or calls (the Rust runs it under a Linux cfg or has no such test): the case says so, as a skip does, and does not run.
+    Always False on every other build, where the case runs whole."""
+    comptime if CompilationTarget.is_macos():
+        print("skipped: " + test + ": " + why)
+        return True
+    else:
+        return False
 
 
 struct _ClockState(Movable):

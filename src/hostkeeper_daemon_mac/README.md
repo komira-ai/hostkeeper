@@ -21,7 +21,7 @@ release ships; this package is built and tested beside it, and the switch is a l
 
 - `mac_render` has its own emitter: komira's TOML writer refuses an array of tables, so the text is top-level `"key" = value` lines
   with nested dictionaries as inline tables, where the Rust writes `[table]` sections. The daemon config parser reads both the same.
-- `update_account` reads the file and has the update call (`UpdateAccount.run`): the password and a newline on the standard input
+- `update_account` reads the file and has the update call (`UpdateAccount.run(...)`): the password and a newline on the standard input
   of a `StdinRun` (`hostkeeper_launchd.stdin_process`), and one line said through a `Say` where the Rust gave a `Log`.
 - `remote_login_probe` keeps one `Tools` over six launchctl-shaped programs and a `LineTool` for `pmset -g log`, which is read whole by the
   supervisor (at most 64 MiB) and then filtered, where the Rust streamed it line by line. The sshd banner is read through a `Connect`

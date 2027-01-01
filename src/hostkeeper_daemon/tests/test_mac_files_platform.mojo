@@ -9,6 +9,7 @@
 # Deviations from the Rust: the Rust tests of the whole start with the managed paths are `test_mac_start`'s.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_daemon.host_files import CA_BUNDLE_MACOS, HostFiles
@@ -43,10 +44,14 @@ def test_only_a_mac_reads_a_ca_bundle() raises:
     assert_false(Bool(HostFiles.tls_roots(PlatformKind.OPENRC)))
 
 
-# Proves a build that is not for macOS is not a Mac: the platform of this host is Linux or OpenRC (by the markers), and the Mac's
-# platform names the plist directory and the run directory of macOS. Catches a Linux build that takes itself for a Mac.
+# Proves a build that is not for macOS is not a Mac (the platform of this host is Linux or OpenRC by the markers, and a build for
+# macOS is the Mac), and the Mac's platform names the plist directory and the run directory of macOS. Catches a Linux build that takes itself for a Mac.
 def test_this_build_is_not_a_mac_and_the_mac_platform_is_macos() raises:
-    assert_true(HostPlatform.host().kind != PlatformKind.MACOS)
+    # The platform of a build for macOS is the Mac; any other build is a Linux or OpenRC host.
+    comptime if CompilationTarget.is_macos():
+        assert_true(HostPlatform.host().kind == PlatformKind.MACOS)
+    else:
+        assert_true(HostPlatform.host().kind != PlatformKind.MACOS)
     var mac = HostPlatform.macos()
     assert_equal(mac.unit_dir, "/Library/LaunchDaemons")
     assert_equal(mac.unit_suffix, ".plist")

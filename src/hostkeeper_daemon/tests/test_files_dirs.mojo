@@ -19,6 +19,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from libc.path_calls import FileKind
 
 from hostkeeper_steps._sys import IoError, chmod, join, lstat, mkdir_p, read_text, symlink, write_private
+from hostkeeper_steps.fakes import linux_only_here
 
 from hostkeeper_daemon.files import WriteGate, WriteStep, _create_all, _parent_of, crossed, make_private, write_atomic
 from hostkeeper_daemon_health.testing_scratch import Scratch
@@ -145,6 +146,8 @@ def test_make_private_refuses_a_file_and_a_link_and_leaves_them() raises:
 # `lstat` follows) is the `NotFound` error of the Rust's `symlink_metadata`, not a success. Catches an absent `lstat` answer
 # taken for a directory.
 def test_make_private_of_a_name_that_vanishes_is_not_found() raises:
+    if linux_only_here("make_private of a name that vanishes", "a Mac's mkdir of a dangling link and a slash makes what it leads to"):
+        return
     var scratch = Scratch.new("files-make-private-vanished")
     var link = scratch.join("dangling")
     symlink(scratch.join("nowhere"), link)

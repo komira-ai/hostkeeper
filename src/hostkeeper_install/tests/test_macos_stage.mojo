@@ -18,6 +18,8 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from hostkeeper_steps.fakes import keeps_mode_bits
+
 from hostkeeper_install._sys import is_file, join, lstat, mkdir_p
 from hostkeeper_install.fakes_apt_verbs import is_dir, read_text, write_text
 from hostkeeper_install.fakes_mac import (
@@ -465,7 +467,18 @@ def _payload_case(n: Int, derived: String) raises -> FakePkg:
 def test_stage_refuses_each_payload_defect_as_manifest_invalid_and_changes_nothing() raises:
     var probe = Rig("stage-bom-text")
     var derived = probe.mac.bom_listing(v1())
+    # The set-id and sticky cases need a file system that keeps those bits (a farm Mac drops them, so the package the case builds is
+    # a plain one there): each is run where the bit is kept, and says it is not where it is dropped.
+    var suid = keeps_mode_bits(probe.base, 0o4755)
+    var sgid = keeps_mode_bits(probe.base, 0o2755)
+    var sticky = keeps_mode_bits(probe.base, 0o1755)
     for n in range(13):
+        if (n == 6 or n == 7) and not suid:
+            continue
+        if n == 8 and not sgid:
+            continue
+        if n == 9 and not sticky:
+            continue
         var rig = Rig("stage-payload")
         rig.mac.add(_payload_case(n, derived))
         var err = _refusal(rig)

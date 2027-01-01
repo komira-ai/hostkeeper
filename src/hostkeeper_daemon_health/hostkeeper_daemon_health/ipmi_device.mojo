@@ -22,7 +22,7 @@
 #     `wait_for_answer`, over a step, a clock and a pause, so a test drives it with a manual clock and no sleep.
 #   * The lock is one per `DevIpmi` value, shared by its copies (an `ArcPointer`), not a process-wide static: the daemon makes
 #     one `DevIpmi.host()` and gives a copy to the claims and to the health look.
-#   * The timeout error is `IoError.os(EAGAIN)` (`Resource temporarily unavailable (os error 11)`), whose kind is `OTHER`
+#   * The timeout error is `IoError.os(EAGAIN)` (`Resource temporarily unavailable (os error 11)` on Linux), whose kind is `OTHER`
 #     where Rust's is `WouldBlock`; no caller of this package tells that kind apart.
 #   * The device is opened with `openat` read-only (as `File::open`), not with `O_NOFOLLOW`: a link at `/dev/ipmi0` is followed.
 #   * ipmi-rs's debug and trace logging of each message is not ported.
@@ -35,6 +35,7 @@ from libc.at_calls import OpenFlags, at_cwd, openat
 from libc.ioctl_calls import IoctlArg, IoctlDirection, ioctl, ioctl_request
 from libc.owned_fd import OwnedFd
 from libc.sys_error import Errno, SysError
+from std.sys.info import CompilationTarget
 from sync import SpinMutex
 
 from hostkeeper_steps._sys import IoError, sleep_micros
@@ -64,8 +65,8 @@ from hostkeeper_daemon_health.ipmi_frame import (
 )
 from hostkeeper_daemon_health.ipmi_lan import Ipmi
 
-comptime EAGAIN: Int = 11
-"""Linux's `EAGAIN`: what an answer that does not come in time is."""
+comptime EAGAIN: Int = 35 if CompilationTarget.is_macos() else 11
+"""This platform's `EAGAIN` (11 on Linux, 35 on a Mac): what an answer that does not come in time is."""
 
 comptime PAUSE_MICROS: UInt32 = 1000
 """How long the wait for an answer sleeps between two asks of the driver: a millisecond."""

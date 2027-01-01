@@ -26,7 +26,7 @@
 #
 # The restart (`Apply.install`, the kind's `restart`), which the hook runs only after it recorded the reboot under way, and again in
 # place of a reboot asked in the boot the Mac still runs: the update account read again (refused as above), the plan read, then the
-# install with the account's password and a newline on the program's standard input alone (`UpdateAccount.run`): a minor update by
+# install with the account's password and a newline on the program's standard input alone (`UpdateAccount.run(...)`): a minor update by
 # `softwareupdate --install <label> --agree-to-license --restart --user <account> --stdinpass`, a major upgrade by the installer app's
 # `Contents/Resources/startosinstall --agreetolicense --nointeraction --user <account> --stdinpass`; each restarts the Mac itself. On a
 # plan with FileVault on, the minor update's arguments are the same without `--restart`, and once it exited 0 `fdesetup authrestart

@@ -16,7 +16,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from hostkeeper_daemon_mac.update_account import MAX_BYTES, Problem, UpdateAccount, UpdateAccountError
 from hostkeeper_install._sys import mkfifo
 from hostkeeper_steps._sys import chmod, geteuid, join, mkdir, symlink, write_atomic
-from hostkeeper_steps.fakes import scratch
+from hostkeeper_steps.fakes import keeps_mode_bits, scratch
 
 comptime NAME = "update-account"
 
@@ -131,7 +131,11 @@ def test_a_file_of_another_mode_is_refused() raises:
     shown.append("0400")
     shown.append("0700")
     shown.append("4600")
+    # A file system that drops the setuid bit (a farm Mac does) cannot show that mode.
+    var kept = keeps_mode_bits(scratch(test_tmpdir(), "update_account_mode_probe"), 0o4600)
     for i in range(len(modes)):
+        if modes[i] == 0o4600 and not kept:
+            continue
         var dir = scratch(test_tmpdir(), "update_account_mode")
         var path = _file(dir, _good(), modes[i])
         assert_equal(

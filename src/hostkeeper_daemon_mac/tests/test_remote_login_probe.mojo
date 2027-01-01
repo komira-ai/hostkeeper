@@ -17,13 +17,14 @@
 # =============================================================================
 
 from runtime_paths import test_tmpdir
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_launchd.launchctl import LAUNCHCTL, LaunchctlError, LaunchctlOutput
 from hostkeeper_link.fakes import FakeClock
 from hostkeeper_link.probe import ProbeStep, RemoteLoginProbe
 from hostkeeper_observe.fake_io import Chunk, FakeConnect
-from hostkeeper_observe.health import errno_etimedout
+from hostkeeper_observe.health import errno_econnrefused, errno_etimedout
 from hostkeeper_steps._sys import remove_tree, write_atomic
 from hostkeeper_steps.fakes import scratch
 
@@ -297,8 +298,8 @@ def test_programs_that_cannot_run_are_reported_by_their_errors_and_the_files_are
     var places = places_under(dir, PORT)
     var fakes = Fakes()
     var refused = FakeConnect()
-    refused.refuse(111)
-    refused.refuse(111)
+    refused.refuse(errno_econnrefused())
+    refused.refuse(errno_econnrefused())
 
     var probe = run(fakes.tools(), places, refused, _clock())
 
@@ -310,7 +311,7 @@ def test_programs_that_cannot_run_are_reported_by_their_errors_and_the_files_are
         if name.startswith("ssh_banner"):
             assert_true(step.error != "")
             assert_equal(step.stdout, "")
-            assert_equal(step.error, "Connection refused (os error 111)")
+            assert_equal(step.error, "Connection refused (os error " + String(errno_econnrefused()) + ")")
             step.error = String()
             assert_equal(step.to_json(), steps[i].to_json())
         elif name == "sshd_config_include" or name == "keep_awake_log":
@@ -446,7 +447,11 @@ def test_a_closing_sshd_gives_an_empty_banner_and_a_silent_one_gives_an_error() 
     var quiet = run(Fakes().tools(), places, silent, _clock())
     for at in [2, 9]:
         assert_equal(quiet.steps[at].stdout, "")
-        assert_equal(quiet.steps[at].error, "Connection timed out (os error 110)")
+        # strerror says "Connection timed out" for ETIMEDOUT on Linux (110) and "Operation timed out" on a Mac (60).
+        comptime if CompilationTarget.is_macos():
+            assert_equal(quiet.steps[at].error, "Operation timed out (os error 60)")
+        else:
+            assert_equal(quiet.steps[at].error, "Connection timed out (os error 110)")
     assert_equal(len(silent.connected()), 2)
     assert_equal(silent.connected()[0][0].port, PORT)
     assert_equal(silent.connected()[0][1].connect_ms, 2000)

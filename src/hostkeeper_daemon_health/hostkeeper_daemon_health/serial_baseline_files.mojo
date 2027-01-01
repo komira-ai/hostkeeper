@@ -21,13 +21,16 @@
 #   * The temporary file is `fchmod`ed to 0644 after it is made, so the result is the same under any umask. A directory made for
 #     the target is made at 0777 less the umask (`hostkeeper_steps._sys.mkdir_p`), where Rust makes it 0755 less the umask.
 #   * The file's data is flushed with `fsync` of `hostkeeper_steps._sys`, as Rust's `sync_all`.
-#   * The pid of the temporary file's name is read from the link `/proc/self` (komira has no `getpid`, and this package makes no
-#     FFI); 0 when the link cannot be read. Linux only: the baseline is Linux's.
+#   * The pid of the temporary file's name is read, on Linux, from the link `/proc/self` (komira has no `getpid`, and this package
+#     makes no FFI); 0 when the link cannot be read. A Mac has no `/proc`: its pid is `hostkeeper_package._sys.getpid`, as in
+#     `hostkeeper_daemon._sys.getpid`.
 # =============================================================================
 
 from libc.at_calls import OpenFlags
 from libc.path_calls import FileKind
+from std.sys.info import CompilationTarget
 
+from hostkeeper_package._sys import getpid as package_getpid
 from hostkeeper_steps._sys import (
     IoError,
     _fchmod,
@@ -62,8 +65,12 @@ def pid_named_by(link: String) -> Int:
 
 
 def process_id() -> Int:
-    """This process's id: the number the link `/proc/self` names; 0 when it cannot be read."""
-    return pid_named_by("/proc/self")
+    """This process's id: on Linux the number the link `/proc/self` names, 0 when it cannot be read; on a Mac, which has no `/proc`,
+    `hostkeeper_package._sys.getpid`."""
+    comptime if CompilationTarget.is_macos():
+        return package_getpid()
+    else:
+        return pid_named_by("/proc/self")
 
 
 def parent_of(path: String) -> String:

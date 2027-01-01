@@ -27,6 +27,7 @@ from hostkeeper_enrollment import P256Key
 
 from hostkeeper_enroll._der import integer, tlv
 from hostkeeper_enroll._der_write import (
+    boolean,
     TAG_GENERALIZED_TIME,
     TAG_UTC_TIME,
     integer_of,
@@ -366,6 +367,21 @@ def test_a_name_is_read_into_the_order_the_der_holds() raises:
     assert_equal(name[0].value, "unit")
     assert_equal(name[1].value, "extra")
     assert_equal(name[2].value, "host:web-1")
+
+
+# Proves a DER BOOLEAN is written as tag 1, length 1 and the byte 0xFF for true and 0x00 for false. Catches a false written as a
+# true, or a boolean with another length.
+def test_a_boolean_is_written_as_ff_for_true_and_00_for_false() raises:
+    var yes = boolean(True)
+    assert_equal(len(yes), 3)
+    assert_equal(yes[0], UInt8(0x01))
+    assert_equal(yes[1], UInt8(0x01))
+    assert_equal(yes[2], UInt8(0xFF))
+    var no = boolean(False)
+    assert_equal(len(no), 3)
+    assert_equal(no[0], UInt8(0x01))
+    assert_equal(no[1], UInt8(0x01))
+    assert_equal(no[2], UInt8(0x00))
 
 
 def main() raises:

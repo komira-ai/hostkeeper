@@ -9,9 +9,12 @@
 # No fixture file is read.
 # =============================================================================
 
+from runtime_paths import test_tmpdir
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_config.names import ServiceName
+
+from hostkeeper_steps.fakes import keeps_mode_bits, scratch
 
 from hostkeeper_install._path import contains
 from hostkeeper_install._sys import is_file, join
@@ -172,6 +175,8 @@ def test_an_entry_outside_the_release_layout_stages() raises:
 # Proves the mode rule of the sealed tree still holds for the package: a setuid binary is manifest_invalid, naming the entry.
 # Catches the sealed tree's mode rule waived for hostkeeper's own package.
 def test_a_setuid_binary_is_manifest_invalid() raises:
+    if not keeps_mode_bits(scratch(test_tmpdir(), "own_setuid_probe"), 0o4755):
+        return
     var err = _refused(
         "a setuid binary", own_pkg().put(BINARY, Content.file("x"), 0o4755), OWN_SERVICE, identifier()
     )

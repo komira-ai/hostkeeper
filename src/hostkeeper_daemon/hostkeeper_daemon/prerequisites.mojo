@@ -13,7 +13,7 @@
 # set sent again never resets the wait of a failure; a new name of this platform starts `PENDING`, a name of another platform is
 # `NOT_APPLICABLE` and a name this release does not know is `UNKNOWN`; neither of the two is ever looked at.
 #
-# The work is started by `Prerequisites.report` and `Prerequisites.apply`, on a worker, one pass at a time, and neither waits for
+# The work is started by `Prerequisites.report(...)` and `Prerequisites.apply`, on a worker, one pass at a time, and neither waits for
 # it. A pass is started when a prerequisite that applies is `PENDING`, is `PRESENT` and was looked at an hour or more ago, or is
 # `FAILED` and its next try has come. The pass looks at each such prerequisite and installs it when it is not there. The state is
 # updated as each step is reached, and never held locked while a program runs, so a report made during an install says

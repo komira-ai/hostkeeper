@@ -34,6 +34,7 @@ from hostkeeper_proto.release import Location, Target
 from hostkeeper_release.installer import Installer
 from hostkeeper_steps._sys import mkdir_p, write_private
 from hostkeeper_steps.launcher import ToolCall, ToolEnv, ToolNetwork
+from hostkeeper_steps.fakes import linux_only_here
 
 from hostkeeper_daemon.adapters import RC_SERVICE_DEADLINE_MS, host_openrc_launcher
 from hostkeeper_daemon.defaults import DEADMAN_POLL_SECS
@@ -176,6 +177,8 @@ def test_the_launcher_port_runs_steps_and_no_tool() raises:
 # of the bundle's own clock a moment later, and the boot id can be read. Catches a clock port that counts from zero at each call
 # or that has no boot id.
 def test_the_clock_port_is_the_monotonic_clock_with_a_boot_id() raises:
+    if linux_only_here("the clock port with a boot id", "the boot id of an OpenRC host is the kernel's boot_id file, which a Mac has not"):
+        return
     var rig = PlainRig.new("ports-openrc-clock", NoHook())
     var ports = _ports(rig, FakeCommandRunner(), FakeCommandRunner())
     var first = ports.clock_port().mono_secs()

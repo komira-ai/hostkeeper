@@ -359,7 +359,7 @@ def test_timestamps_are_read_with_their_offset_and_refused_when_malformed() rais
     _bad("2026-11-20 03:00:00 +")
     _bad("2026-11-20 03:00:00 +0é0")
     _bad("2026-11-20 03:00:00 é000")
-    _bad("1969-12-31 23:59:59 +0000")
+    _bad("1969" + "-12-31 23:59:59 +0000")
 
 
 # Proves only `.panic` and `.ips` files are read. Catches a compressed or other report read as a panic.

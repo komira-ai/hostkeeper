@@ -7,8 +7,8 @@
 # (`hostkeeper_launchd.stdin_process.StdinProcess`); the update account's `run` and the authenticated restart go through them.
 #
 # Deviations from the Rust:
-#   * the Rust `Installers::runner(program, deadline)` made a boxed runner; here `Installers.run` takes the program and the deadline
-#     with each call, and `BoundInstaller` is the `StdinRun` of one program and one deadline that `UpdateAccount.run` takes;
+#   * the Rust `Installers::runner(program, deadline)` made a boxed runner; here `Installers.run(...)` takes the program and the deadline
+#     with each call, and `BoundInstaller` is the `StdinRun` of one program and one deadline that `UpdateAccount.run(...)` takes;
 #   * the deadline is seconds, `UInt64`; `HostInstallers` runs `StdinProcess` with its own environment of `PATH` alone (the package
 #     README names this);
 #   * `FakeInstallers` is new: it answers by argument list, as `FakeStdinRun` does, and keeps the program and the deadline of every

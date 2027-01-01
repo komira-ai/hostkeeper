@@ -19,6 +19,7 @@
 
 from std.os import setenv, unsetenv
 from std.sys import argv
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import lstat, real_path, symlink, write_private
@@ -93,7 +94,16 @@ def test_the_image_is_the_real_path_and_empty_when_it_cannot_be_read() raises:
 # an empty answer on a Linux host, or a path that is not the program's.
 def test_the_host_image_is_the_real_path_of_the_process() raises:
     var exe = host_exe()
-    assert_equal(exe, real_path("/proc/self/exe"))
+    comptime if CompilationTarget.is_macos():
+        # A Mac has no `/proc/self/exe`: the image is the real path of the program as it was started, when that was by an absolute
+        # path, and empty otherwise.
+        var started = String(argv()[0])
+        if not started.startswith("/"):
+            assert_equal(exe, "")
+            return
+        assert_equal(exe, real_path(started))
+    else:
+        assert_equal(exe, real_path("/proc/self/exe"))
     assert_true(exe.startswith("/"), exe)
     assert_true(Bool(lstat(exe)), "the image is there: " + exe)
 

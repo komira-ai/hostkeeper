@@ -109,7 +109,7 @@ trait StdinRun(Copyable, Deinitable, Movable):
 def run_ok[
     R: StdinRun
 ](runner: R, step: String, args: List[String], input: List[UInt8]) raises StdinError -> LaunchctlOutput:
-    """`StdinRun.run`, with an exit code other than 0 an error: `StdinError.exit` with the code, or `no_exit_code`. The standard
+    """`StdinRun.run(...)`, with an exit code other than 0 an error: `StdinError.exit` with the code, or `no_exit_code`. The standard
     error of a failed run is not in the error."""
     var output = runner.run(step, args, input)
     if not output.code:

@@ -16,6 +16,7 @@
 #   * `maintenance-hook` is run by `maintenance_hook_host.hook_main`; it is never exec'd into `current`, as the Rust: only `daemon` is.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import lstat
@@ -112,7 +113,14 @@ def test_a_daemon_that_cannot_start_says_why_and_exits_with_the_errors_status() 
     var streams = Streams.captured()
     var code = run(parse(line(words)), streams)
     assert_equal(Int(code), EXIT_CONFIG)
-    assert_equal(streams.err.text(), "hostkeeper daemon: " + expected + "\n")
+    # A Mac makes its daemon config from the managed preferences, whatever `--config` names: the same status, and its own text.
+    comptime if CompilationTarget.is_macos():
+        assert_true(
+            streams.err.text().startswith("hostkeeper daemon: the daemon config is not made from the managed preferences: "),
+            msg=streams.err.text(),
+        )
+    else:
+        assert_equal(streams.err.text(), "hostkeeper daemon: " + expected + "\n")
     assert_equal(streams.out.text(), "")
     assert_false(Bool(lstat(state)))
     assert_true(scratch.path.byte_length() > 0)

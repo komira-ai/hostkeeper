@@ -40,6 +40,7 @@ from hostkeeper_steps._sys import (
     rename,
     sleep_micros,
     sleep_secs,
+    stat_follow,
     symlink,
     unlink,
     unlink_if_there,
@@ -291,6 +292,39 @@ def test_lstat_describes_a_path_and_does_not_follow_a_link() raises:
         through = e.copy()
     assert_true(failed)
     assert_equal(through, IoError.os(20))
+
+
+# Proves stat_follow says what a path leads to: a file, a directory and a link to each are the kind of what they lead to (the link's
+# size is not the target's name length), a missing path and a link to nothing are none, a file nobody may read is described, and
+# a name below a file is an error. Catches a stat that describes the link itself, a missing path raised as an error, and a file
+# that cannot be read refused.
+def test_stat_follow_describes_what_a_path_leads_to() raises:
+    var dir = _scratch("stat_follow")
+    _put(join(dir, "file"), "abc")
+    mkdir(join(dir, "sub"))
+    symlink("file", join(dir, "to_file"))
+    symlink("sub", join(dir, "to_dir"))
+    symlink("nothing", join(dir, "dangling"))
+    var file = stat_follow(join(dir, "file"))
+    assert_true(file.value().kind == FileKind.REGULAR)
+    assert_equal(file.value().size, 3)
+    var via = stat_follow(join(dir, "to_file"))
+    assert_true(via.value().kind == FileKind.REGULAR)
+    assert_equal(via.value().size, 3)
+    assert_true(stat_follow(join(dir, "sub")).value().kind == FileKind.DIRECTORY)
+    assert_true(stat_follow(join(dir, "to_dir")).value().kind == FileKind.DIRECTORY)
+    assert_false(Bool(stat_follow(join(dir, "nothing"))))
+    assert_false(Bool(stat_follow(join(dir, "dangling"))))
+    chmod(join(dir, "file"), 0o000)
+    assert_true(stat_follow(join(dir, "file")).value().kind == FileKind.REGULAR)
+    chmod(join(dir, "file"), 0o644)
+    var failed = False
+    try:
+        _ = stat_follow(join(dir, "file/below"))
+    except e:
+        failed = True
+        assert_equal(e, IoError.os(20))
+    assert_true(failed)
 
 
 # Proves a link is made with the target as given and read back as stored (a

@@ -19,6 +19,7 @@
 
 from libc.path_calls import FileKind
 from runtime_paths import test_tmpdir
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_config.daemon import Sha256Hex
@@ -58,8 +59,8 @@ from hostkeeper_install.version_fs import HostFs, PackageFs
 from hostkeeper_install.version_service import remove_orphans
 
 comptime ENOSPC = 28
-comptime EDQUOT = 122
-"""EDQUOT on Linux, where these tests run."""
+comptime EDQUOT = 69 if CompilationTarget.is_macos() else 122
+"""This platform's EDQUOT: 122 on Linux, 69 on a Mac."""
 
 
 def _digest(version: String) -> Sha256Hex:

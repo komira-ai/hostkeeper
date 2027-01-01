@@ -7,8 +7,8 @@
 # `hostkeeper activate` names when the lock is held (`local`). The lock is the kernel's: it goes with the process that held it.
 # A leaf both `start` and `handover`, `seed` and `local` import.
 #
-# Linux only: the pid comes from `_sys.getpid`, which reads the link `/proc/self` (komira has no `getpid`, and this package
-# makes no FFI). On macOS `handover`, `seed` and `local` fail until step H29 replaces `_sys.getpid`.
+# The pid comes from `_sys.getpid`, which reads the link `/proc/self` on Linux (komira has no `getpid`, and this package
+# makes no FFI), and from the package's `getpid` on a Mac.
 #
 # Deviations from the Rust:
 #   * The lock is a value that ends with `release()` (or when it is destroyed), where Rust holds a `File` until it is dropped.

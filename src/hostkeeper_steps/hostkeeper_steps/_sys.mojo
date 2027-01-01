@@ -13,7 +13,7 @@
 #     fsync, rename, directory fsync), `write_private` (bad.rs: the same at mode
 #     0600), `copy_new_file` (selfupdate.rs: a new file with a mode, copied from
 #     another), `fsync_dir`;
-#   * names: `lstat` (a link is described, not followed), `readlink`, `symlink`,
+#   * names: `lstat` (a link is described, not followed), `stat_follow` (a link is followed), `readlink`, `symlink`,
 #     `rename`, `unlink`, `unlink_if_there`, `mkdir`, `mkdir_p`, `chmod`,
 #     `list_names` (sorted), `remove_tree` (selfupdate.rs);
 #   * the tree of a release (artifact.rs, seal.rs): `list_entries` (a directory with the facts of each entry),
@@ -56,6 +56,7 @@ from libc.path_calls import FileKind, FileStat, readlink as _readlink
 from libc.process_calls import geteuid as _geteuid
 from libc.sys_error import Errno, SysError
 from std.ffi import ErrNo, external_call, get_errno
+from std.sys.info import CompilationTarget
 
 from hostkeeper_hook._ffi import _read_up_to
 from hostkeeper_hook.link import real_path as _real_path
@@ -254,6 +255,30 @@ def lstat(path: String) raises IoError -> Optional[FileStat]:
         return fstatat(at_cwd(), path)
     except e:
         raise _from_sys(e)
+
+
+def stat_follow(path: String) raises IoError -> Optional[FileStat]:
+    """What `path` leads to, a link followed: `fs::metadata`, with a missing path `None` where Rust raises `NotFound`. On Linux it
+    is read through a path-only descriptor, so a file nobody may read is described too. A Mac has no such descriptor: what is not a
+    link is described by `lstat`, which needs no right either, and a link by the descriptor of what it leads to, opened for
+    reading without waiting for a writer, so a link to a file nobody may read is an `IoError`, as `open` says."""
+    comptime if CompilationTarget.is_macos():
+        var first = lstat(path)
+        if not first or first.value().kind != FileKind.SYMLINK:
+            return first
+    var fd: OwnedFd
+    try:
+        comptime if CompilationTarget.is_macos():
+            fd = _open(path, OpenFlags.READ_ONLY | OpenFlags.NONBLOCK)
+        else:
+            fd = _open(path, OpenFlags.PATH)
+    except e:
+        if e.kind == IoError.NOT_FOUND:
+            return None
+        raise e^
+    var facts = fstat_fd(fd)
+    _ = fd^  # held to here: the descriptor is closed only after the fstat has run on it
+    return Optional[FileStat](facts^)
 
 
 def readlink(path: String) raises IoError -> String:

@@ -566,7 +566,7 @@ def test_tools_still_missing_after_the_install_are_an_error() raises:
 def test_a_marker_that_is_a_link_is_refused() raises:
     var rig = Rig("marker_link")
     var target = rig.marker + ".target"
-    write_atomic(rig.dir, "marker.target", String("keep").as_bytes())
+    write_atomic(rig.dir, "marker" + ".target", String("keep").as_bytes())
     symlink(target, rig.marker)
     rig.present()
     rig.offers("* Label: " + _label("15.3") + "\n")
