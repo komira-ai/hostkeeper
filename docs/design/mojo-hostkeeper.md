@@ -19,7 +19,10 @@ the enrollment store in `src/hostkeeper_enrollment` with its generated records `
 (`src/hostkeeper_daemon`, section 4, "What step H20 settled"), step H21's package (`src/hostkeeper_daemon_health`,
 section 4, "What step H21 settled"), step H22's (`src/hostkeeper_daemon_maintenance` and the maintenance turn in
 `src/hostkeeper_steps`, section 4, "What step H22 settled") and step H27's packages and program (`src/hostkeeper_pxe`,
-`src/hostkeeper_pxe_packets` and `src/hostkeeper_pxe_seed`, section 4, "What step H27 settled"); nothing else on this
+`src/hostkeeper_pxe_packets` and `src/hostkeeper_pxe_seed`, section 4, "What step H27 settled"),
+step H29's packages and programs (`src/hostkeeper_launchd`, `src/hostkeeper_daemon_mac` and `src/hostkeeper_bootstrap`,
+the `macos-pkg` installer in `src/hostkeeper_install` and the Mac's code in the daemon's packages, section 4, "What step
+H29 settled"); nothing else on this
 page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
@@ -822,7 +825,15 @@ without a cycle. Not ported: `update_account_make` (and its fake), the Xcode sto
 heartbeat's use of the Mac probe. The Mac maintenance behaviour is tested in the tests of those packages
 (`hostkeeper_daemon_maintenance/tests/test_collectors.mojo`, `test_collect_xcode_apps.mojo`, `test_dscl_text.mojo`,
 `hostkeeper_daemon/tests/test_maintenance_hook_host.mojo`) over fakes; the macOS `HostTools` is in
-`hostkeeper_install/host_tools.mojo`.
+`hostkeeper_install/host_tools.mojo`. A darwin build of a Mac program runs, on a farm Mac, the gated tests of every package
+it reaches, so those tests hold on a Mac: they take the Mac's own error numbers, paths and tools with the same assertions;
+the OpenRC launcher tests, which the Rust holds to Linux (`#![cfg(target_os = "linux")]`), are in `test_srcs` under a
+`select` on `prelude//os/constraints:linux`; a test the Rust ignores on a Mac, or one that needs what a farm Mac's sandbox
+refuses (a bind of a Unix socket, as komira's own `test_unix_datagram` meets), prints why it does not run there.
+`hostkeeper_enrollment_store` has a test so that komira's `mojo_proto_library` takes its generated form, which a darwin
+build configures; without one it is a rule that resolves no execution platform for darwin (a fix for komira's
+`tools/build/mojo/proto.bzl`). komira is pinned past komira-ai/komira#3033, whose `http_server` tests otherwise hang on a
+Mac. `hostkeeper-bootstrap` has no `--version`, as the Rust one has none, so the release's runs of it pass `--help`.
 
 **What step H23 settled.** `src/hostkeeper_daemon_ssh` ports the SSH host setup row whole, the Mac's modules included,
 since they run over the tool runner (`hostkeeper_daemon_maintenance.tool_runner` since step H22) and need no
