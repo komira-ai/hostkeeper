@@ -66,6 +66,9 @@ cargo_package(
         "tests/fixtures/recorded/services.toml",
         # The rollout file of tierstore's entry, read as kbf's is.
         "tests/fixtures/recorded/tierstore.services.toml",
+        # The copy of the Xcode list's 12 newest entries, which the Mojo package src/hostkeeper_coordinator_xcode parses in its tests
+        # (`test_data`).
+        "tests/fixtures/xcode/data.json",
     ]
 ]
 

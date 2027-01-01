@@ -29,8 +29,10 @@ unpacked_postgres(
     sha256 = _SHA256,
     size_bytes = _SIZE,
     visibility = [
+        "//src/hostkeeper_coordinator_alerts:",
         "//src/hostkeeper_coordinator_enrollment:",
         "//src/hostkeeper_coordinator_store:",
+        "//src/hostkeeper_coordinator_xcode:",
     ],
 )
 
@@ -96,7 +98,9 @@ mojo_library(
     ],
     visibility = [
         "//:mojo",
+        "//src/hostkeeper_coordinator_alerts:",
         "//src/hostkeeper_coordinator_enrollment:",
         "//src/hostkeeper_coordinator_store:",
+        "//src/hostkeeper_coordinator_xcode:",
     ],
 )
