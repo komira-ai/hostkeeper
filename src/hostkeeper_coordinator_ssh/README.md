@@ -48,3 +48,25 @@ assert_equal(parsed.fingerprint, String(ED25519_PRINT))
 var first = chain_hash(genesis(), Line(1_800_000_000, "alice", "ssh_denied", Optional[String](), "{\"why\":\"x\"}"))
 assert_equal(len(first), 32)
 ```
+
+An operator the file lists asks for a certificate for one host; the CA signs it and the ledger keeps the line (the rig of `ssh_testing_rig`
+is the memory ledger, three enrolled hosts and the operators file in a scratch directory):
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hostkeeper_proto.ssh import SignUserCertRequest
+
+from hostkeeper_coordinator_ssh.ssh_sign import ssh_sign_user_cert
+from hostkeeper_coordinator_ssh.ssh_testing import ED25519_KEY, read_cert
+from hostkeeper_coordinator_ssh.ssh_testing_rig import NOW, OPERATORS, Tune, World, operator_caller
+
+var world = World("readme_sign", Optional[String](String(OPERATORS)), Tune())
+var answer = ssh_sign_user_cert(
+    world.ssh, operator_caller(), SignUserCertRequest(String(ED25519_KEY), "look at a log", "node-07"), world.hosts
+)
+assert_equal(answer.key_id, "operator/1")
+assert_equal(answer.expires_unix, NOW + 3600)
+var cert = read_cert(answer.certificate, 1)
+assert_true(cert.well_formed)
+assert_equal(cert.principals[0], "hk-host-node-07")
+```

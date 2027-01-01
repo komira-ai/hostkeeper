@@ -100,3 +100,29 @@ assert_equal(request.header("authorization").value(), "Bearer token")
 assert_equal(rig.api.now(), UInt64(1000))
 ```
 
+
+The tunnels and the consoles ask whether the credential an operator began under still holds; `ApiCredentials` answers over the tokens, the
+accounts and the sessions as they were when it was made (`credentials_of` makes one from an `Api`). A token of the tokens file holds while
+the file names the operator, and a session while its key is among the live ones; an API token also needs its stored record and an enabled
+owner (`account_builders` builds the accounts):
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from hostkeeper_coordinator_fleet.credential import Credential
+from hostkeeper_coordinator_store.accounts import Accounts
+
+from hostkeeper_coordinator_api.account_builders import with_user
+from hostkeeper_coordinator_api.credentials import ApiCredentials
+from hostkeeper_coordinator_api.login_testing import cheap_user
+from hostkeeper_coordinator_api.tokens import OperatorTokens
+
+var held = with_user(Accounts(), cheap_user("alice"))
+var live = List[String]()
+live.append("digest-1")
+var view = ApiCredentials(OperatorTokens.single("a-token"), held^, live^)
+assert_true(view.credential_holds("operator", Credential.token()))
+assert_false(view.credential_holds("alice", Credential.token()))
+assert_false(view.credential_holds("alice", Credential.api_token("gone")))
+assert_true(view.credential_holds("alice", Credential.session("digest-1")))
+assert_false(view.credential_holds("alice", Credential.session("digest-2")))
+```

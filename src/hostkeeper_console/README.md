@@ -41,3 +41,34 @@ assert_true(Bool(denied) and denied.value() == Denied.POWER_NOT_PERMITTED)
 var stranger = operators.check("carol", Need.CONSOLE)
 assert_true(Bool(stranger) and stranger.value() == Denied.NO_CONSOLE_ACCESS)
 ```
+
+A device's address is an IP address, written canonically, or a DNS name, lowered; `Address.parse` says which, or nothing for a
+text that is neither:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from hostkeeper_console.address import Address
+
+var ip = Address.parse("127.0.0.1")
+assert_true(Bool(ip) and ip.value().is_ip())
+var name = Address.parse("BMC-01")
+assert_true(Bool(name) and not name.value().is_ip())
+assert_equal(name.value().name(), "bmc-01")
+assert_false(Bool(Address.parse("not a name")))
+```
+
+A BMC call opens one session of the tool, reads the BMC's MAC to check it is the record's host, and sends the command. A test
+scripts the tool's answers on `Scripted` and reads what was asked:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from hostkeeper_console.bmc_types import PowerAction, PowerAnswer, PowerState
+from hostkeeper_console.rig import Fixture, MAC_ANSWER
+from hostkeeper_console.scripted import three
+
+var fixture = Fixture()
+fixture.tool.session(three(MAC_ANSWER, "Chassis Power is on\n", "Chassis Power Control: Cycle\n"))
+var answer = fixture.bmc().power(PowerAction.CYCLE)
+assert_true(answer == PowerAnswer(PowerState.ON, PowerAction.CYCLE))
+assert_equal(fixture.tool.unused(), 0)
+```

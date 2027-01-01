@@ -83,3 +83,46 @@ assert_equal(copy.unix_now(), UInt64(1_800_000_030))
 assert_true(Time.manual(1_800_000_000).is_manual())
 assert_false(Time.system().is_manual())
 ```
+
+A host is live from the heartbeat the coordinator noted until `DOWN_AFTER` seconds later, and a host never heard is not live
+(`Core.node_live`, which the consoles read to say a host is up):
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from hostkeeper_decide.consts import DOWN_AFTER
+from hostkeeper_decide.testing import beat, id
+from hostkeeper_coordinator_fleet.testing import ask, kbf_rig
+
+var rig = kbf_rig()
+assert_false(rig.core.node_live(id("d1"), rig.core.now()))
+_ = ask(rig, "d1", "daemon", beat("1.0"))
+var seen = rig.core.now()
+assert_true(rig.core.node_live(id("d1"), seen + DOWN_AFTER - 1))
+assert_false(rig.core.node_live(id("d1"), seen + DOWN_AFTER))
+```
+
+What an operator of a tunnel acts under is a `Credential` (a token, an API token by name or a session by key), and the api package says
+whether it still holds through the port `CredentialCheck`; the bytes of a tunnel or a console run on a `PollStream`, which never waits: `DuplexConn` is its in-memory pair
+for tests, each direction a queue of a fixed size.
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from hostkeeper_coordinator_fleet.credential import Credential
+from hostkeeper_coordinator_fleet.stream_port import DuplexConn, POLL_WOULD_BLOCK
+
+assert_true(Credential.api_token("ci") == Credential.api_token("ci"))
+assert_false(Credential.api_token("ci") == Credential.session("ci"))
+
+var near = DuplexConn(8)
+var far = near.peer()
+var dst = List[UInt8]()
+assert_equal(far.try_read(dst, 4), POLL_WOULD_BLOCK)
+var hello = List[UInt8]()
+hello.append(104)
+hello.append(105)
+assert_equal(near.try_write(Span(hello)), 2)
+assert_equal(far.try_read(dst, 4), 2)
+assert_equal(dst[0], 104)
+near.shutdown_write()
+assert_equal(far.try_read(dst, 4), 0)
+```
