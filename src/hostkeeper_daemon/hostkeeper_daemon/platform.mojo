@@ -12,12 +12,15 @@
 #   * `host()` follows a link at a marker, as `Path::is_dir` does.
 #   * `Platform` is `HostPlatform` (a name of its own: `hostkeeper_steps` and the link seam have other platform types).
 #   * `detect` takes the three answers (`macos`, whether each marker is a directory) where Rust takes a closure.
-#   * No `label_prefix`: a Mac job label is step H29's. `macos()` exists so the adapters can refuse it by name.
+#   * No `label_prefix`: a Mac job's label is `hostkeeper_launchd.label`'s.
+#   * `host()` is the Mac's platform when this build is for macOS (`CompilationTarget.is_macos()`, the Rust `cfg!(target_os)`).
+#     `check_supported` refuses a Mac on a build that is not for macOS, as the Rust build for another platform does.
 #   * `PlatformKind` is in `hostkeeper_daemon_health.platform_kind`, the package below this one that reads the host's health
 #     by it too; this module imports it, so `from hostkeeper_daemon.platform import PlatformKind` still names it.
 # =============================================================================
 
 from libc.path_calls import FileKind
+from std.sys import CompilationTarget
 
 from hostkeeper_daemon_health.platform_kind import PlatformKind
 
@@ -74,8 +77,8 @@ struct HostPlatform(Copyable, Equatable, Movable, Writable):
 
     @staticmethod
     def host() -> Self:
-        """The platform of this host: the markers looked up on its filesystem (this build is for Linux)."""
-        return Self.detect(False, _is_dir(SYSTEMD_MARKER), _is_dir(OPENRC_MARKER))
+        """The platform of this host: a Mac when this build is for macOS, else the markers looked up on its filesystem."""
+        return Self.detect(CompilationTarget.is_macos(), _is_dir(SYSTEMD_MARKER), _is_dir(OPENRC_MARKER))
 
     def __eq__(self, other: Self) -> Bool:
         return (
@@ -103,6 +106,8 @@ def _is_dir(path: String) -> Bool:
 
 
 def check_supported(kind: PlatformKind) raises StartError:
-    """Refuses a platform this build has no adapters for: a macOS daemon is a build for macOS (step H29)."""
-    if kind == PlatformKind.MACOS:
-        raise StartError.no_adapters("macOS")
+    """Refuses a platform this build has no adapters for: a macOS daemon is a build for macOS, whose `launchctl`, `ps` and
+    `proc_pidpath` another build has not."""
+    comptime if not CompilationTarget.is_macos():
+        if kind == PlatformKind.MACOS:
+            raise StartError.no_adapters("macOS")

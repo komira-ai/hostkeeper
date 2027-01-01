@@ -97,6 +97,13 @@ struct ScriptedRunner(CommandRunner, Copyable, Movable):
             self._state[].steady.append(_Reply(key, Optional[CommandOutput](output.copy()), Optional[RunError]()))
         self._state[].lock.unlock()
 
+    def then(self, argv: List[String], output: CommandOutput):
+        """The next call with exactly `argv` answers `output`, once (the Rust `FakeLaunchctl::then`, which the Mac's sources are
+        tested with)."""
+        self._state[].lock.lock()
+        self._state[].queued.append(_Reply(_key(argv), Optional[CommandOutput](output.copy()), Optional[RunError]()))
+        self._state[].lock.unlock()
+
     def then_error(self, argv: List[String], error: RunError):
         """The next call with exactly `argv` fails with `error`, once."""
         self._state[].lock.lock()

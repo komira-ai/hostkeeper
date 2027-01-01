@@ -36,7 +36,7 @@ use std::path::{Path, PathBuf};
 use super::contract::{Version, bootstrap_installer_name};
 use super::macos_pkg::distribution::product_problems;
 use super::macos_pkg::{
-    CpioEntry, layer, make_dir, payload_path, pkg_info_attributes, read_payload,
+    CpioEntry, layer, libs, make_dir, payload_path, pkg_info_attributes, read_payload,
 };
 use super::ports::BuildPkg;
 use super::{Error, file_sha256};
@@ -87,20 +87,27 @@ enum Want {
 }
 
 /// Every entry of the payload by its path from `/` (`""` is `/`).
-fn payload(binary: Vec<u8>) -> BTreeMap<String, Want> {
+fn payload(binary: Vec<u8>, lib_files: Vec<libs::Lib>) -> BTreeMap<String, Want> {
     let mut want = BTreeMap::new();
     want.insert(String::new(), Want::Dir);
-    let files = [
-        (BINARY_PATH, BINARY_MODE, binary),
-        (PLIST_PATH, PLIST_MODE, PLIST.as_bytes().to_vec()),
+    let mut files = vec![
+        (BINARY_PATH.to_owned(), BINARY_MODE, binary),
+        (PLIST_PATH.to_owned(), PLIST_MODE, PLIST.as_bytes().to_vec()),
     ];
+    files.extend(lib_files.into_iter().map(|lib| {
+        (
+            libs::path_beside(BINARY_PATH, &lib.name),
+            libs::LIB_MODE,
+            lib.bytes,
+        )
+    }));
     for (path, mode, bytes) in files {
-        let mut parent = path;
+        let mut parent = path.as_str();
         while let Some((dir, _)) = parent.rsplit_once('/') {
             want.insert(dir.to_owned(), Want::Dir);
             parent = dir;
         }
-        want.insert(path.to_owned(), Want::File { mode, bytes });
+        want.insert(path, Want::File { mode, bytes });
     }
     want
 }
@@ -110,6 +117,9 @@ pub(crate) struct Request {
     pub(crate) version: Version,
     /// The macos-arm64 bootstrap program.
     pub(crate) binary: PathBuf,
+    /// The `lib/` of the program's runnable directory (a Mojo program), installed beside it
+    /// ([`libs`]); none for a program that is one file.
+    pub(crate) libs: Option<PathBuf>,
     /// A directory to lay the payload and the script out in and to write the component to; it
     /// must not exist.
     pub(crate) stage: PathBuf,
@@ -122,6 +132,7 @@ pub(crate) struct Request {
 pub(crate) fn build(pkgbuild: &dyn BuildPkg, request: &Request) -> Result<Vec<String>, Error> {
     let binary = std::fs::read(&request.binary)
         .map_err(Error::io(format!("read {}", request.binary.display())))?;
+    let lib_files = request.libs.as_deref().map(libs::read).transpose()?;
     let stage = &request.stage;
     if std::fs::symlink_metadata(stage).is_ok() {
         return Err(Error::Failed(format!(
@@ -138,7 +149,7 @@ pub(crate) fn build(pkgbuild: &dyn BuildPkg, request: &Request) -> Result<Vec<St
         .map_err(Error::io(format!("write {}", script.display())))?;
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(SCRIPT_MODE))
         .map_err(Error::io(format!("set the mode of {}", script.display())))?;
-    for (path, want) in payload(binary) {
+    for (path, want) in payload(binary, lib_files.unwrap_or_default()) {
         let at: PathBuf = root.join(&path).components().collect();
         let mode = match &want {
             Want::Dir => {
@@ -339,14 +350,17 @@ fn payload_problems(
 }
 
 /// The `release check-macos-bootstrap-pkg` verb: checks the product `pkgutil --expand` expanded
-/// into `expanded` against the build `version` and the program `binary`, listing every problem.
+/// into `expanded` against the build `version`, the program `binary` and, for a Mojo program, the
+/// `lib/` beside it, listing every problem.
 pub(crate) fn check(
     expanded: &Path,
     version: &Version,
     binary: &Path,
+    lib_dir: Option<&Path>,
 ) -> Result<Vec<String>, Error> {
     let version = version.to_string();
     let bytes = std::fs::read(binary).map_err(Error::io(format!("read {}", binary.display())))?;
+    let lib_files = lib_dir.map(libs::read).transpose()?.unwrap_or_default();
     let mut problems = Vec::new();
     let only = format!(
         "an expanded product of the bootstrap pkg holds only the file {DISTRIBUTION} and the \
@@ -393,7 +407,7 @@ pub(crate) fn check(
         if has("Payload") {
             match read_payload(&component)? {
                 Err(why) => problems.push(why),
-                Ok(entries) => payload_problems(&entries, payload(bytes), &mut problems),
+                Ok(entries) => payload_problems(&entries, payload(bytes, lib_files), &mut problems),
             }
         }
     }

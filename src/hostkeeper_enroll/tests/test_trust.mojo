@@ -10,6 +10,7 @@
 # the next uid, which no file here belongs to.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
 from runtime_paths import test_tmpdir
@@ -106,7 +107,11 @@ def test_a_link_is_not_followed() raises:
     symlink(file, link)
     var refused = _refused_read(link, geteuid())
     assert_true(refused.kind == TrustError.IO)
-    assert_equal(String(refused), "Too many levels of symbolic links (os error 40)")
+    # ELOOP is 40 on Linux and 62 on a Mac.
+    comptime if CompilationTarget.is_macos():
+        assert_equal(String(refused), "Too many levels of symbolic links (os error 62)")
+    else:
+        assert_equal(String(refused), "Too many levels of symbolic links (os error 40)")
     assert_true(refused.cause.is_link_loop())
 
 

@@ -8,19 +8,17 @@
 #
 # Deviations from the Rust: the output of the child is read by the launcher's own loop on non-blocking descriptors (komira's
 # `Supervisor`) into two rings, not by a thread for each stream, so the `Capture` holds the two rings and whether each pipe is
-# still open; `fs::metadata` (which follows links) is an open of the path for its name alone and an `fstat` of that
-# descriptor; a signal is a number (0 for none) where Rust has an enum; a pid of a step's file is read as an unsigned number,
+# still open; `fs::metadata` (which follows links) is `hostkeeper_steps._sys.stat_follow` (an open of the path for its name alone and an
+# `fstat` of that descriptor on Linux); a signal is a number (0 for none) where Rust has an enum; a pid of a step's file is read as an unsigned number,
 # as Rust reads it, and refused when it does not fit a signed 32-bit number.
 # =============================================================================
 
-from libc.at_calls import OpenFlags, at_cwd, openat
-from libc.file_calls import fstat
 from libc.path_calls import FileKind
 from supervisor import Supervisor, SIGKILL, SIGTERM
 
 from hostkeeper_config import debug_str
 from hostkeeper_config._text import parse_u64, rfind_byte, slice, tail
-from hostkeeper_steps._sys import IoError, sleep_micros
+from hostkeeper_steps._sys import IoError, sleep_micros, stat_follow
 from hostkeeper_steps.capture import Ring
 from hostkeeper_steps.launcher import AdditiveCall, Bound, LaunchError, StepCall
 
@@ -116,14 +114,13 @@ def executable(path: String) raises LaunchError:
     var regular = False
     var mode = 0
     try:
-        var fd = openat(at_cwd(), path, OpenFlags.PATH)
-        var found = fstat(fd.raw())
-        regular = found.kind == FileKind.REGULAR
-        mode = found.mode
-        # The descriptor is used again here: it must stay open until the facts are read.
-        _ = fd.raw()
+        var found = stat_follow(path)
+        if not found:
+            raise IoError.os(2)
+        regular = found.value().kind == FileKind.REGULAR
+        mode = found.value().mode
     except e:
-        raise LaunchError.no_start(path + ": " + String(IoError.os(Int(e.code))))
+        raise LaunchError.no_start(path + ": " + String(e))
     if regular and (mode & 0o111) != 0:
         return
     raise LaunchError.no_start(path + " is not an executable file")

@@ -5,8 +5,9 @@
 #
 # The port of the three Linux tests of crates/hostkeeper-daemon/src/maintenance_collectors_tests.rs
 # (the_package_manager_is_the_first_program_the_host_has, a_linux_host_lists_the_host_the_reboot_and_the_package_manager and the
-# empty set of a host with no collectors). The Mac's list (`the_platforms_list_their_collectors`, the Mac half) is step H29's; the
-# rows of `collectors_at_host` (Linux and OpenRC name `host` and `reboot`, a Mac is empty) are test_collectors_at_host.mojo's.
+# empty set of a host with no collectors), and of the Mac half of `the_platforms_list_their_collectors` (a Mac lists `macos`, `boot`,
+# `mac`, `xcode`, `update-account`, `mdm`); the rows of `collectors_at_host` (Linux and OpenRC name `host` and `reboot`, a Mac names
+# its six) are test_collectors_at_host.mojo's.
 #
 # Deviations from the Rust: the set is a `CollectorSet` over closed types, not a `Vec<Box<dyn Collector>>`, so the tests below read it through `count`, `name_at` and `collect_at`; no test runs a program of the host (the production constructors are
 # asserted by name only).
@@ -27,6 +28,9 @@
 #       a missing package manager reported as an empty look instead of a failed one.
 #   test_host_collectors_forward_the_set_they_hold  -- the Linux set's count and names, and a collection past the end, through
 #       `HostCollectors`; with none, the empty set. Catches a wrapper that drops its set.
+#   test_a_mac_lists_its_six_collectors_and_collects_each_by_index  -- over fakes and a scratch Mac: the six names in order, each
+#       collected by its index to its own section, and an index past the end raising `no collector 6`. Catches an index that reaches
+#       another collector, a changed order, and a collector missing from the set.
 #   test_the_production_constructors_name_their_collectors  -- `package_manager_at_host` over a scratch root, `linux_under`, and the
 #       platform kinds 0, 1 and 2. Catches a changed kind number (D's test asserts equality with its PlatformKind).
 # =============================================================================
@@ -49,6 +53,9 @@ from hostkeeper_daemon_maintenance.collectors import (
     package_manager_at_host,
 )
 from hostkeeper_daemon_maintenance.collect_listing import SleepWaiter
+from hostkeeper_daemon_maintenance.collectors_mac import MacCollectors
+from hostkeeper_daemon_maintenance.look_plist import HostPlists
+from hostkeeper_daemon_maintenance.testing_mac import FixedBoot, FixedName, FixedSpace
 from hostkeeper_daemon_maintenance.collect_proto import new_host
 from hostkeeper_daemon_maintenance.host import UNAME
 from hostkeeper_daemon_maintenance.linux_scope import LinuxScope
@@ -242,6 +249,35 @@ def test_host_collectors_forward_the_set_they_hold() raises:
     assert_equal(empty.count(), 0)
     assert_equal(empty.name_at(0), "")
     assert_equal(_failure(empty, 0), "no collector 0")
+
+
+# Proves a Mac's set lists `macos`, `boot`, `mac`, `xcode`, `update-account`, `mdm` in that order, collects each by its index to its
+# own section, and fails an index past the end with `no collector 6`: over a Mac whose programs answer nothing, the first and third
+# fail naming their step, the boot reads its id, the Xcodes and the device-management files find none and the update account has
+# no file. Catches an index that reaches another collector, a changed order, and a collector missing from the set.
+def test_a_mac_lists_its_six_collectors_and_collects_each_by_index() raises:
+    var dir = scratch("collectors-mac")
+    var set = MacCollectors[KeyedToolRunner, FixedBoot, HostPlists, FixedName, FixedSpace](
+        KeyedToolRunner(),
+        FixedBoot.uuid("6F1E9C2A-4B3D-4E8F-A1C7-0D5B9E2F3A64\n"),
+        HostPlists(HostRoot.at(dir)),
+        FixedName(Optional[String]()),
+        FixedSpace(1),
+        HostRoot.at(dir),
+    )
+    assert_equal(set.count(), 6)
+    var names = [String("macos"), String("boot"), String("mac"), String("xcode"), String("update-account"), String("mdm")]
+    for i in range(6):
+        assert_equal(set.name_at(i), names[i])
+    assert_equal(set.name_at(6), "")
+    assert_equal(_failure(set, 0), "sw_vers could not be run: the fake has no answer")
+    assert_equal(set.collect_at(1, _look()).host.boot_id, "6F1E9C2A-4B3D-4E8F-A1C7-0D5B9E2F3A64")
+    assert_equal(_failure(set, 2), "fdesetup status could not be run: the fake has no answer")
+    assert_equal(len(set.collect_at(3, _look()).xcodes), 0)
+    var account = set.collect_at(4, _look())
+    assert_true(account.mac.value().update_account.value().present == False)
+    assert_equal(len(set.collect_at(5, _look()).mac.value().mdm_conflicts), 0)
+    assert_equal(_failure(set, 6), "no collector 6")
 
 
 # Proves the production constructors build the collectors they name over a scratch root (nothing is run), and the platform kinds

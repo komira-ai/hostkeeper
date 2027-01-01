@@ -18,9 +18,15 @@
 #     (`records.placer().store()`, `records.change`); `Repository.unpend` forwards to it.
 #   * `records_of` and `placer_of` are the Rust `Repository::records` and `Repository::placer` over `RepositoryParts`.
 #   * `record_error(error: impl Display)` is `RecordError(String(error))`.
+#   * The Mac's `macos-pkg` records (the Rust `impl Records for PlacedRecords` of `hostkeeper_install::macos_pkg`, in
+#     crates/hostkeeper-daemon/src/macos_pkg.rs) are `PkgPlacedRecords`: a trait cannot be implemented twice for one type here
+#     (`load` of the two traits differs only by its result), so it is a struct over `PlacedRecords` that `PkgRecords` is
+#     implemented for, through `PlacedRecords.load_pkg`, `save_pkg` and `holder`.
 # =============================================================================
 
 from hostkeeper_config.names import ServiceName
+from hostkeeper_install.macos_record import INSTALLER as PKG_INSTALLER
+from hostkeeper_install.macos_record import PkgRecord, PkgRecordError, PkgRecords
 from hostkeeper_install.repository_record import PackageRecord, RecordError, Records
 from hostkeeper_placed.fs import Fs
 from hostkeeper_placed.lock import PlacedLock
@@ -46,6 +52,17 @@ def package_record(entry: InstalledEntry) -> Optional[PackageRecord]:
             entry.pending,
         )
     )
+
+
+def pkg_record(entry: InstalledEntry) -> Optional[PkgRecord]:
+    """The `macos-pkg` record an `installed` entry holds; `None` for an entry of another installer, or one that names no package
+    or no version."""
+    if entry.installer != PKG_INSTALLER or not entry.package or not entry.version:
+        return None
+    var record = PkgRecord(entry.package.value(), entry.version.value())
+    record.created_dirs = entry.created_dirs.copy()
+    record.pending = entry.pending
+    return Optional[PkgRecord](record^)
 
 
 def _without(record: PlacedRecord, service: String) -> PlacedRecord:
@@ -126,6 +143,34 @@ struct PlacedRecords[F: Fs, U: UnitControl](Records, Copyable, Movable):
         self._store(placed, lock)
         _ = lock^
 
+    def load_pkg(self, service: ServiceName) raises RecordError -> Optional[PkgRecord]:
+        """The `macos-pkg` record of `service`, if its entry is one."""
+        var entry = self._load().installed_entry(service.as_str())
+        if not entry:
+            return None
+        return pkg_record(entry.value())
+
+    def save_pkg(self, service: ServiceName, saved: PkgRecord) raises RecordError:
+        """Writes the `macos-pkg` record of `service` into its entry (made when it has none): the installer, the package and the
+        version are the record's, the repository is none, the links are none and the created directories are the record's, under the
+        placed lock."""
+        var lock = self._lock()
+        var placed = self._load()
+        var entry = InstalledEntry(saved.installer)
+        var found = placed.installed_entry(service.as_str())
+        if found:
+            entry = found.take()
+        entry.installer = saved.installer.copy()
+        entry.package = Optional[String](saved.identifier.copy())
+        entry.version = Optional[String](saved.version.copy())
+        entry.repository = Optional[String]()
+        entry.links = List[String]()
+        entry.created_dirs = saved.created_dirs.copy()
+        entry.pending = saved.pending
+        placed.put_installed(service.as_str(), entry^)
+        self._store(placed, lock)
+        _ = lock^
+
     def clear(self, service: ServiceName) raises RecordError:
         """Drops the entry of `service`, under the placed lock."""
         var lock = self._lock()
@@ -163,6 +208,33 @@ struct PlacedRecords[F: Fs, U: UnitControl](Records, Copyable, Movable):
                 self._store(placed, lock)
             _ = lock^
         return pending
+
+
+struct PkgPlacedRecords[F: Fs, U: UnitControl](PkgRecords, Copyable, Movable):
+    """`PlacedRecords` as the `macos-pkg` installer reads and writes its records."""
+
+    var records: PlacedRecords[Self.F, Self.U]
+
+    def __init__(out self, var records: PlacedRecords[Self.F, Self.U]):
+        self.records = records^
+
+    def load(self, service: ServiceName) raises PkgRecordError -> Optional[PkgRecord]:
+        try:
+            return self.records.load_pkg(service)
+        except e:
+            raise PkgRecordError(String(e))
+
+    def save(self, service: ServiceName, record: PkgRecord) raises PkgRecordError:
+        try:
+            self.records.save_pkg(service, record)
+        except e:
+            raise PkgRecordError(String(e))
+
+    def holder(self, identifier: String, service: ServiceName) raises PkgRecordError -> Optional[ServiceName]:
+        try:
+            return self.records.holder(identifier, service)
+        except e:
+            raise PkgRecordError(String(e))
 
 
 def placer_of[P: DaemonPorts](parts: RepositoryParts[P]) -> Placer[P.Files, P.Units]:

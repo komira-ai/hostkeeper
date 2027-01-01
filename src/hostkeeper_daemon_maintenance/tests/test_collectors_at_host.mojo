@@ -19,9 +19,10 @@
 #    `openssl` (recorded in `placed.json`) and `hostkeeper` are never due, the look did not fail and the package manager's lock
 #    was never waited for. Catches a scope that is parsed and not passed to the look, and a sink that reads another
 #    `placed.json` than the roots it was given.
-#  * collectors_at_host_names_host_and_reboot_on_linux_and_openrc_and_is_empty_on_a_mac -- a Linux and an OpenRC host get the
-#    collectors `host` and `reboot` first, a Mac and a platform that is none of the three get none, so a Mac announces no
-#    facts. Catches a Mac given Linux collectors, and a Linux host given none. Nothing runs: the names are read.
+#  * collectors_at_host_names_host_and_reboot_on_linux_and_openrc_and_the_six_on_a_mac -- a Linux and an OpenRC host get the
+#    collectors `host` and `reboot` first, a Mac gets `macos`, `boot`, `mac`, `xcode`, `update-account` and `mdm`, in that order,
+#    and a platform that is none of the three gets none. Catches a Mac given Linux collectors or none, a Linux host given none,
+#    and a changed order of the Mac's. Nothing runs: the names are read.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true
@@ -120,7 +121,10 @@ def test_the_scope_flag_decides_which_updates_the_look_reports() raises:
     assert_equal(_reported("scope-all", LinuxScope.parse("all")), all)
 
 
-def test_collectors_at_host_names_host_and_reboot_on_linux_and_openrc_and_is_empty_on_a_mac() raises:
+# Proves the collectors of each host in order: `host` then `reboot` on Linux and OpenRC; on a Mac exactly `macos`, `boot`, `mac`,
+# `xcode`, `update-account` and `mdm`; none for a host kind it does not know. Catches a Mac report missing a collector, or one in
+# another order.
+def test_collectors_at_host_names_host_and_reboot_on_linux_and_openrc_and_the_six_on_a_mac() raises:
     var linux = collectors_at_host(HOST_LINUX, 0)
     assert_true(linux.count() >= 2)
     assert_equal(linux.name_at(0), "host")
@@ -130,8 +134,11 @@ def test_collectors_at_host_names_host_and_reboot_on_linux_and_openrc_and_is_emp
     assert_equal(openrc.name_at(0), "host")
     assert_equal(openrc.name_at(1), "reboot")
     var mac = collectors_at_host(HOST_MACOS, 0)
-    assert_equal(mac.count(), 0)
-    assert_equal(mac.name_at(0), "")
+    assert_equal(mac.count(), 6)
+    var names = [String("macos"), String("boot"), String("mac"), String("xcode"), String("update-account"), String("mdm")]
+    for i in range(6):
+        assert_equal(mac.name_at(i), names[i])
+    assert_equal(mac.name_at(6), "")
     var other = collectors_at_host(99, 0)
     assert_equal(other.count(), 0)
     assert_equal(other.name_at(0), "")

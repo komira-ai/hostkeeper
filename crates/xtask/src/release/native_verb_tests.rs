@@ -161,30 +161,42 @@ fn macos_pkg_and_its_check_take_hello_without_gh_and_refuse_every_other_mix() {
     // or as a failing build, and a pkg of pxe.
     let gh = Some(PathBuf::from("g"));
     let root = Some(PathBuf::from("r"));
-    assert_eq!(macos_inputs(Service::Hello, true, None, None), Ok(None));
     assert_eq!(
-        macos_inputs(Service::Hostkeeper, false, gh.clone(), root.clone()),
+        macos_inputs(Service::Hello, true, None, None, false),
+        Ok(None)
+    );
+    assert_eq!(
+        macos_inputs(Service::Hostkeeper, false, gh.clone(), root.clone(), false),
         Ok(Some((PathBuf::from("g"), PathBuf::from("r"))))
     );
     let refused = |why: &str| Err(Error::Failed(why.to_owned()));
     assert_eq!(
-        macos_inputs(Service::Hello, false, gh.clone(), None),
+        macos_inputs(Service::Hello, false, gh.clone(), None, false),
         refused(HELLO_PKG_INPUTS)
     );
     assert_eq!(
-        macos_inputs(Service::Hello, false, None, root.clone()),
+        macos_inputs(Service::Hello, false, None, root.clone(), false),
+        refused(HELLO_PKG_INPUTS)
+    );
+    // `--libs` is hostkeeper's (the Mojo programs' runnable directories); hello's pkg has none.
+    assert_eq!(
+        macos_inputs(Service::Hello, false, None, None, true),
         refused(HELLO_PKG_INPUTS)
     );
     assert_eq!(
-        macos_inputs(Service::Pxe, false, None, None),
+        macos_inputs(Service::Hostkeeper, false, gh.clone(), root.clone(), true),
+        Ok(Some((PathBuf::from("g"), PathBuf::from("r"))))
+    );
+    assert_eq!(
+        macos_inputs(Service::Pxe, false, None, None, false),
         refused(PXE_NO_PKG)
     );
     assert_eq!(
-        macos_inputs(Service::Hostkeeper, true, gh.clone(), root.clone()),
+        macos_inputs(Service::Hostkeeper, true, gh.clone(), root.clone(), false),
         refused(package::FAIL_READY_ONLY_HELLO)
     );
     assert_eq!(
-        macos_inputs(Service::Hostkeeper, false, gh, None),
+        macos_inputs(Service::Hostkeeper, false, gh, None, false),
         refused(HOSTKEEPER_PKG_INPUTS)
     );
 

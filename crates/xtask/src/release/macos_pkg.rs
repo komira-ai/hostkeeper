@@ -88,6 +88,7 @@ use super::ports::{BuildPkg, Exec, PortError};
 use super::{Error, file_sha256};
 
 pub(crate) mod distribution;
+pub(crate) mod libs;
 mod scripts;
 
 use distribution::{COMPONENT, DISTRIBUTION, distribution_problems, open_tag};
@@ -271,6 +272,9 @@ pub(crate) struct Sources {
     pub(crate) gh: PathBuf,
     /// The Sigstore trusted root, as `gh attestation trusted-root` prints it.
     pub(crate) trusted_root: PathBuf,
+    /// The `lib/` of the binary's runnable directory (a Mojo program), installed beside the
+    /// binary ([`libs`]); none for a program that is one file.
+    pub(crate) libs: Option<PathBuf>,
 }
 
 impl Sources {
@@ -284,6 +288,12 @@ impl Sources {
             plist: plist_text()?.into_bytes(),
             gh: read(&self.gh)?,
             trusted_root: read(&self.trusted_root)?,
+            libs: self
+                .libs
+                .as_deref()
+                .map(libs::read)
+                .transpose()?
+                .unwrap_or_default(),
         })
     }
 
@@ -312,6 +322,11 @@ impl Sources {
                     .find(|(at, _)| at == path)
                     .map(|(_, what)| what.to_owned())
             })
+            .or_else(|| {
+                let dir = self.libs.as_ref()?;
+                let name = path.strip_prefix(&libs::path_beside(&binary_path(), ""))?;
+                Some(format!("the bytes of {}", dir.join(name).display()))
+            })
             .unwrap_or_default()
     }
 }
@@ -322,6 +337,7 @@ struct Contents {
     plist: Vec<u8>,
     gh: Vec<u8>,
     trusted_root: Vec<u8>,
+    libs: Vec<libs::Lib>,
 }
 
 /// What one entry of the payload must be.
@@ -335,6 +351,13 @@ enum Want {
 /// location itself): the five files, the log directory and each directory that holds them.
 fn payload(contents: Contents) -> BTreeMap<String, Want> {
     let mut want = BTreeMap::new();
+    let beside = contents.libs.into_iter().map(|lib| {
+        (
+            libs::path_beside(&binary_path(), &lib.name),
+            libs::LIB_MODE,
+            lib.bytes,
+        )
+    });
     let files = [
         (binary_path(), BINARY_MODE, contents.binary),
         (plist_path(), PLIST_MODE, contents.plist),
@@ -352,6 +375,7 @@ fn payload(contents: Contents) -> BTreeMap<String, Want> {
     ];
     let entries = files
         .into_iter()
+        .chain(beside)
         .map(|(path, mode, bytes)| (path, Want::File { mode, bytes }))
         .chain([(log_dir_path(), Want::Dir)]);
     for (path, entry) in entries {

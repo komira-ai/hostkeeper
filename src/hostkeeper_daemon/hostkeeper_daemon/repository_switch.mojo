@@ -16,7 +16,8 @@
 #   * `BackTo` is the Rust `previous: Option<(&Version, &Path, &Target)>` of `back`: the version, its directory and its sealed
 #     entry. It is defined here, where `back` takes it, and `repository` re-exports it.
 #   * `place::names` is `_service_of` and `_version_of`, which raise the `SwitchError` of the Rust `map_err(SwitchError::Failed)`.
-#   * The `macos-pkg` steps (`activate_pkg`, `remove_pkg`, `drift_pkg`) raise `Failure(IO_ERROR, NO_MACOS_PKG)` until step H29.
+#   * The `macos-pkg` steps (`activate_pkg`, `remove_pkg`, `drift_pkg`) are `repository_pkg`'s: on a host with no `macos-pkg` ports
+#     they raise `Failure(IO_ERROR, NO_MACOS_PKG)`.
 #   * `Repository::put_back` reads `TakenAway` from `hostkeeper_placed.archive`; the Rust `PoisonError` handling of `repaired`
 #     is not needed (`Repaired` is a handle over a `SpinMutex`, which does not poison).
 # =============================================================================
@@ -44,7 +45,6 @@ from hostkeeper_steps.switch import SwitchError
 
 from hostkeeper_daemon.alerts import AlertSink
 from hostkeeper_daemon.fetch_seam import NoFetch
-from hostkeeper_daemon.macos_pkg import NO_MACOS_PKG
 from hostkeeper_daemon.mirror import CoordinatorMirror
 from hostkeeper_daemon.ports import DaemonPorts
 from hostkeeper_daemon.repository_parts import RepositoryParts
@@ -54,6 +54,7 @@ from hostkeeper_daemon.repository_ports import (
     REMOVE_SECS_WITHOUT_BOUNDS,
     parent_path,
 )
+from hostkeeper_daemon.repository_pkg import activate_pkg, drift_pkg, remove_pkg
 from hostkeeper_daemon.repository_records import PlacedRecords, placer_of, records_of
 from hostkeeper_daemon.repository_verdict import (
     Native,
@@ -171,7 +172,8 @@ def activate_installed[
     An installer's `activate` that fails or defers puts the links it removed back first (`_put_back`). A failure of the removal
     or of the record is `io_error`."""
     if _is_pkg(entry):
-        raise Failure(Reason.IO_ERROR, NO_MACOS_PKG)
+        activate_pkg(parts, service, version, dir, entry)
+        return
     if not backend_of_entry(entry):
         raise Failure(
             Reason.IO_ERROR,
@@ -233,7 +235,8 @@ def activate[P: DaemonPorts](parts: RepositoryParts[P], order: UpdateOrder, entr
 def remove[P: DaemonPorts](parts: RepositoryParts[P], service: ServiceName, entry: Target) raises Failure:
     """The installer's `remove` of `service`, installed from `entry`, within its `remove_secs`."""
     if _is_pkg(entry):
-        raise Failure(Reason.IO_ERROR, NO_MACOS_PKG)
+        remove_pkg(parts, service, entry)
+        return
     var remove_secs = REMOVE_SECS_WITHOUT_BOUNDS
     if entry.manifest and entry.manifest.value().installer_bounds:
         remove_secs = entry.manifest.value().installer_bounds.value().remove_secs
@@ -288,7 +291,7 @@ def drift[
     """The drift of `service`, whose `current` version holds `entry`, at this heartbeat: `None` when there is none, or when the
     installed version cannot be read."""
     if _is_pkg(entry):
-        raise Failure(Reason.IO_ERROR, NO_MACOS_PKG)
+        return drift_pkg(parts, service, entry)
     if not backend_of_entry(entry):
         raise Failure(Reason.ORDER_INVALID, no_backend(entry.installer))
     var package = String()

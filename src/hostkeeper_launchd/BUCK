@@ -1,0 +1,125 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
+
+# The Mac's side of the daemon in Mojo (docs/design/mojo-hostkeeper.md, step H29): the port of crates/hostkeeper-launchd. It holds
+# the launchd label (`label`), the plists of the daemon, a step and a service (`plist`, over komira's `plist`), `launchctl` as a
+# port with its real runner, the readers of `launchctl print` and `print-disabled` and the commands' argument lists
+# (`launchctl`), the observer's service manager (`manager`), the process probe (`procid`), the boot id (`bootid`), the unit
+# control of the linking side (`unit_control`), the step launcher that runs each step as a launchd job (`launcher`), the pkg's
+# postinstall script (`postinstall`), the rig its tests stand on (`testing`), and the checks of the device program
+# (`device_check`). The README lists where the port differs from the Rust.
+#
+# `buck2 build //src/hostkeeper_launchd:hostkeeper_launchd` runs every test of `test_srcs` and the examples of README.md, and
+# makes the package only once they all pass; built for `//platforms:darwin_arm64` on a farm Mac it runs the same tests there.
+# The plist goldens and the print fixtures are those of crates/hostkeeper-launchd (`test_data`).
+mojo_library(
+    name = "hostkeeper_launchd",
+    srcs = glob(["hostkeeper_launchd/*.mojo"]),
+    # Nothing publishes this package: it is built into the programs of this repository.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: hostkeeper_steps, hostkeeper_placed and
+    # hostkeeper_observe with their own closures (komira's `async_rt`, `clock`, `crypto`, `fork_join`, `fs`, `hostkeeper_hook`,
+    # `json`, `libc`, `supervisor`, `sync` and theirs, hostkeeper_config), hostkeeper_proto, komira's `macos_sys` (the start time of
+    # a process) and `plist` (the writer of the plists, with its `xml`), and komira's `runtime_paths`, whose scratch directory the
+    # README's examples run in (README examples see `deps` only). One line per library, sorted.
+    deps = [
+        "komira//src/arrow:arrow",
+        "komira//src/arrow_ipc:arrow_ipc",
+        "komira//src/async_api:async_api",
+        "komira//src/async_rt:async_rt",
+        "komira//src/atomic_alias:atomic_alias",
+        "komira//src/awslc:awslc",
+        "komira//src/byte_buffer:byte_buffer",
+        "komira//src/clock:clock",
+        "komira//src/column_kernels:column_kernels",
+        "komira//src/compression:compression",
+        "komira//src/containers:containers",
+        "komira//src/counters:counters",
+        "komira//src/crypto:crypto",
+        "komira//src/dynamic_filter:dynamic_filter",
+        "komira//src/encoding:encoding",
+        "komira//src/fork_join:fork_join",
+        "komira//src/fs:fs",
+        "komira//src/hashing:hashing",
+        "komira//src/host_probe:host_probe",
+        "komira//src/hostkeeper_hook:hostkeeper_hook",
+        "komira//src/join_assembly:join_assembly",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/log:log",
+        "komira//src/lz4:lz4",
+        "komira//src/macos_sys:macos_sys",
+        "komira//src/metrics:metrics",
+        "komira//src/name_registry:name_registry",
+        "komira//src/plan_expr:plan_expr",
+        "komira//src/plan_ir:plan_ir",
+        "komira//src/plan_stats:plan_stats",
+        "komira//src/plist:plist",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/retry:retry",
+        "komira//src/runtime_paths:runtime_paths",
+        "komira//src/scalar_arithmetic:scalar_arithmetic",
+        "komira//src/scan_source:scan_source",
+        "komira//src/simd_ops:simd_ops",
+        "komira//src/spsc_ring:spsc_ring",
+        "komira//src/supervisor:supervisor",
+        "komira//src/sync:sync",
+        "komira//src/toml:toml",
+        "komira//src/trace:trace",
+        "komira//src/xml:xml",
+        "komira//src/zlib:zlib",
+        "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_observe:hostkeeper_observe",
+        "//src/hostkeeper_placed:hostkeeper_placed",
+        "//src/hostkeeper_proto:hostkeeper_proto",
+        "//src/hostkeeper_steps:hostkeeper_steps",
+    ],
+    test_data = {
+        "tests/test_plist.mojo": {
+            "golden/daemon.plist": "//crates/hostkeeper-launchd:tests/golden/daemon.plist",
+            "golden/service.plist": "//crates/hostkeeper-launchd:tests/golden/service.plist",
+            "golden/step.plist": "//crates/hostkeeper-launchd:tests/golden/step.plist",
+        },
+        "tests/test_launchctl.mojo": {
+            "fixtures/print-disabled-legacy.txt": "//crates/hostkeeper-launchd:tests/fixtures/print-disabled-legacy.txt",
+            "fixtures/print-disabled-words.txt": "//crates/hostkeeper-launchd:tests/fixtures/print-disabled-words.txt",
+            "fixtures/print-running.txt": "//crates/hostkeeper-launchd:tests/fixtures/print-running.txt",
+            "fixtures/print-signal.txt": "//crates/hostkeeper-launchd:tests/fixtures/print-signal.txt",
+            "fixtures/print-spawn-scheduled.txt": "//crates/hostkeeper-launchd:tests/fixtures/print-spawn-scheduled.txt",
+            "fixtures/print-truncated.txt": "//crates/hostkeeper-launchd:tests/fixtures/print-truncated.txt",
+            "fixtures/print-unknown-lines.txt": "//crates/hostkeeper-launchd:tests/fixtures/print-unknown-lines.txt",
+            "fixtures/print-unknown-state.txt": "//crates/hostkeeper-launchd:tests/fixtures/print-unknown-state.txt",
+            "fixtures/print-waiting-exit-0.txt": "//crates/hostkeeper-launchd:tests/fixtures/print-waiting-exit-0.txt",
+            "fixtures/print-waiting-exit-3.txt": "//crates/hostkeeper-launchd:tests/fixtures/print-waiting-exit-3.txt",
+        },
+        "tests/test_boot_postinstall.mojo": {
+            "fixtures/sysctl-bootsessionuuid.txt": "//crates/hostkeeper-launchd:tests/fixtures/sysctl-bootsessionuuid.txt",
+        },
+    },
+    test_srcs = [
+        "tests/test_boot_postinstall.mojo",
+        "tests/test_device_check.mojo",
+        "tests/test_fake_launchd.mojo",
+        "tests/test_label.mojo",
+        "tests/test_launchctl.mojo",
+        "tests/test_launchctl_process.mojo",
+        "tests/test_launcher.mojo",
+        "tests/test_manager.mojo",
+        "tests/test_plist.mojo",
+        "tests/test_procid.mojo",
+        "tests/test_stdin_process.mojo",
+        "tests/test_unit_control.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# The device program: run as root on a Mac by release.yml's job `macos-device`, it runs a step as a launchd job through the real
+# `launchctl`, reads the state of a job, the boot id and its own process through the probe, prints what it found and exits 0 only
+# when each check held. Built as an ordinary dynamic program like the Mojo hello.
+mojo_binary(
+    name = "launchd_device",
+    srcs = ["device/device_main.mojo"],
+    main = "device/device_main.mojo",
+    deps = [":hostkeeper_launchd"],
+    visibility = ["PUBLIC"],
+)

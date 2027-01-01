@@ -15,7 +15,8 @@
 #   * `StagedFile` is a trait and a port's `create_file` answers its own type (`PackageFs.File`), where Rust boxes a trait
 #     object; a path is a `String`, and the port is not `Copy`: a fake in front of it holds it.
 #   * `HostFs.lock` and the names of a directory are the descriptor's: `flock` of the directory's own descriptor, the names
-#     through `/proc/self/fd` (`/dev/fd` on a Mac). A name that is not UTF-8 is an error of `read_dir`.
+#     through `/proc/self/fd`. A Mac's `/dev/fd/<n>` cannot be listed for a directory (ENOTDIR), so there the names are those of the
+#     directory's path under the packages directory. A name that is not UTF-8 is an error of `read_dir`.
 #   * `.` as a leading component and `..` are refused as not plain, as `Path::components` names them.
 # =============================================================================
 
@@ -256,7 +257,7 @@ struct HostFs(PackageFs, Movable):
 
     def read_dir(self, dir: String) raises IoError -> List[String]:
         var fd = self._open_at(dir, True)
-        return list_names_of(fd)
+        return list_names_of(fd, self.real_path(dir))
 
     def exists(self, path: String) raises IoError -> Bool:
         var parent: _Parent
@@ -314,15 +315,15 @@ struct HostFs(PackageFs, Movable):
 
     def remove_tree(self, path: String) raises IoError:
         var parent = self._parent(path)
-        _remove_at(parent.at, parent.name)
+        _remove_at(parent.at, parent.name, self.real_path(path))
 
     def real_path(self, path: String) -> String:
         return join(self._root, path)
 
 
-def _remove_at(at: OwnedFd, name: String) raises IoError:
-    """Removes `name` in the directory `at` and everything below it, never following a link. A directory is opened to its
-    owner first, so a read-only tree can be emptied."""
+def _remove_at(at: OwnedFd, name: String, path: String) raises IoError:
+    """Removes `name` in the directory `at` (whose path is `path`, that of `name` below it) and everything below it, never following a
+    link. A directory is opened to its owner first, so a read-only tree can be emptied."""
     var found = lstat_in(at, name)
     if not found:
         return
@@ -331,6 +332,6 @@ def _remove_at(at: OwnedFd, name: String) raises IoError:
         return
     var fd = open_in(at, name, _dir_flags())
     chmod_fd(fd, 0o700)
-    for child in list_names_of(fd):
-        _remove_at(fd, child)
+    for child in list_names_of(fd, path):
+        _remove_at(fd, child, join(path, child))
     unlink_in(at, name, True)

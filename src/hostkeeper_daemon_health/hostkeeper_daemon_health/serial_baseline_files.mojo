@@ -3,9 +3,9 @@
 # =============================================================================
 #
 # The port of `replace` of crates/hostkeeper-daemon/src/mac_files.rs, the part the serial console baseline writes its two files
-# with. The Mac's files are step H29's, and the daemon's own copy of this function is `hostkeeper_daemon.file_replace` (step H20,
-# in a package above this one, which this one must not import): this is the few lines the baseline needs, as a stand-in the
-# consolidation of H29 can drop for that one.
+# with. The Mac's own files are written by `hostkeeper_daemon_mac.mac_files`, and the daemon's copy of this function is
+# `hostkeeper_daemon.file_replace` (step H20), both in packages above this one, which this one must not import: this is the few
+# lines the baseline needs, kept here so the package stands below them.
 #
 # `replace(target, bytes, owner, temporary)` makes `target` hold `bytes`, owned by `owner` with mode 0644: a target that is
 # already a regular file of that owner and mode with those bytes is left alone (`False`); something that is not a regular file (a
@@ -21,13 +21,16 @@
 #   * The temporary file is `fchmod`ed to 0644 after it is made, so the result is the same under any umask. A directory made for
 #     the target is made at 0777 less the umask (`hostkeeper_steps._sys.mkdir_p`), where Rust makes it 0755 less the umask.
 #   * The file's data is flushed with `fsync` of `hostkeeper_steps._sys`, as Rust's `sync_all`.
-#   * The pid of the temporary file's name is read from the link `/proc/self` (komira has no `getpid`, and this package makes no
-#     FFI); 0 when the link cannot be read. Linux only: the baseline is Linux's.
+#   * The pid of the temporary file's name is read, on Linux, from the link `/proc/self` (komira has no `getpid`, and this package
+#     makes no FFI); 0 when the link cannot be read. A Mac has no `/proc`: its pid is `hostkeeper_package._sys.getpid`, as in
+#     `hostkeeper_daemon._sys.getpid`.
 # =============================================================================
 
 from libc.at_calls import OpenFlags
 from libc.path_calls import FileKind
+from std.sys.info import CompilationTarget
 
+from hostkeeper_package._sys import getpid as package_getpid
 from hostkeeper_steps._sys import (
     IoError,
     _fchmod,
@@ -62,8 +65,12 @@ def pid_named_by(link: String) -> Int:
 
 
 def process_id() -> Int:
-    """This process's id: the number the link `/proc/self` names; 0 when it cannot be read."""
-    return pid_named_by("/proc/self")
+    """This process's id: on Linux the number the link `/proc/self` names, 0 when it cannot be read; on a Mac, which has no `/proc`,
+    `hostkeeper_package._sys.getpid`."""
+    comptime if CompilationTarget.is_macos():
+        return package_getpid()
+    else:
+        return pid_named_by("/proc/self")
 
 
 def parent_of(path: String) -> String:

@@ -20,7 +20,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from hostkeeper_install.outcome import Class as PkgClass, Failure as PkgFailure, Reason as PkgReason
+from hostkeeper_install.outcome import Class as PkgClass, Failure as PkgFailure, Outcome as PkgOutcome, Reason as PkgReason
 from hostkeeper_install.repository_outcome import Class, DRIFT_REPAIRED, Failure, Outcome, Reason
 
 
@@ -91,7 +91,7 @@ def test_a_failure_displays_its_token_and_detail() raises:
 
 
 # New in the Mojo port. Proves the failure of the `macos-pkg` installer is this installer's with
-# the reason of the same token and the same detail, for each of its nine reasons. Catches a reason
+# the reason of the same token, class and outcome and the same detail, for each of its nine reasons. Catches a reason
 # mapped to another, which the daemon would then report with another class and outcome.
 def test_a_pkg_failure_is_this_installers_with_the_same_token_and_detail() raises:
     for reason in PkgReason.all():
@@ -102,6 +102,11 @@ def test_a_pkg_failure_is_this_installers_with_the_same_token_and_detail() raise
             converted.reason().class_of() == Class.RELEASE,
             reason.class_of() == PkgClass.RELEASE,
             reason.token() + ": class",
+        )
+        assert_equal(
+            converted.reason().outcome() == Outcome.DEFERRED,
+            reason.outcome() == PkgOutcome.DEFERRED,
+            reason.token() + ": outcome",
         )
 
 

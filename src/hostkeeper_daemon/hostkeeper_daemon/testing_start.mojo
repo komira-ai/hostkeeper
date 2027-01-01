@@ -26,12 +26,14 @@
 # =============================================================================
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 
 from libc.owned_fd import OwnedFd
 from libc.unix_datagram import UnixAddress, unix_datagram_bind
 from libc.unix_socket import recv_frame
 from sync import SpinMutex
 
+from hostkeeper_steps._sys import join, unlink_if_there
 from hostkeeper_steps.fakes import Notes
 
 from hostkeeper_daemon._sys import send_datagram
@@ -43,6 +45,34 @@ from hostkeeper_daemon.watchers import Watchers
 
 comptime _RECV_BYTES: Int = 4096
 """The most a datagram read here may hold."""
+
+
+def _bind_errno(path: String) -> Int:
+    """The error number of a bind of a datagram socket at `path` (0 when it works, the file made then removed)."""
+    try:
+        var fd = unix_datagram_bind(UnixAddress.path(path))
+        _ = fd^
+    except e:
+        return Int(e.code)
+    try:
+        unlink_if_there(path)
+    except:
+        pass
+    return 0
+
+
+def bind_refused_here(test: String, path: String) -> Bool:
+    """True, after saying so on standard output, when this build is for macOS and the host refuses to bind a socket at `path` (a
+    sibling of it is tried) with `EPERM`, as the build workers' sandbox does: the case that needs the socket says so, as a skip
+    does, and does not run. Always False on Linux, and False on a Mac for a bind that works or fails any other way, so the case runs
+    and its own bind names that failure."""
+    comptime if CompilationTarget.is_macos():
+        if _bind_errno(path + ".probe") != 1:
+            return False
+        print("skipped: " + test + ": this macOS host refuses to bind a Unix socket path (bind(2) fails with EPERM)")
+        return True
+    else:
+        return False
 
 
 struct _EndState(Movable):

@@ -940,6 +940,13 @@ The signing is in `.github/workflows/artifacts.yml`, on a push to `main` and in 
    `mac-farm.yml`, and uploads the same artifact; exactly one of the two runs (while the repository variable
    `RELEASE_FARM_DOWN` is `true`, a farm outage's switch, `compile-macos` runs alone)
    ([design/mac-farm.md](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/mac-farm.md)).
+   The same `mac-farm.yml` has a second job, `mojo`, that builds the Mojo programs
+   (docs/design/mojo-hostkeeper.md) for `//platforms:darwin_arm64` on a farm Mac: the runnable
+   directory of each of `hostkeeper`, `hk`, `hello`, `hostkeeper-bootstrap` and of the device
+   test's `launchd_device` (the program and its `lib/` of runtime dylibs, ad hoc signed by the
+   linker) in the artifact `mojo-unsigned-macos-arm64`. It runs only where the farm is configured, and its
+   farm-connect passes the Mac worker set, the host identities and the Unix-socket properties
+   (`FARM_DARWIN_ARM64_PROPERTIES`, `FARM_DARWIN_MACOS_HOSTS`, `FARM_MACOS_LOOPBACK_PROPERTIES`).
 2. `sign-code`, in the environment `pkg-signing`, runs no repository code (no checkout, no cargo),
    so no build script or dependency runs where the key is. A secret that is not set stops it by
    its name (the organisation secrets `MACOS_APPLICATION_P12`, the PKCS#12 of the identity's key
@@ -955,7 +962,14 @@ The signing is in `.github/workflows/artifacts.yml`, on a push to `main` and in 
    Apple's root, wherever the intermediate is), stops by name when the identity expires within 30 days (it is valid until
    2027-12-21), then runs `codesign --force --sign <identity> --keychain <it> --identifier <identifier> --options runtime --timestamp` on a copy of each program, deletes the keychain and
    the PKCS#12 file whether the signing worked or not, and uploads the copies as
-   `macho-signed-macos-arm64`.
+   `macho-signed-macos-arm64`. Where the farm built the Mojo programs, it also signs each of their runnable
+   directories in place with the same identity: every file of `lib/` first, under an identifier of its own file name,
+   then the program under its identifier from the table, all with the hardened runtime and a timestamp (under the
+   hardened runtime a program loads only libraries of its own team), and uploads them as `mojo-signed-macos-arm64`;
+   `launchd_device` is no released program and is not signed. No entitlement is added: every Mach-O of a
+   program carries the one Team ID, so library validation passes. Before anything is uploaded or packaged,
+   each signed program runs `--version` (`--help` for hostkeeper-bootstrap, which has no `--version`) under an empty environment (`env -i`) on the runner, so a refusal of the
+   dynamic loader fails the release. Where the farm built none, a step says so.
 3. `build-macos` downloads the unsigned programs, then (on a push to `main` or in a signing run)
    the signed ones over them, and sets their modes (an artifact does not keep them); the tarballs
    and the pkgs are made from them. Then it prints what `codesign --display --verbose=2` and
@@ -963,6 +977,9 @@ The signing is in `.github/workflows/artifacts.yml`, on a push to `main` and in 
    real output the check's unit tests are held to), and runs `cargo xtask release
    check-code-signature` on `hostkeeper` and `hk` as unpacked from their tarballs; `check-pkg`
    does so on the program at its payload path in each signed pkg.
+   The pkgs still hold the Rust programs: the Mojo programs' runnable directories are laid out
+   (`--libs`, the program and its `lib/` beside it) by the pkg builders when step H30 of
+   docs/design/mojo-hostkeeper.md switches the pkgs, and no workflow passes `--libs` yet.
 
 `cargo xtask release check-code-signature <binary> --program <name>` (`name` is a binary name of
 the table; any other is refused before a tool runs) refuses a program, naming every problem with
@@ -1074,6 +1091,18 @@ run, after its build and before the Mac's installer is promoted to stable, besid
 `macos-test`, which runs the tests of the Mac's crates on the same runner (CONTRIBUTING.md says
 which). No pull request runs a macOS job, and a failure of either job holds back the macOS
 installer's promotion alone.
+Both also take the Mojo programs the farm built for the Mac (the artifact `mojo-unsigned-macos-arm64`
+of the commit's artifacts run, which the Linux job `mojo-macos` of the same workflow brings to them,
+since a Mac job holds no token): `macos-test`, for each of `hostkeeper`, `hk`, `hello` and `hostkeeper-bootstrap`,
+runs three one-line steps on its runnable directory (they call no `cargo xtask` verb, because the xtask of
+that job is the one of the release's own commit, which may be as old as the floor): `codesign --force --sign -`
+on every dylib of its `lib/` and on the program, which is ad hoc, with no hardened runtime and no entitlement;
+`codesign --verify --strict` on the same files; and `env -i <dir>/<name> --version`, which must exit 0, so that a
+refusal of the dynamic loader fails the job. The release's own signing run (`sign-code` in `artifacts.yml`) proves
+the Developer ID signature with the hardened runtime in the same way. `macos-device` runs the `launchd_device`
+program as root, which bootstraps a step job through the real `launchctl`, boots it out, probes its
+own process and reads the boot id, and exits 0 only when each held. Where the farm built none (a
+farm outage, a fork), each job says so in its log and skips those steps.
 Its tests (`crates/hostkeeper-privileged/tests/device_mac.rs`, `device_mac_e2e.rs`,
 `device_mac_selfupdate.rs` and `self_update_across_releases.rs`) are not
 counted by the coverage gate; what they drive is measured against fakes on Linux. They:

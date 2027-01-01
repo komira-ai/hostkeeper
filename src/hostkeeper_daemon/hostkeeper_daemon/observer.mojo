@@ -21,8 +21,8 @@
 #   * `Observer` is generic over its four ports (`Observer[M, P, H, E]`), so `observe`, `observer_with` and `HostObserver`
 #     carry the type parameters where the Rust has `Box<dyn ...>`.
 #   * `STATUS_DEADLINE` is the function `status_deadline()` and `SHOW_DEADLINE` is `SHOW_DEADLINE_MS` (milliseconds).
-#   * `repository_exe` has no `.pkg` branch: a unit file that is not in the tree gives `None`, where the Rust reads the job's
-#     plist (`launchd_plist.plist_program`); the Mac is H29, which adds the branch and `LAUNCH_DAEMONS` is kept for it.
+#   * `repository_exe` reads the program of the job's plist (`launchd_plist.plist_program`) when the unit file is not in the tree,
+#     as the Rust does.
 #   * `Path::components` is spelled out in `is_plain` (empty parts and `.` after the first part are no components, as `Path`
 #     reads them; `.` first and `..` are not plain), and `str::split_whitespace` in `exec_start` is ASCII white space after
 #     `trim`.
@@ -53,6 +53,9 @@ from hostkeeper_proto.agent import Health
 from hostkeeper_steps._sys import join, read_text
 from hostkeeper_steps._text import trim
 from hostkeeper_steps.layout import Layout
+
+from hostkeeper_daemon_mac.launchd_plist import plist_program
+from hostkeeper_launchd.unit_control import PLIST_SUFFIX
 
 from hostkeeper_daemon._sys import stat_follow
 from hostkeeper_daemon.installed import CURRENT, linked_version
@@ -233,14 +236,22 @@ def repository_exe(dir: String, expected: Expected, own: HostkeeperVersion) -> O
         found = unit_file(tree, files[i])
         if found:
             break
-    if not found:
-        return Optional[String]()
-    var text: String
-    try:
-        text = read_text(join(tree, found.value()))
-    except:
-        return Optional[String]()
-    var program = exec_start(text)
+    var program = Optional[String]()
+    if found:
+        var text: String
+        try:
+            text = read_text(join(tree, found.value()))
+        except:
+            return Optional[String]()
+        program = exec_start(text)
+    else:
+        # A `.pkg` has no unit file: the job's plist under `Library/LaunchDaemons` names the program.
+        var plist: String
+        try:
+            plist = read_text(join(join(tree, String(LAUNCH_DAEMONS)), unit + PLIST_SUFFIX))
+        except:
+            return Optional[String]()
+        program = plist_program(plist)
     if not program:
         return Optional[String]()
     var rest = _plain_rest(program.value())

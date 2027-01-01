@@ -7,14 +7,15 @@
 # The port of the host wiring of crates/hostkeeper-daemon/src/maintenance_hook.rs lines 240 to 358 (`registry_for`, `unwired_record`'s
 # use, `host_main`) as `hook_main_on` runs it, over a platform, a version text, a standard input and a boot id the tests give. The
 # steps themselves (`run_step`, `main_with`) are tested in `hostkeeper_daemon_maintenance`; the checked Linux kinds in
-# `test_maintenance_hook_registry` and `test_maintenance_hook_cli_linux`. Everything here that runs a kind runs the platform's stub
-# kinds (a Mac's, or a Linux build whose version is no version), so no program of the host is run and no reboot is asked for.
+# `test_maintenance_hook_registry` and `test_maintenance_hook_cli_linux`. Everything here that runs a kind runs either the Mac's kinds over an order that stops them before any program runs, or the stub
+# kinds (a Linux build whose version is no version), so no program of the host is run and no reboot is asked for.
 #
 # Tests:
 #   * test_a_params_file_beside_a_record_is_read_and_reported_through_a_macos_platform: a `cutover` of `macos` over a parameters
-#     file with a run record beside it fails `unsupported_kind` ("macos is not supported on this host") as the one line of standard
-#     output, exit 1, and leaves the record as it was; the input given is not read for a file. Catches parameters read from standard
-#     input when a file is named, a record looked for anywhere but beside the file, and a Mac that has a kind it has no work for.
+#     file with a run record beside it fails `macos_path_not_built` (the order names no macOS path, so no program is run) as the one line
+#     of standard output, exit 1, and leaves the record as it was; the input given is not read for a file. Catches parameters read from
+#     standard input when a file is named, a record looked for anywhere but beside the file, and a Mac whose `macos` kind is not the
+#     real one.
 #   * test_params_on_standard_input_are_read_through_the_given_input: with `-` the parameters come from the input given: a `prepare`
 #     of `reboot` on a Mac is `unsupported_kind`, a `verify` of `linux` is `not_applied` (no record is kept), and an input that fails
 #     is `params_invalid` naming why. Catches an input that is not the one given and a `-` read as a file name.
@@ -33,11 +34,13 @@
 #   * test_fd_input_reads_the_bytes_of_a_descriptor_up_to_the_limit_and_names_a_bad_descriptor: `FdInput` over a scratch file's
 #     descriptor gives its bytes up to the limit and nothing for a limit of 0; descriptor 0 is `FdInput.stdin()`; descriptor -1 is an
 #     `IoError` of EBADF. Catches a read past the limit, a descriptor read from its end, and a read error dropped as an empty input.
+#   * test_the_run_dir_is_the_directory_of_the_params_file: the directory a Mac's kinds keep their files in is the parameters file's.
+#     Catches a plan kept where the next step cannot find it.
 #   * test_the_rebooter_of_each_platform: a systemd host reboots with `systemctl reboot`, an OpenRC host with `reboot`, a Mac has
 #     none and says `RebootError.not_wired()`; no program is run. Catches a platform given another's reboot.
 #
-# Deviations from the Rust: `host_main` is `hook_main_on` over a platform, a version text, an input and a boot id; the Rust builds the
-# Mac's kinds (step H29), so a Mac here has the stubs: its kinds answer `unsupported_kind`; the report goes to a buffer stream.
+# Deviations from the Rust: `host_main` is `hook_main_on` over a platform, a version text, an input and a boot id; the Mac's kinds are
+# `hook_mac_host`'s, whose `xcode` kind reads the store through the `UnusableStore` of this build; the report goes to a buffer stream.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -49,7 +52,7 @@ from hostkeeper_steps.maintenance_rig import kinds_of, record
 from hostkeeper_steps.maintenance_store import MaintenanceStore
 
 from hostkeeper_daemon.local_args import HookArgs
-from hostkeeper_daemon.maintenance_hook_host import FdInput, UNKNOWN_STEP, _rebooter, hook_main_on
+from hostkeeper_daemon.maintenance_hook_host import FdInput, UNKNOWN_STEP, _rebooter, hook_main_on, run_dir_of
 from hostkeeper_daemon.platform import HostPlatform, PlatformKind
 from hostkeeper_daemon.settings import EXIT_FAILED
 from hostkeeper_daemon.streams import Streams
@@ -129,15 +132,19 @@ def _failed(ran: Ran, reason: String, detail: String) raises:
 
 
 # Proves a `cutover` over a parameters file with a run record beside it is read from the file (the input given is never read),
-# run over the Mac's kinds and reported as the one line of standard output: `macos` has no work here, so `unsupported_kind`,
-# "macos is not supported on this host", exit 1; the record beside the file is as it was, the kind still pending. Catches parameters
-# read from standard input when a file is named, a record looked for anywhere but beside the file, and a Mac that has a kind it has
-# no work for.
+# run over the Mac's kinds and reported as the one line of standard output: the order names no macOS path, so the `macos` kind's
+# cutover fails `macos_path_not_built` before it runs any program, exit 1; the record beside the file is as it was, the kind still pending. Catches parameters
+# read from standard input when a file is named, a record looked for anywhere but beside the file, and a Mac whose `macos` kind is
+# not the real one.
 def test_a_params_file_beside_a_record_is_read_and_reported_through_a_macos_platform() raises:
     var scratch = Scratch.new("hook-host-macos-file")
     var file = _beside(scratch, "MAINTENANCE_KIND_MACOS", RecordKind.macos(), False)
     var ran = _on_file("cutover", file, HostPlatform.macos(), "0.1.0", BOOT_A)
-    _failed(ran, "unsupported_kind", "macos is not supported on this host")
+    _failed(
+        ran,
+        "macos_path_not_built",
+        "the order's macOS path is unspecified, and this hostkeeper installs a macOS update only on the path install",
+    )
     var loaded = MaintenanceStore(scratch.path).load()
     assert_true(Bool(loaded.record))
     assert_false(loaded.record.value().kinds[0].applied)
@@ -183,22 +190,22 @@ def test_an_unknown_step_word_is_said_on_standard_error_and_exits_1() raises:
     assert_equal(String(UNKNOWN_STEP), "hostkeeper maintenance-hook: unknown step ")
 
 
-# Proves the three words run the three steps: with `xcode` pending in the record beside the file, `prepare` and `cutover` fail
-# `unsupported_kind` ("xcode is not supported on this host": a Mac has no work for it) and `verify` fails `not_applied` ("xcode is
+# Proves the three words run the three steps: with `reboot` pending in the record beside the file, `prepare` and `cutover` fail
+# `unsupported_kind` ("reboot is not supported on this host": a Mac has no reboot kind) and `verify` fails `not_applied` ("reboot is
 # not recorded applied"); with it applied, `prepare` still fails `unsupported_kind`, `cutover` skips the applied kind and is done
 # (exit 0, the report of class release with no reason) and `verify` reaches the kind and fails `unsupported_kind`. Catches a step
 # word mapped to another step.
 def test_the_three_step_words_run_their_steps() raises:
-    var unsupported = "xcode is not supported on this host"
+    var unsupported = "reboot is not supported on this host"
     var pending = Scratch.new("hook-host-words-pending")
-    var file = _beside(pending, "MAINTENANCE_KIND_XCODE", RecordKind.xcode(), False)
+    var file = _beside(pending, "MAINTENANCE_KIND_REBOOT", RecordKind.reboot(), False)
     _failed(_on_file("prepare", file, HostPlatform.macos(), "0.1.0", BOOT_A), "unsupported_kind", unsupported)
     _failed(_on_file("cutover", file, HostPlatform.macos(), "0.1.0", BOOT_A), "unsupported_kind", unsupported)
     _failed(
-        _on_file("verify", file, HostPlatform.macos(), "0.1.0", BOOT_A), "not_applied", "xcode is not recorded applied"
+        _on_file("verify", file, HostPlatform.macos(), "0.1.0", BOOT_A), "not_applied", "reboot is not recorded applied"
     )
     var applied = Scratch.new("hook-host-words-applied")
-    var kept = _beside(applied, "MAINTENANCE_KIND_XCODE", RecordKind.xcode(), True)
+    var kept = _beside(applied, "MAINTENANCE_KIND_REBOOT", RecordKind.reboot(), True)
     _failed(_on_file("prepare", kept, HostPlatform.macos(), "0.1.0", BOOT_A), "unsupported_kind", unsupported)
     var cutover = _on_file("cutover", kept, HostPlatform.macos(), "0.1.0", BOOT_A)
     assert_equal(cutover.code, 0)
@@ -328,6 +335,16 @@ def test_the_rebooter_of_each_platform() raises:
         raised = True
         assert_equal(e, RebootError.not_wired())
     assert_true(raised)
+
+
+# Proves the Mac's run directory is the directory of the parameters file ("." for a bare name) and none for `-`, "" and "/". Catches
+# a plan kept in the working directory, or in a directory of its own, so that the install's step cannot find what the cutover wrote.
+def test_the_run_dir_is_the_directory_of_the_params_file() raises:
+    assert_equal(run_dir_of("/run/hk/params.json").value(), "/run/hk")
+    assert_equal(run_dir_of("params.json").value(), ".")
+    assert_false(Bool(run_dir_of("-")))
+    assert_false(Bool(run_dir_of("")))
+    assert_false(Bool(run_dir_of("/")))
 
 
 def main() raises:

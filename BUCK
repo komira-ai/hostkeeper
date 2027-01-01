@@ -244,6 +244,8 @@ filegroup(
     srcs = [
         "//examples/hello/mojo:hello",
         "//examples/hello/mojo:hello_lib",
+        "//src/hostkeeper_bootstrap:hostkeeper-bootstrap",
+        "//src/hostkeeper_bootstrap:hostkeeper_bootstrap",
         "//src/hostkeeper_config:hostkeeper_config",
         "//src/hostkeeper_coordinator_alerts:hostkeeper_coordinator_alerts",
         "//src/hostkeeper_coordinator_api:hostkeeper_coordinator_api",
@@ -255,8 +257,10 @@ filegroup(
         "//src/hostkeeper_coordinator_update:hostkeeper_coordinator_update",
         "//src/hostkeeper_coordinator_update:hostkeeper_coordinator_update_bin",
         "//src/hostkeeper_coordinator_xcode:hostkeeper_coordinator_xcode",
+        "//src/hostkeeper_daemon:hostkeeper",
         "//src/hostkeeper_daemon:hostkeeper_daemon",
         "//src/hostkeeper_daemon_health:hostkeeper_daemon_health",
+        "//src/hostkeeper_daemon_mac:hostkeeper_daemon_mac",
         "//src/hostkeeper_daemon_maintenance:hostkeeper_daemon_maintenance",
         "//src/hostkeeper_daemon_ssh:hostkeeper_daemon_ssh",
         "//src/hostkeeper_decide:hostkeeper_decide",
@@ -267,6 +271,8 @@ filegroup(
         "//src/hostkeeper_hk:hostkeeper_hk",
         "//src/hostkeeper_hk_e2e:hostkeeper_hk_e2e",
         "//src/hostkeeper_install:hostkeeper_install",
+        "//src/hostkeeper_launchd:hostkeeper_launchd",
+        "//src/hostkeeper_launchd:launchd_device",
         "//src/hostkeeper_link:hostkeeper_link",
         "//src/hostkeeper_observe:hostkeeper_observe",
         "//src/hostkeeper_oidc:hostkeeper_oidc",
@@ -283,5 +289,20 @@ filegroup(
         "//src/hostkeeper_testdb:hostkeeper_testdb",
         "//src/hostkeeper_testkit:hostkeeper_testkit",
         "//src/hostkeeper_wire:hostkeeper_wire",
+    ],
+)
+
+# The Mojo programs a Mac runs, built for darwin-arm64 by mac-farm.yml's job `mojo` (`--target-platforms
+# //platforms:darwin_arm64`): building each program builds its packages and runs their tests on a farm Mac first. The
+# runnable directory of each (the program and `lib/` beside it) is its `[runnable]` subtarget, which that job builds
+# next. One line per program, sorted.
+filegroup(
+    name = "mojo_macos",
+    srcs = [
+        "//examples/hello/mojo:hello",
+        "//src/hostkeeper_bootstrap:hostkeeper-bootstrap",
+        "//src/hostkeeper_daemon:hostkeeper",
+        "//src/hostkeeper_hk:hk",
+        "//src/hostkeeper_launchd:launchd_device",
     ],
 )

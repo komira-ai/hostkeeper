@@ -51,10 +51,11 @@
 #     a fake runner is `shutdown_probe.Systemd`, so a generic parameter, not `PlatformProbe`, keeps every probe a test names).
 #     A keeper is a handle: its copies share one state behind an `ArcPointer` and a `SpinMutex`, as H20's `Ctx` does, where
 #     Rust shares an `Arc`. `open` is the constructor; `reading_capacity` and `reading_filesystems` take `var self`.
-#   * The `runs` ring of a Mac (`HealthKeeper.runs`, its `RunUnitRestarts`) is step H29's: the ring is read and written back
-#     unchanged (`health_state`), and the method is not here.
-#   * `BootFacts.read()` on a Mac reads the boot id and nothing else (no boot time, no machine id): its `sysctl -n kern.boottime` is
-#     step H29's, with `Launchctl` and `parse_kern_boottime`.
+#   * The `runs` ring of a Mac is `HealthKeeper.runs`, over `mac_runs.record` and the `RunsRing` of `health_state`; the state file
+#     is written when the ring changed, as in the Rust.
+#   * `BootFacts.read()` on a Mac runs `sysctl -n kern.boottime` through the `CommandRunner` it is given (the Rust `Launchctl`
+#     port): the boot time is the `sec` `parse_kern_boottime` reads when the program exited 0, and 0 otherwise. `at_host` takes the
+#     runner (the Rust builds a `LaunchctlProcess` over `SYSCTL` inside it), so a test scripts the program.
 #   * `at_host` takes the root the host's files are read under (the Rust passes `/`) and OpenRC's run directory (the Rust reads
 #     `hostkeeper_openrc.manager.OPENRC_RUN_DIR`, a package this one does not import), so a test reads a scratch tree; the
 #     keeper is not behind an `Arc` (it is a handle).
@@ -68,6 +69,8 @@ from std.memory import ArcPointer
 from proto_codec import encode_proto
 from sync import SpinMutex
 
+from hostkeeper_observe.observe import RunUnitRestarts
+from hostkeeper_observe.ports import CommandRunner
 from hostkeeper_proto.host_health import (
     Baseline,
     FilesystemUse,
@@ -75,13 +78,14 @@ from hostkeeper_proto.host_health import (
     HardwareSeverity,
     HostHealth,
     MemoryDevice,
+    ServiceRestarts,
     SourceState,
 )
 from hostkeeper_steps._sys import join, read_text
-from hostkeeper_steps._text import trim
+from hostkeeper_steps._text import trim, utf8_lossy
 from hostkeeper_steps.clock import StepClock
 
-from hostkeeper_daemon_health.boot_time import parse_boot_time
+from hostkeeper_daemon_health.boot_time import TOOL_DEADLINE_MS, boottime_argv, parse_boot_time, parse_kern_boottime
 from hostkeeper_daemon_health.capacity import Capacity, read as read_capacity
 from hostkeeper_daemon_health.filesystems import read as read_filesystems
 from hostkeeper_daemon_health.hardware_source import (
@@ -109,6 +113,7 @@ from hostkeeper_daemon_health.health_state import (
 )
 from hostkeeper_daemon_health.health_state_io import Read, WriteGate, read as read_state, write
 from hostkeeper_daemon_health.link_seam import HostHealthSource, Log
+from hostkeeper_daemon_health.mac_runs import record as record_runs
 from hostkeeper_daemon_health.platform_kind import PlatformKind
 from hostkeeper_daemon_health.shutdown_probe import GoingDown, PlatformProbe, ShutdownProbe, for_platform
 
@@ -134,9 +139,9 @@ struct BootFacts(Copyable, Movable):
         return Self(Optional[String](), 0, String())
 
     @staticmethod
-    def read[C: StepClock](kind: PlatformKind, root: String, clock: C) -> Self:
+    def read[C: StepClock, R: CommandRunner](kind: PlatformKind, root: String, clock: C, sysctl: R) -> Self:
         """The boot of a host of `kind` whose root is `root`: the boot id from `clock`; on Linux the `btime` of `PROC_STAT` and
-        the `MACHINE_ID`; on a Mac the boot id alone (the module's doc)."""
+        the `MACHINE_ID`; on a Mac the `sec` of `sysctl -n kern.boottime` run through `sysctl` (exit 0 only), and no machine id."""
         var boot_id = Optional[String]()
         try:
             boot_id = Optional[String](cut(clock.boot_id().as_str(), MAX_BOOT_ID))
@@ -144,6 +149,12 @@ struct BootFacts(Copyable, Movable):
             pass
         var boot = Self(boot_id^, 0, String())
         if kind == PlatformKind.MACOS:
+            try:
+                var output = sysctl.run(boottime_argv(), TOOL_DEADLINE_MS)
+                if output.exit_code and output.exit_code.value() == 0:
+                    boot.boot_unix = parse_kern_boottime(utf8_lossy(Span(output.stdout)))
+            except:
+                pass
             return boot^
         try:
             boot.boot_unix = parse_boot_time(read_text(join(root, PROC_STAT)))
@@ -467,6 +478,16 @@ struct HealthKeeper[L: Log, P: ShutdownProbe](HostHealthSource, Copyable, Movabl
         fit(health)
         return health^
 
+    def runs(self, service: String, seen: List[RunUnitRestarts], now_unix: UInt64) -> Optional[ServiceRestarts]:
+        """The restarts of `service`, whose launchd jobs counted `seen` at `now_unix`, by the `runs` ring of the state file
+        (`mac_runs.record`), the file written when the ring changed; none when `seen` is empty."""
+        self.inner[].lock.lock()
+        var recorded = record_runs(self.inner[].file.runs, service, seen, now_unix)
+        if recorded.changed:
+            self._save()
+        self.inner[].lock.unlock()
+        return recorded.restarts.copy()
+
     def written(self, event_ids: List[String]):
         self.inner[].lock.lock()
         if self.inner[].file.held.written(event_ids) > 0:
@@ -475,15 +496,21 @@ struct HealthKeeper[L: Log, P: ShutdownProbe](HostHealthSource, Copyable, Movabl
 
 
 def at_host[
-    L: Log, C: StepClock
+    L: Log, C: StepClock, R: CommandRunner
 ](
-    kind: PlatformKind, root: String, openrc_run_dir: String, state_dir: String, clock: C, var log: L
+    kind: PlatformKind,
+    root: String,
+    openrc_run_dir: String,
+    state_dir: String,
+    clock: C,
+    var log: L,
+    sysctl: R,
 ) -> HealthKeeper[L, PlatformProbe]:
     """The keeper of a host of `kind` whose files are under `root` (`/` on a host) and whose state directory is `state_dir`, its
     boot read from the host's own files (`BootFacts.read()`), its probe the platform's (`for_platform`, OpenRC's run directory
     being `openrc_run_dir`), reading how full the host's filesystems are under `root`, and on Linux reading the host's capacity
-    under `root`."""
-    var boot = BootFacts.read(kind, root, clock)
+    under `root`; a Mac's boot time is asked of `sysctl`."""
+    var boot = BootFacts.read(kind, root, clock, sysctl)
     var keeper = HealthKeeper(state_dir, boot^, for_platform(kind, openrc_run_dir), log^)
     if kind == PlatformKind.MACOS:
         return keeper^.reading_filesystems(kind, root)

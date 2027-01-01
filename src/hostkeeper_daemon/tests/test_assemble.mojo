@@ -25,6 +25,7 @@
 #   * `Rig` is `PlainRig`; `rig.store.add` is `rig.store.add`, and `rig.packages` (the path) is `rig.packages_dir`.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from libc.path_calls import FileKind
@@ -423,16 +424,17 @@ def test_the_start_of_the_host_build_stops_at_the_ports_it_cannot_build() raises
     assert_equal(error.value().kind, StartError.CONFIG, String(error.value()))
 
     # Only a build for another system than macOS has no macOS adapters; a Mac's build has them.
-    var refused = Optional[StartError]()
-    try:
-        check_supported(PlatformKind.MACOS)
-    except e:
-        refused = Optional[StartError](e^)
-    assert_true(Bool(refused), "no macOS adapters in a Linux build")
-    assert_equal(refused.value().kind, StartError.NO_ADAPTERS, String(refused.value()))
-    assert_equal(refused.value().path, "macOS")
-    assert_equal(String(refused.value()), "this build of hostkeeper has no adapters for macOS")
-    assert_equal(refused.value().exit_code(), EXIT_FAILED)
+    comptime if not CompilationTarget.is_macos():
+        var refused = Optional[StartError]()
+        try:
+            check_supported(PlatformKind.MACOS)
+        except e:
+            refused = Optional[StartError](e^)
+        assert_true(Bool(refused), "no macOS adapters in a Linux build")
+        assert_equal(refused.value().kind, StartError.NO_ADAPTERS, String(refused.value()))
+        assert_equal(refused.value().path, "macOS")
+        assert_equal(String(refused.value()), "this build of hostkeeper has no adapters for macOS")
+        assert_equal(refused.value().exit_code(), EXIT_FAILED)
     assert_equal(notifier.sent(), 0)
     _ = rig^
 

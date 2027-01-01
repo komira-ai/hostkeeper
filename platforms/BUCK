@@ -2,6 +2,8 @@
 # from `[buildrules_re]`, which .buckconfig fills from farm-connect's buckconfig in CI and a
 # machine's own .buckconfig.local sets otherwise, so none is committed.
 load("@buildrules//rules:platforms.bzl", "buildrules_execution_platforms")
+load("@komira//tools/build/platforms:defs.bzl", "remote_execution_platforms")
+load(":defs.bzl", "exec_union", "mac_loopback_properties")
 
 # One platform that is linux x86_64 for both rule sets: buildrules' constraints (its Rust, Zig and Mojo
 # rules) and the prelude's, which komira's Mojo and C/C++ toolchains select on. It is the target platform
@@ -19,8 +21,44 @@ platform(
     visibility = ["PUBLIC"],
 )
 
+# macOS on Apple silicon, in both vocabularies as above: the target platform of the Mac's Mojo programs
+# (`--target-platforms //platforms:darwin_arm64`, docs/design/mojo-hostkeeper.md, step H29), and the configuration
+# of the execution platform that runs on the farm's Macs, which buildrules registers only when
+# `[buildrules_re] macos_aarch64_properties` is set (a machine's own .buckconfig.local; none is committed).
+platform(
+    name = "darwin_arm64",
+    constraint_values = [
+        "buildrules//platforms:aarch64",
+        "buildrules//platforms:macos",
+        "prelude//cpu/constraints:arm64",
+        "prelude//os/constraints:macos",
+    ],
+    visibility = ["PUBLIC"],
+)
+
 buildrules_execution_platforms(
-    name = "exec",
+    name = "buildrules_exec",
+    host_platforms = {"macos-aarch64": ":darwin_arm64"},
     linux_x86_64 = ":linux_x86_64",
+    visibility = ["PUBLIC"],
+)
+
+# komira's macOS twin that may bind Unix sockets (platforms/defs.bzl, `mac_loopback_properties`), registered after
+# buildrules' platforms and only on a farm whose Macs are configured with the pairs that ask for it.
+_LOOPBACK = mac_loopback_properties()
+
+[
+    remote_execution_platforms(
+        name = "komira_mac_loopback",
+        names = ["darwin_loopback"],
+        constraints = ["komira//tools/build/platforms:darwin-arm64-loopback"],
+        properties = [_LOOPBACK],
+    )
+    for _ in ([1] if _LOOPBACK != None else [])
+]
+
+exec_union(
+    name = "exec",
+    deps = [":buildrules_exec"] + ([":komira_mac_loopback"] if _LOOPBACK != None else []),
     visibility = ["PUBLIC"],
 )

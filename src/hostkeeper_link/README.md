@@ -20,14 +20,15 @@ until the Mojo daemon replaces it. Every module is imported by its path: `from h
 - `wire_map`, `proto_map`: the heartbeat and the reply on the JSON route and on the gRPC route.
 - `trust`, `stream_io`, `http_answer`, `mtls`, `grpc_call`, `grpc`, `negotiated`, `reach`, `dial`, `pki`: the links to the
   coordinator over mutual TLS and the certificate source.
+- `probe`, `prerequisites`: the values of the Remote Login probe's report (`ProbeStep`, `RemoteLoginProbe`, the `RemoteLoginProbeSource` port) and of the host prerequisites' report and set (`PrerequisiteStatus`, `PrerequisiteState`, `PrerequisitesReport`, `PushedPrerequisites`, `PrerequisitesRefusal`, the `PrerequisitesSink` port). The code that fills them is in `hostkeeper_daemon_mac.remote_login_probe` and `hostkeeper_daemon.prerequisites`.
 - `fakes`, `fakes_ports`, `fakes_dispatch`: a fake of each port, for tests.
 - `_errors`, `_json_out`: private. The failure texts of komira's network and TLS layers in the vocabulary of the Rust crate,
   and compact JSON as serde_json writes it (keys in byte order).
 
 ## Not ported
 
-- `fetch.rs`, and the ports of the BMC, the serial console, the probe, Full Disk Access, the operator keys, SSH, the
-  prerequisites, maintenance and the host's health, with their reports and sinks; the `maintain` order and the reply fields
+- `fetch.rs`, and the ports of the BMC, the serial console, Full Disk Access, the operator keys, SSH,
+  maintenance and the host's health, with their reports and sinks; the `maintain` order and the reply fields
   `operator_keys`, `ssh`, `prerequisites` and `maintain` go with them (design section 4, "What step H18 settled"). The features that name them are
   read from their names and never announced.
 - `ThreadDispatch`: a port of the executor onto threads is step H20. `Dispatch` is a trait here, with a fake in `fakes_dispatch`.
@@ -37,7 +38,8 @@ until the Mojo daemon replaces it. Every module is imported by its path: `from h
 - The Rust test of a coordinator certificate for client authentication alone being refused as a server's (the case dropped from
   `test_mtls_link`): komira's TLS client does not check the server certificate's extended key usage, so such a certificate is
   not refused.
-- The Rust test of the Remote Login probe, and the tests of the ports above.
+- The wiring of the probe and the prerequisites into the heartbeat (`Heartbeat` fields, `fit`'s drop order, `proto_map`, the announced features and the `Heartbeater` sink) is not done: `probe` and `prerequisites` hold the values and ports only, and `proto_map` still carries `None` for both. The Mojo daemon has no Links row yet to hand them to.
+- The tests of the ports above, except those of the probe and prerequisites values (`test_probe_values`, `test_prerequisite_values`).
 - The destructuring that makes the Rust test of an order fail to compile when it gains a free-text field has no Mojo
   counterpart.
 

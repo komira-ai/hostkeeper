@@ -18,6 +18,7 @@
 # No test asserts a time, and none needs root.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_config.hostkeeper_version import HostkeeperVersion
@@ -137,12 +138,15 @@ def test_the_platform_chooses_the_ports_of_activate_and_a_mac_has_none() raises:
         assert_equal(streams.out.text(), "")
         assert_true(streams.err.text().startswith("hostkeeper activate: " + missing + ": "), msg=streams.err.text())
         assert_false(Bool(lstat(rig.state)), "the state directory is not made")
-    var mac = Streams.captured()
-    var code = run_local_for(PlatformKind.MACOS, _files(rig), _verb_activate(_args(rig, False)), mac)
-    assert_equal(code, UInt8(EXIT_FAILED))
-    assert_equal(mac.out.text(), "")
-    assert_equal(mac.err.text(), "hostkeeper activate: this build of hostkeeper has no adapters for macOS\n")
-    assert_false(Bool(lstat(rig.state)), "the state directory is not made")
+    # Only a build for another system than macOS has no macOS adapters; a Mac's build has them, and `activate` with them would
+    # reach for the Mac's real launchd directories.
+    comptime if not CompilationTarget.is_macos():
+        var mac = Streams.captured()
+        var code = run_local_for(PlatformKind.MACOS, _files(rig), _verb_activate(_args(rig, False)), mac)
+        assert_equal(code, UInt8(EXIT_FAILED))
+        assert_equal(mac.out.text(), "")
+        assert_equal(mac.err.text(), "hostkeeper activate: this build of hostkeeper has no adapters for macOS\n")
+        assert_false(Bool(lstat(rig.state)), "the state directory is not made")
     _ = rig^
 
 
