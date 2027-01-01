@@ -774,12 +774,13 @@ port the coordinator's Xcode, maintenance and alerts module rows of section 2.2 
 (`StoreFs`; `RealFs` is komira's `libc`, a test's fake injects the failure a real directory cannot make), a partial upload's lock
 is refreshed by a write over the start of its file, and the token of an upload comes from komira's `crypto`. The upload and the
 download are functions over komira's `http_core` request and `FileBody`, so an upload resumed at a byte offset and a range read
-of a stored archive are tested without a listener; their listener and the gRPC transport of every handler are step H11's. The
-Postgres rows (`PgReleases`, `PgHardwareLog`, `PgBaselines`, `PgAlerts`) are ported and tested over `src/hostkeeper_testdb`.
+of a stored archive are tested without a listener. This step does not route them: `src/hostkeeper_coordinator_api` (step H11) still
+answers the operator methods of these packages from its table of methods not served, and the pull request that routes them shrinks
+it. The Postgres rows (`PgReleases`, `PgHardwareLog`, `PgBaselines`, `PgAlerts`) are ported and tested over `src/hostkeeper_testdb`.
 What the Rust does on a timer (the Xcode list's read, the store's prune, the lapse of uploads, the observation of the alerts) is a
 tick the caller drives, and the reports the maintenance decision reads are kept in `KeptReports`, which the heartbeat's
-handler fills. Not ported: the files backend (Decision D5), the loops, the flags and the start (H14), the transport and
-`Hosts.List` (H11); each test file names the Rust tests it leaves out and why.
+handler fills. Not ported: the files backend (Decision D5) and the loops, the flags and the start (H14); each test file names the
+Rust tests it leaves out and why.
 
 **What step H19 settled.** `src/hostkeeper_observe` and `src/hostkeeper_openrc` port their crates; the deviations
 are in each module's header: the observer's ports are type parameters, the runner is komira's `run_with_timeout` (it
