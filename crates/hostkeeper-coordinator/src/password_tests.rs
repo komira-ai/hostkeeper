@@ -481,3 +481,87 @@ fn a_verify_that_replaces_a_weak_hash_runs_argon2_twice_and_a_current_one_once()
         "a wrong password still runs once"
     );
 }
+
+#[test]
+fn the_committed_hashes_verify_as_typed() {
+    // The same file is read by the Mojo coordinator's tests: a hash one verifies, the other does.
+    let text = include_str!("../tests/fixtures/passwords/phc.tsv");
+    let passwords = passwords();
+    let mut rows = 0;
+    for line in text.lines().filter(|line| !line.starts_with('#')) {
+        let (typed, phc) = line
+            .split_once('\t')
+            .expect("a row is a password, a tab and a hash");
+        let stored = StoredHash::from(phc.to_string());
+        assert_eq!(
+            passwords.verify(typed, &stored),
+            Verdict::Right { rehash: None },
+            "{typed:?} against {phc}"
+        );
+        assert_eq!(
+            passwords.verify("not the password at all", &stored),
+            Verdict::Wrong,
+            "a wrong password against {phc}"
+        );
+        rows += 1;
+    }
+    assert_eq!(rows, 8, "the file holds eight rows");
+}
+
+#[test]
+fn a_committed_hash_weaker_than_the_settings_is_replaced() {
+    let weaker = Passwords::new(PasswordSettings {
+        memory_kib: 16,
+        iterations: 1,
+        parallelism: 1,
+        min_length: 12,
+    })
+    .unwrap();
+    let text = include_str!("../tests/fixtures/passwords/phc.tsv");
+    let line = text
+        .lines()
+        .find(|line| line.contains("m=8,t=1,p=1$AAECAwQFBgcICQoLDA0ODw"))
+        .expect("the first row");
+    let (typed, phc) = line.split_once('\t').expect("a row");
+    let verdict = weaker.verify(typed, &StoredHash::from(phc.to_string()));
+    match verdict {
+        Verdict::Right { rehash: Some(new) } => {
+            assert!(new.as_str().starts_with("$argon2id$v=19$m=16,t=1,p=1$"));
+        }
+        other => panic!("expected a replacement hash, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_committed_hashes_are_what_the_argon2_crate_writes() {
+    // The rows the Mojo coordinator's tests read are recomputed here, at each row's own salt and cost, by the
+    // `argon2` crate `Passwords` hashes with: a row that differs by one byte fails, so the file is what Rust
+    // writes and not only what Rust accepts.
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD_NO_PAD;
+    use unicode_normalization::UnicodeNormalization;
+
+    let text = include_str!("../tests/fixtures/passwords/phc.tsv");
+    let mut rows = 0;
+    for line in text.lines().filter(|line| !line.starts_with('#')) {
+        let (typed, phc) = line.split_once('\t').expect("a row");
+        let fields: Vec<&str> = phc.split('$').collect();
+        assert_eq!(fields[1], "argon2id", "{phc}");
+        assert_eq!(fields[2], "v=19", "{phc}");
+        let costs: Vec<u32> = fields[3]
+            .split(',')
+            .map(|cost| cost[2..].parse().expect("a number"))
+            .collect();
+        let salt = STANDARD_NO_PAD.decode(fields[4]).expect("a salt");
+        let written = STANDARD_NO_PAD.decode(fields[5]).expect("a hash");
+        let params = Params::new(costs[0], costs[1], costs[2], Some(written.len())).unwrap();
+        let mut out = vec![0u8; written.len()];
+        let normalised: String = typed.nfkc().collect();
+        Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+            .hash_password_into(normalised.as_bytes(), &salt, &mut out)
+            .unwrap();
+        assert_eq!(out, written, "{typed:?} under {}", fields[3]);
+        rows += 1;
+    }
+    assert_eq!(rows, 8, "the file holds eight rows");
+}

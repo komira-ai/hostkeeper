@@ -76,6 +76,19 @@ struct Rig[R: Records](Movable):
         )
         return Self(enrollment^, clock^, ops^)
 
+    def enrollment_copy(self) raises -> Enrollment[Self.R, SettableClock, MemoryOps, FixedRandom]:
+        """An enrollment over a copy of this rig's store, its CA made again by the fixture, its clock and ops port the rig's own
+        (they share time and records), and its request TTL the rig's; what the rig keeps only in memory (poll nonces) is not carried."""
+        var made = Enrollment[Self.R, SettableClock, MemoryOps, FixedRandom](
+            self.enrollment.store.copy(),
+            fixture_ca(self.clock),
+            self.clock.copy(),
+            self.ops.copy(),
+            FixedRandom(),
+        )
+        made.request_ttl_secs = self.enrollment.request_ttl_secs
+        return made^
+
     def with_request_ttl(var self, secs: UInt64) -> Self:
         """The same rig, whose enrollment expires a request no operator approved within `secs` seconds."""
         self.enrollment.request_ttl_secs = secs

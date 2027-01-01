@@ -245,6 +245,7 @@ filegroup(
         "//examples/hello/mojo:hello",
         "//examples/hello/mojo:hello_lib",
         "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_coordinator_api:hostkeeper_coordinator_api",
         "//src/hostkeeper_coordinator_enrollment:hostkeeper_coordinator_enrollment",
         "//src/hostkeeper_coordinator_fleet:hostkeeper_coordinator_fleet",
         "//src/hostkeeper_coordinator_groups:hostkeeper_coordinator_groups",

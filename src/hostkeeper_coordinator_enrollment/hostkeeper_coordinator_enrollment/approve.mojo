@@ -353,9 +353,14 @@ def _approve_typed[
         )
         raise refusal
     var line = recorded_of(checked, record, pending.claims, approved_group)
-    _ = audit_entry_to(enrollment.ops, approval_entry(line), now)
+    var written = audit_entry_to(enrollment.ops, approval_entry(line), now)
     return Approved(
-        pending^, checked.decision.host_id.copy(), checked.decision.role.copy(), approved_group^, checked.decision.replace
+        pending^,
+        checked.decision.host_id.copy(),
+        checked.decision.role.copy(),
+        approved_group^,
+        checked.decision.replace,
+        written^,
     )
 
 

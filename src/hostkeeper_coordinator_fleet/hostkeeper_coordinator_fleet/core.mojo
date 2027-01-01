@@ -453,6 +453,14 @@ struct Core[B: Backend](Movable):
         self._extras[].mutex.unlock()
         return out
 
+    def extras_counts(self) -> SMap[UInt64]:
+        """Every optional fact that was dropped from a heartbeat, with how many times, in the order of the names (the
+        `/v1/status` route writes them)."""
+        self._extras[].mutex.lock()
+        var out = self._extras[].counts.copy()
+        self._extras[].mutex.unlock()
+        return out^
+
     def services_dropped(self) -> UInt64:
         """How many heartbeats had their services list dropped."""
         self._extras[].mutex.lock()
