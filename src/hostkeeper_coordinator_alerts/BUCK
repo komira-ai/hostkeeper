@@ -133,6 +133,7 @@ mojo_library(
         "tests/test_alerts_journal.mojo",
         "tests/test_alerts_kind.mojo",
         "tests/test_alerts_log.mojo",
+        "tests/test_alerts_log_line.mojo",
         "tests/test_alerts_log_list.mojo",
         "tests/test_alerts_log_not_monitored.mojo",
         "tests/test_alerts_mac_major.mojo",
