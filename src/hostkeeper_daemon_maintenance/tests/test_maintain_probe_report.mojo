@@ -6,8 +6,7 @@
 # =============================================================================
 #
 # The port of crates/hostkeeper-daemon/tests/maintain_probe_report.rs, all three tests. The Mac arm of `on_demand_of` is data
-# (`is_mac: Bool`; the Rust takes the platform) and is tested; no Mac probe writer is ported (step H29), the probe file is written
-# with `write_probe` or as plain bytes.
+# (`is_mac: Bool`; the Rust takes the platform) and is tested; the Mac's probe writer is `probe_kind`'s (test_probe_kind.mojo); here the probe file is written with `write_probe` or as plain bytes.
 #
 # Tests:
 #   * test_a_mac_alone_lists_probe_and_every_host_lists_repair_on_demand -- a Mac lists `probe` then `repair`, any other host `repair`

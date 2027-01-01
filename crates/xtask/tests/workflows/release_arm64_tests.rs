@@ -360,10 +360,10 @@ fn no_job_but_the_first_of_each_testing_chain_waits_for_the_linux_arm64_stage() 
         stage(&held),
         [format!("release.yml: job publish waits for {JOB}; {only}")]
     );
-    let mac = "  macos-test:\n    needs: [plan, newest]\n";
+    let mac = "  macos-test:\n    needs: [plan, newest, mojo-macos]\n";
     let held = release_with(
         mac,
-        &format!("  macos-test:\n    needs: [plan, newest, {JOB}]\n"),
+        &format!("  macos-test:\n    needs: [plan, newest, mojo-macos, {JOB}]\n"),
     );
     assert_eq!(
         stage(&held),

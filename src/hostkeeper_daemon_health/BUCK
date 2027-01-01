@@ -17,8 +17,10 @@ mojo_library(
     conda = False,
     # The full transitive closure of the Mojo libraries this package builds on: hostkeeper_observe with its own closure
     # (komira's `async_rt`, `clock`, `crypto`, `json`, `libc`, `supervisor`, `sync` and theirs; hostkeeper_config,
-    # hostkeeper_proto and hostkeeper_steps), and komira's `runtime_paths`, whose scratch directory the tests and the README's
-    # examples run in (README examples see `deps` only). One line per library, sorted.
+    # hostkeeper_proto and hostkeeper_steps), hostkeeper_package with hostkeeper_release and their closure (komira's `http_client`,
+    # `http_core` and `net`: the serial baseline names its temporary file by the process id, which a Mac has only from
+    # hostkeeper_package), and komira's `runtime_paths`, whose scratch directory the tests and the README's examples run in
+    # (README examples see `deps` only). One line per library, sorted.
     deps = [
         "komira//src/arrow:arrow",
         "komira//src/arrow_ipc:arrow_ipc",
@@ -41,6 +43,8 @@ mojo_library(
         "komira//src/hashing:hashing",
         "komira//src/host_probe:host_probe",
         "komira//src/hostkeeper_hook:hostkeeper_hook",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
         "komira//src/join_assembly:join_assembly",
         "komira//src/json:json",
         "komira//src/libc:libc",
@@ -48,9 +52,11 @@ mojo_library(
         "komira//src/lz4:lz4",
         "komira//src/metrics:metrics",
         "komira//src/name_registry:name_registry",
+        "komira//src/net:net",
         "komira//src/plan_expr:plan_expr",
         "komira//src/plan_ir:plan_ir",
         "komira//src/plan_stats:plan_stats",
+        "komira//src/plist:plist",
         "komira//src/proto_codec:proto_codec",
         "komira//src/protobuf:protobuf",
         "komira//src/retry:retry",
@@ -63,10 +69,13 @@ mojo_library(
         "komira//src/sync:sync",
         "komira//src/toml:toml",
         "komira//src/trace:trace",
+        "komira//src/xml:xml",
         "komira//src/zlib:zlib",
         "//src/hostkeeper_config:hostkeeper_config",
         "//src/hostkeeper_observe:hostkeeper_observe",
+        "//src/hostkeeper_package:hostkeeper_package",
         "//src/hostkeeper_proto:hostkeeper_proto",
+        "//src/hostkeeper_release:hostkeeper_release",
         "//src/hostkeeper_steps:hostkeeper_steps",
     ],
     # The SQLite driver, for the tests alone: they write rasdaemon-shaped databases with SQLite itself, and hold a write
@@ -76,9 +85,6 @@ mojo_library(
         "komira//src/datetime:datetime",
         "komira//src/db:db",
         "komira//src/db_sqlite:db_sqlite",
-        "komira//src/http_client:http_client",
-        "komira//src/http_core:http_core",
-        "komira//src/net:net",
         "komira//src/uuid:uuid",
     ],
     test_srcs = [
@@ -120,6 +126,15 @@ mojo_library(
         "tests/test_kernel_sources_misc.mojo",
         "tests/test_kernel_text.mojo",
         "tests/test_link_seam.mojo",
+        "tests/test_mac_boot_time.mojo",
+        "tests/test_mac_capacity.mojo",
+        "tests/test_mac_disk.mojo",
+        "tests/test_mac_health_panics.mojo",
+        "tests/test_mac_health_shutdown.mojo",
+        "tests/test_mac_health_sources.mojo",
+        "tests/test_mac_panic.mojo",
+        "tests/test_mac_runs.mojo",
+        "tests/test_mac_thermal.mojo",
         "tests/test_rasdaemon.mojo",
         "tests/test_rasdaemon_source.mojo",
         "tests/test_sdr.mojo",
@@ -202,6 +217,27 @@ mojo_library(
         },
         "tests/test_kernel_text.mojo": {
             "fixtures/kernel": "//crates/hostkeeper-daemon:tests/fixtures/kernel",
+        },
+        "tests/test_mac_capacity.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
+        },
+        "tests/test_mac_disk.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
+        },
+        "tests/test_mac_health_panics.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
+        },
+        "tests/test_mac_health_shutdown.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
+        },
+        "tests/test_mac_health_sources.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
+        },
+        "tests/test_mac_panic.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
+        },
+        "tests/test_mac_thermal.mojo": {
+            "fixtures/mac_health": "//crates/hostkeeper-daemon:tests/fixtures/mac_health",
         },
         "tests/test_rasdaemon.mojo": {
             "fixtures/rasdaemon": "//crates/hostkeeper-daemon:tests/fixtures/rasdaemon",

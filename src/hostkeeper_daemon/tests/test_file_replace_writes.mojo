@@ -14,6 +14,7 @@
 # Not ported: the Mac's rendered files (step H29).
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from libc.path_calls import FileKind
@@ -192,7 +193,12 @@ def test_a_leftover_temporary_file_is_replaced() raises:
     _ = scratch^
 
 
-# Proves a leftover that cannot be removed (a directory of the temporary file's name) is the error `Is a directory` (errno 21) and
+comptime _UNLINK_OF_A_DIRECTORY: Int = 1 if CompilationTarget.is_macos() else 21
+"""What unlinking a directory fails with: `EPERM` on a Mac, `EISDIR` on Linux."""
+
+
+# Proves a leftover that cannot be removed (a directory of the temporary file's name) is the error `Is a directory` (errno 21; a Mac says
+# errno 1) and
 # that nothing is written. Catches a failure to remove that is dropped, which would write over a directory's name.
 def test_a_leftover_that_cannot_be_removed_fails_the_replace() raises:
     var scratch = Scratch.new("replace-leftover-dir")
@@ -202,8 +208,8 @@ def test_a_leftover_that_cannot_be_removed_fails_the_replace() raises:
     var target = scratch.join("file")
     var failed = _refused(target, "x", owner, TEMPORARY)
     assert_equal(failed.kind, Replace.IO)
-    assert_equal(failed.error, IoError.os(21))
-    assert_equal(String(failed), String(IoError.os(21)))
+    assert_equal(failed.error, IoError.os(_UNLINK_OF_A_DIRECTORY))
+    assert_equal(String(failed), String(IoError.os(_UNLINK_OF_A_DIRECTORY)))
     assert_false(Bool(lstat(target)))
     assert_true(lstat(leftover).value().kind == FileKind.DIRECTORY)
     _ = scratch^

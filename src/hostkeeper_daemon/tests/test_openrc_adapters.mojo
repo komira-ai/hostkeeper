@@ -12,7 +12,7 @@
 # an_openrc_host_keeps_its_files_as_linux_with_no_console.
 #
 # Not ported: none whole; three assertions have nothing to look at in this build. `adapters.own_job.is_none()` (the launchd job
-# of a Mac, step H29), `host_managed(PlatformKind::Openrc, ..).is_none()` (the Mac's managed preferences, steps H18 and H29) and
+# of a Mac, step H29), `host_managed(PlatformKind::Openrc, ..).is_none()` (the Mac's managed preferences are `hostkeeper_daemon_mac.mac.host_managed()` and there is no such function for a Linux host) and
 # the `managed_config` field of `HostFiles` are the Mac's and do not exist here; and `Adapters::for_platform` does not exist
 # (three platforms are three types: the caller picks `openrc_adapters`, as `ports_openrc` does), so the host test builds the set
 # `openrc_adapters` gives over the host's `rc-service` launcher and checks its kind and the daemon's own unit.

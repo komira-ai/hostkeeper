@@ -38,6 +38,7 @@ from crypto import sha256
 from libc.unix_socket import unix_listen
 from runtime_paths import test_tmpdir
 from std.os import getenv, setenv, unsetenv
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_observe.command import MAX_STDOUT, ProcessRunner, _why, child_env
@@ -544,10 +545,14 @@ def test_the_proc_probe_hashes_and_stats_the_file_behind_exe() raises:
     _ = _proc_entry(root, 101, "x", Optional[String](binary))
     var probe = ProcProbe(root)
     var meta = lstat(binary).value()
-    var stat = probe.exe_stat(UInt32(101))
-    assert_equal(Int(stat.size), 100_000)
-    assert_equal(Int(stat.mtime_secs), meta.mtime_ns // 1_000_000_000)
-    assert_equal(Int(stat.mtime_nanos), meta.mtime_ns % 1_000_000_000)
+
+    comptime if not CompilationTarget.is_macos():
+        var stat = probe.exe_stat(UInt32(101))
+        assert_equal(Int(stat.size), 100_000)
+        assert_equal(Int(stat.mtime_secs), meta.mtime_ns // 1_000_000_000)
+        assert_equal(Int(stat.mtime_nanos), meta.mtime_ns % 1_000_000_000)
+    else:
+        print("skipped: the stat of an executable is taken through O_PATH, a flag a Mac does not have")
     var digest = probe.exe_digest(UInt32(101))
     assert_true(same_digest(digest, sha256(Span(content))))
 
@@ -560,8 +565,10 @@ def test_the_proc_probe_hashes_and_stats_the_file_behind_exe() raises:
 
     var gone = join(join(root, "105"), "exe")
     var missing = ObserveError.process(UInt32(105), gone + ": No such file or directory (os error 2)")
-    var by_stat = _stat_error(probe, 105)
-    assert_true(by_stat == missing, String(by_stat))
+
+    comptime if not CompilationTarget.is_macos():
+        var by_stat = _stat_error(probe, 105)
+        assert_true(by_stat == missing, String(by_stat))
     var by_digest = _digest_error(probe, 105)
     assert_true(by_digest == missing, String(by_digest))
 
@@ -571,6 +578,9 @@ def test_the_proc_probe_hashes_and_stats_the_file_behind_exe() raises:
 # while its digest, which reads the file, is the error naming the path. Catches a stat that opens the executable for reading,
 # which fails where the Rust `fs::metadata` does not (an executable the daemon's user may run but not read).
 def test_the_proc_probe_stats_an_executable_it_cannot_read() raises:
+    comptime if CompilationTarget.is_macos():
+        print("skipped: the probe over /proc is the Linux one, and a Mac has no O_PATH")
+        return
     var root = _dir("proc_noread")
     var sock = join(root, "s")
     _make_stale_socket(sock)

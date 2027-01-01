@@ -5,7 +5,7 @@
 # =============================================================================
 #
 # New in the Mojo port: the Rust process runner of the launchctl seam (crates/hostkeeper-launchd) is exercised on a Mac, so no
-# Rust test is ported here. These tests run /bin/true, /bin/false and /bin/sh (scripts written into the scratch directory) through
+# Rust test is ported here. These tests run true and false (in /bin; a Mac keeps them in /usr/bin) and /bin/sh (scripts written into the scratch directory) through
 # komira's `supervisor.run_with_timeout`, which `ProcessToolRunner` calls; no live service is touched.
 #
 # Deviations from the Rust: none to port. A deadline of 0 is judged at the first look, so the tool that never ends by itself is
@@ -15,6 +15,7 @@
 # Not ported: the check that the killed process group is gone (it would need the group's id, which the runner does not return).
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from runtime_paths import test_tmpdir
@@ -59,9 +60,17 @@ def _script(scratch: Scratch, name: String, body: String) raises -> String:
     return path
 
 
+def _program(linux: String, macos: String) -> String:
+    """The path of a stock program on this platform: a Mac keeps `true` and `false` in `/usr/bin`, Linux in `/bin`."""
+    comptime if CompilationTarget.is_macos():
+        return macos
+    else:
+        return linux
+
+
 # Proves a program that exits 0 ends with code 0 and wrote nothing. Catches a run that reports a failure or output for a success.
 def test_a_program_that_exits_zero_ends_with_code_zero_and_no_output() raises:
-    var out = ProcessToolRunner().run("/bin/true", List[String](), _SECS)
+    var out = ProcessToolRunner().run(_program("/bin/true", "/usr/bin/true"), List[String](), _SECS)
     assert_true(out.code)
     assert_equal(out.code.value(), 0)
     assert_equal(len(out.stdout), 0)
@@ -70,7 +79,7 @@ def test_a_program_that_exits_zero_ends_with_code_zero_and_no_output() raises:
 
 # Proves a program that exits 1 ends with code 1, not with a failure of the runner. Catches a nonzero exit read as a spawn failure.
 def test_a_program_that_exits_one_ends_with_code_one() raises:
-    var out = ProcessToolRunner().run("/bin/false", List[String](), _SECS)
+    var out = ProcessToolRunner().run(_program("/bin/false", "/usr/bin/false"), List[String](), _SECS)
     assert_true(out.code)
     assert_equal(out.code.value(), 1)
 

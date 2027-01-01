@@ -17,6 +17,7 @@
 # Not ported: the start of a Mac (step H29). No test asserts a time, and none needs root.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_config.daemon import DaemonConfig
@@ -177,10 +178,13 @@ def test_each_platform_is_served_on_its_own_ports_and_a_mac_is_refused() raises:
         assert_true(String(error).startswith(settings.config + ": "), msg=String(error))
         assert_equal(error.exit_code(), EXIT_CONFIG)
         assert_false(Bool(lstat(rig.state)), "the state directory is not made")
-    var mac = _refused_serve(PlatformKind.MACOS, settings, rig)
-    assert_equal(mac.kind, StartError.NO_ADAPTERS)
-    assert_equal(String(mac), "this build of hostkeeper has no adapters for macOS")
-    assert_equal(mac.exit_code(), EXIT_FAILED)
+    # Only a build for another system than macOS has no macOS adapters; a Mac's build has them, and a serve with them would reach
+    # for the Mac's real launchd directories.
+    comptime if not CompilationTarget.is_macos():
+        var mac = _refused_serve(PlatformKind.MACOS, settings, rig)
+        assert_equal(mac.kind, StartError.NO_ADAPTERS)
+        assert_equal(String(mac), "this build of hostkeeper has no adapters for macOS")
+        assert_equal(mac.exit_code(), EXIT_FAILED)
     _ = rig^
     _ = rig.state  # the scratch directory goes with the last use: keep it until here
 
@@ -206,8 +210,17 @@ def test_the_daemon_with_arguments_stops_at_a_config_it_cannot_load() raises:
     except e:
         error = Optional[StartError](e^)
     assert_true(Bool(error), msg="the daemon was stopped")
-    assert_equal(error.value().kind, StartError.CONFIG, String(error.value()))
-    assert_true(String(error.value()).startswith(settings.config + ": "), msg=String(error.value()))
+    # A Mac makes its daemon config from the managed preferences, whatever `--config` names: a config error all the same, and the
+    # same status.
+    comptime if CompilationTarget.is_macos():
+        assert_equal(error.value().kind, StartError.MAC_CONFIG, String(error.value()))
+        assert_true(
+            String(error.value()).startswith("the daemon config is not made from the managed preferences: "),
+            msg=String(error.value()),
+        )
+    else:
+        assert_equal(error.value().kind, StartError.CONFIG, String(error.value()))
+        assert_true(String(error.value()).startswith(settings.config + ": "), msg=String(error.value()))
     assert_equal(error.value().exit_code(), EXIT_CONFIG)
     _ = rig^
     _ = rig.state  # the scratch directory goes with the last use: keep it until here

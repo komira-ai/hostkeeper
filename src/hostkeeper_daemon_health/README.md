@@ -42,6 +42,19 @@ assert_equal(bmc.bmc().value().ip, "192.0.2.40")
 assert_equal(ipmi.count(), 4)
 ```
 
+A Mac's boot time is the `sec` of what `sysctl -n kern.boottime` prints, and a kernel panic report is known by its incident id:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from hostkeeper_daemon_health.boot_time import parse_kern_boottime
+from hostkeeper_daemon_health.mac_panic import parse
+
+assert_equal(parse_kern_boottime("{ sec = 1795176765, usec = 482911 } Fri Nov 20 12:12:45 2026"), 1795176765)
+var report = parse("x.panic", '{"bug_type":"210","incident_id":"AB-01"}\n{}'.as_bytes(), 7).value().copy()
+assert_equal(report.event_id, "panic:ab-01")
+assert_equal(report.time_unix, 7)
+```
+
 ## What is in it
 
 - **The health core.** `health_state` and `health_state_io` (the state file: held records, source marks, the clean-shutdown
@@ -57,6 +70,10 @@ assert_equal(ipmi.count(), 4)
 - **The workers.** `hardware_sources`: `poll` (one read handed to the keeper), `run` (a read, then a wait, until the sleeper says
   stop), `start_source` (a source's worker on a `Dispatch`; production is a detached komira `NamedThread`), `for_host` (the closed
   set of a Linux host's six sources, none on a Mac), `at_host` and `start_host`.
+- **The Mac's hardware.** `mac_health` (the panic reports with the unexpected restart, the capacity, `for_host` for a Mac's four
+  sources), `mac_panic` (a report parsed and classified), `mac_capacity` (`sysctl` and `system_profiler`), `mac_disk`
+  (`diskutil`'s SMART verdict), `mac_thermal` (`pmset` and `powermetrics`, the rule and its mark), `mac_runs` (the `runs` ring of
+  launchd jobs), `mac_run` and `mac_json` (what they share).
 - **The harness.** `testing_*` modules, which the tests share and no production module imports.
 
 ## Where the port differs from the Rust
@@ -64,8 +81,8 @@ assert_equal(ipmi.count(), 4)
 Everywhere: a trait object is a generic bound or a struct of concrete types; a `Result<_, E>` is `raises E` with an error whose
 text is the Rust `Display`; a `BTreeMap` or `BTreeSet` is a list kept sorted in byte order; a duration is in milliseconds or
 seconds as a plain number; text is split at ASCII white space where Rust splits at Unicode white space; and the generated
-`HardwareEvent` has no equality, so tests compare fields or a rendered text. Mac code (launchd, the Mac sources, `sysctl` boot
-time) is not here: step H29.
+`HardwareEvent` has no equality, so tests compare fields or a rendered text. A Mac's hardware (its panic reports, capacity, disk and
+thermal sources, the `runs` ring, the boot time through `sysctl`) is here too, in the `mac_*` modules listed below.
 
 - **health_state, health_state_io.** Split in two for the 1000-line bound. A null member reads as its default and a struct
   member named twice reads its first (more lenient than serde); the parse error text is komira's, not serde_json's with line and
@@ -73,14 +90,14 @@ time) is not here: step H29.
 - **host_health.** `HealthKeeper[L, P]` is generic over its log and its shutdown probe, and a handle (copies share one keeper,
   through an `ArcPointer` and a spin lock; a lock cannot be poisoned). `at_host` takes the root and OpenRC's run directory, which
   the Rust reads from fixed places, and returns the keeper by value. If the health cannot be encoded its length counts as past the
-  bound (one arm no test can reach). `HealthKeeper.runs` and `RunsRing.record` are step H29's; a Mac's boot is its boot id alone.
+  bound (one arm no test can reach). `HealthKeeper.runs` keeps a Mac's `runs` ring (`mac_runs.record`), and a Mac's boot time is read through the `CommandRunner` that `BootFacts.read(...)` and `at_host` take (`sysctl -n kern.boottime`).
 - **capacity, filesystems.** komira's `statvfs` gives no mount flags, so a usage is never read-only (the Linux mount list already
   drops read-only mounts). A directory with a name that is not UTF-8 is refused by the listing: an SMBIOS directory with one reads
   as absent, a block or net directory as empty. `capacity_text` is an extra helper module.
 - **serial_baseline, serial_baseline_files.** `SerialBaseline[R, C, L]` is generic over the command runner, the clock and the log;
   `at_host` gives one over the real `ProcessRunner`. The lock guards only reading and storing the last look and the owed flag, not
   the whole look. The Mac file replace is ported locally (`serial_baseline_files.replace`): its directories are made with the
-  process umask, the temporary file is named after the pid in `/proc/self` and set to 0644; step H29 may move it. The command
+  process umask, the temporary file is named after the pid in `/proc/self` and set to 0644. The command
   line is read once instead of twice. No poisoned-lock test (nothing to poison).
 - **smart, smart_mark.** `smartctl` runs through the `CommandRunner` port with the program as the first word of the argument list;
   the real runner must be `ProcessRunner(MAX_STDOUT)`, and an output as long as that cap, or flagged cut by the runner, reads as
@@ -123,8 +140,16 @@ time) is not here: step H29.
   the link's package (step H18) has its own. A thread that cannot start is a line in the log, never a panic. Its tests run a
   worker in place (`InlineDispatch`) or count the starts (`CountingDispatch`), so no test races a thread. There are no Mac
   sources.
+- **The Mac's hardware** (`mac_health`, `mac_panic`, `mac_capacity`, `mac_disk`, `mac_thermal`, `mac_runs`, `mac_run`, `mac_json`;
+  the Mac's boot time in `boot_time`). They are in this package, not in `hostkeeper_daemon_mac`, because `hardware_sources` starts
+  them and `hostkeeper_daemon_mac` is built on the packages above this one. Each program (`sysctl`, `system_profiler`, `diskutil`,
+  `pmset`, `powermetrics`) runs through a `CommandRunner` with the program first in the argv; `for_host` gives the real
+  `ProcessRunner`s and the tests give a scripted one. A JSON or property list is read with komira's `json` and `plist`, by the shape
+  serde's derive reads. `HostReportDir` reads a report without following a link, and a file name that is not UTF-8 fails the
+  listing. The sources are not started by the daemon yet: the daemon's health wiring comes with the links (step H18).
 - **Tests.** Fixtures reach a test as `fixtures/<dir>/<file>` through the BUCK `test_data`. The SMART recordings are held as
   text in `testing_smart_fixtures`. The SQLite writer of the rasdaemon tests is each test file's own, over komira's `db_sqlite`
   (the package takes the driver for its tests alone). A test that makes a scratch directory ends by naming it, because Mojo
   destroys a value after its last use. The Rust tests that need the heartbeat loop (step H18), enrollment's claims, or a Mac
-  (step H29) are listed in their test file's header as not ported.
+  (the Rust's `the_macs_own_programs_give_its_capacity`, which runs on a Mac only) are listed in their test file's header as not
+  ported.

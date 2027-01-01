@@ -6,7 +6,7 @@
 # `KindProgress`, `MaintenanceRecord` and `InvalidRecord`); the record's file is `maintenance_store`, its JSON
 # `maintenance_json`. The record is a FORMAT shared with the Rust daemon (B8): the six kinds, the six steps and the
 # member names are the ones serde writes, and every kind is kept, the macOS ones too (a record of a Mac turn reads and
-# writes; what runs it is step H29).
+# writes; what runs it is the hook of `hostkeeper_daemon_maintenance`, whose kinds include the Mac's).
 #
 # Deviations from the Rust:
 #   * enums are structs over `comptime` Int constants (as `record.State`); `Kind` orders by its ordinal, which is the

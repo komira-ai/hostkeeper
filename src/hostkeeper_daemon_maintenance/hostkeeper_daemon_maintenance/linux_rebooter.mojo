@@ -11,8 +11,7 @@
 #   * the runner holds no program, so `HostRebooter` does: `systemd(tool)` runs `SYSTEMCTL` with ["reboot"], `openrc(tool)` runs
 #     `REBOOT` with no arguments, each bounded by `REBOOT_DEADLINE_SECS` (assertable through `ToolCall`);
 #   * `for_platform(PlatformKind)` is not here (`PlatformKind` is the daemon's, above this package): the daemon's wiring chooses
-#     between `host_rebooter_systemd()`, `host_rebooter_openrc()` and `MaybeRebooter` empty (the Mac reboots through its own install,
-#     step H29); `only_the_linux_platforms_have_a_reboot` is a test of the daemon;
+#     between `host_rebooter_systemd()`, `host_rebooter_openrc()` and `MaybeRebooter` empty (the Mac reboots through its own install); `only_the_linux_platforms_have_a_reboot` is a test of the daemon;
 #   * `host_rebooter_*` run over `ProcessToolRunner.in_c_locale()` (D2; the locale is irrelevant to the reboot).
 # =============================================================================
 
@@ -74,7 +73,7 @@ struct HostRebooter[T: ToolRunner](Rebooter, Copyable, Movable):
 
 
 struct MaybeRebooter[T: ToolRunner](Rebooter, Copyable, Movable):
-    """A host that may have no reboot wired: the Mac until its own install (step H29)."""
+    """A host that may have no reboot wired: the Mac, which reboots through its own install."""
 
     var inner: Optional[HostRebooter[Self.T]]
     """The reboot, when the host has one."""

@@ -12,8 +12,8 @@
 # this module); the Rust `ROOT` identity owner is the number `ROOT_UID`. `std::time::Duration`
 # constants are `_SECS` integers. `DEFAULT_HEARTBEAT_SECS` is the Rust `hostkeeper_link` constant
 # (heartbeater.rs), kept here until that crate's port lands. `EXIT_USAGE` and `PROGRAM` are clap's
-# usage status and the command name. Absent on purpose (the Mac, step H29): `CA_BUNDLE_MACOS`,
-# `SIGNERS_FILE`. `DEFAULT_KEEP_VERSIONS` and `MAX_KEEP_VERSIONS` are `prune`'s;
+# usage status and the command name. The Mac's `CA_BUNDLE_MACOS` is in `host_files` and its
+# signers file is `hostkeeper_install.macos_signers.SIGNERS_FILE`. `DEFAULT_KEEP_VERSIONS` and `MAX_KEEP_VERSIONS` are `prune`'s;
 # `EXIT_FAILED`, `EXIT_CONFIG` and `EXIT_LOCKED` are `settings`'s.
 # =============================================================================
 

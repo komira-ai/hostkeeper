@@ -13,6 +13,7 @@
 # =============================================================================
 
 from runtime_paths import test_tmpdir
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import chmod, join, lstat, mkdir, mkfifo, read_text, remove_tree, write_private
@@ -40,7 +41,16 @@ from hostkeeper_link.order import Acknowledged, Order, OrderResult, Outcome, Rep
 from hostkeeper_link.ports import BeatOutcome
 from hostkeeper_link.words import Feature
 
-comptime _EISDIR = "error: the deferral of x is not written: Is a directory (os error 21)"
+
+def _eisdir() -> String:
+    """What the loop says of a deferral file that is a directory it cannot remove: unlinking a directory is EISDIR on Linux and
+    EPERM on a Mac."""
+    comptime if CompilationTarget.is_macos():
+        return "error: the deferral of x is not written: Operation not permitted (os error 1)"
+    else:
+        return "error: the deferral of x is not written: Is a directory (os error 21)"
+
+
 comptime _EACCES = "error: the deferral of x is not written: Permission denied (os error 13)"
 
 
@@ -284,7 +294,7 @@ def test_an_unusable_deferral_file_is_logged_removed_and_ignored() raises:
     _beat(third)
     assert_true(
         _log(dir_rig)
-        == _strings("error: the deferral of x is not used and is removed: " + dir_path + " is not a regular file", _EISDIR)
+        == _strings("error: the deferral of x is not used and is removed: " + dir_path + " is not a regular file", _eisdir())
     )
 
 
@@ -511,7 +521,7 @@ def test_a_failed_write_is_said_again_when_it_fails_another_way_or_after_a_write
     chmod(dir, 0o700)
     _beat(heartbeater)
     assert_false(_exists(_file_of(rig)))
-    assert_true(_log(rig) == _strings(_EISDIR, _EACCES, _EACCES))
+    assert_true(_log(rig) == _strings(_eisdir(), _EACCES, _EACCES))
 
 
 def main() raises:

@@ -15,6 +15,7 @@
 # store reading none of it.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from libc.path_calls import FileKind
@@ -43,6 +44,9 @@ from hostkeeper_enroll.wire import HostId
 from hostkeeper_enroll.testcerts import T0, TestCa, WEEK
 
 comptime _NOT_PRIVATE = " is not the daemon's own: a directory or key must be owned by it, not a link, and closed to group and others"
+
+comptime _EAGAIN: Int = 35 if CompilationTarget.is_macos() else 11
+"""`EAGAIN` of this platform: what a lock another process holds refuses with."""
 
 
 def _joined(listed: List[String]) -> String:
@@ -346,7 +350,7 @@ def test_a_second_enroller_on_the_same_directory_is_refused_with_the_lock_text()
     assert_true(refused.kind == EnrollError.STORE)
     assert_equal(
         String(refused),
-        "the pki directory is locked by another enroller: Resource temporarily unavailable (os error 11)",
+        "the pki directory is locked by another enroller: Resource temporarily unavailable (os error " + String(_EAGAIN) + ")",
     )
     assert_true(first.run_once().kind == Outcome.PENDING)
 

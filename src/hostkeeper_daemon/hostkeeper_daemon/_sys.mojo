@@ -26,10 +26,14 @@ from libc.fd_write_all import write_all_fd as _komira_write_all
 from libc.file_calls import fstat
 from libc.owned_fd import OwnedFd
 from libc.path_calls import FileStat
-from libc.sys_error import Errno, SysError
+from libc.sys_error import SysError
 from libc.unix_datagram import UnixAddress, unix_datagram_send
 
+from std.sys import CompilationTarget
+
+from hostkeeper_package._sys import getpid as package_getpid
 from hostkeeper_steps._sys import IoError, _fchmod, fsync_dir, readlink, rename, sleep_micros
+from hostkeeper_steps._sys import stat_follow as steps_stat_follow
 
 comptime _SLEEP_SLICE_MS: Int = 500
 """The longest single `usleep` this module asks for: `usleep` refuses a second or more on some systems."""
@@ -119,8 +123,12 @@ def write_pid(fd: OwnedFd, pid: Int) raises IoError:
 
 
 def getpid() -> Int:
-    """This process's id: the number the link `/proc/self` names (komira has no `getpid`, and this package makes no FFI); 0 when the link cannot be read. Linux only."""
-    return pid_named_by("/proc/self")
+    """This process's id: on Linux the number the link `/proc/self` names (komira has no `getpid`, and this package makes no FFI;
+    0 when the link cannot be read); on macOS, which has no `/proc`, `hostkeeper_package._sys.getpid`."""
+    comptime if CompilationTarget.is_macos():
+        return package_getpid()
+    else:
+        return pid_named_by("/proc/self")
 
 
 def pid_named_by(link: String) -> Int:
@@ -183,17 +191,8 @@ def write_atomic_gated(
 
 
 def stat_follow(path: String) raises IoError -> Optional[FileStat]:
-    """The facts of what `path` leads to, a link followed (`fs::metadata`); `None` when nothing is there. Read through a path-only descriptor, so a file nobody may read is still described."""
-    var fd: OwnedFd
-    try:
-        fd = openat(at_cwd(), path, OpenFlags.PATH, 0)
-    except e:
-        if e.errno == Errno.ENOENT:
-            return None
-        raise _from_sys(e)
-    var facts = stat_fd(fd)
-    _ = fd^  # held to here: the descriptor is closed only after the fstat has run on it
-    return Optional[FileStat](facts^)
+    """The facts of what `path` leads to, a link followed (`fs::metadata`); `None` when nothing is there. Read through a path-only descriptor on Linux, so a file nobody may read is still described (`hostkeeper_steps._sys.stat_follow`, which says what a Mac does)."""
+    return steps_stat_follow(path)
 
 
 def stat_fd(fd: OwnedFd) raises IoError -> FileStat:

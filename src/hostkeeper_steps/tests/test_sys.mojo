@@ -12,6 +12,7 @@
 from libc.owned_fd import OwnedFd
 from libc.path_calls import FileKind
 from runtime_paths import test_tmpdir
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import (
@@ -39,6 +40,7 @@ from hostkeeper_steps._sys import (
     rename,
     sleep_micros,
     sleep_secs,
+    stat_follow,
     symlink,
     unlink,
     unlink_if_there,
@@ -46,6 +48,15 @@ from hostkeeper_steps._sys import (
     write_private,
 )
 
+
+
+def _os(linux: Int, macos: Int) -> Int:
+    """The operating-system error number on this platform: `linux` there, `macos` on a Mac (removing a directory with `unlink`
+    is EISDIR on Linux and EPERM on a Mac; a directory that is not empty is ENOTEMPTY, 39 and 66)."""
+    comptime if CompilationTarget.is_macos():
+        return macos
+    else:
+        return linux
 
 def _scratch(name: String) raises -> String:
     """A new empty directory of the test, `name` below the test run's scratch directory."""
@@ -283,6 +294,60 @@ def test_lstat_describes_a_path_and_does_not_follow_a_link() raises:
     assert_equal(through, IoError.os(20))
 
 
+# Proves stat_follow says what a path leads to: a file, a directory and a link to each are the kind of what they lead to (the link's
+# size is not the target's name length), a missing path and a link to nothing are none, a file nobody may read is described, and
+# a name below a file is an error. Catches a stat that describes the link itself, a missing path raised as an error, and a file
+# that cannot be read refused.
+def test_stat_follow_describes_what_a_path_leads_to() raises:
+    var dir = _scratch("stat_follow")
+    _put(join(dir, "file"), "abc")
+    mkdir(join(dir, "sub"))
+    symlink("file", join(dir, "to_file"))
+    symlink("sub", join(dir, "to_dir"))
+    symlink("nothing", join(dir, "dangling"))
+    var file = stat_follow(join(dir, "file"))
+    assert_true(file.value().kind == FileKind.REGULAR)
+    assert_equal(file.value().size, 3)
+    var via = stat_follow(join(dir, "to_file"))
+    assert_true(via.value().kind == FileKind.REGULAR)
+    assert_equal(via.value().size, 3)
+    assert_true(stat_follow(join(dir, "sub")).value().kind == FileKind.DIRECTORY)
+    assert_true(stat_follow(join(dir, "to_dir")).value().kind == FileKind.DIRECTORY)
+    assert_false(Bool(stat_follow(join(dir, "nothing"))))
+    assert_false(Bool(stat_follow(join(dir, "dangling"))))
+    chmod(join(dir, "file"), 0o000)
+    assert_true(stat_follow(join(dir, "file")).value().kind == FileKind.REGULAR)
+    chmod(join(dir, "file"), 0o644)
+    var failed = False
+    try:
+        _ = stat_follow(join(dir, "file/below"))
+    except e:
+        failed = True
+        assert_equal(e, IoError.os(20))
+    assert_true(failed)
+
+
+# Proves stat_follow describes what a link leads to when nobody may read it: a link, and a link to a link, to a file of mode 000 are
+# a regular file of its size, as `fs::metadata` says. Catches a follow that opens the target (which a Mac needs a right for) and so
+# refuses it. Skipped, with its reason printed, for root, whom mode 000 does not refuse.
+def test_stat_follow_describes_a_link_to_a_file_nobody_may_read() raises:
+    if geteuid() == 0:
+        print("skipped: a link to a file nobody may read: root may read a file of mode 000, so nothing is refused")
+        return
+    var dir = _scratch("stat_follow_unreadable")
+    _put(join(dir, "file"), "abc")
+    symlink("file", join(dir, "to_file"))
+    symlink("to_file", join(dir, "to_link"))
+    chmod(join(dir, "file"), 0o000)
+    var via = stat_follow(join(dir, "to_file"))
+    assert_true(via.value().kind == FileKind.REGULAR)
+    assert_equal(via.value().size, 3)
+    var twice = stat_follow(join(dir, "to_link"))
+    assert_true(twice.value().kind == FileKind.REGULAR)
+    assert_equal(twice.value().size, 3)
+    chmod(join(dir, "file"), 0o644)
+
+
 # Proves a link is made with the target as given and read back as stored (a
 # target that is not there is fine), that a name that is taken is AlreadyExists,
 # and that reading a file that is no link is InvalidInput and a missing one
@@ -374,7 +439,7 @@ def test_unlink_removes_the_name_and_unlink_if_there_forgives_a_missing_one() ra
         failed = True
         directory = e.copy()
     assert_true(failed)
-    assert_equal(directory, IoError.os(21))
+    assert_equal(directory, IoError.os(_os(21, 1)))
 
 
 # Proves mkdir makes a directory whose parent is there and refuses one that
@@ -467,11 +532,11 @@ def test_chmod_sets_exactly_the_mode() raises:
 # file. Catches an order that is the directory's own.
 def test_list_names_are_in_byte_order() raises:
     var dir = _scratch("list")
-    for name in ["b", "a", "B", "ab", "a.tmp", ".hidden"]:
+    for name in ["c", "a", "B", "ab", "a.tmp", ".hidden"]:
         _put(join(dir, name), "x")
     symlink("a", join(dir, "current"))
     var names = list_names(dir)
-    var want: List[String] = [".hidden", "B", "a", "a.tmp", "ab", "b", "current"]
+    var want: List[String] = [".hidden", "B", "a", "a.tmp", "ab", "c", "current"]
     assert_equal(len(names), len(want))
     for i in range(len(want)):
         assert_equal(names[i], want[i])
@@ -487,7 +552,7 @@ def test_list_names_are_in_byte_order() raises:
     var file = IoError.other("not taken")
     failed = False
     try:
-        _ = list_names(join(dir, "b"))
+        _ = list_names(join(dir, "c"))
     except e:
         failed = True
         file = e.copy()
@@ -632,7 +697,7 @@ def test_a_write_that_fails_names_the_file() raises:
 
 
 # Proves removing a directory that is not there is NotFound (os error 2) and one that holds something is ENOTEMPTY (os error
-# 39), and the directory is kept. Catches a directory removal that reports success or empties what it was not asked to.
+# 39, 66 on a Mac), and the directory is kept. Catches a directory removal that reports success or empties what it was not asked to.
 def test_rmdir_refuses_a_missing_or_a_full_directory() raises:
     var dir = _scratch("rmdir")
     var absent = IoError.other("not taken")
@@ -654,7 +719,7 @@ def test_rmdir_refuses_a_missing_or_a_full_directory() raises:
         failed = True
         full = e.copy()
     assert_true(failed)
-    assert_equal(full, IoError.os(39))
+    assert_equal(full, IoError.os(_os(39, 66)))
     assert_equal(_got(join(dir, "full/file")), "x")
     mkdir(join(dir, "empty"))
     _rmdir(join(dir, "empty"))

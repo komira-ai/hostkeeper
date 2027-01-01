@@ -4,7 +4,7 @@
 # =============================================================================
 #
 # The port of the Linux half of `the_registry_of_a_platform_holds_its_kinds` of
-# crates/hostkeeper-daemon/tests/maintenance_hook_params.rs (the Mac's half is step H29). The registries are built as the hook builds
+# crates/hostkeeper-daemon/tests/maintenance_hook_params.rs (the Mac's half is `test_maintenance_hook_host`: a Mac's kinds are `hook_mac_host`'s). The registries are built as the hook builds
 # them on a host (`systemd_registry`, `openrc_registry`, `unchecked_registry_at_host`) and are only asked what asks no program: the
 # kinds held, the stage's scope refusal (the stage reads the scope of the parameters before it runs a program or reads a file) and the
 # `reboot` kind's `prepare`. The check of the kinds' `verify` reads the host and is tested over fakes in `hostkeeper_daemon_maintenance`.
@@ -15,6 +15,9 @@
 #     ("linux_scope 0 is not security or all") and the `prepare` of `reboot` succeeds. Catches a platform's kinds put in the wrong
 #     registry, a `linux` stage left a stub, and a `reboot` whose stage answers `unsupported_kind`, which defers every run that
 #     includes a restart.
+#   * test_the_registry_of_a_mac_holds_macos_xcode_reboot_and_probe: the Mac's registry holds those four kinds in that order and no
+#     other; `reboot` and `linux` answer `unsupported_kind` to `prepare`; `xcode` stages an order that names no Xcode as nothing to do (the probe's prepare would look at the host's
+#     check directory, so it is not asked here) (the `macos` cutover stops on an order that names no macOS path before it runs a program, the `xcode` prepare has nothing to stage). Catches a Mac given a Linux kind, a `macos` or `xcode` kind left a stub, and a probe that is not held.
 #   * test_a_version_that_is_not_a_version_gives_unchecked_kinds: the registry of a daemon whose own version is no version holds the
 #     same two kinds, stages the same, and answers `unsupported_kind` to the `verify` of both. Catches a host that cannot be checked
 #     made to look checked.
@@ -39,11 +42,12 @@ from hostkeeper_daemon.hook_linux_host import (
     systemd_registry,
     unchecked_registry_at_host,
 )
+from hostkeeper_daemon.hook_mac_host import mac_registry_at_host
 from hostkeeper_daemon.platform import HostPlatform
 from hostkeeper_daemon_maintenance.hook_kind import KindError
 from hostkeeper_daemon_maintenance.hook_params import Kind, MaintainParams
 from hostkeeper_daemon_maintenance.hook_registry import KindSet
-from hostkeeper_daemon_maintenance.testing_hook import params, wires
+from hostkeeper_daemon_maintenance.testing_hook import kind_list, params, wires
 
 comptime WAIT: UInt64 = 300
 """The seconds of the package manager's lock the hook is given."""
@@ -176,6 +180,34 @@ def test_the_stage_is_built_with_the_lock_wait_it_is_given() raises:
     for platform in _platforms():
         for secs in _waits():
             assert_equal(Int(stage_at_host(platform, secs).lock_wait_secs), Int(secs))
+
+
+# Proves a Mac's registry holds the `macos`, `xcode`, `reboot` and `probe` kinds and no other, refuses every other kind as unsupported,
+# and that `xcode`'s `prepare` runs. Catches a Mac given a Linux kind, or a Mac kind left out of its registry.
+def test_the_registry_of_a_mac_holds_macos_xcode_reboot_and_probe() raises:
+    var registry = mac_registry_at_host(None)
+    var held = List[Kind]()
+    held.append(Kind.macos())
+    held.append(Kind.xcode())
+    held.append(Kind.reboot())
+    held.append(Kind.probe())
+    assert_equal(registry.kinds(), held)
+    var run = params(wires(Kind.macos(), Kind.probe()))
+    for kind in Kind.all():
+        var is_held = kind == Kind.macos() or kind == Kind.xcode() or kind == Kind.reboot() or kind == Kind.probe()
+        assert_equal(registry.holds(kind), is_held, String(kind))
+    for kind in kind_list(Kind.reboot(), Kind.linux()):
+        var refused = _prepared(registry, kind, run)
+        assert_true(Bool(refused), String(kind))
+        assert_equal(refused.value(), KindError.unsupported(kind))
+    assert_false(Bool(_prepared(registry, Kind.xcode(), run)))
+    var macos = Optional[KindError]()
+    try:
+        _ = registry.cutover(Kind.macos(), run)
+    except e:
+        macos = Optional[KindError](e.copy())
+    assert_true(Bool(macos))
+    assert_equal(macos.value().reason, "macos_path_not_built")
 
 
 def main() raises:

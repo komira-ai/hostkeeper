@@ -114,6 +114,8 @@ mojo_library(
         "tests/test_negotiated.mojo",
         "tests/test_pair_replaced.mojo",
         "tests/test_pki.mojo",
+        "tests/test_prerequisite_values.mojo",
+        "tests/test_probe_values.mojo",
         "tests/test_proto_map_facts.mojo",
         "tests/test_proto_map_heartbeat.mojo",
         "tests/test_proto_map_reply.mojo",

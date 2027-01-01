@@ -12,9 +12,10 @@
 #
 # Deviations from the Rust: komira's `path_calls` and `dir_walk` raise a plain `Error`
 # whose text ends `(errno <n>)`; the errno is read back from it (`from_text`). The names
-# of a directory are listed through its descriptor's entry in `/proc/self/fd` (`/dev/fd`
-# on a Mac), where rustix reads the descriptor itself, and a name that is not UTF-8 is an
-# error where Rust lists it.
+# of a directory are listed through its descriptor's entry in `/proc/self/fd` (on a Mac,
+# whose `/dev/fd/<n>` of a directory cannot be listed, by the directory's path), where
+# rustix reads the descriptor itself, and a name that is not UTF-8 is an error where Rust
+# lists it.
 #
 # FFI-BOUNDARY: this module (below, and at each call).
 #
@@ -53,6 +54,7 @@ from std.io import RawFileDescriptor
 from std.sys.info import CompilationTarget
 
 from hostkeeper_steps._sys import IoError
+from hostkeeper_steps._sys import stat_follow as steps_stat_follow
 
 comptime LOCK_EXCLUSIVE: Int32 = 2
 """`flock(2)`'s `LOCK_EX`, the same number on Linux and on a Mac."""
@@ -296,13 +298,14 @@ def list_names(dir: String) raises IoError -> List[String]:
     return names^
 
 
-def list_names_of(dir: OwnedFd) raises IoError -> List[String]:
-    """The names in the open directory `dir` (not `.` and `..`), reached through the descriptor and not through any path
-    that could be a link."""
-    var at = String("/proc/self/fd/")
+def list_names_of(dir: OwnedFd, path: String) raises IoError -> List[String]:
+    """The names in the open directory `dir` (not `.` and `..`), reached on Linux through the descriptor and not through any path
+    that could be a link. A Mac's `/dev/fd/<n>` of a directory is not one that can be listed (ENOTDIR), so there the directory is
+    listed by `path`, the path the caller opened `dir` by."""
     comptime if CompilationTarget.is_macos():
-        at = "/dev/fd/"
-    return list_names(at + String(Int(dir.raw())))
+        return list_names(path)
+    else:
+        return list_names("/proc/self/fd/" + String(Int(dir.raw())))
 
 
 def random_hex16() raises IoError -> String:
@@ -373,11 +376,17 @@ def read_file(path: String) raises IoError -> List[UInt8]:
     return read_up_to(fd, 0xFFFFFFFFFFFFFFFF)
 
 
+def stat_follow(path: String) raises IoError -> Optional[FileStat]:
+    """What `path` leads to, a link followed (`fs::metadata`); `None` when nothing is there. A Mac has no `O_PATH`, so it is
+    `hostkeeper_steps._sys.stat_follow`, which says what that comes to."""
+    return steps_stat_follow(path)
+
+
 def is_file(path: String) -> Bool:
     """Whether `path`, a link followed, is a regular file: `Path::is_file`. A path that cannot be looked at is not one."""
     try:
-        var fd = open_path(path, OpenFlags.PATH)
-        return fstat_fd(fd).kind == FileKind.REGULAR
+        var found = stat_follow(path)
+        return Bool(found) and found.value().kind == FileKind.REGULAR
     except:
         return False
 

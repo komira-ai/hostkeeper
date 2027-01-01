@@ -138,7 +138,7 @@ fn only_the_attest_job_holds_id_token_write() {
     // The other jobs with `id-token: write` hold no `attestations` scope: the coordinator wait of
     // release.yml holds it for the tailnet join (coordinator_wait_tests.rs), the control-plane
     // deploy for the OIDC tokens of its requests (cp_deploy_tests.rs), and the farm build of the
-    // macOS programs for its tailnet join, in mac-farm.yml, whose token names that file as its
+    // macOS programs and the Mojo programs for their tailnet join, in mac-farm.yml, whose token names that file as its
     // signer, not artifacts.yml (mac_farm_tests.rs); artifacts.yml's job compile-macos-farm only
     // grants it the scope.
     assert_eq!(
@@ -150,12 +150,14 @@ fn only_the_attest_job_holds_id_token_write() {
             ("release.yml", "cp-deploy"),
             ("artifacts.yml", "compile-macos-farm"),
             ("mac-farm.yml", "compile"),
+            ("mac-farm.yml", "mojo"),
         ]
     );
     assert!(WRITE_ALLOWED.iter().all(|a| (a.job != "coordinator"
         && a.job != "cp-deploy"
         && a.job != "compile-macos-farm"
-        && a.job != "compile")
+        && a.job != "compile"
+        && a.job != "mojo")
         || a.scope == "id-token"));
     let version_job = "  version:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    permissions:\n      contents: read\n";
     let text = with_in(
@@ -597,7 +599,7 @@ fn release_workflow_keeps_its_jobs_and_checks_the_binary() {
     assert_refused(
         "release.yml",
         &text,
-        "release.yml: jobs are [\"check-apt\", \"check-pkg\", \"check-rpm\", \"coordinator\", \"cp-deploy\", \"cp-deploy-digest\", \"descriptor\", \"image\", \"linux-arm64-test\", \"macos-device\", \"macos-test\", \"newest\", \"no-downgrade\", \"notify\", \"plan\"",
+        "release.yml: jobs are [\"check-apt\", \"check-pkg\", \"check-rpm\", \"coordinator\", \"cp-deploy\", \"cp-deploy-digest\", \"descriptor\", \"image\", \"linux-arm64-test\", \"macos-device\", \"macos-test\", \"mojo-macos\", \"newest\", \"no-downgrade\", \"notify\", \"plan\"",
     );
     for program in super::release::SHIPPED_BINARIES {
         let text = workflow("release.yml"); // The step's name, `if:` (`release_assets.rs`), run:

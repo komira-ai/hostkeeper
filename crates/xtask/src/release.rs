@@ -319,6 +319,10 @@ pub(crate) enum Verb {
         /// hostkeeper; refused for hello.
         #[arg(long)]
         trusted_root: Option<PathBuf>,
+        /// The `lib/` of the binary's runnable directory (a Mojo program), installed beside the
+        /// binary as `/usr/local/bin/lib/`. Refused for hello.
+        #[arg(long)]
+        libs: Option<PathBuf>,
         /// A directory to lay the pkg's tree and its scripts out in, and to write the component
         /// pkg to; it must not exist.
         #[arg(long)]
@@ -339,6 +343,10 @@ pub(crate) enum Verb {
         /// `/usr/local/lib/hostkeeper-bootstrap/hostkeeper-bootstrap`.
         #[arg(long)]
         binary: PathBuf,
+        /// The `lib/` of the program's runnable directory (a Mojo program), installed beside it
+        /// as `/usr/local/lib/hostkeeper-bootstrap/lib/`.
+        #[arg(long)]
+        libs: Option<PathBuf>,
         /// A directory to lay the pkg's tree and its script out in, and to write the component
         /// pkg to; it must not exist.
         #[arg(long)]
@@ -359,6 +367,9 @@ pub(crate) enum Verb {
         /// The bootstrap program the pkg must hold.
         #[arg(long)]
         binary: PathBuf,
+        /// The `lib/` of its runnable directory the pkg must hold beside it.
+        #[arg(long)]
+        libs: Option<PathBuf>,
     },
     /// Check a distribution pkg that `pkgutil --expand` expanded into a directory: a
     /// `Distribution` that names the one component under the pkg's identifier and version and
@@ -392,6 +403,9 @@ pub(crate) enum Verb {
         /// hello.
         #[arg(long)]
         trusted_root: Option<PathBuf>,
+        /// The `lib/` the pkg must hold beside the binary. Refused for hello.
+        #[arg(long)]
+        libs: Option<PathBuf>,
     },
     /// Refuse a signed installer pkg unless `pkgutil --check-signature` says the Mac trusts its
     /// signature, signed with a trusted timestamp, by exactly the identity, Apple's Developer ID
@@ -640,7 +654,8 @@ pub(crate) fn run<A: Adapters>(
             binary,
             gh,
             trusted_root,
-        } => match native::macos_inputs(service, fail_ready, gh, trusted_root)? {
+            libs,
+        } => match native::macos_inputs(service, fail_ready, gh, trusted_root, libs.is_some())? {
             None => native::pkg::check(&expanded, &version, fail_ready, &binary),
             Some((gh, trusted_root)) => macos_pkg::check(
                 &expanded,
@@ -649,6 +664,7 @@ pub(crate) fn run<A: Adapters>(
                     binary,
                     gh,
                     trusted_root,
+                    libs,
                 },
             ),
         },
@@ -656,7 +672,8 @@ pub(crate) fn run<A: Adapters>(
             expanded,
             version,
             binary,
-        } => macos_bootstrap::check(&expanded, &version, &binary),
+            libs,
+        } => macos_bootstrap::check(&expanded, &version, &binary, libs.as_deref()),
         Verb::Targets {
             service,
             fail_ready,
@@ -706,9 +723,10 @@ fn run_with(verb: Verb, ports: &Ports<'_>) -> Result<Vec<String>, Error> {
             binary,
             gh,
             trusted_root,
+            libs,
             stage,
             out,
-        } => match native::macos_inputs(service, fail_ready, gh, trusted_root)? {
+        } => match native::macos_inputs(service, fail_ready, gh, trusted_root, libs.is_some())? {
             None => native::pkg::build(
                 ports.pkgbuild,
                 &native::pkg::Request {
@@ -727,6 +745,7 @@ fn run_with(verb: Verb, ports: &Ports<'_>) -> Result<Vec<String>, Error> {
                         binary,
                         gh,
                         trusted_root,
+                        libs,
                     },
                     stage,
                     out,
@@ -736,6 +755,7 @@ fn run_with(verb: Verb, ports: &Ports<'_>) -> Result<Vec<String>, Error> {
         Verb::MacosBootstrapPkg {
             version,
             binary,
+            libs,
             stage,
             out,
         } => macos_bootstrap::build(
@@ -743,6 +763,7 @@ fn run_with(verb: Verb, ports: &Ports<'_>) -> Result<Vec<String>, Error> {
             &macos_bootstrap::Request {
                 version,
                 binary,
+                libs,
                 stage,
                 out,
             },

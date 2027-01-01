@@ -9,6 +9,7 @@
 # staged transport itself, which komira's connector replaces.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from async_rt.runtime.runtime import PerCoreAsyncRuntime
@@ -21,6 +22,14 @@ from hostkeeper_link._errors import ErrorKind
 from hostkeeper_link.dial import CALL_SECS, LOOKUP_SECS, dial_tls, failure_of, is_dial_failure
 from hostkeeper_link.ports import LinkError, TrustFault
 from hostkeeper_link.stream_io import Deadline, LinkRuntime, left_of, new_reactor, read_to_end, share_of, write_all
+
+
+def _refused() -> Int:
+    """ECONNREFUSED on this platform: 111 on Linux, 61 on a Mac."""
+    comptime if CompilationTarget.is_macos():
+        return 61
+    else:
+        return 111
 
 
 # Proves the share of an address is an equal part of the call's seconds and never under one second. Catches a share of zero
@@ -99,7 +108,10 @@ def test_a_dial_failure_is_told_by_its_text() raises:
         failure_of("TlsConnector.connect: handshake failed (s2n_errno=1, msg='Certificate is untrusted')"),
         LinkError.untrusted(TrustFault.SERVER_CERTIFICATE),
     )
-    assert_equal(failure_of("TcpStream.connect: failed (errno=111)"), LinkError.transport(ErrorKind.CONNECTION_REFUSED))
+    assert_equal(
+        failure_of("TcpStream.connect: failed (errno=" + String(_refused()) + ")"),
+        LinkError.transport(ErrorKind.CONNECTION_REFUSED),
+    )
     assert_equal(failure_of("HttpError[TIMEOUT]: slow"), LinkError.transport(ErrorKind.TIMED_OUT))
 
 

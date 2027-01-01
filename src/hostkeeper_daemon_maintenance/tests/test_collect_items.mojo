@@ -11,8 +11,7 @@
 #
 # Deviations from the Rust: `Ordering` is an Int (-1, 0, 1); the own packages are a byte-sorted list made by `name_set`.
 #
-# Not ported: `a_host_without_applications_has_no_xcode`, `the_xcodes_are_the_xcode_app_directories_sorted` and
-# `an_applications_that_cannot_be_listed_is_an_error` (the Mac's Xcodes, step H29).
+# Not ported here: `a_host_without_applications_has_no_xcode`, `the_xcodes_are_the_xcode_app_directories_sorted` and `an_applications_that_cannot_be_listed_is_an_error`; test_collect_xcode_apps.mojo has them.
 #
 # Tests:
 #   * test_an_update_is_due_by_its_scope_and_never_for_an_own_package -- the seven cases of the Rust table under Security and under

@@ -19,10 +19,11 @@
 #     `FillTree` of `version_fill`. Their error there is a text (`CallerError`), so the `StageFailure` itself is put in a
 #     `FailureSlot` the three share, and `fill_sealed` takes it out when `stage_filled` ends with the caller's error: the Rust
 #     matches on `FillError::Fill(StageFailure::...)`. The installer's fill is the `StageFill` of `InstallerFill`, the one the `.pkg`
-#     fill of the Mac (step H29) will be another of.
+#     fill of the Mac is another of (`PkgFill`).
 #   * The sealed entry and the order's are equal when their proto3 canonical JSON is (`target.to_json`): the generated entry has no
 #     field-wise equality. A field the JSON leaves out as its default is the same entry as one that is not set.
-#   * A `macos-pkg` entry is `stage_failed` with the `io_error` of `NO_MACOS_PKG` until step H29, as the other steps of the Mac.
+#   * A `macos-pkg` entry is staged by `PkgFill` (the package fetched by its pin, then the installer's `stage`), through the same
+#     `fill_sealed`; on a host with no `macos-pkg` ports it is `stage_failed` with the `io_error` of `NO_MACOS_PKG`.
 #   * The order is made over the one backend there is (`Apt`, `order_of`): `native.backend` names no other.
 # =============================================================================
 
@@ -32,6 +33,7 @@ from sync import SpinMutex
 from hostkeeper_config.daemon import Sha256Hex
 from hostkeeper_config.names import ServiceName, Version
 from hostkeeper_hook import Class as HookClass, Phase, Verdict
+from hostkeeper_install.macos_order import Order as PkgOrder
 from hostkeeper_install.repository import Order
 from hostkeeper_install.repository_outcome import Failure, Outcome, Reason
 from hostkeeper_install.version_fill import CallerError, FillError, FillOrder, FillTree, SameCheck, stage_filled
@@ -40,12 +42,14 @@ from hostkeeper_proto.release import Target
 from hostkeeper_steps.artifact import Staged
 
 from hostkeeper_daemon.alerts import alert_line, warn_line
-from hostkeeper_daemon.macos_pkg import NO_MACOS_PKG
+from hostkeeper_daemon.macos_pkg import MacosPkgPorts
+from hostkeeper_daemon.packages import Pinned
 from hostkeeper_daemon.ports import DaemonPorts
 from hostkeeper_daemon.refusal import Refusal
 from hostkeeper_daemon.reply import Reply
 from hostkeeper_daemon.repository_parts import RepositoryParts
 from hostkeeper_daemon.repository_ports import ALERT_STAGE_FAILED, REASON_TARGET_CHANGED
+from hostkeeper_daemon.repository_pkg import pkg_installer, pkg_order, pkg_ports
 from hostkeeper_daemon.repository_switch import installer_of, order_of
 from hostkeeper_daemon.repository_verdict import FetchFailed, Native, StageFailure, StageFetchFailed, finished, unpack_refusal
 from hostkeeper_daemon.target import read as read_target, to_json, write as write_target
@@ -262,6 +266,64 @@ def pin_digest(pin: String) raises Reply -> Sha256Hex:
     return digest.take()
 
 
+struct PkgFill[P: DaemonPorts](StageFill, Copyable, Movable):
+    """The fill of the staging directory of a `macos-pkg` entry: the package fetched by its pin, then the installer's `stage` of
+    it into the directory."""
+
+    var parts: RepositoryParts[Self.P]
+    var service: ServiceName
+    var entry: Target
+    var order: PkgOrder
+
+    def __init__(
+        out self, var parts: RepositoryParts[Self.P], var service: ServiceName, var entry: Target, var order: PkgOrder
+    ):
+        self.parts = parts^
+        self.service = service^
+        self.entry = entry^
+        self.order = order^
+
+    def fill(self, stage: String) raises StageFailure:
+        var pinned: Pinned
+        try:
+            pinned = self.parts.packages.pinned(self.service, self.entry)
+        except e:
+            raise StageFailure.of_fetch(e^)
+        var ports: MacosPkgPorts
+        try:
+            ports = pkg_ports(self.parts)
+        except failure:
+            raise StageFailure.installer(failure^)
+        try:
+            pkg_installer(self.parts, ports).stage(self.order, pinned.path(), stage)
+        except failure:
+            raise StageFailure.installer(Failure.from_pkg(failure))
+
+
+def _stage_pkg[
+    P: DaemonPorts, F: FetchFailed
+](
+    parts: RepositoryParts[P], service: ServiceName, version: Version, entry: Target, fetch_failed: F
+) raises Reply -> Staged:
+    """The sealed version directory of a `macos-pkg` entry: the order made first (a host with no ports, or an entry the order
+    refuses, is the stage's failure), then the package fetched by its pin and staged by the installer."""
+    var pair: Tuple[PkgOrder, Sha256Hex]
+    try:
+        _ = pkg_ports(parts)
+        pair = pkg_order(service, version, entry)
+    except failure:
+        raise stage_failed(parts, service, failure)
+    return fill_sealed(
+        parts,
+        service,
+        version,
+        pair[1],
+        entry,
+        PkgFill[P](parts.copy(), service.copy(), entry.copy(), pair[0].copy()),
+        fetch_failed,
+    )
+
+
 def stage_with[
     P: DaemonPorts, F: FetchFailed
 ](
@@ -274,7 +336,7 @@ def stage_with[
 ) raises Reply -> Staged:
     """`stage`, with `fetch_failed` the reply to a refusal of the package store (a force keeps its class)."""
     if native.kind == Native.MACOS_PKG:
-        raise stage_failed(parts, service, Failure(Reason.IO_ERROR, String(NO_MACOS_PKG)))
+        return _stage_pkg(parts, service, version, entry, fetch_failed)
     var order: Order
     try:
         order = order_of(parts, service, version, entry)

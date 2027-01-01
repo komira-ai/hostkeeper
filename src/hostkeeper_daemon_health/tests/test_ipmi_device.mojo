@@ -23,6 +23,7 @@
 
 from clock import ManualClock
 from libc.sys_error import SysError
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import IoError, write_private
@@ -32,6 +33,7 @@ from hostkeeper_daemon_health.ipmi import ANSWER_TIMEOUT_MS, IPMI_DEVICE, BmcReq
 from hostkeeper_daemon_health.ipmi_device import (
     DeviceConnection,
     DevIpmi,
+    EAGAIN,
     MicroSleep,
     PAUSE_MICROS,
     Pause,
@@ -131,10 +133,15 @@ def test_a_receive_from_a_file_is_refused_not_waited_for() raises:
     _ = scratch^
 
 
-# Proves the two request numbers are the ones linux/ipmi.h gives for the structures of this size. Catches a request number built
-# from another direction, group, number or size, which the kernel would refuse or, worse, take as another request.
+# Proves the two request numbers are the ones linux/ipmi.h gives for the structures of this size: IPMICTL_SEND_COMMAND 0x8028690d and
+# IPMICTL_RECEIVE_MSG_TRUNC 0xc030690b, on a platform whose `_IOR` sets bit 31 (Linux); on a Mac, whose `_IOR` sets bit 30 instead,
+# the numbers its macros give for the same direction, group, number and size. Catches a request number built from another direction,
+# group, number or size, which the kernel would refuse or, worse, take as another request.
 def test_the_request_numbers_are_the_drivers() raises:
-    assert_equal(send_command_request(), UInt64(0x8028690D))
+    comptime if CompilationTarget.is_macos():
+        assert_equal(send_command_request(), UInt64(0x4028690D))
+    else:
+        assert_equal(send_command_request(), UInt64(0x8028690D))
     assert_equal(receive_message_request(), UInt64(0xC030690B))
 
 
@@ -210,8 +217,8 @@ def test_a_wait_that_runs_out_is_eagain() raises:
     var never = _Script(1_000_000, _response(0))
     var failed = _wait_error(never, clock, 1000)
     assert_true(Bool(failed))
-    assert_equal(String(failed.value()), "Resource temporarily unavailable (os error 11)")
-    assert_equal(failed.value().errno, 11)
+    assert_equal(String(failed.value()), "Resource temporarily unavailable (os error " + String(EAGAIN) + ")")
+    assert_equal(failed.value().errno, EAGAIN)
     assert_equal(never.tries, 1001, "once at each millisecond from 0 to 1000")
     assert_equal(clock.now_ns(), UInt64(1_000_000_000))
 
@@ -237,7 +244,7 @@ def test_a_failure_of_a_step_ends_the_wait() raises:
 # Proves a receive that failed with `EAGAIN` is no message yet and any other errno is the error. Catches `EAGAIN` raised as a
 # failure, which would end the wait at the first empty ask, or another errno waited out.
 def test_a_receive_that_found_nothing_is_not_a_failure() raises:
-    var nothing = receive_failure(SysError("ioctl", Int32(11)))
+    var nothing = receive_failure(SysError("ioctl", Int32(EAGAIN)))
     assert_false(Bool(nothing))
     var failure = Optional[IoError]()
     try:

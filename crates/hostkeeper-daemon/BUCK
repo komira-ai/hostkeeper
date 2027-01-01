@@ -44,6 +44,13 @@ export_file(
 )
 
 export_file(
+    name = "tests/fixtures/mac_health",
+    src = "tests/fixtures/mac_health",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)
+
+export_file(
     name = "tests/fixtures/rasdaemon",
     src = "tests/fixtures/rasdaemon",
     mode = "reference",

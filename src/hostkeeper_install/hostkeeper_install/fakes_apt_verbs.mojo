@@ -25,7 +25,6 @@ from hostkeeper_steps._sys import IoError
 
 from hostkeeper_install._sys import (
     chmod_path,
-    fstat_fd,
     is_file,
     join,
     list_names,
@@ -34,6 +33,7 @@ from hostkeeper_install._sys import (
     mkfifo,
     open_path,
     read_file,
+    stat_follow,
     symlink,
     write_fd,
 )
@@ -68,8 +68,8 @@ def read_text(path: String) raises IoError -> String:
 def is_dir(path: String) -> Bool:
     """Whether `path`, a link followed, is a directory: `Path::is_dir`."""
     try:
-        var fd = open_path(path, OpenFlags.PATH)
-        return fstat_fd(fd).kind == FileKind.DIRECTORY
+        var found = stat_follow(path)
+        return Bool(found) and found.value().kind == FileKind.DIRECTORY
     except:
         return False
 
@@ -77,8 +77,7 @@ def is_dir(path: String) -> Bool:
 def _resolves(path: String) -> Bool:
     """Whether `path`, a link followed, names something: `fs::metadata(path).is_ok()`."""
     try:
-        _ = open_path(path, OpenFlags.PATH)
-        return True
+        return Bool(stat_follow(path))
     except:
         return False
 

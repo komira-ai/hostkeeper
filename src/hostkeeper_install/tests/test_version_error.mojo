@@ -17,6 +17,7 @@
 # No fixture file is read.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import IoError
@@ -37,8 +38,8 @@ from hostkeeper_install.version_error import (
     UnpackError,
 )
 
-comptime EDQUOT = 122
-"""EDQUOT on Linux, where these tests run."""
+comptime EDQUOT = 69 if CompilationTarget.is_macos() else 122
+"""This platform's EDQUOT: 122 on Linux, 69 on a Mac."""
 
 
 def _expect(error: UnpackError, reason: String, text: String) raises:
@@ -115,7 +116,7 @@ def test_each_constructor_sets_the_fields_of_its_variant() raises:
 
 
 # New in the Mojo port. Proves a failed call on the disk is `NoSpace` for a full disk (ENOSPC, 28)
-# and for an exceeded quota (EDQUOT, 122) and an `Io` naming what was being done for any other
+# and for an exceeded quota (EDQUOT, 122 on Linux and 69 on a Mac) and an `Io` naming what was being done for any other
 # error, one of the package's own included. Catches a full disk reported as a retry of the same
 # kind as a permission error.
 def test_of_io_makes_no_space_of_a_full_disk_and_a_quota_and_io_of_the_rest() raises:

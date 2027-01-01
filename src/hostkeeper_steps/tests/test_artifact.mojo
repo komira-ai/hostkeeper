@@ -52,7 +52,7 @@ from hostkeeper_steps.artifact import (
     tree_digest,
     trusted_owners,
 )
-from hostkeeper_steps.fakes import scratch
+from hostkeeper_steps.fakes import keeps_mode_bits, scratch
 
 comptime HOOK = "#!hook\n"
 
@@ -454,6 +454,8 @@ def _entry_refused(name: String, mode: Int, is_dir: Bool) raises:
     """After sealing a tree, the entry is given `mode`: the check refuses the tree as Untrusted."""
     var p = _tree("entry_" + name)
     if _place_is_open(p):
+        return
+    if not keeps_mode_bits(p, mode):
         return
     var staged = Staged.seal(p)
     var target = join(p, String("bin") if is_dir else String("VERSION"))

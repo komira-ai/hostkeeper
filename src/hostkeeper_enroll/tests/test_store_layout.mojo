@@ -16,6 +16,7 @@
 # `_ = enroller^`, which closes the lock file and so releases the flock.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_config.debug_text import debug_str
@@ -38,6 +39,9 @@ from hostkeeper_enroll.store_types import (
 from hostkeeper_enroll.testcerts import CertSpec, Extn, T0, TestCa, WEEK, name_of
 
 comptime _NOT_PRIVATE = " is not the daemon's own: a directory or key must be owned by it, not a link, and closed to group and others"
+
+comptime _EAGAIN: Int = 35 if CompilationTarget.is_macos() else 11
+"""`EAGAIN` of this platform: what a lock another process holds refuses with."""
 
 
 def _joined(listed: List[String]) -> String:
@@ -359,8 +363,8 @@ def test_any_store_can_make_a_lock() raises:
 def test_every_store_error_has_its_text() raises:
     assert_equal(String(StoreError.from_io(IoError.os(2))), "cannot use the pki directory: No such file or directory (os error 2)")
     assert_equal(
-        String(StoreError.locked(IoError.os(11))),
-        "the pki directory is locked by another enroller: Resource temporarily unavailable (os error 11)",
+        String(StoreError.locked(IoError.os(_EAGAIN))),
+        "the pki directory is locked by another enroller: Resource temporarily unavailable (os error " + String(_EAGAIN) + ")",
     )
     assert_equal(
         String(StoreError.newer_schema(7)),

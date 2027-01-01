@@ -16,6 +16,8 @@ ported and the decisions of the port. The modules:
 - `wire_map`, `proto_map`: the loop's heartbeat and reply as the frozen JSON route and the gRPC route carry them.
 - `trust`, `stream_io`, `http_answer`, `mtls`, `grpc_call`, `grpc`, `negotiated`, `reach`, `dial`, `pki`: the links to the
   coordinator over mutual TLS (JSON, gRPC, and the one that chooses), the addresses they dial, and the certificate source.
+- `probe`, `prerequisites`: the values and ports of the Remote Login probe's report and of the host prerequisites (their code is in
+  `hostkeeper_daemon_mac` and `hostkeeper_daemon`; the heartbeat does not carry them yet).
 - `fakes`, `fakes_ports`, `fakes_dispatch`: the fakes of every port, for tests.
 - `_errors`, `_json_out`: the komira failure texts in the vocabulary of the Rust crate, and compact JSON text as serde_json
   writes it (private).

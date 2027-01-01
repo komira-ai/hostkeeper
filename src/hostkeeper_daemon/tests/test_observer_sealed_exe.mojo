@@ -8,8 +8,8 @@
 # a version that does start a program: apt_orders.rs and own_service.rs, ported in test_apt_orders.mojo and test_own_service.mojo),
 # so every test here is written for what the code does: the path it gives, the none it gives, and the digest it gives or does not.
 #
-# Not ported: the `.pkg` branch of `repository_exe` (a unit file that is not in the tree is read from the job's plist), which the
-# Mojo observer does not have until the Mac is ported (see the header of observer.mojo).
+# The `.pkg` branch of `repository_exe` (a unit file that is not in the tree is read from the job's plist under
+# `Library/LaunchDaemons`) is tested by the last two tests.
 #
 # Deviations from the Rust: a version is staged by `testing_versions` (`entry_of`, `Versions.add_entry`) and its seal is a file of
 # `{}`, as the observer only asks that `<version>.seal` is a regular file; the unit files are written by the test.
@@ -184,6 +184,66 @@ def test_a_path_is_plain_when_it_is_made_of_names() raises:
     assert_false(is_plain(""))
     assert_false(is_plain("/"))
     assert_false(is_plain("//"))
+
+
+comptime LAUNCH_DAEMONS = "Library/LaunchDaemons"
+"""Where a `.pkg` puts its jobs' plists in its tree."""
+
+
+# A launchd plist whose `ProgramArguments` start `program`.
+def _plist(program: String) -> String:
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>Label</key><string>web</string>'
+        + "<key>ProgramArguments</key><array><string>"
+        + program
+        + "</string><string>--flag</string></array></dict></plist>\n"
+    )
+
+
+# Proves a `.pkg` version, which has no unit file, has the executable its first run job's plist starts, found under its tree by the
+# plist's `Program` (which launchd prefers) or else the first of its `ProgramArguments`, and a plist whose program is not a plain path
+# of the tree gives none. Catches a `.pkg` version with no executable to confirm it by, and a program outside the tree being hashed.
+def test_the_executable_of_a_pkg_version_is_the_program_of_its_jobs_plist() raises:
+    var scratch = Scratch.new("observer-sealed-exe-pkg")
+    var packages = scratch.path.copy()
+
+    var arguments = _stage(packages, "4.0.0", '["web.plist"]')
+    _put(arguments, join(LAUNCH_DAEMONS, "web.plist.plist"), _plist("/usr/local/bin/web"))
+    assert_equal(_exe(packages, "4.0.0").value(), join(arguments, "usr/local/bin/web"))
+
+    var program = _stage(packages, "4.1.0", '["web.plist"]')
+    _put(
+        program,
+        join(LAUNCH_DAEMONS, "web.plist.plist"),
+        '<plist version="1.0"><dict><key>Program</key><string>/opt/web/run</string>'
+        + "<key>ProgramArguments</key><array><string>/bin/other</string></array></dict></plist>",
+    )
+    assert_equal(_exe(packages, "4.1.0").value(), join(program, "opt/web/run"))
+
+    var climbing = _stage(packages, "4.2.0", '["web.plist"]')
+    _put(climbing, join(LAUNCH_DAEMONS, "web.plist.plist"), _plist("/usr/../etc/passwd"))
+    assert_false(Bool(_exe(packages, "4.2.0")), "a program that climbs out of the tree")
+
+    var relative = _stage(packages, "4.3.0", '["web.plist"]')
+    _put(relative, join(LAUNCH_DAEMONS, "web.plist.plist"), _plist("bin/web"))
+    assert_false(Bool(_exe(packages, "4.3.0")), "a program that is not absolute")
+
+
+# Proves a `.pkg` version whose plist names no program, or whose plist is not text, has no executable. Catches an executable
+# invented for a job launchd would not load.
+def test_a_pkg_version_whose_plist_names_no_program_has_no_executable() raises:
+    var scratch = Scratch.new("observer-sealed-exe-pkg-none")
+    var packages = scratch.path.copy()
+    var empty = _stage(packages, "5.0.0", '["web.plist"]')
+    _put(empty, join(LAUNCH_DAEMONS, "web.plist.plist"), '<plist version="1.0"><dict><key>Label</key><string>web</string></dict></plist>')
+    assert_false(Bool(_exe(packages, "5.0.0")), "no program in the plist")
+    var binary = _stage(packages, "5.1.0", '["web.plist"]')
+    var bytes = List[UInt8]()
+    bytes.append(UInt8(0xFF))
+    var path = join(binary, join(LAUNCH_DAEMONS, "web.plist.plist"))
+    mkdir_p(parent_path(path))
+    write_private(path, Span(bytes))
+    assert_false(Bool(_exe(packages, "5.1.0")), "a plist that is not text")
 
 
 def main() raises:

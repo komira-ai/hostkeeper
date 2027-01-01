@@ -6,7 +6,7 @@
 # `hook_linux_host`; the step, the parameters' reading and the report are `hostkeeper_daemon_maintenance.hook`). `hook_main` is what
 # `cli.run_with` calls for `maintenance-hook`: the step is the word `args.step` names; the run record is the one beside the parameters file
 # (`StoreRecord.beside_params`), none for `--params -`, whose `cutover` is refused (`run_record_failed`) before any kind runs and before the
-# parameters are read; the kinds are the platform's (systemd and OpenRC: `linux` and `reboot`, checked by `LinuxCheck`; a Mac: none, step H29),
+# parameters are read; the kinds are the platform's (systemd and OpenRC: `linux` and `reboot`, checked by `LinuxCheck`; a Mac: `macos`, `xcode`, `probe`),
 # the boot id the kernel's, the reboot the platform's (`systemctl reboot`, OpenRC's `reboot`; none on a Mac). The parameters come from the file
 # or, for `-`, from standard input; the report line goes to standard output; the exit status is the outcome's (0 done, 75 deferred, 1 failed).
 #
@@ -15,8 +15,8 @@
 #     standard input and the boot id as arguments (the tests give fakes); `hook_main` gives the host's;
 #   * the registry is a type parameter of one generic runner (`_run`), built by one branch per platform (`hook_linux_host`); the either/or
 #     "a record or none", "a rebooter or none" are `HostRecord` and `MaybeRebooter`, so `main_with` is instantiated once per registry type;
-#   * the Mac's registry is the stubs: its kinds answer `unsupported_kind` (the Rust's Mac registry is step H29), and it has no reboot wired;
-#   * `run_dir` of the Rust (handed to the Mac kinds) is not ported with them;
+#   * the Mac's registry is `hook_mac_host`'s (`macos`, `xcode` and `probe`; no reboot wired); its `run_dir` is `run_dir_of`: the directory of the
+#     parameters file (`"."` for a bare name), none for `-`, as the Rust takes `params.parent()`;
 #   * a step word that is none of the three (`cli_parse` refuses it; a direct call can give it) is said on standard error, exit `EXIT_FAILED`;
 #   * a report that cannot be written does not change the outcome (`Stream.put` drops a write error, as the Rust drops it);
 #   * standard input is `FdInput.stdin()`, which reads descriptor 0 until the limit or the end (the Rust's `io::stdin().take(limit)`).
@@ -29,8 +29,8 @@ from hostkeeper_steps.clock import BootIdSource
 
 from hostkeeper_daemon_maintenance.hook import HookPorts, HookStep, main_with, unwired_record
 from hostkeeper_daemon_maintenance.hook_input import FileInput, ParamsInput, STDIN_PARAMS
-from hostkeeper_daemon_maintenance.hook_registry import KindSet, stubs
-from hostkeeper_daemon_maintenance.hook_store import HostRecord, StoreRecord
+from hostkeeper_daemon_maintenance.hook_registry import KindSet
+from hostkeeper_daemon_maintenance.hook_store import HostRecord, StoreRecord, _parent_of
 from hostkeeper_daemon_maintenance.linux_rebooter import (
     HostRebooter,
     MaybeRebooter,
@@ -42,6 +42,7 @@ from hostkeeper_daemon_maintenance.tool_runner import ProcessToolRunner
 from hostkeeper_daemon._sys import read_up_to
 from hostkeeper_daemon.adapters import host_boot_id
 from hostkeeper_daemon.hook_linux_host import openrc_registry, systemd_registry, unchecked_registry_at_host
+from hostkeeper_daemon.hook_mac_host import mac_registry_at_host
 from hostkeeper_daemon.local_args import HookArgs
 from hostkeeper_daemon.platform import HostPlatform, PlatformKind
 from hostkeeper_daemon.settings import EXIT_FAILED
@@ -139,6 +140,13 @@ def _run[
     return UInt8(outcome.code())
 
 
+def run_dir_of(params: String) -> Optional[String]:
+    """The directory of the parameters file `params`, where a kind keeps what it needs between steps; none for `-`."""
+    if params == String(STDIN_PARAMS):
+        return None
+    return _parent_of(params)
+
+
 def hook_main(args: HookArgs, streams: Streams) -> UInt8:
     """`maintenance-hook` on this host: the platform, the version, standard input and boot id of the host."""
     return hook_main_on(args, streams, HostPlatform.host(), String(VERSION), FdInput.stdin(), host_boot_id())
@@ -165,7 +173,7 @@ def hook_main_on[
     var input = _Input[S](args.params, stdin^)
     var rebooter = _rebooter(platform.kind)
     if platform.kind == PlatformKind.MACOS:
-        return _run(stubs(), record^, rebooter^, step, input^, boot_id^, streams)
+        return _run(mac_registry_at_host(run_dir_of(args.params)), record^, rebooter^, step, input^, boot_id^, streams)
     var version: HostkeeperVersion
     try:
         version = HostkeeperVersion.parse(own)

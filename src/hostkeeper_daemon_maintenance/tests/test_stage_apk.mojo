@@ -21,6 +21,8 @@
 #   stage_listing_failed and nothing is fetched. Catches a package without a size counted as 0, so the estimate comes out too small.
 # - test_parse_apk_sizes_pairs_each_header_with_its_size: the size listing is read as headers each followed by its size; a size with no header, two
 #   headers in a row and a header with no size after it are refused. Catches a size put on the wrong version, or a listing cut after a header read as whole.
+# - test_parse_apk_sizes_passes_over_blank_lines: blank lines around a header and its size do not refuse the listing. Catches a blank line read as an
+#   unknown line.
 # - test_parse_apk_size_reads_apks_sizes: apk's sizes are whole numbers of B or a power of 1024, taken one unit up when the unit is larger than a
 #   byte; any other text is refused. Catches a unit read as a power of 1000, or apk's rounding down passed on.
 # - test_busy_is_a_failed_run_that_names_the_lock: apk's lock is held only for a run that did not exit 0 and says "Unable to lock database". Catches
@@ -252,6 +254,21 @@ def test_parse_apk_sizes_pairs_each_header_with_its_size() raises:
         Bool(parse_apk_sizes(lines("a-1-r0 installed size:\nb-1-r0 installed size:\n1 B\n"))), "two headers in a row"
     )
     assert_false(Bool(parse_apk_sizes(lines("a-1-r0 installed size:\n"))), "a header with no size")
+
+
+# Proves blank lines between a header and its size, and after a size, are passed over and the pair is still read. Catches a blank
+# line taken for a line apk printed that no rule knows, which refuses a whole listing.
+def test_parse_apk_sizes_passes_over_blank_lines() raises:
+    var listing = List[String]()
+    listing.append("a-1-r0 installed size:")
+    listing.append("")
+    listing.append("1 B")
+    listing.append("  ")
+    var sizes = parse_apk_sizes(listing)
+    assert_true(Bool(sizes), "blank lines refused the listing")
+    var read = sizes.take()
+    assert_equal(len(read), 1)
+    assert_equal(read["a-1-r0"], UInt64(1))
 
 
 def test_parse_apk_size_reads_apks_sizes() raises:

@@ -15,6 +15,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from libc.path_calls import FileKind
 
 from hostkeeper_steps._sys import IoError, mkdir, read_text, lstat, write_private
+from hostkeeper_steps.fakes import linux_only_here
 
 from hostkeeper_daemon.repository_swap import _parent_of, _undo, exchange, under, write_file
 from hostkeeper_daemon_health.testing_scratch import Scratch
@@ -101,6 +102,8 @@ def test_an_exchange_whose_first_path_is_absent_puts_the_second_back() raises:
 # directory it was, `b` the file with its text, nothing is parked, and the error is the one of the rename. Catches an exchange
 # that leaves the two swapped or `b` parked after a failure.
 def test_an_exchange_whose_last_rename_fails_undoes_both_renames() raises:
+    if linux_only_here("an exchange whose last rename fails", "replacing a live directory is renameat2 with RENAME_EXCHANGE, which only Linux has; a Mac is never sent a set"):
+        return
     var scratch = Scratch.new("swap-edges-last")
     var a = scratch.join("a")
     var b = scratch.join("b")

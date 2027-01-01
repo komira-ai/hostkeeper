@@ -21,9 +21,9 @@
 #     file; the generated enums are wrappers of an `Int`).
 #   * The `BTreeMap`s of the file (`sources`, and the three levels of `runs`) are lists kept in the byte order of their keys,
 #     which is the order serde writes a `BTreeMap` in; `SourceMarks.put` and the readers of `health_state_io` keep them so.
-#   * The `runs` ring is data: a Mac's `RunsRing` methods (`record`, with its windows, `RECENT_SECS` and `MAX_RUN_SAMPLES`) are
-#     step H29's. The ring is read and written back unchanged, so a file a Mac's Rust daemon wrote survives a Mojo read and
-#     write.
+#   * The `runs` ring is data here: the rules over it (`record`, with its windows, `RECENT_SECS` and `MAX_RUN_SAMPLES`) are the
+#     function `mac_runs.record`, which `HealthKeeper.runs` calls. The ring is read and written back as the Rust writes it, so a
+#     file a Mac's Rust daemon wrote survives a Mojo read and write.
 #   * `cut` is `health_bounds.cut`, the one cut of the package.
 #   * `Marker` is not `Default`: `Marker.RUNNING` is what a file without a marker reads as (`HealthFile.__init__`).
 # =============================================================================
@@ -426,7 +426,7 @@ struct RunService(Copyable, Movable):
 
 struct RunsRing(Copyable, Movable):
     """On a Mac, the recent counts of its services' launchd jobs, kept in the state file; empty elsewhere, and in a file of a
-    release before it. This build reads and writes it back unchanged (the ring's own rules are step H29's)."""
+    release before it. Its rules are `mac_runs.record`'s."""
 
     var services: List[RunService]
     """The services, in the byte order of their names."""

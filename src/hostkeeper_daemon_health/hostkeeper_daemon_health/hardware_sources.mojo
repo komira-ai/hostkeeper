@@ -17,7 +17,9 @@
 # daemon, when it keeps a health state, each worker waiting on the daemon's clock until its stop flag is set. On Linux (systemd
 # and OpenRC) the sources are SMART through `smartctl` (`smart`), the hwmon temperatures (`hwmon`), rasdaemon's database
 # (`rasdaemon`), the kernel's log and files (`kernel_sources`) and the BMC's event log through the IPMI device (`sel_source`);
-# `for_host` gives them as `HostSources`, the closed set, each of its own type. On a Mac there is none yet.
+# `for_host` gives them as `HostSources`, the closed set, each of its own type. On a Mac the sources are its panic reports with its
+# unexpected restarts, its capacity, its internal disk's SMART verdict and its thermal pressure (`mac_health.for_host`, `MacSources`),
+# started by `start_mac_sources`.
 #
 # Deviations from the Rust:
 #   * Mojo has no boxed trait objects: every function is generic over the source, the keeper's log and probe, the clock, the
@@ -30,7 +32,9 @@
 #     (at most 15 bytes: `hk-` and the first 12 of the source's token). `ThreadDispatch` starts it as a komira `NamedThread`,
 #     detached; a thread that cannot start is a line in its log, never a panic (the Rust `thread::spawn` has no such case). The
 #     tests' dispatches (`testing_hardware_sources`) count the starts or run each body in place, so no test races a real thread.
-#   * No Mac sources (`mac_health::for_host`, a Mac's panic reports, capacity, disk and thermal pressure): step H29.
+#   * A Mac's four sources are `mac_health.for_host`'s `MacSources` (one struct of four concrete sources, as `HostSources` is for Linux),
+#     started by `start_mac_sources` in the order of `MacSources.names`; the thread names are `hk-panic`, `hk-system_profi` (the token
+#     `system_profiler` cut to 12 bytes), `hk-diskutil` and `hk-thermal`.
 #   * `KernelBoot.of(keeper)` is `kernel_sources`'.
 # =============================================================================
 
@@ -51,6 +55,7 @@ from hostkeeper_daemon_health.kernel_sources import KernelBoot, KernelFiles, Ker
 from hostkeeper_daemon_health.kernel_journal import Journalctl
 from hostkeeper_daemon_health.kernel_kmsg import DevKmsg
 from hostkeeper_daemon_health.link_seam import ClockSleeper, Log, Sleeper, Tick, UnixClock
+from hostkeeper_daemon_health.mac_health import MacSources, for_host as mac_for_host
 from hostkeeper_daemon_health.platform_kind import PlatformKind
 from hostkeeper_daemon_health.rasdaemon import RasdaemonSource
 from hostkeeper_daemon_health.sel_source import SelReader
@@ -234,6 +239,16 @@ def start_sources[
     start_source(sources.sel.take(), keeper, clock, sleeper, dispatch)
 
 
+def start_mac_sources[
+    L: Log, P: ShutdownProbe, C: UnixClock, Z: Sleeper, D: Dispatch
+](mut sources: MacSources[L, P], keeper: HealthKeeper[L, P], clock: C, sleeper: Z, dispatch: D):
+    """Starts the worker of each of a Mac's `sources` on `dispatch`, in the order of `MacSources.names`; `sources` holds none after."""
+    start_source(sources.panic.take(), keeper, clock, sleeper, dispatch)
+    start_source(sources.capacity.take(), keeper, clock, sleeper, dispatch)
+    start_source(sources.disk.take(), keeper, clock, sleeper, dispatch)
+    start_source(sources.thermal.take(), keeper, clock, sleeper, dispatch)
+
+
 def at_host[
     L: Log, P: ShutdownProbe, C: UnixClock, Z: Sleeper, D: Dispatch
 ](kind: PlatformKind, keeper: HealthKeeper[L, P], clock: C, sleeper: Z, dispatch: D):
@@ -242,6 +257,9 @@ def at_host[
     var sources = for_host(kind, "/", String(SMARTCTL), KernelBoot.of(keeper))
     if sources:
         start_sources(sources.value(), keeper, clock, sleeper, dispatch)
+    var mac = mac_for_host(kind, keeper)
+    if mac:
+        start_mac_sources(mac.value(), keeper, clock, sleeper, dispatch)
 
 
 def start_host[

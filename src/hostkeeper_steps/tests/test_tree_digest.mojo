@@ -24,7 +24,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from hostkeeper_steps._sys import chmod, join, mkdir, symlink
 from hostkeeper_steps.artifact import EntryKind, read_tree, tree_digest
-from hostkeeper_steps.fakes import scratch
+from hostkeeper_steps.fakes import keeps_mode_bits, scratch
 
 comptime MANIFEST = """schema = 1
 name = "tierstore"
@@ -249,6 +249,8 @@ def test_a_file_of_many_chunks_is_hashed_whole() raises:
 # a mode masked to 0777 or written with three digits.
 def test_a_sticky_and_a_setgid_mode_are_four_octal_digits() raises:
     var p = _dir("modes")
+    if not keeps_mode_bits(p, 0o1755) or not keeps_mode_bits(p, 0o2755):
+        return
     _file(join(p, "a"), "x", 0o1755)
     _file(join(p, "b"), "y", 0o2755)
     var records = _frame("f", "a", "1755", "1", "x")

@@ -237,6 +237,8 @@ what the step may legitimately add (a download's retries, a run again):
 | `mac-farm.yml`: `release set-version` (builds xtask first) | 1.27 min | 15 |
 | `mac-farm.yml`: the build on a farm Mac | 6.23 min | 50 (unchanged) |
 | `mac-farm.yml`: the job | 8.0 min | 60 (unchanged) |
+| `mac-farm.yml`, job `mojo`: each step it shares with the job above | as above | as above |
+| `mac-farm.yml`, job `mojo`: the six `buck2 build` steps for `//platforms:darwin_arm64` (not measured before: the job is new; the bound is inferred from the farm Mac build above, with the Mojo toolchain's first build on a cold cache) | not measured | the build 150, the job 180 |
 
 A buck2-farm step's bound leaves room for its longest run, one hung run's end (5 min) and the wait
 for the farm (at most 20 min) before a run again, which the farm's cache makes short: 150 for

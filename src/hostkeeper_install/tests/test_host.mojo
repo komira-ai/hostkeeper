@@ -22,7 +22,7 @@ from runtime_paths import test_tmpdir
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_steps._sys import IoError, chmod, join, lstat, mkdir, mkdir_p, mkfifo, symlink, write_atomic
-from hostkeeper_steps.fakes import scratch
+from hostkeeper_steps.fakes import keeps_mode_bits, scratch
 
 from hostkeeper_install.host import (
     GID_ADMIN,
@@ -124,13 +124,15 @@ def test_real_places_a_logical_path_under_the_root() raises:
 def test_meta_reads_kind_mode_and_accounts_without_following_a_link() raises:
     var dir = _dir("meta")
     var host = Host(dir, _ids(dir))
+    # A file system that drops the setuid bit of a file (a farm Mac does) reads back the mode without it.
+    var kept = keeps_mode_bits(dir, 0o4755)
     _write(join(dir, "f"), "x")
     chmod(join(dir, "f"), 0o4755)
     symlink("f", join(dir, "l"))
     mkdir(join(dir, "d"))
     var file = host.meta("/f").value()
     assert_true(file.kind == Kind.FILE)
-    assert_equal(file.mode, 0o4755)
+    assert_equal(file.mode, 0o4755 if kept else 0o755)
     assert_equal(file.uid, UInt32(0))
     assert_equal(file.gid, UInt32(GID_WHEEL))
     assert_true(host.meta("/l").value().kind == Kind.LINK)

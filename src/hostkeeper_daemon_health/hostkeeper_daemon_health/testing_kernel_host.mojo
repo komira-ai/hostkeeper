@@ -10,11 +10,12 @@
 #   * There is no keeper: a test reads a source with `step`, which hands it the mark the last read gave and keeps the new one, and
 #     reads the records of that read from the `SourceRead` (the Rust reads what the keeper held; the keeper's holding is the
 #     lead's `health_state`, and a source's own part is its mark and its records).
-#   * The time of a file (`put_at`) is set, and a file appended to (`append`), by running `touch` and `sh` through the real
-#     `ProcessRunner`: the Mojo libraries have no call that sets a time, and an append through `libc`'s `O_APPEND` open fails here.
-#     Both are standard tools of any host the tests run on.
+#   * The time of a file (`put_at`) is set, and a file appended to (`append`), by running `touch -t` (the time written in UTC, which
+#     GNU `touch` and a Mac's both read) and `sh` through the real `ProcessRunner`: the Mojo libraries have no call that sets a time,
+#     and an append through `libc`'s `O_APPEND` open fails here. Both are standard tools of any host the tests run on.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
 from hostkeeper_observe.command import MAX_STDOUT, ProcessRunner
@@ -30,6 +31,7 @@ from hostkeeper_daemon_health.kernel_kmsg import ByteSource, Kmsg
 from hostkeeper_daemon_health.kernel_log import KernelLine, KmsgRecord, line_id
 from hostkeeper_daemon_health.kernel_sources import KernelBoot, KernelFiles, KernelLog
 from hostkeeper_daemon_health.kernel_text import part, rfind_byte
+from hostkeeper_daemon_health.sel import utc
 from hostkeeper_daemon_health.testing_kernel import bytes_of
 from hostkeeper_daemon_health.testing_scratch import Scratch
 
@@ -49,7 +51,8 @@ comptime UE: UInt64 = 11
 comptime IO: UInt64 = 12
 comptime AER: UInt64 = 13
 
-comptime EAGAIN: Int = 11
+comptime EAGAIN: Int = 35 if CompilationTarget.is_macos() else 11
+"""This platform's `EAGAIN`: what a read that would block fails with (11 on Linux, 35 on a Mac)."""
 comptime EPIPE: Int = 32
 comptime EINTR: Int = 4
 comptime EACCES: Int = 13
@@ -164,10 +167,18 @@ def put_at(root: Scratch, rel: String, text: String, secs: UInt64) raises:
     """Writes the file `rel` under the root, last written at `secs`."""
     put(root, rel, text)
     var args = List[String]()
-    args.append("-d")
-    args.append("@" + String(secs))
+    args.append("-c")
+    args.append('TZ=UTC /usr/bin/touch -t "$0" "$1"')
+    args.append(touch_stamp(secs))
     args.append(root.join(rel))
-    _run("/usr/bin/touch", args)
+    _run("/bin/sh", args)
+
+
+def touch_stamp(secs: UInt64) -> String:
+    """The time `secs` after the epoch, UTC, as the `[[CC]YY]MMDDhhmm[.SS]` of `touch -t` (which Linux and a Mac both read; the
+    `-d @secs` of GNU `touch` is not on a Mac)."""
+    var at = utc(secs)
+    return String(at[byte=6:10], at[byte=0:2], at[byte=3:5], at[byte=13:15], at[byte=16:18], ".", at[byte=19:21])
 
 
 def append(path: String, text: String) raises:
