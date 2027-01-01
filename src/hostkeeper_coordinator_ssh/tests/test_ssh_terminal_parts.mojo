@@ -18,11 +18,13 @@
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_coordinator_fleet.caller import Caller, Operator, TokenName
+from hostkeeper_coordinator_fleet.stream_port import DuplexConn
 
 from hostkeeper_coordinator_ssh.ssh_sign import Signing
 from hostkeeper_coordinator_ssh.ssh_terminal import (
     Ended,
     Size,
+    Terminal,
     TerminalStart,
     closed_text,
     hello_of,
@@ -35,6 +37,7 @@ from hostkeeper_coordinator_ssh.ssh_terminal import (
 from hostkeeper_coordinator_ssh.ssh_terminal_rig import KIND_SSH, Live, Sent, Site, client_frame, text_frame
 from hostkeeper_coordinator_ssh.ssh_testing_rig import NOW, Watched, Watching, operator_caller
 from hostkeeper_coordinator_ssh.ssh_testing_sshd import Behavior, host_fingerprint
+from hostkeeper_coordinator_ssh.ssh_tunnel import MAX_FRAME
 from hostkeeper_coordinator_ssh.ssh_tunnel_rig import HOST
 
 
@@ -183,6 +186,81 @@ def test_a_browser_that_drops_the_connection_ends_the_terminal_and_its_tunnel() 
     live.browser.conn.close()
     site.settle(live)
     site.assert_closed(live, "eof")
+
+
+def test_a_browser_that_pings_and_never_reads_is_not_read_past_a_bounded_queue() raises:
+    """Proves: a browser that streams pings of the largest payload (125 bytes) over a small pipe and reads nothing leaves the terminal
+    with at most `2 * MAX_FRAME` bytes to write plus one pong, and is itself no longer read; once it reads, every ping is answered, in
+    order and with its payload, and the first message that follows the pings is still read.
+
+    Catches: a pong queue that grows with every ping of a browser that never reads.
+    """
+    var site = Site("parts-pings", Behavior(), KIND_SSH, pin())
+    var live = site.connect_with(site.start(String(HOST)), 4096)
+    var payload = List[UInt8]()
+    for i in range(125):
+        payload.append(UInt8(i))
+    var ping = client_frame(9, Span(payload))
+    comptime PINGS = 1000
+    var stream = List[UInt8]()
+    for _ in range(PINGS):
+        for i in range(len(ping)):
+            stream.append(ping[i])
+    var hello = text_frame(site.hello(80, 24))
+    for i in range(len(hello)):
+        stream.append(hello[i])
+    var at = 0
+    var most = 0
+    for _ in range(400):
+        at += live.browser.conn.try_write(Span(stream)[at:])
+        site.pump(live)
+        most = max(most, len(live.term.outq) - live.term.out_at)
+    assert_true(most <= 2 * MAX_FRAME + 2 + 125, String("the terminal queued ", most, " bytes for a browser that reads nothing"))
+    assert_true(at < len(stream), "a browser that reads nothing was read to the end")
+
+    var pongs = 0
+    for _ in range(40 * PINGS):
+        if pongs == PINGS:
+            break
+        if at < len(stream):
+            at += live.browser.conn.try_write(Span(stream)[at:])
+        site.pump(live)
+        while pongs < PINGS:
+            var sent = live.browser.next()
+            if not sent:
+                break
+            assert_equal(sent.value().kind, Sent.PONG)
+            assert_true(sent.value().bytes == payload, "a pong does not carry its ping's payload")
+            pongs += 1
+    assert_equal(pongs, PINGS)
+    for _ in range(100):
+        if at >= len(stream):
+            break
+        at += live.browser.conn.try_write(Span(stream)[at:])
+        site.pump(live)
+    assert_equal(at, len(stream))
+    _ = site.status(live, "signing")
+    live.browser.conn.close()
+    site.settle(live)
+
+
+def test_a_step_reads_a_bounded_number_of_pings_and_pongs() raises:
+    """Proves: a step takes at most a bounded number of pings and pongs from the browser, so 200 pongs ahead of the first message
+    leave the terminal waiting for that message after one step, and later steps read it.
+
+    Catches: a step that keeps reading for as long as the browser keeps sending pongs.
+    """
+    var site = Site("parts-pongs", Behavior(), KIND_SSH, pin())
+    var live = site.connect()
+    var pong = client_frame(10, String("p").as_bytes())
+    for _ in range(200):
+        live.browser.raw(pong)
+    live.browser.text(site.hello(80, 24))
+    _ = site.step_terminal(live.term)
+    assert_equal(live.term.phase, Terminal[DuplexConn].HELLO)
+    _ = site.status(live, "signing")
+    live.browser.conn.close()
+    site.settle(live)
 
 
 def main() raises:

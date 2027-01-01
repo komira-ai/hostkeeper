@@ -371,9 +371,10 @@ struct Site(Movable):
         """A browser connected to a terminal for `host`, which has not sent its first message."""
         return self.connect_with(self.start(host))
 
-    def connect_with(mut self, var start: TerminalStart) raises -> Live:
+    def connect_with(mut self, var start: TerminalStart, capacity: Int = 1 << 20) raises -> Live:
+        """A browser connected to a terminal that starts with `start`, over a pipe of `capacity` bytes each way."""
         self._dial_target()
-        var pipe = DuplexConn(1 << 20)
+        var pipe = DuplexConn(capacity)
         var terminal_end = pipe.peer()
         return Live(Terminal[DuplexConn](terminal_end^, start^, NOW), Browser(pipe^))
 
