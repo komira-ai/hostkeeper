@@ -32,6 +32,7 @@ mojo_library(
         "komira//src/atomic_alias:atomic_alias",
         "komira//src/awslc:awslc",
         "komira//src/byte_buffer:byte_buffer",
+        "komira//src/cgroup:cgroup",
         "komira//src/clock:clock",
         "komira//src/column_kernels:column_kernels",
         "komira//src/compression:compression",
