@@ -11,7 +11,7 @@
 #
 # Differences from the Rust: the alerts of host health are derived here as the whole `derive` derives them (the log's and the
 # services', by subject, with the likely causes joined): the observation that also derives the halts, the silent hosts and the rest,
-# and the book that says when each alert was first observed, are slice A4's; `listed` takes the second the observation is made at for
+# and the book that says when each alert was first observed, are observe.mojo's; `listed` takes the second the observation is made at for
 # the first-observed time of each alert.
 # =============================================================================
 

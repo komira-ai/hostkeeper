@@ -8,9 +8,9 @@
 # `a_store_that_cannot_be_read_or_removed_from_is_store_failed` of crates/hostkeeper-coordinator/src/xcode_service_tests.rs.
 #
 # Differences from the Rust tests: the alerts `xcode_version_taken` that `version_taken` builds of the refusals that stand (the last three
-# lines of `remove_clears_the_refusal_of_a_second_build_of_that_version`) are the alerts slice's, where `version_taken` lives; what is
-# asserted here is the refusals (`xcode_taken`) before and after the removal. The Rust tests of the removal of a partial upload are
-# those of xcode_put_range_remove_tests.rs, which are the range upload slice's.
+# lines of `remove_clears_the_refusal_of_a_second_build_of_that_version`) are built by `version_taken`, which lives in the alerts package's
+# xcode_alerts.mojo (test_alerts_xcode.mojo); what is asserted here is the refusals (`xcode_taken`) before and after the removal. The Rust
+# tests of the removal of a partial upload are those of xcode_put_range_remove_tests.rs, which are ported in test_xcode_put_range_remove.mojo.
 #
 # New: `remove_of_a_partial_upload_audits_it_first_and_removes_its_files`, `a_partial_upload_another_writer_holds_is_partial_locked`,
 # `a_partial_upload_that_cannot_be_read_locked_audited_or_removed_is_store_failed_or_unavailable`, `the_answer_of_a_removal_is_the_entry_it_wrote`.

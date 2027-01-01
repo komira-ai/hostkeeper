@@ -9,8 +9,8 @@
 # The same job removes the partial uploads and upload files not written for 24 hours, each removal a log line and no audit entry.
 #
 # Differences from the Rust:
-# - `xcodes_installed` (the Xcode ids the hosts report installed, read from each kept report of the fleet) is the maintenance slice's:
-#   the installed ids are a parameter of `prune_xcode_store`.
+# - `xcodes_installed` (the Xcode ids the hosts report installed, read from each kept report of the fleet) is the maintenance package's
+#   (maintenance_xcode.mojo): the installed ids are a parameter of `prune_xcode_store`.
 # - `membership_of` reads the host's group through the groups' `EnrolledHosts` (the enrollment store's view of a host), and is here for
 #   `xcode_keep_of` alone (`Coordinator::membership_of` is part of the groups' seams).
 # - `prune_xcode_store` answers the SHA-256 of the archives it removed and `lapse_xcode_uploads` the names it removed, where the Rust

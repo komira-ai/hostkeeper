@@ -10,7 +10,8 @@
 # hosts_go_in_node_id_order, a_held_or_excluded_host_is_skipped_until_released, an_older_daemon_and_a_skipped_host_are_sent_no_maintain,
 # a_host_moved_or_in_a_halted_group_is_not_started, a_silent_host_holds_back_no_other_host and
 # hosts_in_no_group_are_one_pool_with_every_default.
-# Not ported: no_turn_starts_while_the_hosts_groups_cannot_be_read (the enrollment read of the heartbeat of the engine, slice M4).
+# Not ported here: no_turn_starts_while_the_hosts_groups_cannot_be_read (the enrollment read of the heartbeat of the engine; it is in
+# test_service_maintain_mac.mojo).
 # Differences: the Rust drives `Maintenance.Schedule` to make the run; the tests store the run it would make (its hosts waiting, the
 # group's table, `take_last_host`).
 # =============================================================================

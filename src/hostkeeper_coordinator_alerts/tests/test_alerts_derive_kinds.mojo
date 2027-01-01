@@ -9,10 +9,10 @@
 # a turn spares), alerts_updates_tests.rs (hosts_with_updates_due_are_counted_in_one_alert_for_each_group), silent_tests.rs
 # (the_alert_names_the_host_from_the_bound_on) and placements_tests.rs (the_alert_names_the_provider_down_and_how_long).
 #
-# Not ported here: the listings through `Alerts.List` of these (slice A4c's) and the alert that clears when the next beats report
-# nothing due (the book, A4c).
+# Not ported here: the listings through `Alerts.List` of these (test_alerts_xcode_put.mojo, test_alerts_not_back.mojo and
+# test_alerts_observe_more.mojo) and the alert that clears when the next beats report nothing due (the book; test_alerts_observe_more.mojo).
 #
-# New: `test_derive_keeps_the_first_alert_of_a_subject` (the link of a cause is test_alerts_cause.mojo's, and through the coordinator A4c's).
+# New: `test_derive_keeps_the_first_alert_of_a_subject` (the link of a cause is test_alerts_cause.mojo's, and through the coordinator test_alerts_observe_more.mojo's).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true

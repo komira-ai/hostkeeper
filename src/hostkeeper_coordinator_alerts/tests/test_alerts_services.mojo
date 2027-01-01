@@ -9,7 +9,7 @@
 # `more_restarts_than_the_threshold_in_10_minutes_are_a_critical_crash_loop`. Every one is ported.
 #
 # Not ported: `service_health_tests.rs::alerts_list_raises_an_outage_of_a_group_once`, which drives the whole coordinator (heartbeats,
-# the seconds store and `Alerts.List`): slice A4's listing test.
+# the seconds store and `Alerts.List`): ported in test_alerts_service_health.mojo.
 #
 # Differences: the Rust reaches the derivation through the whole `derive`; these call the services' derivation and sort it by subject
 # (`derived_with`, testing_alerts.mojo).

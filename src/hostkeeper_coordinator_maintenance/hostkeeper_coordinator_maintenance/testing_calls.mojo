@@ -11,7 +11,7 @@
 # A host is heard by a real heartbeat of the fleet's (`hear_report`): the report it carries is settled into the kept reports first,
 # as the heartbeat handler of step H11 does. A heartbeat "that is answered" (`tell`) is then decided by the maintenance rules
 # (`Basis`) over the state the coordinator holds, and what the engine stores of it (a started turn, a step the daemon reported, a
-# baked beat) is written back to the store, with no audit entry: the engine that audits it is slice M4's. A public module, since a
+# baked beat) is written back to the store, with no audit entry: the engine that audits it is service_maintain.mojo. A public module, since a
 # test cannot import a sibling test file.
 # =============================================================================
 

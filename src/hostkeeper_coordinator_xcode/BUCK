@@ -117,7 +117,7 @@ mojo_library(
         "tests/test_xcode_version.mojo",
         "tests/test_xcode_waiting.mojo",
     ],
-    # The copy of the list's 12 newest entries, which the tests of the parse and of the release waited for read at `data.json`.
+    # The copy of the Xcode list's 12 newest entries, which the tests of the list's parse and of the release waiting read as `data.json`.
     test_data = {
         "tests/test_pg_xcode_rows.mojo": _POSTGRES_AND_FIXTURE,
         "tests/test_xcode_feed.mojo": _FIXTURE,

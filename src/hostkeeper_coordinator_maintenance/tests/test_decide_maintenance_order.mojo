@@ -13,7 +13,8 @@
 # a_probe_turn_of_a_run_without_an_archive_is_ordered_none, an_archive_that_left_the_store_gives_a_plain_probe_order,
 # a_probe_turn_with_an_archive_is_not_sent_while_the_store_cannot_be_read, a_put_back_of_a_halted_probe_is_sent_while_the_store_cannot_be_read,
 # a_group_that_stops_keeping_xcode_is_ordered_a_plain_probe, a_probe_order_not_yet_reported_is_sent_again_with_its_archive.
-# Not ported here (they need the service, the store's directory or the wire form of the order; slices M3 and M4 port them):
+# Not ported here (they need the service, the store's directory or the wire form of the order; test_maintenance_xcode_calls.mojo,
+# test_service_maintain.mojo and test_service_maintain_xcode.mojo port them):
 # the wire halves of the order asserts (`Order::to_proto`), the moves of the store's directory away and back (the tests give the
 # decision the store as read: the archives, or none), the schedule and the audit.
 # New: the_order_of_a_turn_carries_its_kinds_in_the_order_they_are_applied_and_its_group_s_settings.

@@ -8,9 +8,9 @@
 # tests/fixtures/xcode/data.json, staged at `data.json` by the BUCK's `test_data`.
 #
 # Not ported here: `the_fixture_waits_for_27_2` and the tests of `waiting` (test_xcode_waiting.mojo), the tests of the address
-# (test_feed_url.mojo), of a kept release (test_kept_release.mojo). Not ported, for the next slice of step H12's that ports the
-# traits they test: `the_memory_list_is_replaced_whole`, `no_store_holds_nothing`, `release_waiting_judges_the_list_against_the_store`
-# and `the_default_xcode_has_no_feed` (`MemoryReleases`, `NoXcodeStore`, `Xcode`).
+# (test_feed_url.mojo), of a kept release (test_kept_release.mojo). Ported in test_xcode_known.mojo, with the traits they test
+# (`MemoryReleases`, `NoXcodeStore`, `Xcode`): `the_memory_list_is_replaced_whole`, `no_store_holds_nothing`,
+# `release_waiting_judges_the_list_against_the_store` and `the_default_xcode_has_no_feed`.
 #
 # New: `a_body_that_is_not_utf8_text_is_no_list` (the Rust reads bytes with serde_json, which refuses them as it refuses any
 # body that is no JSON; Mojo's text is checked first) and `an_entry_keeps_the_last_of_a_repeated_member`.

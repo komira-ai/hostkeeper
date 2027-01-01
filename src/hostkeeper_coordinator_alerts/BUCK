@@ -3,8 +3,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # The coordinator's hardware health and alerts (docs/design/mojo-hostkeeper.md, step H12): the port of the rows of
 # crates/hostkeeper-coordinator that keep what the hosts report of their hardware and tell an operator of it (README.md lists the
 # modules): the bounds of a host's health (`check_health`), the hardware event log (its records, its tokens, its order, the store in
-# memory and in Postgres, the operator's `Hardware.Log`), the records the coordinator writes to that log itself, the capacity baselines and their judge, the health a heartbeat carries,
-# and the kept reports (BMC, serial console, Full Disk Access, Remote Login probe).
+# memory and in Postgres, the operator's `Hardware.Log`), the records the coordinator writes to that log itself, the capacity
+# baselines and their judge, the health a heartbeat carries, and the kept reports (BMC, serial console, Full Disk Access, Remote
+# Login probe).
 #
 # `buck2 build //src/hostkeeper_coordinator_alerts:hostkeeper_coordinator_alerts` runs every test of `test_srcs` and the examples of
 # README.md, and makes the package only once they all pass.
@@ -13,9 +14,11 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # (src/hostkeeper_testdb).
 _POSTGRES = {"postgres": "//src/hostkeeper_testdb:postgres"}
 
-# The CA fixture of the enrollment, in the test's directory as fixtures/ca (src/hostkeeper_coordinator_enrollment).
+# The copy of the Xcode list's 12 newest entries (the Rust crate's tests/fixtures/xcode/data.json), in the test's directory as
+# data.json, for the tests that read the list.
 _FIXTURE = {"data.json": "//crates/hostkeeper-coordinator:tests/fixtures/xcode/data.json"}
 
+# The CA fixture of the enrollment, in the test's directory as fixtures/ca (src/hostkeeper_coordinator_enrollment).
 _CA = {"fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca"}
 
 mojo_library(
@@ -23,8 +26,9 @@ mojo_library(
     srcs = glob(["hostkeeper_coordinator_alerts/*.mojo"]),
     # Nothing publishes this package: it is built into the programs of this repository.
     conda = False,
-    # The full transitive closure of the Mojo libraries this package builds on: the coordinator's fleet, groups, store, maintenance and Xcode packages (with the store's
-    # db_postgres client, json, crypto and uuid), the decision, the wire and proto packages, and what they build on.
+    # The full transitive closure of the Mojo libraries this package builds on: the coordinator's fleet, groups, store, maintenance and
+    # Xcode packages (with the store's db_postgres client, json, crypto and uuid), the decision, the wire and proto packages, and what
+    # they build on.
     deps = [
         "komira//src/arrow:arrow",
         "komira//src/arrow_ipc:arrow_ipc",

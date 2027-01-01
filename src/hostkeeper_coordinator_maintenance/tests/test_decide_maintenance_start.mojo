@@ -4,7 +4,7 @@
 # =============================================================================
 #
 # New (no Rust counterpart at the decision: the Rust's tests of these rules are service_maintain_tests.rs, maintenance_turns_tests.rs,
-# maintenance_packages_tests.rs and maintenance_repair_tests.rs, which drive the engine, slice M4): the quiet start and a lost store,
+# maintenance_packages_tests.rs and maintenance_repair_tests.rs, which drive the engine, service_maintain.mojo): the quiet start and a lost store,
 # the backoff of a deferred host and the order id of its next offer, the offers a deferred host is given, a turn of `probe` and a
 # repair turn (what their reports must list), a repair that holds no batch place and goes before another run's turn, the package
 # update that keeps a host waiting, a host in its turn (the order to send again, or none), `turn_group`, `package_skip` and the

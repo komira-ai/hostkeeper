@@ -10,8 +10,8 @@
 # `alerts_list_falls_back_to_an_observation_when_the_rows_cannot_be_read` and `an_alert_of_host_health_makes_no_row_and_keeps_its_first_second`,
 # each over a `Book` (testing_book.mojo's scenarios, which test_alert_rows_memory.mojo runs over the table in memory) on a database the
 # way test_baseline_rows.mojo runs: a server of their own (hostkeeper_testdb), a template with every migration applied, a copy of it
-# for each test. The coordinator's `observe_alerts` and `Alerts.List` those Rust tests call are slice A4d's, which runs them again over
-# a coordinator.
+# for each test. The coordinator's `observe_alerts` and `Alerts.List` those Rust tests call are in test_alerts_observe_rows.mojo, which
+# runs them again over a coordinator.
 #
 # Not ported: `alert_is_logged_once_when_two_coordinators_observe_at_once` (forty rounds of two threads at a barrier: no second thread
 # in the port; the once-only is the insert's `ON CONFLICT DO NOTHING`, held by the in-turn scenario and the note contract below).

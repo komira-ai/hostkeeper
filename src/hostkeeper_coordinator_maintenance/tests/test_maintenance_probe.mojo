@@ -8,7 +8,7 @@
 # kept report lists `probe` on demand, and no other; the Update button and a report that lists `probe` as due never take it; and a
 # host's turn of it starts only while its report lists it.
 # Differences: a heartbeat that is "answered" is decided by the maintenance rules over the state the coordinator holds (`MaintRig.tell`),
-# as the engine of slice M4 will decide it.
+# as the heartbeat engine (service_maintain.mojo) decides it.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

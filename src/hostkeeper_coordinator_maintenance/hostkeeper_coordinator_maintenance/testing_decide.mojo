@@ -5,7 +5,7 @@
 # The counterpart of the helpers of crates/hostkeeper-coordinator/src/decide_maintenance_tests.rs (`beat`, `tell`, `starts`,
 # `steps`, `in_turn`, `table`, `group_with`, `scheduled`), which drive each rule through the coordinator's heartbeat. Here a `Basis`
 # holds what a decision reads (the ops state, the fleet, the kept reports, the groups of the hosts, the group's table and the clocks)
-# and stands in for the heartbeat of the engine that calls the decision (slice M4): `tell` hears a host (its node in the fleet and
+# and stands in for the heartbeat of the engine that calls the decision (service_maintain.mojo): `tell` hears a host (its node in the fleet and
 # its report kept), reads the report as the heartbeat does (`folded`, `refused`, `baked`, stored in the runs) and decides; a verdict
 # `START` is stored as the engine stores it (the turn at staging). A public module, since a test cannot import a sibling test file.
 # =============================================================================

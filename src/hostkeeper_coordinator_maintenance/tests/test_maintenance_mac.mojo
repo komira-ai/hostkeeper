@@ -10,13 +10,14 @@
 #   a_mac_with_a_clean_report_is_ordered_macos (a clean report has no skip), a_major_upgrade_is_not_ordered_unless_the_group_allows_it
 #   (`counts_as_due`, with its three minor cases) and the `Hosts.Get` half of
 #   a_major_upgrade_is_shown_and_noticed_only_where_the_group_allows_it (`show_counted_due`).
-# Not ported here, because each needs `Maintenance.Schedule` or the heartbeat's turn (slice M3 of step H12, the maintenance
-# service and the engine) or the alert text (the alerts package): the Schedule and heartbeat halves of the four tests above,
+# Not ported here, because each needs `Maintenance.Schedule` or the heartbeat's turn (the maintenance package's maintenance_schedule.mojo
+# and service_maintain.mojo; ported in test_maintenance_mac_calls.mojo and test_service_maintain_mac.mojo) or the alert text (the alerts
+# package): the Schedule and heartbeat halves of the four tests above,
 # a_mac_with_an_mdm_conflict_is_ordered_an_xcode_only_run, a_mac_left_out_of_macos_still_goes_for_xcode_in_the_same_run,
 # a_skip_that_cannot_be_stored_or_comes_after_a_cancel_changes_nothing,
 # a_skip_changes_only_the_macs_waiting_turn_of_macos_in_its_run,
 # a_deferred_mac_offered_again_without_its_account_is_sent_its_other_kinds, and the `Alerts.List` half of
-# a_major_upgrade_is_shown_and_noticed_only_where_the_group_allows_it (the alerts package).
+# a_major_upgrade_is_shown_and_noticed_only_where_the_group_allows_it (the alerts package's test_alerts_mac_major.mojo).
 # Differences: `show_counted_due` is given the group's `macos_major` by group name (the Rust reads the group's policy from the
 # coordinator); a group it does not name is a group with the default table.
 # New: a_report_of_no_mac_facts_and_a_mac_kept_none_are_both_left_out_for_the_update_account, the_rules_are_checked_in_their_order.

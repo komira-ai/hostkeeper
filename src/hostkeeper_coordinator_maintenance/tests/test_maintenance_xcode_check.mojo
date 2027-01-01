@@ -6,7 +6,7 @@
 # an_archive_is_invalid_on_a_coordinator_without_an_xcode_store, an_archive_is_store_failed_while_the_store_cannot_be_read, and
 # the held and not held halves of an_archive_that_is_not_a_held_sha256_of_a_run_of_probe_alone_is_invalid (at `require_archive`).
 # The order of a probe turn is test_decide_maintenance_order.mojo's.
-# Not ported here (they need `Maintenance.Schedule`, `Maintenance.Get` or `Maintenance.List`, slice M3's):
+# Not ported here (they need `Maintenance.Schedule`, `Maintenance.Get` or `Maintenance.List`; test_maintenance_xcode_calls.mojo ports them):
 # the rest of an_archive_that_is_not_a_held_sha256_of_a_run_of_probe_alone_is_invalid (the text of the digest and the kinds, each
 # leaving the state and the audit as they were), a_run_with_an_archive_holds_only_hosts_of_groups_that_keep_xcode,
 # the_run_shows_its_archive_in_every_answer.

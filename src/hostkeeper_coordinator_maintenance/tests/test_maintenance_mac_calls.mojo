@@ -9,11 +9,12 @@
 # a_mac_with_an_mdm_conflict_is_ordered_an_xcode_only_run, a_mac_left_out_of_macos_still_goes_for_xcode_in_the_same_run (its Schedule
 # half and the order at the heartbeat) and a_major_upgrade_is_not_ordered_unless_the_group_allows_it. The rules themselves are
 # test_maintenance_mac.mojo's (the pure part).
-# Not ported, slice M4's (the heartbeat engine that stores a skip and writes the `maintenance_step` audit entry; the decision here
-# answers `SKIP` and the store is not written by it): the stored-skip and audit halves of the tests above,
+# Ported in test_service_maintain_mac.mojo (the heartbeat engine, service_maintain.mojo, stores a skip and writes the `maintenance_step`
+# audit entry; the decision here answers `SKIP` and the store is not written by it): the stored-skip and audit halves of the tests above,
 # a_skip_that_cannot_be_stored_or_comes_after_a_cancel_changes_nothing, a_skip_changes_only_the_macs_waiting_turn_of_macos_in_its_run,
 # a_deferred_mac_offered_again_without_its_account_is_sent_its_other_kinds. The `Alerts.List` half of
-# a_major_upgrade_is_shown_and_noticed_only_where_the_group_allows_it is the alerts package's, its `Hosts.Get` half is H11's.
+# a_major_upgrade_is_shown_and_noticed_only_where_the_group_allows_it is the alerts package's (test_alerts_mac_major.mojo), its
+# `Hosts.Get` half is H11's.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

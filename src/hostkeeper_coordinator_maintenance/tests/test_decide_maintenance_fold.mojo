@@ -3,7 +3,8 @@
 # =============================================================================
 #
 # New (no Rust counterpart at the decision: the Rust tests them through the heartbeat, in maintenance_turns_tests.rs,
-# maintenance_repair_end_tests.rs and maintenance_packages_tests.rs, which are slice M4's): what a report of a run record moves a
+# maintenance_repair_end_tests.rs and maintenance_packages_tests.rs, which are ported in test_maintenance_turns.mojo,
+# test_maintenance_repair_end.mojo and test_maintenance_packages.mojo): what a report of a run record moves a
 # turn to, what it leaves alone, the refusal of an order and its reason cut at a character, and the bake of a done host.
 # =============================================================================
 

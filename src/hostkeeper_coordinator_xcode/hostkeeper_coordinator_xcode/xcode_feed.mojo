@@ -12,8 +12,8 @@
 # komira's text for a body that is not JSON (and `the body is not UTF-8 text` for bytes that are not text), not serde_json's;
 # `FeedUrlError.URL` carries the text of the `OriginUrlError` it wraps; `waiting` takes its lists by value and returns a copy.
 #
-# Not here (the next slice of step H12's): `KnownReleases`, `XcodeHeld`, `Xcode`, the read of the list over an origin and the job
-# that runs it. Not ported (step H14's): `read_every`, the timer of the job.
+# Not here: `KnownReleases`, `XcodeHeld` and `Xcode` (xcode_known.mojo, xcode_state.mojo), and the read of the list over an origin and
+# the job that runs it (xcode_read.mojo). Not ported (step H14's): `read_every`, the timer of the job.
 # =============================================================================
 
 from json import JsonValue

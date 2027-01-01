@@ -13,9 +13,9 @@
 # at `data.json` by the BUCK's `test_data`.
 #
 # Differences from the Rust tests:
-# - An alert is the alerts package's (step H12's third slice): what these tests ask of the list is the release the alert names
+# - An alert is the alerts package's: what these tests ask of the list is the release the alert names
 #   (`release_waiting`) and its text (`waiting_message`). The assertions on the alert's kind, severity, first and last observed time and on
-#   the whole list of alerts of every kind are moved to that slice: `a_new_release_with_nothing_held_raises_one_warning_naming_it`
+#   the whole list of alerts of every kind are in the alerts package's test_alerts_xcode_feed.mojo: `a_new_release_with_nothing_held_raises_one_warning_naming_it`
 #   (the alert's severity and version), `the_alert_clears_when_the_store_holds_the_release` and `a_failed_read_raises_no_alert_when_
 #   nothing_is_waiting` (no alert of any kind), `a_failed_read_leaves_the_one_waiting_alert_as_it_was` (the alert equal but for its last
 #   seen time).

@@ -4,7 +4,7 @@
 # =============================================================================
 #
 # Ports: `group_incident_tests.rs::the_halts_of_groups_are_alerts` (its derivation; the operator's Halt and ClearHalt calls and the
-# listing are slices of the groups' and A4's: the halts are written in the ops state the way those calls write them), and the two tests
+# listing are in the groups package and in test_alerts_halt_scope.mojo: the halts are written in the ops state the way those calls write them), and the two tests
 # of alerts_tests.rs `prerequisite_failed_names_each_host_whose_last_report_holds_a_failed_state` and
 # `prerequisite_failed_is_raised_only_for_a_host_of_the_fleet_that_announces_the_feature`.
 #

@@ -9,7 +9,7 @@
 #
 # Differences from the Rust tests: a call is a free function over the `Core` and the `Xcode`, and its refusal is the number of the
 # `XcodeRefusal`; `remove_clears_the_refusal_of_a_second_build_of_that_version` is in test_xcode_remove.mojo, and its last three lines (the
-# alerts `xcode_version_taken` built of the refusals that stand) are the alerts slice's, with `version_taken`.
+# alerts `xcode_version_taken` built of the refusals that stand) are built by `version_taken`, in the alerts package's xcode_alerts.mojo.
 #
 # New: `list_answers_the_partial_uploads_the_one_written_longest_ago_first`, `a_partial_upload_whose_record_cannot_be_read_is_left_out_of_the_list`,
 # `the_store_of_a_farm_is_the_one_the_list_reads`, `a_directory_that_lists_the_archives_but_not_the_uploads_is_store_failed`,

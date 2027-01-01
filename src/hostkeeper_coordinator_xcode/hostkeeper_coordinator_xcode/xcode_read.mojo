@@ -13,7 +13,8 @@
 #   through the groups' `read_file`; the read is blocking, where the Rust's is `async` and keeps the list on a blocking thread.
 # - The job is a tick the caller drives (the timer `read_every` is step H14's): `xcode_feed_job` runs once and answers `FeedJobRan`: the
 #   failure of the read, the archives pruned and the partial uploads removed; `FeedJobRan.warning` is the line the Rust logs of a failure.
-# - The installed Xcode ids the prune keeps are a parameter: the maintenance slice computes them from the reports it keeps.
+# - The installed Xcode ids the prune keeps are a parameter: the maintenance package's `xcodes_installed` (maintenance_xcode.mojo)
+#   computes them from the reports it keeps.
 # =============================================================================
 
 from log import ArgStr, ArgU64, Field, info

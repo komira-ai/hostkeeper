@@ -7,10 +7,10 @@
 # group, hosts_in_no_group_give_one_alert_that_says_so, a_host_without_a_report_or_a_group_read_counts_nothing, due_items_left_out_of_
 # the_list_still_count, the_alert_goes_out_as_updates_due_with_its_group), each over `updates_due` and a `Due` in place of `derive`.
 #
-# Not ported here: the_alert_clears_when_the_next_beats_report_nothing_due (the book and its log: slice A4b),
-# the_row_key_holds_the_group_in_the_service_column (the rows: slice A4d), alerts_list_answers_the_updates_due_of_the_coordinators_fleet
-# and alerts_list_counts_each_due_host_in_its_recorded_group (`Alerts.List`: slice A4b; the second's counting by the recorded group is
-# asserted here over `groups_of_reports` and `due_facts`).
+# Not ported here: the_alert_clears_when_the_next_beats_report_nothing_due (the book and its log: test_alerts_observe_more.mojo),
+# the_row_key_holds_the_group_in_the_service_column (the rows: test_alerts_rowless.mojo), alerts_list_answers_the_updates_due_of_the_
+# coordinators_fleet and alerts_list_counts_each_due_host_in_its_recorded_group (`Alerts.List`: test_alerts_observe_more.mojo; the
+# second's counting by the recorded group is asserted here over `groups_of_reports` and `due_facts`).
 #
 # New: `test_a_group_that_allows_a_major_macos_upgrade_counts_it`, `test_the_groups_of_the_reports_are_those_the_enrollment_records`,
 # `test_a_coordinator_that_holds_no_group_reads_none`, `test_the_facts_of_the_alert_name_the_groups_that_allow_a_major_upgrade_and_the_macs_xcode_is_due_on`.

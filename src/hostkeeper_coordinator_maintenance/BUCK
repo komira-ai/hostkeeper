@@ -5,7 +5,7 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # lists the modules): the group's settings as a run reads them, the value of `--macos-update-via`, the logic of the runs the store
 # keeps, the report a host's daemon sends of what is due on it, and what a Mac must report before it is ordered a macOS update.
 #
-
+# `buck2 build //src/hostkeeper_coordinator_maintenance:hostkeeper_coordinator_maintenance` runs every test of `test_srcs` and the
 # examples of README.md, and makes the package only once they all pass.
 mojo_library(
     name = "hostkeeper_coordinator_maintenance",

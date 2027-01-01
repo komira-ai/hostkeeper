@@ -12,7 +12,7 @@
 # larger_return_secs_since_the_start, a_host_rebooting_in_its_turn_is_not_silent_until_the_turn_ends (the `silent_hosts` half),
 # a_not_back_mark_the_store_refuses_is_made_again_at_the_next_attempt, a_turn_that_moved_on_meanwhile_is_not_marked_not_back).
 #
-# Not ported here, for slice A4b (they need `observe_alerts` / `list_alerts`): listing_the_alerts_does_not_store_a_host_not_back,
+# Not ported here (they need `observe_alerts` / `list_alerts`, and are in test_alerts_not_back.mojo): listing_the_alerts_does_not_store_a_host_not_back,
 # a_host_not_back_that_reports_again_has_its_step_stored_and_the_alert_clears (its alert half), a_halted_turn_is_listed_with_its_host_
 # and_group_until_its_step_moves_on. The derivation of the halted and not back alerts is asserted here over `halted` and `not_back`
 # (the Rust's `derive` adds only the sort by subject, which `sorted_alerts` does).

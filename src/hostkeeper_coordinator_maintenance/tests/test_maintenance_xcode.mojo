@@ -8,9 +8,10 @@
 # a_group_keeping_no_xcode_and_a_linux_host_are_never_due_one, a_default_xcode_select_does_not_name_is_due (each at `due_of`),
 # an_xcode_item_past_the_listed_bound_is_counted_left_out (at `add_due`), and the_store_keeps_each_release_a_mac_reports_installed
 # (the installed set the kept reports make, then the prune over it).
-# Not ported here (they need `Hosts.Get`, `Alerts.List`, `Maintenance.Schedule` or the heartbeat, slices M3 and M4 and the alerts
-# package): the service halves of the due tests (what `Hosts.Get` shows, the alert `updates_due`, the `nothing_due` refusal, the turn
-# `Schedule` stores); the order tests are test_decide_maintenance_order.mojo.
+# Not ported here (they need `Hosts.Get`, `Alerts.List`, `Maintenance.Schedule` or the heartbeat): the service halves of the due tests
+# (what `Hosts.Get` shows, which is step H11's; the alert `updates_due`, in the alerts package's test_alerts_updates.mojo; the
+# `nothing_due` refusal, in test_maintenance_schedule_refusals.mojo; the turn `Schedule` stores, in test_maintenance_schedule.mojo); the
+# order tests are test_decide_maintenance_order.mojo.
 # New: a_default_names_a_version_the_kept_releases_have_or_none, check_order_is_the_one_entry_alone,
 # the_due_item_is_only_of_a_mac_whose_report_is_kept, a_report_lists_no_more_than_the_bound_and_counts_the_rest_at_most_to_the_top.
 # =============================================================================
@@ -226,9 +227,9 @@ def test_a_group_keeping_no_xcode_and_a_linux_host_are_never_due_one() raises:
     assert_equal(_due_on(Platform.DARWIN_ARM64, List[InstalledXcode](), _keeping(1), archives), ">27.2 27B52")
 
 
+# Proves: a Mac heard with no report kept is due nothing, though its group keeps Xcode and the store holds the release.
+# Catches: a due check that treats a missing report as a Mac that reports no Xcode.
 def test_the_due_item_is_only_of_a_mac_whose_report_is_kept() raises:
-    # Proves: a Mac heard with no report kept is due nothing, though its group keeps Xcode and the store holds the release.
-    # Catches: a due check that treats a missing report as a Mac that reports no Xcode.
     var archives = List[Archive]()
     archives.append(archive("27.2", "27B52", "b"))
     var node = Node("storage", Platform.DARWIN_ARM64, 0)

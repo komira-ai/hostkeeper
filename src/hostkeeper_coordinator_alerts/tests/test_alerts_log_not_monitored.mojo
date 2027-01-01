@@ -7,7 +7,7 @@
 # `a_source_not_monitored_is_listed_acknowledged_and_ended_once_read` and `the_bmcs_event_log_is_not_raised_while_bmc_missing_stands`.
 # Every one is ported.
 #
-# Differences: the Rust acknowledges through `Alerts.Acknowledge` (alerts_notes.rs, a later slice's); here the note that call writes is
+# Differences: the Rust acknowledges through `Alerts.Acknowledge` (alerts_notes.rs, ported in test_alerts_notes.mojo); here the note that call writes is
 # written to the log as the operator's (`_ack`: its `raw` is `acknowledge <kind> <severity> <boot or -> <finding>`, about no record).
 # The listing is `World.listed` (testing_world.mojo).
 # =============================================================================

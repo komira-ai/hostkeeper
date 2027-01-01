@@ -11,7 +11,7 @@
 # `a_cleared_alert_is_forgotten_and_logged_again_when_it_returns`, `an_observation_over_a_lost_store_falls_back_to_memory`,
 # `alerts_list_over_rows_writes_and_logs_nothing`, `alerts_list_falls_back_to_an_observation_when_the_rows_cannot_be_read` and
 # `an_alert_of_host_health_makes_no_row_and_keeps_its_first_second`, each over a `Book` (the coordinator's `observe_alerts` and
-# `Alerts.List` that the Rust tests call are slice A4d's, which runs them again over a coordinator).
+# `Alerts.List` that the Rust tests call are in test_alerts_observe_rows.mojo, which runs them again over a coordinator).
 #
 # Not ported: `alert_is_logged_once_when_two_coordinators_observe_at_once` (forty rounds of two threads at a barrier: there is no
 # second thread in the port, the observation is a tick the caller drives; the insert's once-only is the table's `ON CONFLICT DO

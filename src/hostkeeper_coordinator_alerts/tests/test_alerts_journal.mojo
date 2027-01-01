@@ -11,8 +11,8 @@
 # `nothing_is_written_when_a_log_could_not_be_read`, `a_record_that_could_not_be_written_is_tried_again` and
 # `the_kind_of_a_raising_is_the_words_before_the_first_colon`.
 #
-# Not ported: `the_observation_of_the_alerts_writes_the_journal`, which drives heartbeats, `list_alerts` and `observe_alerts`: slice
-# A4's (the observation calls `journal_alerts` after it finds the alerts).
+# Not ported here: `the_observation_of_the_alerts_writes_the_journal`, which drives heartbeats, `list_alerts` and `observe_alerts`: it is
+# in test_alerts_observe.mojo and test_alerts_observe_more.mojo (the observation calls `journal_alerts` after it finds the alerts).
 #
 # Differences: no sink captures the log lines (komira's log has none), so the info line `alert=cleared` is not read back; the tests
 # that read it assert the records instead, and that the end is written once (the line is logged where the record is written, which

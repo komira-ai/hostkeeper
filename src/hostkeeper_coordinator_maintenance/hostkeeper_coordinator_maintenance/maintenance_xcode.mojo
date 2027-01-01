@@ -29,7 +29,7 @@
 # - `xcodes_installed` answers the ids the Xcode prune takes as a parameter (`prune_xcode_store`), sorted and without repeats.
 # - `require_archive` raises `ArchiveRefused` with the `MaintenanceRefusal` where the Rust answers `Err`.
 # - `xcode_due_hosts` reads each host's group through the groups' `EnrolledHosts`, as `xcode_keep_of` does.
-# Not here: `Maintenance.Schedule` and the heartbeat turn, which call these (slices M3 and M4).
+# Not here: `Maintenance.Schedule` and the heartbeat turn, which call these (maintenance_schedule.mojo and service_maintain.mojo).
 # =============================================================================
 
 from log import ArgStr, Field, warn

@@ -10,7 +10,7 @@
 # New: a_queued_act_counts_the_order_tries_from_two (`RunHost::queue`), a_turn_shows_refused_only_while_it_stages_with_a_reason
 # (`refused`, `shown_step`), a_put_back_before_a_drain_ends_the_turn_and_is_sent_once_halted (`put_back_undrained`,
 # `put_back_before_drain`): the Rust tests of the operator's calls (maintenance_operator_tests.rs) drive these through the
-# calls, which are the next slices' (M2), so the functions are tested here at their own edges.
+# calls, which are ported in test_maintenance_operator.mojo, so the functions are tested here at their own edges.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

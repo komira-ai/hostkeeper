@@ -12,8 +12,9 @@
 # with when each host was last heard, as the generated `Alert` answers them, first observed at the time of the observation.
 #
 # Not ported here: the `silent_host` alert that the Rust's listing also answers for `d1` (its derivation, `silent_hosts`, is the
-# maintenance alerts' and the whole `derive`'s: slice A4 adds that assertion to its listing test, with the alert of `d1` silent at
-# +400 s and critical, last seen at `NOW`). `Alerts.List` itself (its token, the book's first-observed times) is A4's.
+# maintenance alerts' and the whole `derive`'s: test_alerts_observe_more.mojo asserts it in its listing test, with the alert of `d1`
+# silent at +400 s and critical, last seen at `NOW`). `Alerts.List` itself (its token, the book's first-observed times) is in
+# test_alerts_observe.mojo and test_alerts_observe_rows.mojo.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

@@ -8,7 +8,7 @@
 # (the_alert_names_the_provider_down_and_how_long, the_alert_names_the_reason_of_the_most_refusals; a_host_the_coordinator_has_not_heard_
 # raises_nothing is the groups' test_job_server, which tests `refusing_hosts`).
 #
-# Not ported here: the Rust's whole-coordinator assertions through `derive` and `Alerts.List` (slice A4b).
+# Not ported here: the Rust's whole-coordinator assertions through `derive` and `Alerts.List` (test_alerts_observe.mojo and test_alerts_observe_more.mojo).
 #
 # New: `test_a_host_never_reported_updating_says_it_was_ordered_and_never_reported`.
 # =============================================================================

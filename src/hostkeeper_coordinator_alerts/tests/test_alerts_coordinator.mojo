@@ -10,8 +10,9 @@
 # Not ported: the clap half of both (the parse of `--alert-silent-host-secs 0` and `--alert-unhealthy-secs 0` refused as a value
 # validation error, and the parse of each flag from a command line): the flags' registration and parsing are step H14's, here the flags
 # are data. The three tests over a coordinator (`alerts_list_takes_the_operator_token_and_answers_the_coordinators_time`,
-# `the_enrollment_store_alerts_read_the_store`, `an_unreadable_enrollment_store_is_store_failed`) and the observation loop
-# (`the_coordinator_observes_its_alerts_every_interval`) are the observation's: slice A4 ports them with `observe_alerts`.
+# `the_enrollment_store_alerts_read_the_store`, `an_unreadable_enrollment_store_is_store_failed`) are the observation's: they are
+# ported in test_alerts_observe.mojo with `observe_alerts`. The observation loop (`the_coordinator_observes_its_alerts_every_interval`)
+# is step H14's.
 #
 # New: `refused` holds the two flags the Rust's parser refuses at 0 (`alert_silent_host_secs`, `alert_unhealthy_secs`) to that rule, so
 # step H14 parses against one statement of it.

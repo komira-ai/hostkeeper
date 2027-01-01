@@ -69,6 +69,7 @@ def test_a_filesystem_97_percent_used_is_critical_and_cordons_nothing() raises:
 
 
 # Proves a filesystem 91% used raises a warning `storage_failing`, which does not cordon either.
+# Catches: a 91% full disk raised as critical, or a warning that cordons its host.
 def test_a_filesystem_91_percent_used_is_a_warning() raises:
     var alerts = _got(storage_failing(_one(9_100)))
     assert_equal(len(alerts), 1)

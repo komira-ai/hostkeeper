@@ -7,8 +7,9 @@
 # a_mac_lacking_a_release_is_due_only_once_the_store_holds_it, a_group_keeping_no_xcode_and_a_linux_host_are_never_due_one,
 # a_default_xcode_select_does_not_name_is_due (the shown item and the hosts it is due on), an_xcode_item_past_the_listed_bound_is_counted_left_out
 # and the store half of a_turn_with_xcode_waits_while_the_store_cannot_be_read (no item is shown while the store cannot be read).
-# Not ported here (slices M3 and M4 and the alerts package): `Hosts.Get` and `Alerts.List` themselves, the `nothing_due` refusal of
-# `Schedule`, and the turn it stores.
+# Not ported here: `Hosts.Get` itself (step H11's) and `Alerts.List` itself (the alerts package's test_alerts_updates.mojo and
+# test_alerts_observe_more.mojo). The `nothing_due` refusal of `Schedule` and the turn it stores are in
+# test_maintenance_schedule_refusals.mojo and test_maintenance_schedule.mojo.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

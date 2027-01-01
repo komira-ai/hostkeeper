@@ -10,7 +10,7 @@
 # Differences from the Rust: the derivations the Rust reaches through `derive` (which also reads the fleet, the enrollment store and
 # the rollout file) are reached here through `derived`, which runs the derivations of this step (the log's, the services' and the
 # cause's) in the order `derive` runs them, sorts by subject and joins the likely causes; the whole `derive` is step H12's
-# observation (slice A4).
+# observation (observe.mojo).
 # =============================================================================
 
 from hostkeeper_coordinator_store.ops_state import OpsState

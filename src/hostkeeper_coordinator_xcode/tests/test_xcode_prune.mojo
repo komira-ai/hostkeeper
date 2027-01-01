@@ -7,9 +7,9 @@
 # `a_prune_that_cannot_audit_or_remove_leaves_the_archive_and_goes_on`, `prune_of_a_store_that_cannot_be_listed_does_nothing` and
 # `the_keep_is_the_largest_of_the_groups_and_a_hosts_is_its_groups` of crates/hostkeeper-coordinator/src/xcode_service_tests.rs.
 #
-# Not ported: `kept_holds_each_installed_release_and_at_least_the_newest` is in test_xcode_kept.mojo for `kept` (the first slice of
-# the package), and its last line (a coordinator no host has reported to holds no installed release) is the maintenance slice's, which
-# computes the installed Xcode ids from the reports it keeps and gives them to `prune_xcode_store` as a parameter.
+# Not ported here: `kept_holds_each_installed_release_and_at_least_the_newest` is in test_xcode_kept.mojo for `kept`, and its last line
+# (a coordinator no host has reported to holds no installed release) is in the maintenance package's test_maintenance_xcode.mojo, whose
+# `xcodes_installed` computes the installed Xcode ids from the reports it keeps and gives them to `prune_xcode_store` as a parameter.
 #
 # Differences from the Rust tests: `prune_xcode_store` takes the installed Xcode ids as a parameter and answers the SHA-256 of the
 # archives it removed; `lapse_xcode_uploads` answers the names it removed; a host's group is read through the groups' `EnrolledHosts`.

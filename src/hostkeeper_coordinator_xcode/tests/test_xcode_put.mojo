@@ -21,7 +21,8 @@
 # `a_body_in_frames_with_trailers_is_stored_whole` as such (the trailers frame is the transport's, H11; the frames are ported as
 # `a_body_in_several_frames_is_stored_whole`), `the_token_is_in_no_log_line` (the handler is given a resolved `Caller`: it never sees a
 # bearer; the logger has no capture here). The alert halves of the first and the fifteenth (the alerts `xcode_release_waiting` and
-# `xcode_version_taken`) are the alerts slice's; what the handler leaves for them (`release_waiting`, `xcode_taken`) is asserted.
+# `xcode_version_taken`) are asserted in the alerts package's test_alerts_xcode_put.mojo; what the handler leaves for them
+# (`release_waiting`, `xcode_taken`) is asserted here.
 # Differences: the caller and the client certificate are arguments of the call; a token the coordinator does not know and a header that
 # is not a bearer are the transport's, and reach the handler as `Caller.anonymous()`; no time passes for a stalled body (the scripted
 # body fails as the server's idle wait does).

@@ -8,7 +8,7 @@
 # Differences from the Rust: the Rust reads the desired state at each call; here the tables are read once (`group_tables`) and
 # handed to the functions that ask for them, as `show_counted_due` is handed the groups' `macos_major`. `policy_of` answers the
 # group's whole `Policy` (its `bake_beats` and `defer_backoff` are what `View` carries).
-# Not here: the rows that hold the table for a run (`Maintenance.Schedule`, step H12's slice M3).
+# Not here: the rows that hold the table for a run (`Maintenance.Schedule`, maintenance_schedule.mojo).
 # =============================================================================
 
 from hostkeeper_decide.ordered import SMap

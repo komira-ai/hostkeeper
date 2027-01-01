@@ -9,7 +9,7 @@
 # `min_serving`.
 #
 # Differences from the Rust: `Effective` compares with `==` field by field, as the derived `PartialEq` does.
-# Not here (step H12's later slices): the callers.
+# Not here: the callers (decide_maintenance.mojo).
 # =============================================================================
 
 from hostkeeper_wire import Platform

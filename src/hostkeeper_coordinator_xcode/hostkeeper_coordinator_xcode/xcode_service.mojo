@@ -18,7 +18,8 @@
 # - the change lock of the store (`changing`, `done_changing`) is taken and ended by the call on every way out;
 # - the log lines are not read by the tests (the logger has no capture here): the refusals are.
 #
-# Not here: `version_taken` (it builds the alert `xcode_version_taken`: the alerts slice's). `xcode_remove`'s gRPC transport is step H11's.
+# Not here: `version_taken` (it builds the alert `xcode_version_taken`: the alerts package's xcode_alerts.mojo). `xcode_remove`'s gRPC
+# transport is step H11's.
 # =============================================================================
 
 from log import ArgStr, Field, error, info

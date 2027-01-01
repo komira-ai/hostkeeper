@@ -11,7 +11,7 @@
 # Every one is ported.
 #
 # Not ported: the whole-coordinator tests of `failure_alerts_tests.rs` (a failed canary stops its own roll, the listing of a group's
-# failures): slice A4's listing tests.
+# failures): test_alerts_failures_listed.mojo's listing tests.
 #
 # New: `test_a_host_that_declined_three_times_in_a_row_is_a_repeated_deferral` (the rule of `repeated_deferrals`, which the Rust
 # tests through the whole coordinator), `test_a_failure_of_a_group_the_host_clears_by_itself_says_so` and
@@ -420,8 +420,9 @@ def test_a_host_that_failed_the_version_of_a_group_says_its_group() raises:
     )
 
 
+# Proves: a group that has no desired version of a package raises no failed update for it.
+# Catches: a failed update judged against another group's desired version of the package.
 def test_the_packages_of_a_group_are_read_for_the_group_they_are_wanted_in() raises:
-    """Proves: a group that has no desired version of a package raises no failed update for it."""
     var groups = _group_named("daemon", String(LEGACY), Optional[String]())
     var state = _one("d1", _failed("1.0", "2.0", "busy", Optional[String]()))
     assert_equal(len(_of_kind(state, OpsState(), Optional[String](), Kind.FAILED_UPDATE, groups^)), 0)
