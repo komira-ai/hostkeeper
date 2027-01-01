@@ -7,15 +7,17 @@
 # `the_systemd_notifier_writes_ready_to_the_given_socket`, `the_systemd_notifier_writes_ready_to_an_abstract_socket` and
 # `a_full_notify_queue_fails_the_notice_without_waiting`.
 #
-# Not ported: none. (The Rust test of the full queue holds a macOS case, `ENOBUFS`; only the Linux one, `EAGAIN`, is asserted here.)
+# Not ported: none. (The Rust test of the full queue asserts `EAGAIN` on Linux and `ENOBUFS` on macOS; so does this one, each on its own
+# platform.)
 #
 # How the Rust seams read here:
 #
 #   * `UnixDatagram::bind` and `recv` are `DatagramReceiver.bind_path` / `bind_abstract` and `recv` (testing_start); the abstract
 #     address is `@name`, which is `target()` of an abstract receiver.
 #   * `NativeHost::new` is `StdHost.new()`; `rig.scratch.path().file_name()` is the last component of `rig.rig.dir.path`.
-#   * `error.kind() == WouldBlock` is `error.errno == EAGAIN` (11): the error of a full queue is the operating system's, as the Rust
-#     `io::Error`, which has no kind of its own for it here.
+#   * `error.kind() == WouldBlock` (Linux) is `error.errno == EAGAIN` (11), and `error.raw_os_error() == Some(ENOBUFS)` (macOS) is
+#     `error.errno == ENOBUFS` (55): the error of a full queue is the operating system's, as the Rust `io::Error`, which has no kind
+#     of its own for it here.
 # =============================================================================
 
 from std.sys.info import CompilationTarget
@@ -26,8 +28,8 @@ from hostkeeper_daemon.testing_host import StdHost
 from hostkeeper_steps.fakes import linux_only_here
 from hostkeeper_daemon.testing_start import DatagramReceiver, bind_refused_here
 
-comptime _EAGAIN: Int = 35 if CompilationTarget.is_macos() else 11
-"""The error number of a datagram socket whose queue is full."""
+comptime _FULL_QUEUE: Int = 55 if CompilationTarget.is_macos() else 11
+"""The error number of a datagram socket whose queue is full: `ENOBUFS` on macOS, `EAGAIN` on Linux, as the Rust asserts."""
 
 
 def _fails(notifier: SystemdNotifier) -> Bool:
@@ -71,7 +73,7 @@ def test_the_systemd_notifier_writes_ready_to_an_abstract_socket() raises:
 
 
 # Proves the notify socket's queue is filled by notices, and the notice then fails at once with the error of a full datagram queue
-# (EAGAIN), not by waiting for the receiver. Catches a readiness notice that hangs the start on a full queue.
+# (EAGAIN on Linux, ENOBUFS on macOS), not by waiting for the receiver. Catches a readiness notice that hangs the start on a full queue.
 def test_a_full_notify_queue_fails_the_notice_without_waiting() raises:
     var rig = StdHost.new("steps-full-queue")
     if bind_refused_here("a full notify queue fails the notice without waiting", rig.rig.dir.join("q.sock")):
@@ -89,7 +91,7 @@ def test_a_full_notify_queue_fails_the_notice_without_waiting() raises:
         failed = True
         errno = error.errno
     assert_true(failed, "a full queue")
-    assert_equal(errno, _EAGAIN)
+    assert_equal(errno, _FULL_QUEUE)
     _ = receiver^
     _ = rig^
 

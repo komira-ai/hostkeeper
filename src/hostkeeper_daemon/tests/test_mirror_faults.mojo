@@ -12,6 +12,9 @@
 # Deviations: the Rust `fchmod` of a new file cannot fail on a file just made, so its error arm is run on a descriptor that is
 # not open. An entry whose suite is empty has no Rust test: it reads `dists//`, and the Mojo `_make_dirs` skips the empty
 # segment where `create_dir_all` would also take it as one directory.
+# Two cases are Mojo-only checks that a Mac cannot run: `Tamper.CLOSE` finds the open file by reading the directory /proc/self/fd,
+# which a Mac has not, so test_a_file_that_cannot_be_synced_is_io and test_the_harness_says_when_there_is_no_file_to_close print why
+# they are skipped there.
 # Not ported: nothing of mirror_tests.rs is left to port here.
 # =============================================================================
 

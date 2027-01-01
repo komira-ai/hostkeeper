@@ -249,6 +249,10 @@ def fsync_dir(dir: String) raises IoError:
     _fsync(fd)
 
 
+comptime _MAX_LINKS: Int = 40
+"""The links a path may lead through before it is a loop (`ELOOP`), the limit of Linux's own resolution."""
+
+
 def lstat(path: String) raises IoError -> Optional[FileStat]:
     """What is at `path`, a link described and not followed: `fs::symlink_metadata`, with a missing path `None` where Rust raises `NotFound`."""
     try:
@@ -257,28 +261,41 @@ def lstat(path: String) raises IoError -> Optional[FileStat]:
         raise _from_sys(e)
 
 
+def _stat_by_links(path: String) raises IoError -> Optional[FileStat]:
+    """What `path` leads to on a Mac, by `lstat` alone: a link is read and the link it names is described in turn, so no file is
+    opened and a link to a file nobody may read is described, as `stat` does. A chain of more than `_MAX_LINKS` links is `ELOOP`."""
+    var here = path
+    for _ in range(_MAX_LINKS):
+        var facts = lstat(here)
+        if not facts or facts.value().kind != FileKind.SYMLINK:
+            return facts
+        var to = readlink(here)
+        var cut = here.rfind("/").or_else(-1)
+        if to.startswith("/") or cut < 0:
+            here = to^
+        else:
+            here = String(here[byte=: cut + 1]) + to
+    raise IoError.os(62)  # ELOOP on a Mac
+
+
 def stat_follow(path: String) raises IoError -> Optional[FileStat]:
     """What `path` leads to, a link followed: `fs::metadata`, with a missing path `None` where Rust raises `NotFound`. On Linux it
-    is read through a path-only descriptor, so a file nobody may read is described too. A Mac has no such descriptor: what is not a
-    link is described by `lstat`, which needs no right either, and a link by the descriptor of what it leads to, opened for
-    reading without waiting for a writer, so a link to a file nobody may read is an `IoError`, as `open` says."""
+    is read through a path-only descriptor, so a file nobody may read is described too. A Mac has no such descriptor and komira's
+    `libc` has no `stat` that follows a link: a Mac reads each link of the chain with `readlink` and describes what it names with
+    `lstat` (`_stat_by_links`), which opens nothing and needs no right on the file, as `stat` needs none."""
     comptime if CompilationTarget.is_macos():
-        var first = lstat(path)
-        if not first or first.value().kind != FileKind.SYMLINK:
-            return first
-    var fd: OwnedFd
-    try:
-        comptime if CompilationTarget.is_macos():
-            fd = _open(path, OpenFlags.READ_ONLY | OpenFlags.NONBLOCK)
-        else:
+        return _stat_by_links(path)
+    else:
+        var fd: OwnedFd
+        try:
             fd = _open(path, OpenFlags.PATH)
-    except e:
-        if e.kind == IoError.NOT_FOUND:
-            return None
-        raise e^
-    var facts = fstat_fd(fd)
-    _ = fd^  # held to here: the descriptor is closed only after the fstat has run on it
-    return Optional[FileStat](facts^)
+        except e:
+            if e.kind == IoError.NOT_FOUND:
+                return None
+            raise e^
+        var facts = fstat_fd(fd)
+        _ = fd^  # held to here: the descriptor is closed only after the fstat has run on it
+        return Optional[FileStat](facts^)
 
 
 def readlink(path: String) raises IoError -> String:

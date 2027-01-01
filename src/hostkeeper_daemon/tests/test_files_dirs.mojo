@@ -11,6 +11,9 @@
 # as the `NotFound` of `symlink_metadata`.
 # Deviations from the Rust: none beyond files.mojo's header. A mode is compared on its permission bits only, and no test asserts
 # the 0755 of a made parent exactly, since it is cut by the umask of the process that runs the test.
+# A Mojo-only check that a Mac cannot run: test_make_private_of_a_name_that_vanishes_is_not_found makes a dangling link and asks
+# `make_private` for it with a trailing slash; a Mac's `mkdir` of that name makes the directory the link leads to, so the name does not
+# vanish there, and the case prints why it is skipped.
 # Not ported: none.
 # =============================================================================
 

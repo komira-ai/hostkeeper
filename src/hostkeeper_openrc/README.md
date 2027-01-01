@@ -68,7 +68,7 @@ tests of the launcher (`tests/test_launcher.mojo`, `test_launcher_escapee.mojo`,
 
 <!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo
-from std.sys.info import CompilationTarget
+from std.sys import CompilationTarget
 
 from runtime_paths import test_tmpdir
 
@@ -94,4 +94,6 @@ comptime if CompilationTarget.is_linux():
     var got = launcher.run(call)
     assert_equal(got.code.value(), 75)
     assert_equal(got.last_line.value(), "ready")
+else:
+    print("skipped: the openrc launcher example: the Rust launcher tests are Linux-only, a Mac has no OpenRC")
 ```

@@ -75,7 +75,8 @@ def keeps_mode_bits(dir: String, mode: Int) raises -> Bool:
 
 def linux_only_here(test: String, why: String) -> Bool:
     """True, after saying so on standard output with `why`, when this build is for macOS and the case `test` is of a Linux host's
-    own files or calls (the Rust runs it under a Linux cfg or has no such test): the case says so, as a skip does, and does not run.
+    own files or calls that a Mac does not have: the case says so, as a skip does, and does not run. Each caller gives its reason and,
+    for a case that is a Rust test, says where the Rust keeps it off a Mac.
     Always False on every other build, where the case runs whole."""
     comptime if CompilationTarget.is_macos():
         print("skipped: " + test + ": " + why)

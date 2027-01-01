@@ -327,6 +327,27 @@ def test_stat_follow_describes_what_a_path_leads_to() raises:
     assert_true(failed)
 
 
+# Proves stat_follow describes what a link leads to when nobody may read it: a link, and a link to a link, to a file of mode 000 are
+# a regular file of its size, as `fs::metadata` says. Catches a follow that opens the target (which a Mac needs a right for) and so
+# refuses it. Skipped, with its reason printed, for root, whom mode 000 does not refuse.
+def test_stat_follow_describes_a_link_to_a_file_nobody_may_read() raises:
+    if geteuid() == 0:
+        print("skipped: a link to a file nobody may read: root may read a file of mode 000, so nothing is refused")
+        return
+    var dir = _scratch("stat_follow_unreadable")
+    _put(join(dir, "file"), "abc")
+    symlink("file", join(dir, "to_file"))
+    symlink("to_file", join(dir, "to_link"))
+    chmod(join(dir, "file"), 0o000)
+    var via = stat_follow(join(dir, "to_file"))
+    assert_true(via.value().kind == FileKind.REGULAR)
+    assert_equal(via.value().size, 3)
+    var twice = stat_follow(join(dir, "to_link"))
+    assert_true(twice.value().kind == FileKind.REGULAR)
+    assert_equal(twice.value().size, 3)
+    chmod(join(dir, "file"), 0o644)
+
+
 # Proves a link is made with the target as given and read back as stored (a
 # target that is not there is fine), that a name that is taken is AlreadyExists,
 # and that reading a file that is no link is InvalidInput and a missing one
