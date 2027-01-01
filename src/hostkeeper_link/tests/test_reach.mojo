@@ -8,6 +8,7 @@
 # test_mtls_link and test_grpc_link_routes.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_config.daemon import DaemonConfig
@@ -19,6 +20,15 @@ from hostkeeper_link.port_traits import SockAddr4
 from hostkeeper_link._errors import ErrorKind
 from hostkeeper_link.ports import LinkError
 from hostkeeper_link.reach import Candidate, Reach, Source, ipv4_be, link_error_of, socket_text
+
+
+def _refused() -> Int:
+    """ECONNREFUSED on this platform: 111 on Linux, 61 on a Mac."""
+    comptime if CompilationTarget.is_macos():
+        return 61
+    else:
+        return 111
+
 
 comptime NAME = "coordinator.example.com"
 comptime PORT = UInt16(8443)
@@ -205,7 +215,7 @@ def test_an_address_host_is_not_looked_up() raises:
 # data), or else of the operating-system number it carries, or other. Catches a lookup that failed told as another kind.
 def test_a_failed_lookup_is_the_transport_error_of_its_kind() raises:
     assert_equal(link_error_of(IoError.own(IoError.NOT_FOUND, "x")), LinkError.transport(ErrorKind.NOT_FOUND))
-    assert_equal(link_error_of(IoError.os(111)), LinkError.transport(ErrorKind.CONNECTION_REFUSED))
+    assert_equal(link_error_of(IoError.os(_refused())), LinkError.transport(ErrorKind.CONNECTION_REFUSED))
     assert_equal(link_error_of(IoError.own(IoError.OTHER, "x")), LinkError.transport(ErrorKind.OTHER))
 
 

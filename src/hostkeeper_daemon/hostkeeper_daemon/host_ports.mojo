@@ -13,6 +13,8 @@
 #     not there gives no store;
 #   * reads the directory of repository entries (`repositories.load`, root's): one that is not sound is
 #     `StartError.repositories`;
+#   * reads the signers file on a Mac (`load_signers`, root's): one that is not sound is `StartError.macos_pkg`; with its tools
+#     (`/usr/sbin/installer` and `pkgutil` under the root) the host announces `macos-pkg` and holds its installer's ports;
 #   * adds the native repository installer to the announcement when the host may run it, and says the announcement once on
 #     standard error (`say_announced`);
 #   * makes the repository installer's ports: the packages directory, the host's root `/`, the entries, root as the owner, the
@@ -21,21 +23,27 @@
 #
 # Deviations from the Rust:
 #   * The coordinator mirror (`mirror::over_coordinator`) and the coordinator's package fetcher, the Mac's `.pkg` store and CA
-#     bundle, the signers file and the `macos-pkg` installer's tools are not built: they come with the Links row (step H18) and
-#     the Mac (step H29). So `config` and `own_version` are not read by `host_parts`; they are kept in its signature for H18.
+#     bundle are not built: they come with the Links row (step H18) and the Mac's fetcher. So `config` and `own_version` are not read by `host_parts`; they are kept in its signature for H18.
 #     `Fetch` is `NoPackages`, as `SystemdPorts` and `OpenrcPorts` say.
 #   * `host_ports_systemd` and `host_ports_openrc` take the runners of the unit control (and, for OpenRC, of the observer's
 #     status), so a test passes a `FakeCommandRunner` as the Rust tests pass fake launchers to `Adapters::linux`.
 # =============================================================================
 
+from std.sys import CompilationTarget
+
 from hostkeeper_config.daemon import DaemonConfig
 from hostkeeper_config.hostkeeper_version import HostkeeperVersion
 from hostkeeper_install.announce import Announcement, OsHost, announce
+from hostkeeper_install.host import Host, Ids
+from hostkeeper_install.macos_signers import Signers
+from hostkeeper_install.macos_signers import load as load_macos_signers
 from hostkeeper_install.version_fs import Owner
 from hostkeeper_observe.ports import CommandRunner
 from hostkeeper_package.stores import load as load_stores
 
 from hostkeeper_daemon.host_files import HostFiles
+from hostkeeper_daemon.macos_pkg import announced as macos_pkg_announced
+from hostkeeper_daemon.macos_pkg import ports as macos_pkg_ports
 from hostkeeper_daemon.ports import HostParts
 from hostkeeper_daemon.ports_openrc import OpenrcPorts
 from hostkeeper_daemon.ports_systemd import SystemdPorts
@@ -52,7 +60,7 @@ from hostkeeper_daemon.streams import Stream
 def announced(os_root: String) -> Announcement:
     """The installers every host announces, and its family, decided from the host's `os-release` under `os_root`
     (`hostkeeper_install.announce`)."""
-    return announce(OsHost(False, os_root.copy()))
+    return announce(OsHost(CompilationTarget.is_macos(), os_root.copy()))
 
 
 def say_announced(announcement: Announcement, err: Stream):
@@ -70,6 +78,17 @@ def say_announced(announcement: Announcement, err: Stream):
     err.put("hostkeeper daemon: announces the installers " + names + "; the os-release family is " + family + "\n")
 
 
+def load_signers(files: HostFiles, owner_uid: UInt32) raises StartError -> Optional[Signers]:
+    """The signers file of `files`, which `owner_uid` must own: none on a host that names no such file (Linux) or has none there;
+    `StartError.macos_pkg` on every refusal of `hostkeeper_install.macos_signers.load`."""
+    if not files.macos_pkg_signers:
+        return Optional[Signers]()
+    try:
+        return load_macos_signers(files.macos_pkg_signers.value(), owner_uid)
+    except source:
+        raise StartError.macos_pkg(files.macos_pkg_signers.value(), String(source))
+
+
 def host_parts(
     config: DaemonConfig, settings: Settings, files: HostFiles, own_version: HostkeeperVersion
 ) raises StartError -> HostParts:
@@ -81,12 +100,17 @@ def host_parts(
         _ = load_stores(files.stores, ROOT_UID)
     except source:
         raise StartError.stores(files.stores, String(source))
+    var signers = load_signers(files, ROOT_UID)
+    var macos_pkg = macos_pkg_ports(Bool(files.macos_pkg_signers), Host(files.os_root.copy(), Ids.mac()), signers^)
     var repositories = load_repositories(files.repositories, ROOT_UID)
     announcement = repository_announced(announcement, files.os_root, repositories)
+    announcement = macos_pkg_announced(announcement^, macos_pkg)
     say_announced(announcement, Stream.fd(Int32(2)))
     var repository = RepositoryPorts(settings.packages_dir, String("/"), repositories^, Owner.root()).with_lock_wait_secs(
         settings.package_lock_wait_secs
     )
+    if macos_pkg:
+        repository = repository^.with_macos_pkg(macos_pkg.take())
     if files.repositories:
         var managed = Managed(files.repositories.value().copy(), ROOT_UID, capable(announcement, files.os_root))
         return HostParts(announcement^, repository^.with_managed(managed^))

@@ -691,6 +691,62 @@ jobs:
         run: cp unsigned/hello signed/hello && codesign --force --sign "$IDENTITY" --keychain "$RUNNER_TEMP/code-signing.keychain-db" --identifier dev.hostkeeper.hello --options runtime --timestamp signed/hello
       - name: Sign the bootstrap as dev.hostkeeper.bootstrap, with the hardened runtime and a trusted timestamp
         run: cp unsigned/hostkeeper-bootstrap signed/hostkeeper-bootstrap && codesign --force --sign "$IDENTITY" --keychain "$RUNNER_TEMP/code-signing.keychain-db" --identifier dev.hostkeeper.bootstrap --options runtime --timestamp signed/hostkeeper-bootstrap
+      # The Mojo programs (docs/design/mojo-hostkeeper.md, step H29), built on the farm by mac-farm.yml's
+      # job `mojo`: every Mach-O of each released program's runnable directory is signed in place, the
+      # dylibs of its lib/ first, each under an identifier of its own file name, then the program under
+      # its identifier from the table; all with the hardened runtime and a timestamp, since under the
+      # hardened runtime the program loads only libraries of its own team. `launchd_device`, which
+      # release.yml's macos-device runs as root, is no released program and is not signed. No entitlement
+      # is added: all carry one Team ID, so library validation passes. Each signed program then runs
+      # `--version` (`--help` for hostkeeper-bootstrap, which has no `--version`) under an empty environment (`env -i`) before anything is uploaded or packaged, so a
+      # refusal of the dynamic loader fails the release here. When the farm is down (or the file runs
+      # in a fork) there are no Mojo programs, and a step says so.
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
+        with:
+          name: mojo-unsigned-macos-arm64
+          path: mojo-unsigned
+      - name: Sign the Mojo hostkeeper, its lib/ first
+        if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
+        run: for lib in mojo-unsigned/hostkeeper/lib/*; do codesign --force --sign "$IDENTITY" --keychain "$RUNNER_TEMP/code-signing.keychain-db" --identifier "${lib##*/}" --options runtime --timestamp "$lib" || exit 1; done && codesign --force --sign "$IDENTITY" --keychain "$RUNNER_TEMP/code-signing.keychain-db" --identifier dev.hostkeeper.hostkeeper --options runtime --timestamp mojo-unsigned/hostkeeper/hostkeeper
+      - name: Sign the Mojo hk, its lib/ first
+        if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
+        run: for lib in mojo-unsigned/hk/lib/*; do codesign --force --sign "$IDENTITY" --keychain "$RUNNER_TEMP/code-signing.keychain-db" --identifier "${lib##*/}" --options runtime --timestamp "$lib" || exit 1; done && codesign --force --sign "$IDENTITY" --keychain "$RUNNER_TEMP/code-signing.keychain-db" --identifier dev.hostkeeper.hk --options runtime --timestamp mojo-unsigned/hk/hk
+      - name: Sign the Mojo hello, its lib/ first
+        if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
+        run: for lib in mojo-unsigned/hello/lib/*; do codesign --force --sign "$IDENTITY" --keychain "$RUNNER_TEMP/code-signing.keychain-db" --identifier "${lib##*/}" --options runtime --timestamp "$lib" || exit 1; done && codesign --force --sign "$IDENTITY" --keychain "$RUNNER_TEMP/code-signing.keychain-db" --identifier dev.hostkeeper.hello --options runtime --timestamp mojo-unsigned/hello/hello
+      - name: Sign the Mojo bootstrap, its lib/ first
+        if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
+        run: for lib in mojo-unsigned/hostkeeper-bootstrap/lib/*; do codesign --force --sign "$IDENTITY" --keychain "$RUNNER_TEMP/code-signing.keychain-db" --identifier "${lib##*/}" --options runtime --timestamp "$lib" || exit 1; done && codesign --force --sign "$IDENTITY" --keychain "$RUNNER_TEMP/code-signing.keychain-db" --identifier dev.hostkeeper.bootstrap --options runtime --timestamp mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap
+      - name: Make the Mojo programs executable (an artifact does not keep a file's mode)
+        if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
+        run: chmod 0755 mojo-unsigned/hostkeeper/hostkeeper mojo-unsigned/hk/hk mojo-unsigned/hello/hello mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap
+      - name: Run the signed Mojo hostkeeper under an empty environment, so a refusal of the loader fails here
+        if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
+        run: env -i mojo-unsigned/hostkeeper/hostkeeper --version
+      - name: Run the signed Mojo hk under an empty environment, so a refusal of the loader fails here
+        if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
+        run: env -i mojo-unsigned/hk/hk --version
+      - name: Run the signed Mojo hello under an empty environment, so a refusal of the loader fails here
+        if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
+        run: env -i mojo-unsigned/hello/hello --version
+      - name: Run the signed Mojo hostkeeper-bootstrap under an empty environment, so a refusal of the loader fails here
+        if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
+        run: env -i mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap --help
+      - name: Say why no Mojo program is signed
+        if: ${{ vars.FARM_ADDRESS == '' || github.repository != 'komira-ai/hostkeeper' || vars.RELEASE_FARM_DOWN == 'true' }}
+        run: echo "The Mojo programs are not signed because the farm did not build them in this run (the variable FARM_ADDRESS of the organisation is not set, the repository is not komira-ai/hostkeeper, or RELEASE_FARM_DOWN is true), as docs/farm.md says of a farm outage."
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
+        with:
+          name: mojo-signed-macos-arm64
+          path: |
+            mojo-unsigned/hostkeeper
+            mojo-unsigned/hk
+            mojo-unsigned/hello
+            mojo-unsigned/hostkeeper-bootstrap
+          retention-days: 90
+          if-no-files-found: error
       - name: Delete the keychain, whether the signing worked or not
         if: ${{ always() }}
         run: security delete-keychain "$RUNNER_TEMP/code-signing.keychain-db"

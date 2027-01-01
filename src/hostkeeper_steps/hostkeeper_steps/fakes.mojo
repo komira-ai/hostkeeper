@@ -23,11 +23,12 @@
 # =============================================================================
 
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 
 from hostkeeper_hook import Step
 from sync import SpinMutex
 
-from hostkeeper_steps._sys import IoError, join, mkdir_p, read_text, remove_tree
+from hostkeeper_steps._sys import IoError, chmod, join, lstat, mkdir_p, read_text, remove_tree, unlink_if_there
 from hostkeeper_steps.clock import BootId, BootIdError, StepClock
 from hostkeeper_steps.launcher import (
     AdditiveCall,
@@ -49,6 +50,39 @@ def scratch(base: String, name: String) raises IoError -> String:
     remove_tree(dir)
     mkdir_p(dir)
     return dir^
+
+
+def keeps_mode_bits(dir: String, mode: Int) raises -> Bool:
+    """Whether a file made in `dir` and given `mode` (the set-user-id, set-group-id and sticky bits among them) reads back with
+    those bits: a file system or a sandbox that refuses a special bit drops it without an error (a farm Mac does) or refuses it, and the test
+    that needs the bit says so, as a skip does, and does not run."""
+    var probe = join(dir, "mode_probe")
+    with open(probe, "w") as f:
+        f.write("x")
+    var kept = False
+    try:
+        chmod(probe, mode)
+        var found = lstat(probe)
+        kept = Bool(found) and (found.value().mode & 0o7777) == mode
+    except:
+        # A Mac refuses the sticky bit of a file to a user who is not root (EFTYPE).
+        pass
+    _ = unlink_if_there(probe)
+    if not kept:
+        print("skipped: " + dir + " does not keep the set-user-id, set-group-id or sticky bit of a file")
+    return kept
+
+
+def linux_only_here(test: String, why: String) -> Bool:
+    """True, after saying so on standard output with `why`, when this build is for macOS and the case `test` is of a Linux host's
+    own files or calls that a Mac does not have: the case says so, as a skip does, and does not run. Each caller gives its reason and,
+    for a case that is a Rust test, says where the Rust keeps it off a Mac.
+    Always False on every other build, where the case runs whole."""
+    comptime if CompilationTarget.is_macos():
+        print("skipped: " + test + ": " + why)
+        return True
+    else:
+        return False
 
 
 struct _ClockState(Movable):

@@ -8,18 +8,19 @@
 # the_keeper_gives_the_boot_id_and_boot_time_it_started_with. The other tests of the file are in test_host_health.mojo and
 # test_host_health_file.mojo.
 #
-# Not ported: a_macs_boot_time_is_read_through_sysctl (a Mac's `sysctl -n kern.boottime` and its parse are step H29; the part that is
-# here, a Mac's boot read with the boot id alone, is `a_macs_boot_is_its_boot_id_alone`) and a_boot_with_no_id_is_followed_by_its_start_time
+# Also here, from step H29: a_macs_boot_time_is_read_through_sysctl, of the same Rust file.
+#
+# Not ported: a_boot_with_no_id_is_followed_by_its_start_time
 # (it runs the kernel log's reader and the hardware workers, `kernel_sources` and `hardware_sources`; the keeper's `boot_unix` it
 # reads the boot's name from is held by `the_keeper_gives_the_boot_id_and_boot_time_it_started_with`).
 #
 # New in the Mojo port: a_boot_id_is_cut_to_its_bound, a_hosts_keeper_reads_its_boot_capacity_and_filesystems_under_its_root and
-# a_macs_keeper_reads_no_capacity (and the Mac's boot above), which hold `BootFacts.read()` to the bound of the boot id and `at_host` to the files of a scratch
+# a_macs_keeper_reads_no_capacity, which hold `BootFacts.read()` to the bound of the boot id and `at_host` to the files of a scratch
 # root and the probe of each platform (the OpenRC one over a run directory of the scratch root; the systemd one is built and not
 # asked, as it would run the host's `systemctl`).
 #
 # Changes from the Rust: the clock is `hostkeeper_steps.fakes.FakeClock` (its boot id is set by `reboot`, and an empty one cannot
-# be read, as the Rust `lose_boot_id`); there is no `FakeLaunchctl` in `BootFacts.read()` (the sysctl is H29's).
+# be read, as the Rust `lose_boot_id`); the `FakeLaunchctl` of `BootFacts.read()` is the `ScriptedRunner`, whose argv carries the program.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -28,6 +29,9 @@ from hostkeeper_proto.host_health import Baseline, BaselineDisk, BaselineNic, Me
 from hostkeeper_steps._sys import join
 from hostkeeper_steps.fakes import FakeClock, Notes
 
+from hostkeeper_observe.error import RunError
+
+from hostkeeper_daemon_health.boot_time import TOOL_DEADLINE_MS, boottime_argv
 from hostkeeper_daemon_health.capacity import MEMINFO
 from hostkeeper_daemon_health.filesystems import MOUNTINFO
 from hostkeeper_daemon_health.hardware_source import MACHINE_ID, PROC_STAT
@@ -47,7 +51,9 @@ from hostkeeper_daemon_health.testing_core import (
     within_bounds,
     yes,
 )
+from hostkeeper_daemon_health.testing_mac import exited, printed
 from hostkeeper_daemon_health.testing_scratch import Scratch
+from hostkeeper_daemon_health.testing_smart import ScriptedRunner
 
 
 # Proves the boot of a Linux or OpenRC host is read from its root: the boot id of the clock, `btime` of `/proc/stat` and
@@ -63,13 +69,13 @@ def test_a_linux_boot_is_read_from_its_root() raises:
     kinds.append(PlatformKind.LINUX)
     kinds.append(PlatformKind.OPENRC)
     for i in range(len(kinds)):
-        var facts = BootFacts.read(kinds[i], root.path, clock)
+        var facts = BootFacts.read(kinds[i], root.path, clock, ScriptedRunner())
         assert_equal(facts.boot_id.value(), "boot-1")
         assert_equal(facts.boot_unix, UInt64(1795000000))
         assert_equal(facts.machine_id, "0123abcd")
     var empty = Scratch.new("health-root-empty")
     clock.reboot("")
-    var unread = BootFacts.read(PlatformKind.LINUX, empty.path, clock)
+    var unread = BootFacts.read(PlatformKind.LINUX, empty.path, clock, ScriptedRunner())
     assert_false(Bool(unread.boot_id))
     assert_equal(unread.boot_unix, UInt64(0))
     assert_equal(unread.machine_id, "")
@@ -77,18 +83,28 @@ def test_a_linux_boot_is_read_from_its_root() raises:
     _ = empty^
 
 
-# Proves a Mac's boot read here is its boot id and nothing else: no boot time, no machine id, whatever files the root holds. Catches
-# a Mac's boot read from the Linux files.
-def test_a_macs_boot_is_its_boot_id_alone() raises:
+# Proves a Mac's boot time is the `sec` `sysctl -n kern.boottime` prints when it exits 0, and 0 when it exits otherwise or does not
+# run; a Mac has no machine id and reads none of the Linux files whatever the root holds. Catches a failed `sysctl`'s output read as
+# the boot time, or a Mac's boot read from the Linux files.
+def test_a_macs_boot_time_is_read_through_sysctl() raises:
     var root = Scratch.new("health-mac")
     put_text(root.join(PROC_STAT), "btime 1795000000\n")
     put_text(root.join(MACHINE_ID), "0123abcd\n")
     var clock = FakeClock()
     clock.reboot("boot-1")
-    var facts = BootFacts.read(PlatformKind.MACOS, root.path, clock)
+    var sysctl = ScriptedRunner()
+    sysctl.then(boottime_argv(), printed("{ sec = 1795176765, usec = 482911 }"))
+    sysctl.then(boottime_argv(), exited(1, "{ sec = 5, usec = 0 }"))
+    sysctl.then_error(boottime_argv(), RunError.timed_out("/usr/sbin/sysctl"))
+    var facts = BootFacts.read(PlatformKind.MACOS, root.path, clock, sysctl)
     assert_equal(facts.boot_id.value(), "boot-1")
-    assert_equal(facts.boot_unix, UInt64(0))
+    assert_equal(facts.boot_unix, UInt64(1795176765))
     assert_equal(facts.machine_id, "")
+    assert_equal(BootFacts.read(PlatformKind.MACOS, root.path, clock, sysctl).boot_unix, UInt64(0))
+    assert_equal(BootFacts.read(PlatformKind.MACOS, root.path, clock, sysctl).boot_unix, UInt64(0))
+    var calls = sysctl.calls()
+    assert_equal(len(calls), 3)
+    assert_equal(calls[0].deadline_ms, TOOL_DEADLINE_MS)
     _ = root^
 
 
@@ -98,7 +114,7 @@ def test_a_boot_id_is_cut_to_its_bound() raises:
     var root = Scratch.new("health-root-long")
     var clock = FakeClock()
     clock.reboot(repeat("b", MAX_BOOT_ID + 6))
-    var facts = BootFacts.read(PlatformKind.LINUX, root.path, clock)
+    var facts = BootFacts.read(PlatformKind.LINUX, root.path, clock, ScriptedRunner())
     assert_equal(facts.boot_id.value(), repeat("b", MAX_BOOT_ID))
     _ = root^
 
@@ -187,7 +203,7 @@ def test_a_hosts_keeper_reads_its_boot_capacity_and_filesystems_under_its_root()
     var log = Notes()
     var state = host.join("state")
     put_text(join(state, "marker"), "x")
-    var keeper = at_host(PlatformKind.OPENRC, root, join(root, "run/openrc"), state, clock, NotesLog(log))
+    var keeper = at_host(PlatformKind.OPENRC, root, join(root, "run/openrc"), state, clock, NotesLog(log), ScriptedRunner())
     var health = keeper.health()
     assert_equal(health.boot_id, "boot-1")
     assert_equal(health.boot_unix, UInt64(1795000000))
@@ -197,7 +213,7 @@ def test_a_hosts_keeper_reads_its_boot_capacity_and_filesystems_under_its_root()
     assert_equal(on_file(state).machine_id, "0123abcd")
     assert_equal(keeper.stopping().kind, GoingDown.YES)
     assert_true(on_file(state).marker == Marker.CLEAN)
-    var systemd = at_host(PlatformKind.LINUX, root, join(root, "run/openrc"), state, clock, NotesLog(log))
+    var systemd = at_host(PlatformKind.LINUX, root, join(root, "run/openrc"), state, clock, NotesLog(log), ScriptedRunner())
     assert_equal(systemd.health().boot_id, "boot-1")
     _ = host^
 
@@ -212,7 +228,7 @@ def test_a_macs_keeper_reads_no_capacity() raises:
     clock.reboot("boot-1")
     var state = host.join("state")
     put_text(join(state, "marker"), "x")
-    var keeper = at_host(PlatformKind.MACOS, root, "", state, clock, NotesLog(Notes()))
+    var keeper = at_host(PlatformKind.MACOS, root, "", state, clock, NotesLog(Notes()), ScriptedRunner())
     var health = keeper.health()
     assert_false(Bool(health.baseline))
     assert_equal(len(health.filesystems), 0)

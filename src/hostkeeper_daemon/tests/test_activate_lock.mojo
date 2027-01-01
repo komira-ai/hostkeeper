@@ -13,7 +13,7 @@
 # so the exit status is a number (not the Debug text of an `ExitCode`); `activate_with` takes the two streams and the host's
 # ports are made by `FakeCliHost` over a `FakeCommandRunner` that is never asked. No process id is asked of the operating
 # system: the daemon started in the test process writes its pid into the lock file, the test reads it back, and the pid of
-# this process is read from `/proc/self`, the way the daemon reads it (Linux only; `state_lock` says so too). The Rust daemon
+# this process is `_sys.getpid`, the way the daemon asks (the link `/proc/self` on Linux, the package's `getpid` on a Mac). The Rust daemon
 # writes the bare pid, the Mojo one `{pid:010}` and a newline, at offset 0 (a shorter pid already there is overwritten whole);
 # `activate` reads either, so the file after a dead holder's lock is taken holds the fixed-width text of this process's pid.
 # The lock held by a process that wrote no pid is `try_hold` on a second descriptor of the same file: a lock of one open file
@@ -31,6 +31,7 @@ from hostkeeper_daemon.local import EXIT_REFUSED, activate_with
 from hostkeeper_daemon.local_args import ActivateArgs, LocalVerb
 from hostkeeper_daemon.settings import EXIT_CONFIG, EXIT_LOCKED, LOCK_FILE
 from hostkeeper_daemon.start import startup
+from hostkeeper_daemon._sys import getpid
 from hostkeeper_daemon.state_lock import try_hold
 from hostkeeper_daemon.streams import Stream, Streams
 from hostkeeper_daemon.testing_assert import name
@@ -39,7 +40,7 @@ from hostkeeper_daemon.testing_launcher import NoHook
 from hostkeeper_daemon.testing_orders import own_version
 from hostkeeper_daemon.testing_rig import PlainRig
 from hostkeeper_observe.fake_io import FakeCommandRunner
-from hostkeeper_steps._sys import chmod, mkdir_p, lstat, read_text, readlink, unlink, write_private
+from hostkeeper_steps._sys import chmod, mkdir_p, lstat, read_text, unlink, write_private
 
 
 def _files(rig: PlainRig) -> HostFiles:
@@ -92,8 +93,8 @@ def _exists(path: String) raises -> Bool:
 
 
 def _own_pid() raises -> Int:
-    """The process id of this process: the number `/proc/self` names, the way the daemon asks (Rust `process::id()`)."""
-    return Int(readlink("/proc/self"))
+    """The process id of this process, the way the daemon asks (Rust `process::id()`): `_sys.getpid`."""
+    return getpid()
 
 
 def _pid_in(lock: String) raises -> Int:

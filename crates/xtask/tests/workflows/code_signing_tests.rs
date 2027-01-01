@@ -4,17 +4,19 @@
 
 use super::code_signing::{
     ALREADY_EXISTS, BUILD_JOB, CHECK_BOOTSTRAP_CODE, CHECK_HELLO_CODE, CHECK_HOSTKEEPER_CODE,
-    CHECK_INTERMEDIATE, CHECK_PACKAGED_HK, CHECK_PACKAGED_HOSTKEEPER, CHMOD, CODE_IDENTITY,
-    COMPILE_JOB, DELETE_CODE_KEYCHAIN, DELETE_CODE_P12, EXPAND_BOOTSTRAP_FULL, EXPAND_FULL,
-    EXPAND_HELLO_FULL, FIND_VALID_IDENTITIES, IDENTITY_IS_VALID, IMPORT_FAILED_IF, IMPORT_ID,
-    IMPORT_INTERMEDIATE, INTERMEDIATE_SHA256, NOT_SET_P12, NOT_SET_PASSWORD, PROGRAMS,
-    SAME_AS_ALREADY_EXISTS, SHOW_IMPORT, SIGN_BOOTSTRAP_CODE, SIGN_CODE_JOB, SIGN_CODE_STEPS,
-    SIGN_HELLO_CODE, SIGN_HK, SIGN_HOSTKEEPER, SIGNED_MACHO, UNSIGNED_MACHO, VALID_30_DAYS,
-    WRITE_ALREADY_EXISTS,
+    CHECK_INTERMEDIATE, CHECK_PACKAGED_HK, CHECK_PACKAGED_HOSTKEEPER, CHMOD, CHMOD_MOJO,
+    CODE_IDENTITY, COMPILE_JOB, DELETE_CODE_KEYCHAIN, DELETE_CODE_P12, EXPAND_BOOTSTRAP_FULL,
+    EXPAND_FULL, EXPAND_HELLO_FULL, FIND_VALID_IDENTITIES, IDENTITY_IS_VALID, IMPORT_FAILED_IF,
+    IMPORT_ID, IMPORT_INTERMEDIATE, INTERMEDIATE_SHA256, MOJO_DIR, MOJO_NOT_SIGNED, MOJO_PATH,
+    NOT_SET_P12, NOT_SET_PASSWORD, PROGRAMS, RUN_MOJO, SAME_AS_ALREADY_EXISTS, SHOW_IMPORT,
+    SIGN_BOOTSTRAP_CODE, SIGN_CODE_JOB, SIGN_CODE_STEPS, SIGN_HELLO_CODE, SIGN_HK, SIGN_HOSTKEEPER,
+    SIGN_MOJO_BOOTSTRAP, SIGN_MOJO_HELLO, SIGN_MOJO_HK, SIGN_MOJO_HOSTKEEPER, SIGNED_MACHO,
+    SIGNED_MOJO, UNSIGNED_MACHO, UNSIGNED_MOJO, VALID_30_DAYS, WRITE_ALREADY_EXISTS,
 };
 use super::lint::lint;
-use super::mac_farm::{CALLER_JOB as FARM_JOB, HOSTED_IF};
+use super::mac_farm::{CALLER_JOB as FARM_JOB, FARM_IF, HOSTED_IF};
 use super::pkg_signing::{CHECK_JOB, CHECK_STEPS, SIGN_ENV, SIGN_JOB, SUMS_IF, Step};
+use super::release_macos::run_flag;
 use super::signing_run::{MACOS_SIGN_IF, SIGN_JOB_IF};
 use super::{with_in, workflows};
 
@@ -559,7 +561,7 @@ fn the_keychain_and_the_p12_left_after_a_failed_signing_or_the_upload_before_the
         &keychain,
         &keychain.replace("${{ always() }}", "${{ success() }}"),
     );
-    assert_refused(&not_always, &code_step(25));
+    assert_refused(&not_always, &code_step(37));
     let p12 = format!(
         "      - name: Delete the identity's file, whether the signing worked or not\n        if: ${{{{ always() }}}}\n{}",
         run_line(DELETE_CODE_P12)
@@ -568,8 +570,8 @@ fn the_keychain_and_the_p12_left_after_a_failed_signing_or_the_upload_before_the
         "      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1\n        with:\n          name: {SIGNED_MACHO}\n          path: signed/\n          retention-days: 90\n          if-no-files-found: error\n"
     );
     let late = with_in(&text, &format!("{p12}{upload}"), &format!("{upload}{p12}"));
-    assert_refused(&late, &code_step(26));
-    assert_refused(&late, &code_step(27));
+    assert_refused(&late, &code_step(38));
+    assert_refused(&late, &code_step(39));
 }
 
 #[test]
@@ -784,4 +786,155 @@ fn a_signed_pkg_whose_program_is_not_read_back_is_refused() {
         ),
     );
     assert_eq!(found(&other_path), [check_step(10)]);
+}
+
+/// The problem of the Mojo program `name` that is not signed as the release signs it.
+fn unsigned_mojo(name: &str, identifier: &str) -> String {
+    format!(
+        "artifacts.yml: job {SIGN_CODE_JOB} does not sign the Mojo {name} with `--identifier {identifier} --options runtime --timestamp mojo-unsigned/{name}/{name}`"
+    )
+}
+
+#[test]
+fn a_mojo_program_not_signed_with_its_libs_first_under_its_identifier_is_refused() {
+    // Proves: each released program's runnable directory is signed under the table's identifier,
+    // with the hardened runtime and a timestamp, the files of its lib/ before the program.
+    // Catches: a Mojo program signed under another identifier, without the runtime (a dylib the
+    // hardened program would then refuse to load), without a timestamp, or not signed at all.
+    let text = artifacts_yml();
+    let cases: [(&str, &str, usize, &str, &str); 3] = [
+        (
+            SIGN_MOJO_HOSTKEEPER,
+            "--identifier dev.hostkeeper.hostkeeper --options runtime",
+            26,
+            "hostkeeper",
+            "dev.hostkeeper.hostkeeper",
+        ),
+        (
+            SIGN_MOJO_HK,
+            "--identifier \"${lib##*/}\" --options runtime --timestamp \"$lib\"",
+            27,
+            "hk",
+            "dev.hostkeeper.hk",
+        ),
+        (
+            SIGN_MOJO_BOOTSTRAP,
+            "--timestamp mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap",
+            29,
+            "hostkeeper-bootstrap",
+            "dev.hostkeeper.bootstrap",
+        ),
+    ];
+    for (run, part, step, name, identifier) in cases {
+        let changed = match name {
+            "hostkeeper" => run.replace(part, "--identifier hostkeeper --options runtime"),
+            "hk" => run.replace(part, "--identifier \"${lib##*/}\" --timestamp \"$lib\""),
+            _ => run.replace(
+                part,
+                "--timestamp=none mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap",
+            ),
+        };
+        let mutated = with_in(&text, &run_line(run), &run_line(&changed));
+        assert_refused(&mutated, &code_step(step));
+        if name != "hk" {
+            assert_refused(&mutated, &unsigned_mojo(name, identifier));
+        }
+    }
+    let never = with_in(
+        &text,
+        &run_line(SIGN_MOJO_HELLO),
+        "        run: echo hello\n",
+    );
+    assert_refused(&never, &code_step(28));
+    assert_refused(&never, &unsigned_mojo("hello", "dev.hostkeeper.hello"));
+}
+
+#[test]
+fn the_mojo_steps_run_only_where_the_farm_built_the_programs_and_say_why_elsewhere() {
+    // Proves: the download, the four signings and the upload are under the farm's condition, the
+    // one step that says why nothing is signed under its negation, and the upload names the four
+    // directories.
+    // Catches: a farm outage (no Mojo artifact to download) stopping every signing run, a release
+    // that skips the Mojo programs without a word, or a directory left out of the signed artifact.
+    let text = artifacts_yml();
+    let download =
+        format!("        if: {FARM_IF}\n        with:\n          name: {UNSIGNED_MOJO}\n");
+    let always = with_in(
+        &text,
+        &download,
+        &format!("        with:\n          name: {UNSIGNED_MOJO}\n"),
+    );
+    assert_refused(&always, &code_step(25));
+    let says = format!("        if: {HOSTED_IF}\n{}", run_line(MOJO_NOT_SIGNED));
+    let quiet = with_in(
+        &text,
+        &says,
+        &format!("        if: {FARM_IF}\n{}", run_line(MOJO_NOT_SIGNED)),
+    );
+    assert_refused(&quiet, &code_step(35));
+    let fewer = with_in(&text, "            mojo-unsigned/hello\n", "");
+    assert_refused(&fewer, &code_step(36));
+    assert_eq!(MOJO_PATH.lines().count(), PROGRAMS.len());
+    for (program, _) in PROGRAMS {
+        assert!(
+            MOJO_PATH.contains(&format!("{MOJO_DIR}/{program}\n")),
+            "{program}"
+        );
+    }
+}
+
+#[test]
+fn a_signed_mojo_program_not_made_executable_or_not_run_under_an_empty_environment_is_refused() {
+    // Proves: after the four signings the job makes the programs executable, then runs each with
+    // `env -i <dir>/<name>` and its `run_flag` (`--help` for hostkeeper-bootstrap) before the upload of the signed directories; a run that is
+    // missing, keeps the runner's environment, comes after the upload or is not conditioned on
+    // the farm is refused, as is a missing chmod.
+    // Catches: a release that signs a program the dynamic loader then refuses (a library of
+    // another team under the hardened runtime) and ships it unrun, or a run that passes only
+    // because the runner's environment (DYLD_* variables, PATH) is there.
+    let text = artifacts_yml();
+    let run_step = |command: &str| format!("        if: {FARM_IF}\n{}", run_line(command));
+    for (i, (name, command)) in RUN_MOJO.iter().enumerate() {
+        assert_eq!(
+            *command,
+            format!("env -i mojo-unsigned/{name}/{name} {}", run_flag(name))
+        );
+        let missing = format!(
+            "artifacts.yml: job {SIGN_CODE_JOB} does not run the signed Mojo {name} with `{command}` after signing it and before uploading {SIGNED_MOJO}"
+        );
+        let step = 31 + i;
+        let kept = with_in(
+            &text,
+            &run_step(command),
+            &run_step(&command.replace("env -i ", "")),
+        );
+        assert_refused(&kept, &code_step(step));
+        assert_refused(&kept, &missing);
+        let gone = with_in(&text, &run_step(command), &run_step("true"));
+        assert_refused(&gone, &code_step(step));
+        assert_refused(&gone, &missing);
+        let unconditioned = with_in(&text, &run_step(command), &run_line(command));
+        assert_refused(&unconditioned, &code_step(step));
+    }
+    // The run of the last program moved after the upload of the signed directories.
+    let (_, last) = RUN_MOJO[3];
+    let whole = format!(
+        "      - name: Run the signed Mojo hostkeeper-bootstrap under an empty environment, so a refusal of the loader fails here\n{}",
+        run_step(last)
+    );
+    let upload = format!(
+        "      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1\n        if: {FARM_IF}\n        with:\n          name: {SIGNED_MOJO}\n          path: |\n{}          retention-days: 90\n          if-no-files-found: error\n",
+        MOJO_PATH
+            .lines()
+            .map(|l| format!("            {l}\n"))
+            .collect::<String>()
+    );
+    let late = with_in(
+        &with_in(&text, &whole, ""),
+        &upload,
+        &format!("{upload}{whole}"),
+    );
+    assert_refused(&late, &code_step(34));
+    let not_executable = with_in(&text, &run_line(CHMOD_MOJO), &run_line("true"));
+    assert_refused(&not_executable, &code_step(30));
 }

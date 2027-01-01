@@ -26,5 +26,6 @@ mojo_proto_library(
         "//crates/hostkeeper-enrollment:proto/hostkeeper/enrollment/store/v1/store.proto",
     ],
     strip_import_prefix = "proto",
+    test_srcs = ["tests/test_claims.mojo"],
     visibility = ["PUBLIC"],
 )

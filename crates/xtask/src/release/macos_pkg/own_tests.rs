@@ -18,6 +18,7 @@ fn the_daemons_list_for_its_own_pkg_is_the_payload_this_verb_builds() {
         plist: Vec::new(),
         gh: Vec::new(),
         trusted_root: Vec::new(),
+        libs: Vec::new(),
     };
     let built: BTreeMap<String, (Kind, u32)> = payload(contents)
         .into_iter()

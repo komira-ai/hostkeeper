@@ -60,13 +60,19 @@
 # (K56: DHCP and TFTP of src/hostkeeper_pxe), and whose `crypto` names IP addresses in a certificate's
 # subjectAltName (komira-ai/komira#2980: the coordinator's server certificate, src/hostkeeper_enrollment), and whose
 # `http_core` reads the certificate chain a server presented (`UnverifiedChainProbe`, `server_cert_chain`,
-# komira-ai/komira#3021: the enroller's probe of the coordinator's CA, src/hostkeeper_enroll).
+# komira-ai/komira#3021: the enroller's probe of the coordinator's CA, src/hostkeeper_enroll), and whose
+# `http_server` serves each connection on a non-blocking socket, so a write larger than the socket's buffer parks
+# until the peer reads on macOS too (komira-ai/komira#3033: its tests in the closure of the Mac's programs), and whose
+# `NamedThread` keeps its start signal in the shared heap cell, so a new thread writes nothing to its starter's stack
+# once the starter may have returned (komira-ai/komira#3063: every NamedThread start in src/, such as the daemon's
+# threads and the serve of src/hostkeeper_pxe). Its `host_probe` depends on komira's `cgroup`, so every `deps` closure
+# with the one has the other.
 # Only the buildrules pin above is read (buildrules is one cell, and the root's pin wins), so it follows komira's own.
 # A bump is one change: this line, the buildrules pin when komira's moved, and toolchains/mojo_pins.bzl and
 # mopm_pins.bzl from komira's tools/build/cells/toolchains/ at the new commit.
 [external_cell_komira]
   git_origin = https://github.com/komira-ai/komira.git
-  commit_hash = f3aba56f53ab6ec2f4a42ab6b2f1a3cd8cc768c8
+  commit_hash = d515d8a89cb179021bdea29c6df39d19e25b5634
 
 # The farm's linux x86_64 worker property set, for buildrules, which reads it from this (the root)
 # cell. In CI, komira's farm-connect action (.github/workflows/farm.yml) writes it under

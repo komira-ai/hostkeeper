@@ -37,7 +37,7 @@
 #     the one caller, so no second look can start while one runs.
 #   * `at_host` gives `Optional[SerialBaseline[ProcessRunner, C, L]]`, the one type of every platform (the Rust gives a
 #     `dyn SerialConsoleSource`).
-#   * The file's write is `serial_baseline_files.replace` (the Rust's `mac_files::replace`, a module of step H29), which answers
+#   * The file's write is `serial_baseline_files.replace` (the Rust's `mac_files::replace`, a module of `hostkeeper_daemon_mac`, above this package, so the copy `serial_baseline_files` is used), which answers
 #     whether it wrote, and raises an `IoError` for every failure.
 #   * The look reads the command line once (the Rust reads it twice: to see it is readable, then for the argument).
 #   * A Rust `PoisonError` has no Mojo counterpart (a spin lock cannot be poisoned): its test is not ported.
@@ -47,13 +47,12 @@ from std.memory import ArcPointer
 
 from sync import SpinMutex
 
-from libc.at_calls import OpenFlags
 from libc.path_calls import FileKind
 
 from hostkeeper_config.serial_console import GETTY_DROP_IN, GRUB_CONSOLE_FILE, SerialConsole
 from hostkeeper_observe.command import MAX_STDOUT, ProcessRunner
 from hostkeeper_observe.ports import CommandRunner
-from hostkeeper_steps._sys import _open, fstat_fd, geteuid, read_text
+from hostkeeper_steps._sys import geteuid, read_text, stat_follow
 from hostkeeper_steps._text import utf8_lossy
 
 from hostkeeper_daemon_health.link_seam import Log, SerialConsoleReport, SerialConsoleSource, UnixClock
@@ -200,10 +199,10 @@ def _value(shown: String, key: String) -> String:
 
 
 def _is_file(path: String) -> Bool:
-    """Whether `path` is a regular file, a link followed (`Path::is_file`); read through a path-only descriptor, so a file nobody may read counts."""
+    """Whether `path` is a regular file, a link followed (`Path::is_file`); a file nobody may read counts (`stat_follow`)."""
     try:
-        var fd = _open(path, OpenFlags.PATH, 0)
-        return fstat_fd(fd).kind == FileKind.REGULAR
+        var found = stat_follow(path)
+        return Bool(found) and found.value().kind == FileKind.REGULAR
     except:
         return False
 

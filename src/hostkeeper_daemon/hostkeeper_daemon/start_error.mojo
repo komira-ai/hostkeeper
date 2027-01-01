@@ -12,8 +12,8 @@
 # Deviations from the Rust:
 #   * An enum with data is a struct with a `kind` and the constructors below; the data is `path` and `text` (the Display of
 #     the source error, or the platform name of `NO_ADAPTERS`).
-#   * `MAC_CONFIG`, `MAC_FILES` and `MACOS_PKG` are reserved for step H29 (the Mac): they have a number, a text and an exit
-#     status, and no constructor yet.
+#   * `MAC_CONFIG`, `MAC_FILES` and `MACOS_PKG` are the Mac's: `mac_config` and `mac_files` carry the text of the error of
+#     `hostkeeper_daemon_mac` (the Rust `#[from]` conversions), `macos_pkg` the signers file's path and the text of its error.
 #   * `OWN_VERSION` carries the text of `BadHostkeeperVersion` (its `Display`: `the version {0:?} ...`) given by the caller.
 # =============================================================================
 
@@ -29,13 +29,13 @@ struct StartError(Copyable, Equatable, Movable, Writable):
     comptime CONFIG: Int = 0
     """The daemon config did not load; the text names the key or the file."""
     comptime MAC_CONFIG: Int = 1
-    """A Mac's daemon config could not be written from the managed preferences (reserved for H29)."""
+    """A Mac's daemon config could not be written from the managed preferences (the Mac)."""
     comptime MAC_FILES: Int = 2
-    """A Mac's stores or signers file could not be written from its managed preferences (reserved for H29)."""
+    """A Mac's stores or signers file could not be written from its managed preferences (the Mac)."""
     comptime STORES: Int = 3
     """The host's `stores.toml` is not sound."""
     comptime MACOS_PKG: Int = 4
-    """The Mac's `macos-pkg.toml` is not sound (reserved for H29)."""
+    """The Mac's `macos-pkg.toml` is not sound (the Mac)."""
     comptime REPOSITORIES: Int = 5
     """The host's repository configuration directory is not sound."""
     comptime LOCKED: Int = 6
@@ -68,6 +68,22 @@ struct StartError(Copyable, Equatable, Movable, Writable):
     def config(path: String, source_text: String) -> Self:
         """The daemon config at `path` did not load; `source_text` is the text of the load error."""
         return Self(Self.CONFIG, path, source_text)
+
+    @staticmethod
+    def mac_config(source_text: String) -> Self:
+        """A Mac's daemon config could not be written from the managed preferences; `source_text` is the text of the error."""
+        return Self(Self.MAC_CONFIG, String(), source_text)
+
+    @staticmethod
+    def mac_files(source_text: String) -> Self:
+        """A Mac's stores or signers file could not be written from the managed preferences; `source_text` is the text of the
+        error."""
+        return Self(Self.MAC_FILES, String(), source_text)
+
+    @staticmethod
+    def macos_pkg(path: String, source_text: String) -> Self:
+        """The Mac's signers file at `path` is not sound; `source_text` is the text of the signers error."""
+        return Self(Self.MACOS_PKG, path, source_text)
 
     @staticmethod
     def stores(path: String, source_text: String) -> Self:

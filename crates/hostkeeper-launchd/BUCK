@@ -12,7 +12,7 @@ cargo_package(
     ],
 )
 
-# Read by other members (their extra_srcs); exported by reference, so each stays at its path.
+# Read by other members (their extra_srcs) and by the Mojo package src/hostkeeper_launchd (its test_data); exported by reference, so each stays at its path.
 [
     export_file(
         name = path,
@@ -21,6 +21,19 @@ cargo_package(
         visibility = ["PUBLIC"],
     )
     for path in [
+        "tests/fixtures/print-disabled-legacy.txt",
+        "tests/fixtures/print-disabled-words.txt",
+        "tests/fixtures/print-running.txt",
+        "tests/fixtures/print-signal.txt",
+        "tests/fixtures/print-spawn-scheduled.txt",
+        "tests/fixtures/print-truncated.txt",
+        "tests/fixtures/print-unknown-lines.txt",
+        "tests/fixtures/print-unknown-state.txt",
+        "tests/fixtures/print-waiting-exit-0.txt",
+        "tests/fixtures/print-waiting-exit-3.txt",
         "tests/fixtures/sysctl-bootsessionuuid.txt",
+        "tests/golden/daemon.plist",
+        "tests/golden/service.plist",
+        "tests/golden/step.plist",
     ]
 ]

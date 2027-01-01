@@ -62,10 +62,14 @@ assert_false(Bool(parse_child_pid("0")))
 ```
 
 A step is a script run in a process group of its own; its exit and the last line it printed are what the launcher reports (the
-clock is the fake the tests use, which stands still, so the bound never passes):
+clock is the fake the tests use, which stands still, so the bound never passes). The launcher is Linux's, as the Rust's tests of
+it are (`#![cfg(target_os = "linux")]`): it finds a step's process in `/proc`, so on a Mac the example below runs nothing, and the
+tests of the launcher (`tests/test_launcher.mojo`, `test_launcher_escapee.mojo`, `test_launcher_stop.mojo`) are not built there:
 
 <!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo
+from std.sys import CompilationTarget
+
 from runtime_paths import test_tmpdir
 
 from hostkeeper_hook import Step
@@ -74,19 +78,22 @@ from hostkeeper_steps._sys import chmod, join, write_atomic
 from hostkeeper_steps.fakes import FakeClock, scratch
 from hostkeeper_steps.launcher import Bound, Invocation, StepCall
 
-var dir = scratch(test_tmpdir(), "readme_openrc")
-write_atomic(dir, "hook", String("#!/bin/sh\necho ready\nexit 75\n").as_bytes())
-chmod(join(dir, "hook"), 0o755)
-var launcher = openrc_launcher(join(dir, "steps"), FakeClock())
-var call = StepCall(
-    "web",
-    Invocation(Step.CUTOVER, Optional[String](), Optional[String]("/var/lib/updater/params.toml")),
-    List[String](),
-    join(dir, "hook"),
-    "updater-web-cutover-1",
-    Bound.seconds(60),
-)
-var got = launcher.run(call)
-assert_equal(got.code.value(), 75)
-assert_equal(got.last_line.value(), "ready")
+comptime if CompilationTarget.is_linux():
+    var dir = scratch(test_tmpdir(), "readme_openrc")
+    write_atomic(dir, "hook", String("#!/bin/sh\necho ready\nexit 75\n").as_bytes())
+    chmod(join(dir, "hook"), 0o755)
+    var launcher = openrc_launcher(join(dir, "steps"), FakeClock())
+    var call = StepCall(
+        "web",
+        Invocation(Step.CUTOVER, Optional[String](), Optional[String]("/var/lib/updater/params.toml")),
+        List[String](),
+        join(dir, "hook"),
+        "updater-web-cutover-1",
+        Bound.seconds(60),
+    )
+    var got = launcher.run(call)
+    assert_equal(got.code.value(), 75)
+    assert_equal(got.last_line.value(), "ready")
+else:
+    print("skipped: the openrc launcher example: the Rust launcher tests are Linux-only, a Mac has no OpenRC")
 ```

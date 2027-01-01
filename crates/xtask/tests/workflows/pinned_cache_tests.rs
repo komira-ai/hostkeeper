@@ -593,6 +593,8 @@ fn every_pinned_download_of_the_repository_is_held_to_the_rule() {
         "ci.yml coverage cargo-llvm-cov.tar.gz",
         "farm.yml build buck2.zst",
         "farm.yml build zig.tar.xz",
+        "mac-farm.yml mojo buck2.zst",
+        "mac-farm.yml mojo zig.tar.xz",
         "net-install.yml net-install nfpm.tar.gz",
         "net-install.yml net-install gh.tar.gz",
         "net-install.yml net-install-arm64 gh.tar.gz",

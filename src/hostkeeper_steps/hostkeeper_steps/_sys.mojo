@@ -13,7 +13,7 @@
 #     fsync, rename, directory fsync), `write_private` (bad.rs: the same at mode
 #     0600), `copy_new_file` (selfupdate.rs: a new file with a mode, copied from
 #     another), `fsync_dir`;
-#   * names: `lstat` (a link is described, not followed), `readlink`, `symlink`,
+#   * names: `lstat` (a link is described, not followed), `stat_follow` (a link is followed), `readlink`, `symlink`,
 #     `rename`, `unlink`, `unlink_if_there`, `mkdir`, `mkdir_p`, `chmod`,
 #     `list_names` (sorted), `remove_tree` (selfupdate.rs);
 #   * the tree of a release (artifact.rs, seal.rs): `list_entries` (a directory with the facts of each entry),
@@ -56,6 +56,7 @@ from libc.path_calls import FileKind, FileStat, readlink as _readlink
 from libc.process_calls import geteuid as _geteuid
 from libc.sys_error import Errno, SysError
 from std.ffi import ErrNo, external_call, get_errno
+from std.sys.info import CompilationTarget
 
 from hostkeeper_hook._ffi import _read_up_to
 from hostkeeper_hook.link import real_path as _real_path
@@ -248,12 +249,53 @@ def fsync_dir(dir: String) raises IoError:
     _fsync(fd)
 
 
+comptime _MAX_LINKS: Int = 40
+"""The links a path may lead through before it is a loop (`ELOOP`), the limit of Linux's own resolution."""
+
+
 def lstat(path: String) raises IoError -> Optional[FileStat]:
     """What is at `path`, a link described and not followed: `fs::symlink_metadata`, with a missing path `None` where Rust raises `NotFound`."""
     try:
         return fstatat(at_cwd(), path)
     except e:
         raise _from_sys(e)
+
+
+def _stat_by_links(path: String) raises IoError -> Optional[FileStat]:
+    """What `path` leads to on a Mac, by `lstat` alone: a link is read and the link it names is described in turn, so no file is
+    opened and a link to a file nobody may read is described, as `stat` does. A chain of more than `_MAX_LINKS` links is `ELOOP`."""
+    var here = path
+    for _ in range(_MAX_LINKS):
+        var facts = lstat(here)
+        if not facts or facts.value().kind != FileKind.SYMLINK:
+            return facts
+        var to = readlink(here)
+        var cut = here.rfind("/").or_else(-1)
+        if to.startswith("/") or cut < 0:
+            here = to^
+        else:
+            here = String(here[byte=: cut + 1]) + to
+    raise IoError.os(62)  # ELOOP on a Mac
+
+
+def stat_follow(path: String) raises IoError -> Optional[FileStat]:
+    """What `path` leads to, a link followed: `fs::metadata`, with a missing path `None` where Rust raises `NotFound`. On Linux it
+    is read through a path-only descriptor, so a file nobody may read is described too. A Mac has no such descriptor and komira's
+    `libc` has no `stat` that follows a link: a Mac reads each link of the chain with `readlink` and describes what it names with
+    `lstat` (`_stat_by_links`), which opens nothing and needs no right on the file, as `stat` needs none."""
+    comptime if CompilationTarget.is_macos():
+        return _stat_by_links(path)
+    else:
+        var fd: OwnedFd
+        try:
+            fd = _open(path, OpenFlags.PATH)
+        except e:
+            if e.kind == IoError.NOT_FOUND:
+                return None
+            raise e^
+        var facts = fstat_fd(fd)
+        _ = fd^  # held to here: the descriptor is closed only after the fstat has run on it
+        return Optional[FileStat](facts^)
 
 
 def readlink(path: String) raises IoError -> String:

@@ -35,6 +35,7 @@ use super::pkg_signing::{
     ALWAYS, SIGN_ENV, SUMS_IF, Step, artifact, job_problems, pairs, steps_problems, uses_of,
 };
 use super::release::{job, names, steps, text_of};
+use super::release_macos::run_flag;
 use super::signing_run::{self, MACOS_SIGN_IF, SIGN_JOB_IF};
 use super::yaml::Node;
 
@@ -58,6 +59,22 @@ pub const UNSIGNED_MACHO: &str = "macho-unsigned-macos-arm64";
 
 /// The artifact of the signed programs, from [`SIGN_CODE_JOB`].
 pub const SIGNED_MACHO: &str = "macho-signed-macos-arm64";
+
+/// The artifact of the Mojo programs' runnable directories, from the farm build (mac-farm.yml,
+/// job `mojo`).
+pub const UNSIGNED_MOJO: &str = "mojo-unsigned-macos-arm64";
+
+/// The artifact of the Mojo programs' runnable directories after [`SIGN_CODE_JOB`] signed every
+/// Mach-O of them, from [`SIGN_CODE_JOB`]. `launchd_device` is not in it: it is no released
+/// program (release.yml's `macos-device` runs it from [`UNSIGNED_MOJO`], as root, under launchd).
+pub const SIGNED_MOJO: &str = "mojo-signed-macos-arm64";
+
+/// The directory [`SIGN_CODE_JOB`] downloads [`UNSIGNED_MOJO`] into and signs in place.
+pub const MOJO_DIR: &str = "mojo-unsigned";
+
+/// The `path:` of the upload of [`SIGNED_MOJO`]: one runnable directory for each program of
+/// [`PROGRAMS`], as a block scalar reads.
+pub const MOJO_PATH: &str = "mojo-unsigned/hostkeeper\nmojo-unsigned/hk\nmojo-unsigned/hello\nmojo-unsigned/hostkeeper-bootstrap\n";
 
 /// The programs and their signing identifiers (the table of xtask's `mac_programs.rs`, which a
 /// unit test of xtask holds to the workflow too).
@@ -175,6 +192,62 @@ pub const SIGN_HELLO_CODE: &str = "cp unsigned/hello signed/hello && codesign --
 /// The signing of the bootstrap.
 pub const SIGN_BOOTSTRAP_CODE: &str = "cp unsigned/hostkeeper-bootstrap signed/hostkeeper-bootstrap && codesign --force --sign \"$IDENTITY\" --keychain \"$RUNNER_TEMP/code-signing.keychain-db\" --identifier dev.hostkeeper.bootstrap --options runtime --timestamp signed/hostkeeper-bootstrap";
 
+/// The signing of the runnable directory of the Mojo program `$1`, whose identifier is `$2`: each
+/// file of its `lib/` (dylibs, first) under an identifier of its own file name, then the program
+/// under its identifier, all in place, with the hardened runtime and a timestamp.
+macro_rules! sign_mojo {
+    ($name:literal, $identifier:literal) => {
+        concat!(
+            "for lib in mojo-unsigned/",
+            $name,
+            "/lib/*; do codesign --force --sign \"$IDENTITY\" --keychain \"$RUNNER_TEMP/code-signing.keychain-db\" --identifier \"${lib##*/}\" --options runtime --timestamp \"$lib\" || exit 1; done && codesign --force --sign \"$IDENTITY\" --keychain \"$RUNNER_TEMP/code-signing.keychain-db\" --identifier ",
+            $identifier,
+            " --options runtime --timestamp mojo-unsigned/",
+            $name,
+            "/",
+            $name
+        )
+    };
+}
+
+/// The signing of the Mojo hostkeeper's runnable directory.
+pub const SIGN_MOJO_HOSTKEEPER: &str = sign_mojo!("hostkeeper", "dev.hostkeeper.hostkeeper");
+
+/// The signing of the Mojo hk's.
+pub const SIGN_MOJO_HK: &str = sign_mojo!("hk", "dev.hostkeeper.hk");
+
+/// The signing of the Mojo hello's.
+pub const SIGN_MOJO_HELLO: &str = sign_mojo!("hello", "dev.hostkeeper.hello");
+
+/// The signing of the Mojo bootstrap's.
+pub const SIGN_MOJO_BOOTSTRAP: &str =
+    sign_mojo!("hostkeeper-bootstrap", "dev.hostkeeper.bootstrap");
+
+/// The modes of the Mojo programs of [`SIGN_CODE_JOB`], set after the signing (an artifact does
+/// not keep a file's mode), so that the runs below can start them.
+pub const CHMOD_MOJO: &str = "chmod 0755 mojo-unsigned/hostkeeper/hostkeeper mojo-unsigned/hk/hk mojo-unsigned/hello/hello mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap";
+
+/// The runs of the signed Mojo programs in [`SIGN_CODE_JOB`], one for each program of
+/// [`PROGRAMS`], before anything is uploaded or packaged: each runs its [`run_flag`] under an empty
+/// environment (`env -i`) on the runner, so that a refusal of the dynamic loader (a library of
+/// another team under the hardened runtime) fails the release here, in the words of the loader.
+pub const RUN_MOJO: [(&str, &str); 4] = [
+    (
+        "hostkeeper",
+        "env -i mojo-unsigned/hostkeeper/hostkeeper --version",
+    ),
+    ("hk", "env -i mojo-unsigned/hk/hk --version"),
+    ("hello", "env -i mojo-unsigned/hello/hello --version"),
+    (
+        "hostkeeper-bootstrap",
+        "env -i mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap --help",
+    ),
+];
+
+/// What the job says when the farm built no Mojo program, so none is signed: the log says why, so
+/// the release goes on without them as it did before they existed.
+pub const MOJO_NOT_SIGNED: &str = "echo \"The Mojo programs are not signed because the farm did not build them in this run (the variable FARM_ADDRESS of the organisation is not set, the repository is not komira-ai/hostkeeper, or RELEASE_FARM_DOWN is true), as docs/farm.md says of a farm outage.\"";
+
 /// The deletion of the job's keychain.
 pub const DELETE_CODE_KEYCHAIN: &str =
     "security delete-keychain \"$RUNNER_TEMP/code-signing.keychain-db\"";
@@ -214,6 +287,14 @@ const fn if_import_failed(run: &'static str) -> Step {
     }
 }
 
+const fn when(run: &'static str, condition: &'static str) -> Step {
+    Step::Run {
+        run,
+        secret: None,
+        condition: Some(condition),
+    }
+}
+
 const fn always(run: &'static str) -> Step {
     Step::Run {
         run,
@@ -223,7 +304,7 @@ const fn always(run: &'static str) -> Step {
 }
 
 /// The steps of [`SIGN_CODE_JOB`], exactly and in this order.
-pub const SIGN_CODE_STEPS: [Step; 27] = [
+pub const SIGN_CODE_STEPS: [Step; 39] = [
     Step::Download(UNSIGNED_MACHO, "unsigned"),
     with_p12(NOT_SET_P12),
     with_password(NOT_SET_PASSWORD),
@@ -259,6 +340,18 @@ pub const SIGN_CODE_STEPS: [Step; 27] = [
     run(SIGN_HK),
     run(SIGN_HELLO_CODE),
     run(SIGN_BOOTSTRAP_CODE),
+    Step::DownloadWhen(UNSIGNED_MOJO, MOJO_DIR, mac_farm::FARM_IF),
+    when(SIGN_MOJO_HOSTKEEPER, mac_farm::FARM_IF),
+    when(SIGN_MOJO_HK, mac_farm::FARM_IF),
+    when(SIGN_MOJO_HELLO, mac_farm::FARM_IF),
+    when(SIGN_MOJO_BOOTSTRAP, mac_farm::FARM_IF),
+    when(CHMOD_MOJO, mac_farm::FARM_IF),
+    when(RUN_MOJO[0].1, mac_farm::FARM_IF),
+    when(RUN_MOJO[1].1, mac_farm::FARM_IF),
+    when(RUN_MOJO[2].1, mac_farm::FARM_IF),
+    when(RUN_MOJO[3].1, mac_farm::FARM_IF),
+    when(MOJO_NOT_SIGNED, mac_farm::HOSTED_IF),
+    Step::UploadWhen(SIGNED_MOJO, MOJO_PATH, mac_farm::FARM_IF),
     always(DELETE_CODE_KEYCHAIN),
     always(DELETE_CODE_P12),
     Step::Upload(SIGNED_MACHO, "signed/"),
@@ -348,6 +441,34 @@ fn sign_code_problems(doc: &Node) -> Vec<String> {
         if !signed {
             problems.push(format!(
                 "artifacts.yml: job {SIGN_CODE_JOB} does not sign {name} with `{wanted}`"
+            ));
+        }
+        let mojo = format!(
+            "--identifier {identifier} --options runtime --timestamp {MOJO_DIR}/{name}/{name}"
+        );
+        let mojo_signed = steps(j).iter().any(|s| {
+            text_of(Some(s), "run").is_some_and(|r| {
+                r.contains("codesign --force --sign \"$IDENTITY\"") && r.ends_with(&mojo)
+            })
+        });
+        if !mojo_signed {
+            problems.push(format!(
+                "artifacts.yml: job {SIGN_CODE_JOB} does not sign the Mojo {name} with `{mojo}`"
+            ));
+        }
+        let run = format!("env -i {MOJO_DIR}/{name}/{name} {}", run_flag(name));
+        let sign_at = steps(j)
+            .iter()
+            .position(|s| text_of(Some(s), "run").is_some_and(|r| r.ends_with(&mojo)));
+        let run_at = steps(j)
+            .iter()
+            .position(|s| text_of(Some(s), "run") == Some(run.as_str()));
+        let upload_at = steps(j).iter().position(|s| {
+            uses_of(s).starts_with("actions/upload-artifact@") && artifact(s).0 == Some(SIGNED_MOJO)
+        });
+        if !matches!((sign_at, run_at, upload_at), (Some(s), Some(r), Some(u)) if s < r && r < u) {
+            problems.push(format!(
+                "artifacts.yml: job {SIGN_CODE_JOB} does not run the signed Mojo {name} with `{run}` after signing it and before uploading {SIGNED_MOJO}"
             ));
         }
     }

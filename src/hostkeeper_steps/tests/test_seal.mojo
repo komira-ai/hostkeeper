@@ -42,7 +42,7 @@ from hostkeeper_steps._sys import (
     unlink,
 )
 from hostkeeper_steps.artifact import ArtifactError, Staged, tree_digest
-from hostkeeper_steps.fakes import scratch
+from hostkeeper_steps.fakes import keeps_mode_bits, scratch
 from hostkeeper_steps.seal import MAX_SEAL_BYTES, SEAL_SCHEMA, Seal, SealError, read_seal
 
 comptime PACKAGE = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -381,9 +381,10 @@ def test_staged_check_refuses_a_symlink_a_setuid_file_and_a_changed_tree() raise
     assert_true(err == ArtifactError.untrusted("bin/y"))
     unlink(join(dir, "bin/y"))
 
-    chmod(join(dir, "bin/x"), 0o4555)
-    assert_true(_check_err(staged).kind == ArtifactError.UNTRUSTED)
-    chmod(join(dir, "bin/x"), 0o555)
+    if keeps_mode_bits(pkg, 0o4555):
+        chmod(join(dir, "bin/x"), 0o4555)
+        assert_true(_check_err(staged).kind == ArtifactError.UNTRUSTED)
+        chmod(join(dir, "bin/x"), 0o555)
 
     chmod(join(dir, "bin/x"), 0o755)
     with open(join(dir, "bin/x"), "w") as f:

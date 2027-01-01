@@ -15,7 +15,17 @@
 # Private to the package: the modules of the link import it, nothing else does.
 # =============================================================================
 
+from std.sys.info import CompilationTarget
+
 from hostkeeper_steps._sys import IoError
+
+
+def _by_platform(linux: Int, macos: Int) -> Int:
+    """`linux` on Linux, `macos` on a Mac: an error number the two number differently."""
+    comptime if CompilationTarget.is_macos():
+        return macos
+    else:
+        return linux
 
 
 struct ErrorKind(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
@@ -53,20 +63,20 @@ struct ErrorKind(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
 
     @staticmethod
     def from_errno(errno: Int) -> ErrorKind:
-        """The kind of an operating-system error number of a failed connect or socket call; the numbers the link meets are
-        the Linux ones (111 refused, 104 reset, 110 timed out, 32 broken pipe, 103 aborted, 107 not connected), any other
-        number is `OTHER`."""
-        if errno == 111:
+        """The kind of an operating-system error number of a failed connect or socket call, as this platform numbers it (Linux:
+        111 refused, 104 reset, 110 timed out, 103 aborted, 107 not connected; a Mac: 61, 54, 60, 53, 57; 32 broken pipe on
+        both), any other number is `OTHER`."""
+        if errno == _by_platform(111, 61):
             return ErrorKind.CONNECTION_REFUSED
-        if errno == 104:
+        if errno == _by_platform(104, 54):
             return ErrorKind.CONNECTION_RESET
-        if errno == 110:
+        if errno == _by_platform(110, 60):
             return ErrorKind.TIMED_OUT
         if errno == 32:
             return ErrorKind.BROKEN_PIPE
-        if errno == 103:
+        if errno == _by_platform(103, 53):
             return ErrorKind.CONNECTION_ABORTED
-        if errno == 107:
+        if errno == _by_platform(107, 57):
             return ErrorKind.NOT_CONNECTED
         return ErrorKind.OTHER
 

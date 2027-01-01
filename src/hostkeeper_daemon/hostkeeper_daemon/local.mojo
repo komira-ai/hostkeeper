@@ -18,9 +18,10 @@
 #   * `KeepAll` (a `Prune` that deletes nothing) is not a type: `LayoutPrune.nothing()` is, and the production makers put
 #     it in the bundle they build (a test's maker gives its own bundle with a prune that deletes nothing, as the Rust test
 #     ports do).
-#   * The platform is chosen by a branch at the top of `main` (a macOS host is answered `no_adapters`, as the Rust Linux build
-#     answers it, but before the lock is taken, where Rust takes the lock first), each arm calling `activate_with` over one
-#     maker, so `Daemon[P]` is never a runtime-polymorphic value.
+#   * The platform is chosen by a branch at the top of `main` (a macOS host on a build that is not for macOS is answered
+#     `no_adapters`, as the Rust Linux build answers it, but before the lock is taken, where Rust takes the lock first), each arm
+#     calling `activate_with` over one maker (`SystemdHost`, `OpenrcHost`, `LaunchdHost`), so `Daemon[P]` is never a
+#     runtime-polymorphic value.
 #   * `Local` is a value that ends with `close()`, which drops the daemon first and then releases the lock, as the Rust fields
 #     drop in order.
 #   * Output goes through `Stream`s (`&mut dyn Write`); a write error is dropped, as `drop(writeln!(..))` does.
@@ -33,6 +34,8 @@ from hostkeeper_config.daemon import DaemonConfig
 from hostkeeper_config.hostkeeper_version import HostkeeperVersion
 from hostkeeper_config.names import ServiceName
 from hostkeeper_hook import VerdictKind
+from hostkeeper_launchd.launcher import SystemPace
+from hostkeeper_launchd.launchctl import LaunchctlProcess
 from hostkeeper_observe.command import ProcessRunner
 from hostkeeper_steps._sys import IoError, join, read_text
 from hostkeeper_steps.layout import Layout
@@ -49,8 +52,9 @@ from hostkeeper_daemon.observer import SHOW_OUTPUT_CAP
 from hostkeeper_daemon.order_types import SELF_SERVICE
 from hostkeeper_daemon.pin import remove as remove_pin
 from hostkeeper_daemon.pin import write as write_pin
-from hostkeeper_daemon.platform import HostPlatform, PlatformKind
+from hostkeeper_daemon.platform import HostPlatform, PlatformKind, check_supported
 from hostkeeper_daemon.ports import DaemonPorts, Dirs
+from hostkeeper_daemon.ports_launchd import LaunchdPorts, host_launchd_ports
 from hostkeeper_daemon.ports_openrc import OpenrcPorts
 from hostkeeper_daemon.ports_systemd import SystemdPorts
 from hostkeeper_daemon.prune import LayoutPrune
@@ -124,6 +128,30 @@ struct OpenrcHost(PortsMaker, Copyable, Movable):
         return ports^
 
 
+struct LaunchdHost(PortsMaker, Copyable, Movable):
+    """The ports of a Mac under launchd, as the daemon runs them, its prune keeping every version. A one-verb daemon does not keep
+    the Mac awake or change macOS's settings: that is the daemon's start."""
+
+    comptime Ports = LaunchdPorts[LaunchctlProcess, ProcessRunner, SystemPace]
+
+    var platform: HostPlatform
+    """The platform whose plist directory the unit control reads: a Mac's."""
+
+    def __init__(out self):
+        self.platform = HostPlatform.macos()
+
+    def __init__(out self, var platform: HostPlatform):
+        self.platform = platform^
+
+    def make(
+        self, config: DaemonConfig, settings: Settings, files: HostFiles, own_version: HostkeeperVersion
+    ) raises StartError -> Self.Ports:
+        var parts = host_parts(config, settings, files, own_version)
+        var ports = host_launchd_ports(self.platform.copy(), settings, own_version, parts)
+        ports.prune = LayoutPrune.nothing()
+        return ports^
+
+
 struct Local[P: DaemonPorts](Movable):
     """A daemon put together for one verb: no boot work, no loop, and its state directory's lock held until `close`."""
 
@@ -153,9 +181,13 @@ def run_local_for(kind: PlatformKind, files: HostFiles, verb: LocalVerb, streams
         ref args = verb.activate.value()
         if kind == PlatformKind.LINUX:
             return activate_with(args, args.settings(), files, SystemdHost(), streams.out, streams.err)
+        try:
+            check_supported(kind)
+        except unsupported:
+            return said(unsupported, streams.err)
         if kind == PlatformKind.OPENRC:
             return activate_with(args, args.settings(), files, OpenrcHost(), streams.out, streams.err)
-        return said(StartError.no_adapters("macOS"), streams.err)
+        return activate_with(args, args.settings(), files, LaunchdHost(), streams.out, streams.err)
     if verb.kind == LocalVerb.PIN:
         return pin(verb.pin.value(), streams.out, streams.err)
     if verb.kind == LocalVerb.UNPIN:

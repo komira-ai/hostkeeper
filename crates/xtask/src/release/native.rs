@@ -45,16 +45,18 @@ pub(crate) const SYSTEMD_UNITS: &str = "/usr/lib/systemd/system";
 
 /// What `macos-pkg` and `check-macos-pkg` build or check for `service`: `Some` with `gh` and the
 /// trusted root for hostkeeper's pkg (both required, `--fail-ready` refused), `None` for hello's
-/// (both refused); pxe has no pkg.
+/// (both refused, and `--libs`, `libs`, refused too); pxe has no pkg.
 pub(crate) fn macos_inputs(
     service: Service,
     fail_ready: bool,
     gh: Option<PathBuf>,
     trusted_root: Option<PathBuf>,
+    libs: bool,
 ) -> Result<Option<(PathBuf, PathBuf)>, Error> {
     let refuse = |why: &str| Err(Error::Failed(why.to_owned()));
     match (service, gh, trusted_root) {
         (Service::Pxe, ..) => refuse(PXE_NO_PKG),
+        (Service::Hello, None, None) if libs => refuse(HELLO_PKG_INPUTS),
         (Service::Hello, None, None) => Ok(None),
         (Service::Hello, ..) => refuse(HELLO_PKG_INPUTS),
         (Service::Hostkeeper, ..) if fail_ready => {
@@ -70,7 +72,7 @@ pub(crate) const PXE_NO_PKG: &str = "pxe has no pkg: it is built for linux-x86_6
 
 /// Why hello's pkg takes no `--gh` or `--trusted-root`.
 pub(crate) const HELLO_PKG_INPUTS: &str =
-    "hello's pkg takes no --gh or --trusted-root: only hostkeeper's pkg installs them";
+    "hello's pkg takes no --gh, --trusted-root or --libs: only hostkeeper's pkg installs them";
 
 /// Why hostkeeper's pkg needs `--gh` and `--trusted-root`.
 pub(crate) const HOSTKEEPER_PKG_INPUTS: &str = "hostkeeper's pkg installs the pinned gh and the Sigstore trusted root: pass --gh and --trusted-root";

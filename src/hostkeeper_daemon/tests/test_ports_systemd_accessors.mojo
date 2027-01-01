@@ -30,6 +30,7 @@ from hostkeeper_proto.release import Location, Target
 from hostkeeper_release.installer import Installer
 from hostkeeper_config.names import ServiceName
 from hostkeeper_placed.roots import STATE_DIR, SYSTEMD_UNIT_DIR
+from hostkeeper_steps.fakes import linux_only_here
 from hostkeeper_steps.launcher import Bound, Invocation, StepCall
 
 from hostkeeper_daemon.adapters import SYSTEMCTL_DEADLINE_MS
@@ -92,6 +93,8 @@ def test_the_launcher_port_is_the_systemd_launcher() raises:
 # of the bundle's own clock a moment later, and the boot id can be read. Catches a clock port that counts from zero at each call
 # or that has no boot id.
 def test_the_clock_port_is_the_monotonic_clock_with_a_boot_id() raises:
+    if linux_only_here("the clock port with a boot id", "the boot id of a Linux host is the kernel's boot_id file, which a Mac has not"):
+        return
     var rig = PlainRig.new("ports-systemd-clock", NoHook())
     var ports = _ports(rig, FakeCommandRunner())
     var first = ports.clock_port().mono_secs()

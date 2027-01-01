@@ -24,6 +24,7 @@ from hostkeeper_hook import Class, Phase
 from hostkeeper_proto.release import Location, Target as ReleaseTarget
 from hostkeeper_steps._sys import IoError
 from std.memory import ArcPointer
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from sync import SpinMutex
 
@@ -370,17 +371,25 @@ def test_the_error_kind_words_are_rusts() raises:
     assert_true(ErrorKind.NOT_FOUND != ErrorKind.OTHER)
 
 
+def _by_platform(linux: Int, macos: Int) -> Int:
+    """`linux` on Linux, `macos` on a Mac: an error number the two number differently."""
+    comptime if CompilationTarget.is_macos():
+        return macos
+    else:
+        return linux
+
+
 # Proves komira's failure texts are read as the kind Rust would report: a failed connect by its error number, a timeout by
 # its words, an end of stream mid-response, any other text as other; the s2n error number of a handshake is not a system
 # error number; and a handshake failure that names a certificate is a refusal of the peer's certificate. Catches a refused
 # connection read as a timeout, an s2n number read as an errno, or a certificate refusal read as a transport failure.
 def test_a_komira_failure_text_is_read_as_its_kind() raises:
-    assert_true(kind_of_failure("connect failed (errno=111)") == ErrorKind.CONNECTION_REFUSED)
-    assert_true(kind_of_failure("connect failed (errno=104)") == ErrorKind.CONNECTION_RESET)
-    assert_true(kind_of_failure("connect failed (errno=110)") == ErrorKind.TIMED_OUT)
+    assert_true(kind_of_failure("connect failed (errno=" + String(_by_platform(111, 61)) + ")") == ErrorKind.CONNECTION_REFUSED)
+    assert_true(kind_of_failure("connect failed (errno=" + String(_by_platform(104, 54)) + ")") == ErrorKind.CONNECTION_RESET)
+    assert_true(kind_of_failure("connect failed (errno=" + String(_by_platform(110, 60)) + ")") == ErrorKind.TIMED_OUT)
     assert_true(kind_of_failure("connect failed (errno=32)") == ErrorKind.BROKEN_PIPE)
-    assert_true(kind_of_failure("connect failed (errno=103)") == ErrorKind.CONNECTION_ABORTED)
-    assert_true(kind_of_failure("connect failed (errno=107)") == ErrorKind.NOT_CONNECTED)
+    assert_true(kind_of_failure("connect failed (errno=" + String(_by_platform(103, 53)) + ")") == ErrorKind.CONNECTION_ABORTED)
+    assert_true(kind_of_failure("connect failed (errno=" + String(_by_platform(107, 57)) + ")") == ErrorKind.NOT_CONNECTED)
     assert_true(kind_of_failure("connect failed (errno=113)") == ErrorKind.OTHER)
     assert_true(kind_of_failure("connect timed out after 5000000us") == ErrorKind.TIMED_OUT)
     assert_true(kind_of_failure("HttpError[TIMEOUT]") == ErrorKind.TIMED_OUT)

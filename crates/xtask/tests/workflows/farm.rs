@@ -52,10 +52,11 @@ use super::yaml::{Node, Value};
 
 /// The workflow.
 pub const FILE: &str = "farm.yml";
-/// The workflows that reach the farm through farm-connect and buck2-farm: this one and the
-/// black-box suites' ([`super::blackbox`]). Each may pin the two actions by commit alone and check
-/// out the tool's sources beside its `cargo xtask`.
-pub const FILES: [&str; 2] = [FILE, super::blackbox::FILE];
+/// The workflows that reach the farm through farm-connect and buck2-farm: this one, the
+/// black-box suites' ([`super::blackbox`]) and the Mac's build ([`super::mac_farm`], its job
+/// `mojo`). Each may pin the two actions by commit alone and check out the tool's sources beside
+/// its `cargo xtask`.
+pub const FILES: [&str; 3] = [FILE, super::blackbox::FILE, super::mac_farm::FILE];
 /// Its one job, the one that may hold `id-token: write` on a pull request.
 pub const JOB: &str = "build";
 /// The runner of [`JOB`].

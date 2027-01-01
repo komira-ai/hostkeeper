@@ -38,7 +38,7 @@ from hostkeeper_steps.artifact import (
     read_tree,
     tree_digest,
 )
-from hostkeeper_steps.fakes import scratch
+from hostkeeper_steps.fakes import keeps_mode_bits, scratch
 
 
 struct _Foreign(OwnerOf, Copyable, Movable):
@@ -266,9 +266,10 @@ def test_files_and_directories_inside_tree_keep_their_rules() raises:
     if _place_is_open(p):
         return
     var staged = Staged.seal(p)
-    chmod(join(p, "tree/bin/hook"), 0o4755)
-    assert_true(_tree_err(staged) == ArtifactError.untrusted("tree/bin/hook"))
-    chmod(join(p, "tree/bin/hook"), 0o644)
+    if keeps_mode_bits(p, 0o4755):
+        chmod(join(p, "tree/bin/hook"), 0o4755)
+        assert_true(_tree_err(staged) == ArtifactError.untrusted("tree/bin/hook"))
+        chmod(join(p, "tree/bin/hook"), 0o644)
     chmod(join(p, "tree/usr"), 0o777)
     assert_true(_tree_err(staged) == ArtifactError.untrusted("tree/usr"))
 

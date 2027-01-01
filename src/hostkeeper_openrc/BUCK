@@ -26,6 +26,7 @@ mojo_library(
         "komira//src/atomic_alias:atomic_alias",
         "komira//src/awslc:awslc",
         "komira//src/byte_buffer:byte_buffer",
+        "komira//src/cgroup:cgroup",
         "komira//src/clock:clock",
         "komira//src/column_kernels:column_kernels",
         "komira//src/compression:compression",
@@ -68,12 +69,19 @@ mojo_library(
         "//src/hostkeeper_proto:hostkeeper_proto",
         "//src/hostkeeper_steps:hostkeeper_steps",
     ],
+    # The tests of the launcher run on Linux alone, as the Rust's tests of it are `#![cfg(target_os = "linux")]`: it finds a step's
+    # process in `/proc` and opens a path with `O_PATH`, which a Mac has neither of. On a Mac build (`//platforms:darwin_arm64`) the
+    # three files are not in `test_srcs`; the tests of `manager` and `rc_service` run on both.
     test_srcs = [
-        "tests/test_launcher.mojo",
-        "tests/test_launcher_escapee.mojo",
-        "tests/test_launcher_stop.mojo",
         "tests/test_manager.mojo",
         "tests/test_rc_service.mojo",
-    ],
+    ] + select({
+        "prelude//os/constraints:linux": [
+            "tests/test_launcher.mojo",
+            "tests/test_launcher_escapee.mojo",
+            "tests/test_launcher_stop.mojo",
+        ],
+        "DEFAULT": [],
+    }),
     visibility = ["PUBLIC"],
 )

@@ -21,7 +21,7 @@ from libc.at_calls import OpenFlags
 
 from hostkeeper_steps.fakes import Notes
 
-from hostkeeper_install._sys import fstat_fd, join, lock_try, open_path, read_file
+from hostkeeper_install._sys import join, lock_try, open_path, read_file, stat_follow
 from hostkeeper_install._text import utf8_lossy
 from hostkeeper_install.fakes_apt_model import (
     Answer as _Answer,
@@ -328,8 +328,8 @@ struct FakeHost(Copyable, Movable, Tools):
         var path = join(self._state[].root.value(), POLICY_RC_D)
         try:
             var text = utf8_lossy(Span(read_file(path)))
-            var fd = open_path(path, OpenFlags.PATH)
-            return Optional[PolicySeen](PolicySeen(text, fstat_fd(fd).mode & 0o7777))
+            var found = stat_follow(path)
+            return Optional[PolicySeen](PolicySeen(text, found.value().mode & 0o7777))
         except:
             return None
 
