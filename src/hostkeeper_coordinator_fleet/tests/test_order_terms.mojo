@@ -5,9 +5,9 @@
 # Ports crates/hostkeeper-coordinator/src/order_terms_tests.rs: the_order_id_names_the_update and
 # terms_join_the_id_the_try_and_the_registered_digest.
 #
-# Not ported: the rest of the file, which asks a coordinator rig for the heartbeat answers that carry the terms (over the JSON
-# and the gRPC route, for a daemon of each feature set) and the audit of the order; they belong to the Core's tests. Added,
-# the typed `Update` order `typed` makes from a reply and the terms.
+# The other seven tests of the file, which ask a coordinator rig for the heartbeat answers that carry the terms (over the JSON
+# and the gRPC route, for a daemon of each feature set), are ported in test_order_terms_rig.mojo. Added, the typed `Update` order
+# `typed` makes from a reply and the terms.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

@@ -9,12 +9,15 @@
 #
 # Ported at the function level (the Rust tests run a rig of heartbeats over files), under descriptive names:
 # a_new_failure_after_the_override_counts_again and a_new_failure_at_the_same_target_with_another_class_or_phase_counts_again
-# (`plan` over the acks an override leaves), an_ack_drops_when_the_host_reports_something_else (`reconcile` drops the ack in the
-# backend too).
+# (both asserted by test_a_new_failure_after_the_override_counts_again: `plan` over the acks an override leaves),
+# an_ack_drops_when_the_host_reports_something_else (`reconcile` drops the ack in the backend too) and
+# an_ack_drops_when_the_host_is_next_ordered (`release_ack` in test_acks.mojo:
+# test_an_ack_is_released_before_the_host_is_ordered_and_stands_when_it_cannot_be).
 #
-# Not ported: an_ack_drops_when_the_host_is_next_ordered, an_order_is_not_sent_when_its_ack_cannot_be_dropped,
-# a_blocked_ack_drop_holds_the_order_across_a_restart (the order path: `release_ack` is test_acks.mojo's, the order is Core's),
-# an_ops_file_without_failure_acked_loads_and_is_written_back_without_it (the store's own file tests).
+# Ported in test_rollback_override_rig.mojo, over a coordinator answering heartbeats:
+# an_order_is_not_sent_when_its_ack_cannot_be_dropped and a_blocked_ack_drop_holds_the_order_across_a_restart.
+#
+# Not ported here: an_ops_file_without_failure_acked_loads_and_is_written_back_without_it (the store's own file tests).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal

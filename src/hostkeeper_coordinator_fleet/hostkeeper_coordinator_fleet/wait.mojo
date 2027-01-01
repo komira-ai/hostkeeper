@@ -2,8 +2,8 @@
 # wait.mojo -- `Releases.WaitConverged`: a read of a service's convergence that the coordinator holds until it ends the wait.
 # =============================================================================
 #
-# The port of the part of crates/hostkeeper-coordinator/src/wait.rs that decides a wait: `outcome_of`, the slots (waits.mojo: `Waits`,
-# `Held`, `hold_wait`, `WaitRefused`), `read_wait` and `wait_converged`.
+# The port of the part of crates/hostkeeper-coordinator/src/wait.rs that decides a wait: `outcome_of`, `hold_wait` (over the slots of
+# waits.mojo: `Waits`, `Held`, `WaitRefused`), `read_wait` and `wait_converged`.
 #
 # The call is answered at once when the convergence it reads ends the wait already, and then after every request the router
 # answers (`Waits.changed`). A read ends the wait with `SUPERSEDED` when the desired version is not the caller's (the first
@@ -19,8 +19,9 @@
 #
 # Differences from the Rust:
 # - there is no thread or task: `wait_converged` is a loop that reads, and when the wait goes on asks a `Parker` to wait for
-#   what ends the park (a change, the deadline, the stop) and answers which. The listener's parker blocks; the tests' is a
-#   script over the manual clock. The Rust's test hook that tells a test the state each read found is the parker's argument;
+#   what ends the park (a change, the deadline, the stop) and answers which. The listener's parker, a later step's (H11), will
+#   block; the tests' is a script over the manual clock. The Rust's test hook that tells a test the state each read found is the
+#   parker's argument;
 # - `MAX_WAITS` is the number 16 the Rust takes from the listener's `MAX_STREAMS`, which is not ported yet;
 # - a `Held` holds the service's definition by value, where the Rust borrows it from the coordinator.
 # =============================================================================

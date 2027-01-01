@@ -12,8 +12,9 @@
 #     (a_refused_heartbeat_is_not_asked_a_turn), and `serves` says a service serves exactly as the Rust rule does
 #     (the_first_heartbeat_with_a_managed_service_serving_is_noted,
 #     a_service_that_does_not_count_the_host_and_a_host_not_enrolled_note_nothing).
-#   - not ported: the tests that run the coordinator over an enrollment store (first_heartbeat_tests.rs in whole,
-#     a_serving_time_the_store_cannot_write_is_recorded_by_the_next_heartbeat): the enrollment store is the seam's side.
+#   - not ported: the tests that run the coordinator over an enrollment store (the rest of first_heartbeat_tests.rs and
+#     first_serving_tests.rs, among them a_serving_time_the_store_cannot_write_is_recorded_by_the_next_heartbeat): the
+#     enrollment store is the seam's side.
 #
 # New: the refusal's text, the answer's gated fields, the held host, the maintenance turns, the verdicts acknowledged, the
 # decision that is taken in, the one that does not land and the one that is not opened.

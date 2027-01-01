@@ -4,12 +4,13 @@
 #
 # Ports of crates/hostkeeper-coordinator/src/failed_hosts_tests.rs that order hosts through their heartbeats on the manual clock:
 # a_deferral_that_repeats_its_reason_is_an_alert_and_holds_nobody_else and
-# a_service_of_the_rollout_file_is_not_retried_by_itself.
+# a_service_of_the_rollout_file_is_not_retried_by_itself (the first as test_a_deferral_that_repeats_its_reason_holds_nobody_else).
 #
 # Not ported: the lines of the first test that read the `repeated_deferral` alert (the step that raises the alerts, H12): the
 # waits, the orders and the rollout of the other group are asserted as the Rust does. The rest of the file is
-# test_failed_hosts_plan.mojo's, test_failed_hosts_slots.mojo's, test_failed_hosts_retry.mojo's and
-# test_failed_hosts_backoff.mojo's.
+# ported in the decide package's test_failed_hosts.mojo and test_failed_ceiling.mojo, the fleet package's test_failure_runs.mojo,
+# and this package's test_failed_hosts_plan.mojo, test_failed_hosts_slots.mojo, test_failed_hosts_retry.mojo and
+# test_failed_hosts_backoff.mojo.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

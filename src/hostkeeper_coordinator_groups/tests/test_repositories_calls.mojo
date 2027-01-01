@@ -10,7 +10,7 @@
 # The refusals of every call are test_repositories_refusals.mojo's.
 #
 # Not ported: the files' half of the restart test (the repositories file next to the state file is the files backend's, which the
-# Mojo coordinator does not have), and the test of the CLI's discovery flags.
+# Mojo coordinator does not have).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

@@ -8,9 +8,11 @@
 #
 #   - get_and_list_answer_the_certificate_of_the_last_heartbeat: a_cert_end_and_a_renewal_error_are_kept_per_host_from_the_last_beat.
 #   - a_heartbeat_counts_as_skewed_only_past_the_bound_either_way: the same name.
-#   - not ported: the call that answers them (`get_host`, `list_hosts`, H11's) and the `--clock-skew-secs` flag's test
-#     (a flag of the listener's binary); the bound is given to the coordinator by `Core.with_skew_after` here.
-# New: a_bound_given_to_the_coordinator_is_the_one_the_count_uses, the trusted root's words (`attention`).
+#   - the_skew_bound_is_the_one_the_coordinator_is_given: a_bound_given_to_the_coordinator_is_the_one_the_count_uses.
+#   - not ported: the call that answers them (`get_host`, `list_hosts`, H11's) and the test of the `--clock-skew-secs` flag,
+#     the_clock_skew_flag_defaults_to_two_minutes_and_takes_a_value (a flag of the listener's binary); the bound is given to the
+#     coordinator by `Core.with_skew_after` here.
+# New: the_gap_to_the_wall_clock_is_read_either_way (`is_skewed`) and the trusted root's words (`attention`).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

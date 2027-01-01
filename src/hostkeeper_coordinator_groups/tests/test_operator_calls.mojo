@@ -3,11 +3,13 @@
 # =============================================================================
 #
 # Ports `abort_is_queued_for_the_next_heartbeat_takes_no_slot_and_is_sent_once`,
-# `halt_raised_by_an_operator_blocks_every_host_until_clear_halt`, `exclude_abandon_frees_the_slot_of_a_mid_update_host_and_audits_possibly_mid_update`,
-# `exclude_without_abandon_keeps_the_slot`, `an_excluded_host_that_failed_and_is_unhealthy_holds_no_slot`,
-# `every_new_operator_method_refuses_a_ci_token_and_no_token` (for the calls of this file), `a_store_that_cannot_be_written_refuses_as_store_failed`
-# (for `exclude` and `abort`), `exclude_past_the_cap_is_capacity` and `exclude_and_abort_refuse_a_bad_request_and_change_nothing` of
-# crates/hostkeeper-coordinator/src/marks_tests.rs, and a halt in the groups of a coordinator that holds them (group_halt.rs).
+# `halt_raised_by_an_operator_blocks_every_host_until_clear_halt`,
+# `exclude_abandon_frees_the_slot_of_a_mid_update_host_and_audits_possibly_mid_update`, `exclude_without_abandon_keeps_the_slot`,
+# `an_excluded_host_that_failed_and_is_unhealthy_holds_no_slot`, `every_new_operator_method_refuses_a_ci_token_and_no_token` (for
+# the calls of this file), `a_store_that_cannot_be_written_refuses_as_store_failed` (for `exclude` and `abort`),
+# `exclude_past_the_cap_is_capacity` and `exclude_and_abort_refuse_a_bad_request_and_change_nothing` of
+# crates/hostkeeper-coordinator/src/marks_tests.rs. New tests of a halt in the groups of a coordinator that holds them
+# (group_halt.rs) and of a halt that cannot be written or has no reason.
 # Not ported, with the reason: the part of the abort test that reads the JSON route and a daemon that predates `abort-v1`
 # (the route and the transport that maps a bearer to a caller are H11's), the end of the halt test that lifts it with the
 # JSON route's `clear_halt` (H11's `operate`; the lift itself is the fleet's `clear_halt` tests), the alert log lines (no log
