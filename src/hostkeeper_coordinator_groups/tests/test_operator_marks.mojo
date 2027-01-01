@@ -3,10 +3,10 @@
 # with the failure reports of the version acknowledged in the same write, and each refusal leaving the operations state as it was.
 # =============================================================================
 #
-# Ports three of the four tests of crates/hostkeeper-coordinator/src/unmark_tests.rs (the refusals, the store failure and the
-# acknowledgements) and, of the tests of the mark, the audit entry and `already_bad`. Not ported here:
-# `unmark_bad_undoes_mark_bad_and_is_audited`'s decisions of the host (the reply of a heartbeat before and after the mark, which
-# is the fleet's decision, tested with the fleet) and its comparison of the file on disk (the files backend is the store's).
+# Ports the four tests of crates/hostkeeper-coordinator/src/unmark_tests.rs (the undoing, the acknowledgements, the refusals and
+# the store failure) and, of the tests of the mark, the audit entry and `already_bad`. `unmark_bad_undoes_mark_bad_and_is_audited`
+# is ported in part; not ported of it: its decisions of the host (the reply of a heartbeat before and after the mark, which is the
+# fleet's decision, tested with the fleet) and its comparison of the file on disk (the files backend is the store's).
 # Differences: the audit is read from the store's log, and the refused caller is the kind it names.
 # =============================================================================
 

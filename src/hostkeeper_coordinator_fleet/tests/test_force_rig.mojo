@@ -15,14 +15,14 @@
 # a_force_of_the_version_a_host_failed_to_start_orders_it_again, a_target_that_runs_or_is_updating_to_the_version_gets_no_force,
 # a_force_of_the_version_a_healthy_host_runs_is_skipped_already_runs_version and a_forced_daemon_is_told_forced_v1_with_the_force.
 #
-# Not ported, with the step that has what they call:
-#   - the tests that call `Releases.MarkBad`, `Releases.Halt`, the operator `hold` of a role, `Services.List`, `status`, CI's `set` call
-#     and the operator `clear_halt` call (force_reaches_every_target_in_one_heartbeat_round_and_passes_the_slot,
-#     a_force_with_include_held_leaves_a_role_hold_in_place, force_lifts_the_target_bad_mark_and_marks_each_version_left_bad,
-#     force_suspends_automatic_rollback_until_a_newer_desired_version, an_order_below_min_version_is_never_issued,
-#     only_the_operator_token_may_force, a_version_left_that_is_bad_already_is_not_marked_again, a_force_that_cannot_be_written_is_refused_as_store_failed,
-#     a_ci_set_that_cannot_end_the_force_answers_an_ops_error, force_audit_entry_names_token_targets_and_slot_holders_passed): the calls are
-#     the operator service's (H11) and CI's set route's; the function-level halves of the refusals and records are in the files above.
+# The tests of the same Rust files that call `Releases.MarkBad`, `Releases.Halt`, the operator `hold` of a role, `Services.List`,
+# `status`, CI's `set` call and the operator `clear_halt` call are ported over the whole coordinator in the groups package, which has
+# the operator service and CI's set route: in test_force_world.mojo force_reaches_every_target_in_one_heartbeat_round_and_passes_the_slot,
+# a_force_with_include_held_leaves_a_role_hold_in_place, force_lifts_the_target_bad_mark_and_marks_each_version_left_bad,
+# force_suspends_automatic_rollback_until_a_newer_desired_version, an_order_below_min_version_is_never_issued,
+# only_the_operator_token_may_force and force_audit_entry_names_token_targets_and_slot_holders_passed; in test_force_targets_world.mojo
+# a_version_left_that_is_bad_already_is_not_marked_again, a_force_that_cannot_be_written_is_refused_as_store_failed and
+# a_ci_set_that_cannot_end_the_force_answers_an_ops_error.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

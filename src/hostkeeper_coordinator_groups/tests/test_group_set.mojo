@@ -11,11 +11,11 @@
 # bad_versions_and_digests_are_the_packages_in_every_group, a_set_lifts_the_halt_and_ends_the_force_of_the_group_it_sets,
 # a_set_the_store_cannot_write_changes_nothing and a_body_that_names_no_package_is_malformed.
 #
-# Not ported: ci_sets_each_group_that_lists_the_package_and_is_audited (the token of CI is checked by the verifier, which the route
-# (H11) wires), a_set_with_targets_keeps_one_release_for_the_package, a_repeat_of_the_version_is_one_more_write_and_keeps_what_was_replaced,
-# a_body_that_is_no_set_is_malformed, the_refusals_of_a_release_hold_in_a_group, a_set_naming_a_group_is_refused_where_no_group_is_held and
-# a_set_past_the_cap_keeps_the_release_a_group_marked_good (they need the release targets of testing_releases in a group rig, and
-# the registry's cap, which the route's step ports with the JSON bodies).
+# The rest of the file's tests (ci_sets_each_group_that_lists_the_package_and_is_audited,
+# a_set_with_targets_keeps_one_release_for_the_package, a_repeat_of_the_version_is_one_more_write_and_keeps_what_was_replaced,
+# a_body_that_is_no_set_is_malformed, the_refusals_of_a_release_hold_in_a_group,
+# a_set_naming_a_group_is_refused_where_no_group_is_held and a_set_past_the_cap_keeps_the_release_a_group_marked_good) are ported
+# in test_group_set_release.mojo.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

@@ -5,10 +5,11 @@
 # Ports of crates/hostkeeper-coordinator/src/failed_hosts_tests.rs that order hosts of a group through their heartbeats on the
 # manual clock: a_failure_the_host_can_clear_is_ordered_again_after_the_backoff and only_a_failure_the_host_can_clear_is_retried.
 #
-# Not ported: the lines that read the `failed_update` alerts of the first test (the step that raises the alerts, H12); the orders,
-# the try each is ordered at and the gate's reasons are asserted as the Rust does. The rest of the file is
-# test_failed_hosts_plan.mojo's, test_failed_hosts_slots.mojo's, test_failed_hosts_retry.mojo's and
-# test_failed_hosts_deferral.mojo's.
+# The first test is ported in part: its lines that read the `failed_update` alerts are not ported (the step that raises the
+# alerts, H12); the orders, the try each is ordered at and the gate's reasons are asserted as the Rust does. The rest of the
+# file is ported in this package's test_failed_hosts_plan.mojo, test_failed_hosts_slots.mojo, test_failed_hosts_retry.mojo and
+# test_failed_hosts_deferral.mojo, the decide package's test_failed_hosts.mojo and test_failed_ceiling.mojo, and the fleet
+# package's test_failure_runs.mojo.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

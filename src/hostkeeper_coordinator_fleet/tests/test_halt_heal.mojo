@@ -10,17 +10,23 @@
 # the halt), test_halt_heal_repair.mojo's (a repair force the host did not do) and the groups package's test_halt_heal_served.mojo
 # and test_group_self_heal.mojo.
 #
-#   - state-level, one test each: a_halt_is_retried_once_when_a_newer_version_is_desired,
+#   - state-level, one test each (the Mojo name of the quiet start's adds `_or_with_nothing_desired`):
+#     a_halt_is_retried_once_when_a_newer_version_is_desired,
 #     a_host_that_holds_its_own_halt_too_lifts_it_and_is_ordered_the_newer_version,
 #     a_host_that_holds_only_its_own_halt_is_sent_a_generation_once,
 #     a_host_whose_own_halt_is_not_known_to_be_older_is_not_retried, a_generation_that_cannot_count_further_is_not_retried,
 #     a_halt_with_a_report_not_older_than_the_desired_version_stands, an_operator_halt_is_not_retried,
 #     a_held_host_is_not_retried_until_the_hold_is_lifted, a_host_that_is_updating_or_not_counted_is_not_retried,
-#     a_halt_is_not_healed_in_the_quiet_start, the_legacy_service_is_retried_and_a_write_that_fails_leaves_the_halt,
-#     a_group_that_paused_self_healing_is_not_retried_until_it_resumes, the served rule of halt_heal_served_tests.rs, and the
-#     repair force of halt_heal_force_tests.rs (a_retried_host_is_forced_..., the_repair_force_carries_the_generation_...,
-#     a_daemon_that_cannot_be_forced_..., a_heartbeat_that_carries_no_typed_order_..., a_version_with_no_entry_for_the_host_...,
-#     a_standing_force_of_an_operator_wins_over_the_repair_force).
+#     a_halt_is_not_healed_in_the_quiet_start, the_legacy_service_is_retried_and_a_write_that_fails_leaves_the_halt and
+#     a_group_that_paused_self_healing_is_not_retried_until_it_resumes.
+#   - the served rule of halt_heal_served_tests.rs is asserted in part here, by one test of the decision (the halt a host that
+#     serves the desired version alone raised); its four tests are ported as tests of the answer in the groups package's
+#     test_halt_heal_served.mojo.
+#   - the repair force of halt_heal_force_tests.rs is asserted in part by three tests: a_retried_host_is_forced_... (which also
+#     asserts the generation the clear issued, the_repair_force_carries_the_generation_that_lifts_the_hosts_own_halt's),
+#     a_retried_host_that_cannot_be_forced_... (one test for a_daemon_that_cannot_be_forced_...,
+#     a_heartbeat_that_carries_no_typed_order_..., a_version_with_no_entry_for_the_host_... and
+#     a_standing_force_of_an_operator_wins_over_the_repair_force) and a_host_cleared_for_serving_is_not_forced.
 #   - not ported here, the replies of the decision and the audit of a repair force that failed
 #     (a_failed_repair_force_is_audited_and_the_host_is_then_ordered_the_update): test_halt_heal_repair.mojo's.
 # =============================================================================

@@ -4,16 +4,20 @@
 #
 # The port of the rig tests of crates/hostkeeper-coordinator/src/halt_heal_tests.rs that need the fleet package alone:
 # a_halt_is_retried_once_when_a_newer_version_is_desired (without its read of `Releases.Status`),
-# a_host_that_holds_its_own_halt_too_lifts_it_and_is_ordered_the_newer_version and a_host_that_holds_only_its_own_halt_is_sent_a_generation_once
+# a_host_that_holds_its_own_halt_too_lifts_it_and_is_ordered_the_newer_version and
+# a_host_that_holds_only_its_own_halt_is_sent_a_generation_once
 # (the operator's `clear_halt` is made by `clear_halt_as_operator` of testing_calls). The rule of the retry, one test each, is
 # test_halt_heal.mojo's.
 #
-# Not ported: a_host_whose_own_halt_is_not_known_to_be_older_is_not_retried, a_generation_that_cannot_count_further_is_not_retried,
-# a_halt_with_a_report_not_older_than_the_desired_version_stands, an_operator_halt_is_not_retried, a_held_host_is_not_retried_until_the_hold_is_lifted,
-# a_host_that_is_updating_or_not_counted_is_not_retried, a_halt_is_not_healed_in_the_quiet_start,
-# the_legacy_service_is_retried_and_a_write_that_fails_leaves_the_halt (each is asserted at the decision in test_halt_heal.mojo, and
-# asserts no reply the rule does not); (the groups package's test_group_self_heal.mojo ports a_group_that_paused_self_healing_is_not_retried_until_it_resumes over its host
-# groups, and test_halt_heal_repair.mojo a_failed_repair_force_is_audited_and_the_host_is_then_ordered_the_update).
+# Not ported here: a_host_whose_own_halt_is_not_known_to_be_older_is_not_retried,
+# a_generation_that_cannot_count_further_is_not_retried,
+# a_halt_with_a_report_not_older_than_the_desired_version_stands, an_operator_halt_is_not_retried,
+# a_held_host_is_not_retried_until_the_hold_is_lifted, a_host_that_is_updating_or_not_counted_is_not_retried,
+# a_halt_is_not_healed_in_the_quiet_start (as test_a_halt_is_not_healed_in_the_quiet_start_or_with_nothing_desired) and
+# the_legacy_service_is_retried_and_a_write_that_fails_leaves_the_halt: each is asserted at the decision in test_halt_heal.mojo,
+# and asserts no reply the rule does not. Ported elsewhere: the groups package's test_group_self_heal.mojo has
+# a_group_that_paused_self_healing_is_not_retried_until_it_resumes over its host groups, and test_halt_heal_repair.mojo has
+# a_failed_repair_force_is_audited_and_the_host_is_then_ordered_the_update.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

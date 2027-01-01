@@ -16,8 +16,9 @@
 # and `Hosts.Get` out of these records and the host's enrollment (steps H10 and H11), and `enrolled_ids` reads the enrollment.
 #
 # Differences from the Rust: `HostRunning` and `RunningService` are the types of the enrollment store in the Rust
-# (`hostkeeper_enrollment::enroll`), which is not ported yet, so they are defined here; `note_running` takes whether the
-# coordinator has an enrollment (`enrolled`) where the Rust asks its own, and times are whole seconds.
+# (`hostkeeper_enrollment::enroll`); here they are defined in this file, and the enrollment package's `RunningReport` and
+# `ServiceReport` (rows.mojo) are the ones its store keeps; `note_running` takes whether the coordinator has an enrollment
+# (`enrolled`) where the Rust asks its own, and times are whole seconds.
 # =============================================================================
 
 from std.memory import ArcPointer

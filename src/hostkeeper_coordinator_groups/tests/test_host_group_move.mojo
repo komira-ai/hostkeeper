@@ -3,14 +3,14 @@
 # entry, the host's node in the fleet, a second move, and each refusal and failure with nothing changed.
 # =============================================================================
 #
-# Ports twelve of the thirteen tests of crates/hostkeeper-coordinator/src/host_group_move_tests.rs. Not ported:
-# `a_record_that_fails_to_read_or_write_changes_nothing` as its table of six steps of the Rust enrollment's records (the read of the
-# host, the lock, the read, the deny row, the commit): the port has the two steps its seam has, the read and the write, in
-# `a_record_that_fails_to_read_or_write_changes_nothing`. Differences: the host's whole record (`pb::Host`) is the
-# `EnrolledHost` of the seam, so the facts generation field of the record is not compared (moving_facts is tested with the
-# facts); the group a host moves from is written as `alpha <- ` text by the world's `membership`; the commit that fails is the
-# fake's refused commit; the host a move is refused for is `d2`, denied. Not a Rust test: `a_change_that_cannot_be_opened_puts_the_hosts_record_back`
-# (the begin of the operations state's change that fails, which the Rust files backend reports as the same `store_failed`).
+# Ports the thirteen tests of crates/hostkeeper-coordinator/src/host_group_move_tests.rs.
+# `a_record_that_fails_to_read_or_write_changes_nothing` is ported in part: the Rust fails each of the next six operations of the
+# enrollment's records in turn; the port has the two steps its seam has, the read and the write. Differences: the host's whole
+# record (`pb::Host`) is the `EnrolledHost` of the seam, so the facts generation field of the record is not compared
+# (moving_facts is tested with the facts); the group a host moves from is written as `alpha <- ` text by the world's
+# `membership`; the commit that fails is the fake's refused commit; the host a move is refused for is `d2`, denied. Added
+# here, not a Rust test: `a_change_that_cannot_be_opened_puts_the_hosts_record_back` (the begin of the operations state's change
+# that fails, which the Rust files backend reports as the same `store_failed`).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

@@ -7,8 +7,9 @@
 # `a_report_that_keeps_the_rules_is_kept_as_it_is_and_an_unknown_status_with_it`, `a_forgotten_host_has_no_report`,
 # `a_host_of_a_listed_group_is_sent_its_groups_set`, `nothing_is_sent_without_the_feature_on_both_sides_and_a_file`,
 # `a_host_of_an_unlisted_group_or_of_none_is_sent_the_empty_set`, `a_set_is_sent_until_the_host_reports_it_held_or_refused`,
-# `a_changed_file_is_sent_at_the_next_heartbeat`, `a_host_whose_record_cannot_be_read_is_sent_nothing_for_that_heartbeat` and
-# `prerequisites_v1_is_acted_on` of crates/hostkeeper-coordinator/src/prerequisites_tests.rs. Not ported: `the_feature_is_advertised`
+# `a_changed_file_is_sent_at_the_next_heartbeat` and `a_host_whose_record_cannot_be_read_is_sent_nothing_for_that_heartbeat` of
+# crates/hostkeeper-coordinator/src/prerequisites_tests.rs, and `prerequisites_v1_is_acted_on`, a function of that file which
+# http_tests/features.rs calls and which is no #[test] of its own. Not ported: `the_feature_is_advertised`
 # is asserted of the fleet's feature list (tests/test_features.mojo of the fleet package) and here by the sending itself;
 # `a_retired_host_has_no_report` needs the retirement of a host and its final report, which are the operator's and the
 # enrollment's later rows (H10, H11). The dropped-fact log line is not read (the logger has no capture here); the count is.

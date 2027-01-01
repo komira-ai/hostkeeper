@@ -6,12 +6,13 @@
 # Ports of crates/hostkeeper-coordinator/src/force_targets_tests.rs that the fleet package's test_force_rig.mojo could not run
 # because they call `Releases.MarkBad` or CI's set: a_version_left_that_is_bad_already_is_not_marked_again,
 # a_forced_host_that_is_updating_takes_no_update_slot, a_force_that_cannot_be_written_is_refused_as_store_failed,
-# a_ci_set_that_cannot_end_the_force_answers_an_ops_error and a_force_of_a_version_set_over_an_index_is_recorded_and_orders_no_host.
+# a_ci_set_that_cannot_end_the_force_answers_an_ops_error and
+# a_force_of_a_version_set_over_an_index_is_recorded_and_orders_no_host.
 #
-# Not ported: a_force_of_a_release_records_one_digest_and_no_index (the shape of the record in the ops file: the store's test of
-# `ForceRecord`, test_types_force.mojo, holds its keys and an old record with an index); force_targets_are_described_as_the_audit_says_them
-# (the store's `describe`, test_types_force.mojo). The state that a refused force must leave is the world's `state()`, where the Rust compares
-# the bytes of the ops file.
+# Not ported over a coordinator: a_force_of_a_release_records_one_digest_and_no_index (the shape of the record in the ops file;
+# the store's test_types_force.mojo, in hostkeeper_coordinator_store, ports it to `ForceRecord`: its keys and an old record with
+# an index). force_targets_are_described_as_the_audit_says_them is ported there too (the store's `describe`). The state that a
+# refused force must leave is the world's `state()`, where the Rust compares the bytes of the ops file.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

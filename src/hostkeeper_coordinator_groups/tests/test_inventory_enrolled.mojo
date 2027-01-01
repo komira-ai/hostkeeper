@@ -8,11 +8,11 @@
 # that matches, holds the host id, a MAC or the serial; once however often it runs; and a host's place moved to its new record.
 # Differences: the approval itself (the operator's call, the request it approves and the host's `Hosts.Get`) is the enrollment's,
 # step H10, so the tests call `record_approved` with the host the enrollment fake holds as approved, and `record_unrecorded` at
-# the start. Not ported: the second key claiming a Mac's serial that waits for an operator, matched to the record
-# (`a_mac_approved_with_no_record_is_recorded_from_its_claims`), and the two approvals that name a rack or take over a host id
-# (`an_approval_with_a_rack_places_the_record_it_writes`), which are the approval's. The store that refuses the layout alone is
-# not a switch of the fake backend, so the move that cannot be made is a backend that refuses every commit once the record is
-# written; an enrollment store that cannot be read is the fake's `break_reads`.
+# the start. Ported in part: `a_mac_approved_with_no_record_is_recorded_from_its_claims` is ported without its last assertion, that
+# a second key claiming the Mac's serial waits for an operator, matched to the record (the approval's). Not ported: the approvals
+# that name a rack or take over a host id (`an_approval_with_a_rack_places_the_record_it_writes`), which are the approval's. The
+# store that refuses the layout alone is not a switch of the fake backend, so the move that cannot be made is a backend that
+# refuses every commit once the record is written; an enrollment store that cannot be read is the fake's `break_reads`.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

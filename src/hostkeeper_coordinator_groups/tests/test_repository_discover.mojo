@@ -5,8 +5,8 @@
 #
 # Ports of crates/hostkeeper-coordinator/src/repository_discover_tests.rs: discover_reports_platforms_channels_and_computed_fingerprints,
 # discover_refuses_a_descriptor_whose_fingerprints_differ_from_its_keyring, discover_refuses_a_redirect_a_404_and_an_oversize_body,
-# the bound half of the_bound_and_the_deadline_are_the_ones_the_coordinator_is_given, and discover_refuses_what_is_no_request. The
-# `Add` tests are test_repository_add.mojo's.
+# the bound half of the_bound_and_the_deadline_are_the_ones_the_coordinator_is_given, and discover_refuses_what_is_no_request. A new
+# behaviour test adds the subkeys of a key. The `Add` tests are test_repository_add.mojo's.
 #
 # Not ported: the deadline half of the bound-and-deadline test and the cases of a connection that never answers and a silent origin
 # (they ran on tokio's paused clock against a stream that never writes; the deadline here is the one the client gives the request,

@@ -11,11 +11,12 @@
 # `a_subject_is_placed_once_and_a_host_and_an_entry_of_one_id_are_two`) are in test_layout_placements.mojo, the store's in
 # test_layout_store.mojo.
 #
-# Not ported, because the coordinator store's own tests hold them (tests/test_types_layout*.mojo, which build a layout from
-# records): `the_layout_holds_at_most_sixty_four_rows_512_racks_and_4096_placements` (`Layout.new(...)`), the read-back half of
-# `the_first_row_and_the_first_rack_of_a_row_are_number_0` (the file's bytes, `layout_path`, `encode_file` and `parse_file`:
-# the files backend is Decision D5), `the_file_reads_back_the_layout_and_a_bad_file_is_refused_by_name` (the file) and
-# `records_are_read_as_strictly_as_the_file` (`Layout.of_records`).
+# Not ported here, the coordinator store's own tests (tests/test_types_layout.mojo, which builds a layout from records)
+# hold: `the_layout_holds_at_most_sixty_four_rows_512_racks_and_4096_placements` (`Layout.new(...)`) and
+# `records_are_read_as_strictly_as_the_file` (`Layout.of_records`), and, of
+# `the_first_row_and_the_first_rack_of_a_row_are_number_0`, its read-back half from records. Not ported anywhere, the files
+# backend being Decision D5: the file's bytes of that read-back half (`layout_path`, `encode_file`, `parse_file`) and
+# `the_file_reads_back_the_layout_and_a_bad_file_is_refused_by_name`.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

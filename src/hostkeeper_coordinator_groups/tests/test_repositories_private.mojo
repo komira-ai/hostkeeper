@@ -8,10 +8,11 @@
 # list_and_get_answer_a_private_entry_as_held, and the fake's half of a_private_entry_survives_a_restart_on_the_fake_and_on_the_files.
 #
 # Not ported: the FIFO case of the first test (the package has no `mkfifo`; the rule is `read_secret`'s, whose test is in
-# hostkeeper_wire); the files' half of the restart test (the files backend is not ported); the three tests of the record, the
-# registry's file and the private channels (`the_record_of_a_private_entry_...`, `a_registry_file_with_a_private_entry_...`,
-# `the_private_channels_are_those_of_the_private_entries`), which are of crates/hostkeeper-coordinator/src/repositories.rs, whose
-# port and tests are the store's (test_types_repositories.mojo of hostkeeper_coordinator_store).
+# hostkeeper_wire); the files' half of the restart test (the files backend is not ported); the record and the registry file of a
+# private entry (`the_record_of_a_private_entry_...` and `a_registry_file_with_a_private_entry_...`), which are of
+# crates/hostkeeper-coordinator/src/repositories.rs and are not ported under these names. The third of them,
+# `the_private_channels_are_those_of_the_private_entries`, is ported by the store as
+# test_the_private_channels_are_the_channels_of_the_private_entries in its test_types_repositories.mojo.
 # =============================================================================
 
 from std.os import mkdir, rmdir

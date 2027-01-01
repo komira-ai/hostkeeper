@@ -16,12 +16,14 @@
 # test_readiness_tracker.mojo), an_unreachable_service_is_restarted, the_restarts_of_an_hour_are_capped_and_the_cap_said_once,
 # a_healthy_heartbeat_starts_the_window_again, other_reasons_are_never_restarted, a_manifest_without_readiness_is_never_restarted,
 # a_daemon_that_cannot_take_a_restart_is_never_sent_one, a_held_service_is_not_restarted,
-# a_group_that_paused_self_healing_is_not_restarted (test_self_heal.mojo and test_halt_heal.mojo), an_updating_or_halted_service_
-# is_not_restarted, a_host_a_halt_saw_or_an_excluded_host_is_not_restarted, the_agents_own_service_is_not_restarted,
-# a_service_with_an_update_outstanding_is_not_restarted, a_restart_waits_behind_an_abort_and_is_sent_at_the_next_heartbeat (the
-# reply's order queue), a_queued_restart_is_dropped_for_a_heartbeat_that_cannot_carry_it, a_restart_that_cannot_be_audited_is_not_
-# ordered, a_running_version_with_no_pick_is_not_restarted, a_standing_force_of_an_operator_wins_over_the_restart and
+# a_group_that_paused_self_healing_is_not_restarted (the groups package's test_group_self_heal.mojo),
+# an_updating_or_halted_service_is_not_restarted, a_host_a_halt_saw_or_an_excluded_host_is_not_restarted,
+# the_agents_own_service_is_not_restarted,
+# a_queued_restart_is_dropped_for_a_heartbeat_that_cannot_carry_it, a_restart_that_cannot_be_audited_is_not_ordered,
+# a_running_version_with_no_pick_is_not_restarted, a_standing_force_of_an_operator_wins_over_the_restart and
 # a_restart_carries_the_generation_issued_and_raises_none; readiness_restart_verdict_tests.rs is asserted in test_auto_force.mojo.
+# Not ported, and asserted in no file of this package: a_service_with_an_update_outstanding_is_not_restarted and
+# a_restart_waits_behind_an_abort_and_is_sent_at_the_next_heartbeat (the reply's order queue is orders.mojo's).
 # Not ported here, the reply and its order: the `abort`, the `clear_record` and the typed `Order::Force` are orders.mojo's.
 # =============================================================================
 

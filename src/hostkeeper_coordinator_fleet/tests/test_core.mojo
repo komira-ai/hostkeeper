@@ -13,15 +13,18 @@
 #     an_order_nobody_reports_ages_out, a_host_that_asks_again_is_told_the_same_order, a_repeat_does_not_extend_the_hold,
 #     a_failure_for_another_target_does_not_end_the_order, a_success_for_another_target_does_not_end_the_order,
 #     an_order_for_a_new_version_replaces_the_old_one, a_silent_ordered_host_keeps_the_slot_past_order_age.
-#   - extras_dropped_tests.rs: all three (a_dropped_fact_is_counted_by_name, a_host_and_fact_log_once_an_hour_and_every_beat_is_counted,
+#   - extras_dropped_tests.rs: all three (a_dropped_fact_is_counted_by_name_in_the_status, ported as
+#     a_dropped_fact_is_counted_by_name, a_host_and_fact_log_once_an_hour_and_every_beat_is_counted,
 #     a_beat_logs_if_any_of_its_facts_is_due); the status that shows the counts is H11's, so a count is read from the
 #     coordinator.
-#   - not ported, the calls of CI and the operator (the groups package's) and the status (H11): a_valid_ci_token_sets_the_state_hosts_are_told_about,
-#     a_token_the_allow_list_refuses_sets_nothing, the_operator_token_does_not_set_the_state, a_valid_token_with_a_bad_body_sets_nothing,
+#   - not ported, the calls of CI and the operator (the groups package's) and the status (H11):
+#     a_valid_ci_token_sets_the_state_hosts_are_told_about, a_token_the_allow_list_refuses_sets_nothing,
+#     the_operator_token_does_not_set_the_state, a_valid_token_with_a_bad_body_sets_nothing,
 #     failures_that_are_not_the_callers_are_told_apart, the_status_is_for_the_operator_token_only,
 #     the_coordinators_debug_text_holds_no_secret, the_convergence_is_read_with_a_ci_token_and_nothing_else,
 #     the_convergence_follows_the_heartbeats, the_status_shows_an_ordered_host_as_holding_a_slot.
-#   - new: the verdicts counted before a restart count again, and a commit of unknown outcome that landed is taken into memory.
+#   - new: the verdicts counted before a restart count again, a commit of unknown outcome that landed is taken into memory, and a
+#     dropped services list is counted apart from the facts.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

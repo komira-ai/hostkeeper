@@ -7,9 +7,13 @@
 # a_clear_that_finds_the_halt_cleared_under_it_is_refused_and_counts_nothing. Each race is made to happen with `interleave` of the ops
 # store, which puts another writer's state in at the start of the next change.
 #
-# Not ported here: the other three tests of the file, which the fleet package's test_halt_race_rig.mojo holds, except
-# a_halt_is_raised_only_under_the_lock_every_order_is_decided_under, which reads whether the fleet's lock is held from inside the
-# store's writer: a probe the fake backend has no seat for (the store's backend step, D5, which writes the ops file, can hold it).
+# Not ported here: the other four tests of the file. Three are the fleet package's test_halt_race_rig.mojo's:
+# a_report_that_finds_another_hosts_halt_raised_under_it_is_kept_for_the_clear,
+# only_the_defined_services_generations_are_told_and_the_answer_reads and
+# an_acknowledgement_another_writer_ended_first_is_not_ended_again. The fourth,
+# a_halt_is_raised_only_under_the_lock_every_order_is_decided_under, is ported nowhere: it reads whether the fleet's lock is held
+# from inside the store's writer, a probe the fake backend has no seat for (the store's backend step, D5, which writes the ops
+# file, can hold it).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true

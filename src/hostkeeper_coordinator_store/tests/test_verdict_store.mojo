@@ -6,9 +6,10 @@
 # a_recorded_verdict_is_in_the_file_and_read_back (what the backend holds after a record, as the rows it keeps),
 # a_change_that_is_not_written_is_not_kept, a_record_that_changes_nothing_writes_nothing, the_last_verdict_heard_stands,
 # a_counted_set_replaces_its_services_and_an_empty_service_leaves_the_file, a_volatile_store_keeps_its_verdicts_in_memory and
-# superseding_a_service_with_no_verdict_changes_nothing; and, written for the port, what a refresh and a decision read of the
-# rows. Not ported: the_file_is_beside_the_state_file and a_file_that_cannot_be_read_stops_the_start (the files backend, D5; the
-# text of the file is test_types_verdicts.mojo's) and an_ack_is_the_same_in_the_proto (the acks of a heartbeat are the fleet's:
+# superseding_a_service_with_no_verdict_changes_nothing; and, written for the port, what a decision reads of the rows and what a
+# refresh reads (the rows moved on, nothing read afresh, the rows that cannot be read). Not ported:
+# the_file_is_beside_the_state_file and a_file_that_cannot_be_read_stops_the_start (the files backend, D5; the text of the file
+# is test_types_verdicts.mojo's) and an_ack_is_the_same_in_the_proto (the acks of a heartbeat are the fleet's:
 # test_verdict_acks.mojo of hostkeeper_coordinator_fleet).
 # =============================================================================
 
@@ -16,6 +17,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_wire import HostId, OrderId, Outcome, UpdateResult, Version
 
+from hostkeeper_coordinator_store.edit import Fresh
 from hostkeeper_coordinator_store.errors import VerdictsError
 from hostkeeper_coordinator_store.fake import Fake, store_failure
 from hostkeeper_coordinator_store.verdicts import Counted, Held, Kept
@@ -237,8 +239,9 @@ def test_superseding_a_service_with_no_verdict_changes_nothing() raises:
 
 
 # Proves: a store takes the verdicts a decision read afresh into memory, and a copy of its memory is what it held; a refresh
-# reads the backend's rows again.
-# Catches: a decision that leaves memory behind the rows it read, and a copy that is not a snapshot.
+# that reads nothing afresh keeps memory as it is.
+# Catches: a decision that leaves memory behind the rows it read, a copy that is not a snapshot, and a refresh that empties
+# memory when the backend read nothing afresh.
 def test_a_decision_takes_verdicts_into_memory_and_a_copy_puts_them_back() raises:
     """take_decided and copy move the whole state."""
     var fake = Fake()
@@ -251,6 +254,45 @@ def test_a_decision_takes_verdicts_into_memory_and_a_copy_puts_them_back() raise
     assert_true(Bool(file.standing("kbf", _id("d1"))))
     file.refresh()
     assert_true(Bool(file.standing("kbf", _id("d1"))))
+
+
+# Proves: a refresh over rows another coordinator moved on takes them into memory whole: the verdict they hold stands and the
+# one only memory held is gone.
+# Catches: a refresh that does not read the backend again, or that merges the rows into memory instead of taking them.
+def test_a_refresh_takes_the_verdicts_the_rows_moved_on_to() raises:
+    """refresh replaces memory with the verdicts the backend read afresh."""
+    var fake = Fake()
+    var file = _file(fake)
+    file.record(_id("d1"), _heard("kbf", Optional[UpdateResult](_failed("o-1", 1))), List[ServiceCounted]())
+    var rows = Held()
+    var kept = Kept()
+    _ = kept.standing.insert("d2", _failed("o-2", 1))
+    _ = rows.services.insert("kbf", kept^)
+    var fresh = Fresh()
+    fresh.verdicts = Optional[Held](rows^)
+    fake.hold_edits(fresh^, Optional[UInt64]())
+    file.refresh()
+    assert_false(Bool(file.standing("kbf", _id("d1"))))
+    var standing = file.standing("kbf", _id("d2"))
+    assert_true(Bool(standing))
+    assert_true(standing.value() == _failed("o-2", 1))
+
+
+# Proves: a refresh the backend cannot answer keeps memory as it was (the next refresh or change reads the rows again).
+# Catches: a refresh that clears memory, or takes in a half-read state, when the read fails.
+def test_a_refresh_the_backend_cannot_read_keeps_memory() raises:
+    """refresh leaves memory untouched when the backend's read fails."""
+    var fake = Fake()
+    var file = _file(fake)
+    file.record(_id("d1"), _heard("kbf", Optional[UpdateResult](_failed("o-1", 1))), List[ServiceCounted]())
+    var fresh = Fresh()
+    fresh.verdicts = Optional[Held](Held())
+    fake.hold_edits(fresh^, Optional[UInt64]())
+    fake.refuse_reads(store_failure())
+    file.refresh()
+    var standing = file.standing("kbf", _id("d1"))
+    assert_true(Bool(standing))
+    assert_true(standing.value() == _failed("o-1", 1))
 
 
 def main() raises:

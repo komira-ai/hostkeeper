@@ -8,13 +8,15 @@
 # the_audit_reason_names_a_manifest_by_the_sha256_of_its_encoding, a_repository_entry_is_stored_with_its_repository_and_package_version
 # and the_audit_reason_names_a_repository_entrys_repository_package_and_version.
 #
-# Not ported, and why: a_release_is_read_back_from_its_json_as_it_was, releases_are_equal_by_encoded_targets_and_index_digest,
-# a_stored_release_that_is_none_is_refused_by_reason and a_field_this_build_does_not_know_is_kept_as_read (the store's
-# `Release` is the store's own, tested there: test_types_releases.mojo), the four cap tests (the store's test_registry_cap.mojo),
-# the releases file tests (the_releases_file_is_written_as_this_text_and_read_back, a_releases_file_that_is_none_is_refused_by_reason,
-# the_releases_file_is_beside_the_state_file) and the_previous_coordinators_reader_starts_on_a_releases_file_with_a_repository_entry
-# (the releases file and the descriptor of the reflection reader, which are not ported). One test is new: a release made of typed
-# lists is read back as those lists.
+# Not ported here, and why: a_release_is_read_back_from_its_json_as_it_was,
+# releases_are_equal_by_encoded_targets_and_index_digest, a_stored_release_that_is_none_is_refused_by_reason and
+# a_field_this_build_does_not_know_is_kept_as_read (the store's `Release` is the store's own, ported there in
+# test_types_releases.mojo, the equality one as releases_are_equal_by_canonical_targets_and_index_digest), the four cap tests
+# (ported in the store's test_registry_cap.mojo), the releases file tests
+# (the_releases_file_is_written_as_this_text_and_read_back, a_releases_file_that_is_none_is_refused_by_reason,
+# the_releases_file_is_beside_the_state_file) and
+# the_previous_coordinators_reader_starts_on_a_releases_file_with_a_repository_entry (the releases file and the descriptor of the
+# reflection reader, which are not ported at all). Every test of this file is a port; none is new.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
