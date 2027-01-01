@@ -121,6 +121,9 @@ def test_the_scope_flag_decides_which_updates_the_look_reports() raises:
     assert_equal(_reported("scope-all", LinuxScope.parse("all")), all)
 
 
+# Proves the collectors of each host in order: `host` then `reboot` on Linux and OpenRC; on a Mac exactly `macos`, `boot`, `mac`,
+# `xcode`, `update-account` and `mdm`; none for a host kind it does not know. Catches a Mac report missing a collector, or one in
+# another order.
 def test_collectors_at_host_names_host_and_reboot_on_linux_and_openrc_and_the_six_on_a_mac() raises:
     var linux = collectors_at_host(HOST_LINUX, 0)
     assert_true(linux.count() >= 2)

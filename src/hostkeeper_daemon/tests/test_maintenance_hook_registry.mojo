@@ -182,6 +182,8 @@ def test_the_stage_is_built_with_the_lock_wait_it_is_given() raises:
             assert_equal(Int(stage_at_host(platform, secs).lock_wait_secs), Int(secs))
 
 
+# Proves a Mac's registry holds the `macos`, `xcode`, `reboot` and `probe` kinds and no other, refuses every other kind as unsupported,
+# and that `xcode`'s `prepare` runs. Catches a Mac given a Linux kind, or a Mac kind left out of its registry.
 def test_the_registry_of_a_mac_holds_macos_xcode_reboot_and_probe() raises:
     var registry = mac_registry_at_host(None)
     var held = List[Kind]()
