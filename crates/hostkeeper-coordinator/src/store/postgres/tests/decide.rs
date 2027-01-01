@@ -362,13 +362,14 @@ fn a_decision_that_cannot_read_or_reach_the_database_holds_nothing() {
     holder.release();
     db.run("ALTER TABLE fleet_bakes_gone RENAME TO fleet_bakes")
         .expect("renamed back");
-    db.end_sessions();
+    let cut = db.cut();
     assert!(
         a.ops
             .change(Write::BeforeMemory, AuditEntry::new("alice", "x"), |_| ())
             .is_err()
     );
     assert!(a.store.decide().is_err(), "the store is lost");
+    cut.heal();
 }
 
 /// Proves: a desired change made in a decision (a rollback's, which writes no audit line) lands

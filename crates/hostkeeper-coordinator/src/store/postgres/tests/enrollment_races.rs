@@ -589,7 +589,14 @@ fn a_record_seen_absent_and_written_meanwhile_is_refused_not_overwritten() {
 #[test]
 fn a_token_id_spent_on_one_task_is_refused_as_spent_on_the_other() {
     let db = TestDatabase::new();
-    let (first, second) = two_tasks(&db);
+    let (first, _) = db
+        .open_options(&options(), "first")
+        .expect("the first starts");
+    // One writing session, so the write after the one that meets the ended session runs on the
+    // session its writer opened again.
+    let (second, _) = db
+        .open_options(&super::pooled(1), "second")
+        .expect("the second starts");
     let clock: hostkeeper_oidc::Clock = Arc::new(|| super::SPENT_NOW);
     let spent = |store: Postgres| Spent::new(Arc::new(store) as Shared, Vec::new(), clock.clone());
     let (one, two) = (spent(first), spent(second));
@@ -614,4 +621,6 @@ fn a_token_id_spent_on_one_task_is_refused_as_spent_on_the_other() {
         std::io::ErrorKind::Other,
         "not a replay: {lost}"
     );
+    two.record("ci-run-4", super::SPENT_NOW + 600)
+        .expect("the writer is open again, and the next id is spent");
 }

@@ -520,7 +520,9 @@ that lowers it needs storage first. They are kept, with storage now the database
 - **Bounded waits.** A stalled database must not freeze every heartbeat under the fleet lock. The session is opened with
   `connect_timeout`, `statement_timeout`, `lock_timeout`, client TCP keepalives and `tcp_user_timeout` (values set by
   C3, each a few seconds). A connect or connection timeout is a lost session; a statement whose lock or statement
-  timeout runs out is refused, rolled back, and keeps its session. While the session is lost the store thread answers every
+  timeout runs out is refused, rolled back, and keeps its session. (Built: a session a write finds gone before its `COMMIT`
+  is opened again at once on the writer's thread, so only that write fails; one that cannot be opened again, or that was lost
+  with a `COMMIT` in flight, is lost.) While the session is lost the store thread answers every
   call at once with "lost" and reconnects on its own, never under the fleet lock. So a heartbeat waits at most one
   bounded wait for each statement it makes: after a lost connection, once, and then not at all until the session is
   back; after a refused statement the session stays up, and the next heartbeat's statement waits afresh, as long as

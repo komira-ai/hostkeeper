@@ -184,7 +184,8 @@ fn an_edit_whose_wait_for_the_gate_runs_out_is_refused_and_keeps_the_session() {
 /// neither committed nor dropped) is ended by the server once its transaction has been idle for the
 /// session's bound, which frees the gate: an operator's edit of another coordinator that waited
 /// for it is then committed. The silent coordinator finds its session gone when it resumes: its
-/// commit is refused, nothing of it written, and its store is lost until a revival.
+/// commit is refused, nothing of it written, and its writer opens the session again at once, so
+/// its store stays up.
 ///
 /// Catches: a hold that no bound ends, which would make every edit and decision of every
 /// coordinator wait for a coordinator that hung, and a resumed edit that lands after the gate was
@@ -218,7 +219,7 @@ fn stalled_holder_is_terminated_and_gate_is_released() {
         stalled.join().expect("the silent edit ends")
     });
     assert!(stalled.is_err(), "the silent edit's session was ended");
-    assert_eq!(silent.health(), Health::Lost);
+    assert_eq!(silent.health(), Health::Up);
     assert_eq!(
         rows_of_labels(&db),
         [("host-1".to_owned(), "rack".to_owned(), "r1".to_owned())]

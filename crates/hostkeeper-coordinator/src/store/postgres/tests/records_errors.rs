@@ -6,7 +6,6 @@ use hostkeeper_enrollment::enroll::records::{Record, Records, pb};
 use hostkeeper_enrollment::names::{HostId, KeyHash};
 
 use super::TestDatabase;
-use crate::store::Backend;
 use crate::store::postgres::writer::Fault;
 use crate::store::postgres::{PgRecords, Postgres};
 
@@ -178,8 +177,9 @@ fn a_request_without_an_approval_is_read_back_without_one() {
 
 /// Proves: when the database cannot be read, a read of one record of each kind and the lists of
 /// requests and hosts each say so with the table in the place of the error, and the next read
-/// makes the reader again; and a host that a commit of unknown outcome wrote is read as the table
-/// holds it, with no copy in memory to be reloaded.
+/// makes the reader again; the write that finds the writing session gone fails alone, the writer
+/// opens it again at once, and the next write lands; and a host that a commit of unknown outcome
+/// wrote is read as the table holds it, with no copy in memory to be reloaded.
 ///
 /// Catches: a read answered from memory a lost commit may have left behind the table, or a
 /// failed read whose error names no table.
@@ -187,7 +187,12 @@ fn a_request_without_an_approval_is_read_back_without_one() {
 fn records_that_cannot_read_the_database_say_so_and_read_what_a_lost_commit_wrote() {
     super::logging();
     let db = TestDatabase::new();
-    let (store, records) = open(&db);
+    // One writing session, so the write after the one that meets the ended session runs on the
+    // session its writer opened again.
+    let (store, _) = db
+        .open_options(&super::pooled(1), "records")
+        .expect("the store opens");
+    let records = PgRecords::over(&store);
     records
         .commit(&[], &[Record::Host(host("h1"))])
         .expect("the host is kept");
@@ -218,11 +223,14 @@ fn records_that_cannot_read_the_database_say_so_and_read_what_a_lost_commit_wrot
         read().expect("the reader is made again");
     }
 
-    // The writing session was ended too; the first write finds it out, and a revival makes it.
+    // The writing session was ended too; the first write finds it out and fails, the writer opens
+    // its session again at once, and the next write lands with no revival.
     records
         .commit(&[], &[Record::Host(host("h0"))])
         .expect_err("the writer is gone");
-    store.revive();
+    records
+        .commit(&[], &[Record::Host(host("h0"))])
+        .expect("the writer is open again");
     store.settle().expect("the writers run");
     store.fault(Fault::LoseAfterCommit);
     records
@@ -232,6 +240,6 @@ fn records_that_cannot_read_the_database_say_so_and_read_what_a_lost_commit_wrot
     assert_eq!(read.map(|h| h.host_id), Some("h2".to_owned()));
     assert_eq!(
         records.host_ids().expect("listed"),
-        [host_id("h1"), host_id("h2")]
+        [host_id("h0"), host_id("h1"), host_id("h2")]
     );
 }
