@@ -6,7 +6,8 @@
 # whole fleet; serde's externally tagged form in snake case: `{"host":"d1"}`, `{"role":"storage"}`, `"fleet"`) and
 # `HoldMark` (a service, a scope, the reason, the operator's token name and the time; `deny_unknown_fields`).
 #
-# Not ported, because the store does not call them: `HoldScope::covers` and `describe`, `holding`, `marks_of` (the fleet's
+# Also ported: `HoldScope::covers` and `describe` (the fleet's decisions and the audit's reasons use them). Not ported, because
+# the store does not call them: `holding`, `marks_of` (the fleet's
 # copy of the ops state), `bad_version`, `on_bad_version`, and the constant `MAX_HOLDS` (a service-layer cap).
 # =============================================================================
 
@@ -105,6 +106,22 @@ struct HoldScope(Copyable, Equatable, Movable, Writable):
         else:
             w.put_string("role", self.target)
         return w^.build()
+
+    def covers(self, node_id: String, role: String) -> Bool:
+        """Whether the scope covers the host `node_id`, whose role is `role` now."""
+        if self.kind == Self.HOST:
+            return self.target == node_id
+        if self.kind == Self.ROLE:
+            return self.target == role
+        return True
+
+    def describe(self) -> String:
+        """The scope as the audit says it: `host d1`, `role storage` or `fleet`."""
+        if self.kind == Self.HOST:
+            return "host " + self.target
+        if self.kind == Self.ROLE:
+            return "role " + self.target
+        return String("fleet")
 
     def __eq__(self, other: Self) -> Bool:
         return self.kind == other.kind and self.target == other.target

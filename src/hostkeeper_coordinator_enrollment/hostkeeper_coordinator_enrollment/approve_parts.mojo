@@ -209,13 +209,25 @@ struct Approved(Copyable, Movable):
     """The host group the host was placed in; empty for none."""
     var replaced: Bool
     """Whether the approval took the host id over (`replace`)."""
+    var entry: Optional[AuditEntry]
+    """The audit entry of the approval as numbered, which the operator's answer carries; none for an approval by a record, and when
+    the entry could not be written (logged)."""
 
-    def __init__(out self, var request: RequestView, var host_id: HostId, var role: Role, var group: String, replaced: Bool):
+    def __init__(
+        out self,
+        var request: RequestView,
+        var host_id: HostId,
+        var role: Role,
+        var group: String,
+        replaced: Bool,
+        var entry: Optional[AuditEntry] = Optional[AuditEntry](),
+    ):
         self.request = request^
         self.host_id = host_id^
         self.role = role^
         self.group = group^
         self.replaced = replaced
+        self.entry = entry^
 
 
 struct Checked(Copyable, Movable):

@@ -12,17 +12,19 @@
 #
 # The refusals of `from_json` and `Registry`'s `new` are Rust's `String` errors, raised as a `JsonError` carrying the text.
 #
-# Not ported (service logic the store does not call): `Registry::put`, `remove`, `get`, `listed`, `private_channels`,
-# `entries_of`, `PutError`, `platforms_of`, `repositories_path`, `encode_file`, `parse_file` (the files backend is not
-# ported), `put_reason` and `remove_reason`.
+# Also ported, for the fleet's repository calls: `Registry::put`, `remove`, `get`, `listed`, `private_channels`, `entries_of`,
+# `PutError`, `platforms_of`, `put_reason` and `remove_reason`. Not ported: `repositories_path`, `encode_file`, `parse_file`
+# (the files backend is not ported).
 # =============================================================================
 
 from encoding import base64_decode, base64_encode
 from json import JsonValue
 
 from hostkeeper_proto.release import Repository
-from hostkeeper_release.registry import MAX_REPOSITORIES, check_repository, conflict
+from hostkeeper_release.descriptor import check_descriptor
+from hostkeeper_release.registry import ACCESS_HOSTS, MAX_REPOSITORIES, channels, check_repository, conflict, is_private
 
+from hostkeeper_coordinator_store._debug import debug_str
 from hostkeeper_coordinator_store._json import (
     JsonError,
     ObjectWriter,
@@ -32,7 +34,7 @@ from hostkeeper_coordinator_store._json import (
     member,
     read_u64,
 )
-from hostkeeper_coordinator_store.ordered import OrderedMap
+from hostkeeper_coordinator_store.ordered import OrderedMap, OrderedSet, key_less
 
 
 def _same_repository(a: Repository, b: Repository) -> Bool:
@@ -194,6 +196,44 @@ struct Kept(Copyable, Equatable, Movable):
         return not (self == other)
 
 
+struct PutError(Copyable, Equatable, Movable, Writable):
+    """Why a repository cannot be put: `CONFLICT` (one of its channels is another repository's) or `CAPACITY` (the registry
+    holds `MAX_REPOSITORIES` and this is a new name)."""
+
+    comptime CONFLICT: UInt8 = 0
+    comptime CAPACITY: UInt8 = 1
+
+    var kind: UInt8
+    var channel: String
+    """For `CONFLICT`, the channel."""
+
+    def __init__(out self, kind: UInt8, var channel: String):
+        self.kind = kind
+        self.channel = channel^
+
+    @staticmethod
+    def conflict(channel: String) -> Self:
+        """`the channel <channel:?> is a channel of another repository`."""
+        return Self(Self.CONFLICT, channel.copy())
+
+    @staticmethod
+    def capacity() -> Self:
+        """`the registry holds 16 repositories`."""
+        return Self(Self.CAPACITY, String())
+
+    def __eq__(self, other: Self) -> Bool:
+        return self.kind == other.kind and self.channel == other.channel
+
+    def __ne__(self, other: Self) -> Bool:
+        return not (self == other)
+
+    def write_to(self, mut writer: Some[Writer]):
+        if self.kind == Self.CONFLICT:
+            writer.write("the channel ", debug_str(self.channel), " is a channel of another repository")
+        else:
+            writer.write("the registry holds ", MAX_REPOSITORIES, " repositories")
+
+
 struct Registry(Copyable, Equatable, Movable):
     """The registry: its generation, and the repositories by name."""
 
@@ -235,8 +275,121 @@ struct Registry(Copyable, Equatable, Movable):
         registry.entries = entries^
         return registry^
 
+    def get(self, name: String) -> Optional[Kept]:
+        """The repository `name` with its generation, if the registry holds it."""
+        return self.entries.get(name)
+
+    def listed(self) -> List[Kept]:
+        """Every repository, by name."""
+        var out = List[Kept]()
+        for i in range(len(self.entries)):
+            out.append(self.entries.value_at(i))
+        return out^
+
+    def private_channels(self) -> List[String]:
+        """The channels of the private repositories, sorted, each once."""
+        var seen = OrderedSet()
+        for i in range(len(self.entries)):
+            var kept = self.entries.value_at(i)
+            if not is_private(kept.repository):
+                continue
+            var own = channels(kept.repository)
+            for j in range(len(own)):
+                _ = seen.insert(own[j])
+        return seen.keys()
+
+    def put(self, var repository: Repository) raises PutError -> Self:
+        """The registry with `repository` put, at one generation more: refused when a channel of it is another's, or when
+        the registry is full and the name is new."""
+        var others = List[Repository]()
+        for i in range(len(self.entries)):
+            others.append(self.entries.value_at(i).repository.copy())
+        var channel = conflict(repository, others)
+        if channel:
+            raise PutError.conflict(channel.value())
+        if len(self.entries) >= MAX_REPOSITORIES and not self.entries.contains(repository.name):
+            raise PutError.capacity()
+        var next = self.copy()
+        next.generation += 1
+        var name = repository.name.copy()
+        _ = next.entries.insert(name, Kept(repository^, next.generation))
+        return next^
+
+    def remove(self, name: String) -> Optional[Self]:
+        """The registry without `name`, at one generation more; none when it holds no such repository."""
+        var next = self.copy()
+        var gone = next.entries.remove(name)
+        if not gone:
+            return Optional[Self]()
+        next.generation += 1
+        return Optional[Self](next^)
+
+    def entries_of(self, names: List[String]) -> Optional[List[Repository]]:
+        """The repositories named `names`, sorted by name, each once; none when any is not held."""
+        var out = List[Repository]()
+        for i in range(len(names)):
+            var kept = self.entries.get(names[i])
+            if not kept:
+                return Optional[List[Repository]]()
+            var at = len(out)
+            var present_ = False
+            for j in range(len(out)):
+                if out[j].name == names[i]:
+                    present_ = True
+                    break
+                if key_less(names[i], out[j].name):
+                    at = j
+                    break
+            if not present_:
+                out.insert(at, kept.value().repository.copy())
+        return Optional[List[Repository]](out^)
+
     def __eq__(self, other: Self) -> Bool:
         return self.generation == other.generation and self.entries == other.entries
 
     def __ne__(self, other: Self) -> Bool:
         return not (self == other)
+
+
+def platforms_of(repository: Repository) -> List[String]:
+    """The platforms a repository's descriptor names, a private repository's without the macOS ones; both Linux platforms
+    for a descriptor that cannot be read."""
+    var platforms = List[String]()
+    var parsed: List[String]
+    try:
+        parsed = check_descriptor(repository.descriptor.copy()).platforms()
+    except:
+        platforms.append(String("linux-x86_64"))
+        platforms.append(String("linux-arm64"))
+        return platforms^
+    if is_private(repository):
+        for i in range(len(parsed)):
+            if not parsed[i].startswith("macos-"):
+                platforms.append(parsed[i].copy())
+        return platforms^
+    return parsed^
+
+
+def put_reason(why: String, repository: Repository) -> String:
+    """The audit reason of a put: `<why>: <name> <uri> suites <suites> fingerprints <fingerprints>`, with the access and the
+    credential file of a private repository after it."""
+    var private = String()
+    if is_private(repository):
+        private = String(" access ") + ACCESS_HOSTS + " credential " + repository.credential_file
+    return (
+        why
+        + ": "
+        + repository.name
+        + " "
+        + repository.uri
+        + " suites "
+        + String(",").join(repository.suites)
+        + " fingerprints "
+        + String(",").join(repository.fingerprints)
+        + private
+    )
+
+
+def remove_reason(why: String, name: String) -> String:
+    """The audit reason of a remove: `<why>: <name>`."""
+    return why + ": " + name

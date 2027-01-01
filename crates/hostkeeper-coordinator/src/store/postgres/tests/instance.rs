@@ -138,7 +138,7 @@ fn the_instance_thread_beats_until_the_store_is_dropped() {
         .expect("the lock is let go");
 
     let (store, _) = db.open("lost").expect("the store opens again");
-    db.end_sessions();
+    let cut = db.cut();
     assert!(
         store.beat_instance().is_err(),
         "the beat finds the session gone"
@@ -151,6 +151,7 @@ fn the_instance_thread_beats_until_the_store_is_dropped() {
         "the database session is lost"
     );
     assert_eq!(row(&db, &store)[3].as_deref(), Some("1"), "nothing written");
+    cut.heal();
 }
 
 /// Proves: the loop calls its beat after each wait until it is told to stop, and calls none when

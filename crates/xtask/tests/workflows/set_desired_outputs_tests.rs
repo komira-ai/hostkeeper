@@ -27,21 +27,26 @@ struct Left<'a> {
     wait: &'a str,
     set_outcome: &'a str,
     wait_outcome: &'a str,
+    confirm_outcome: &'a str,
     set_body: &'a str,
     set_err: &'a str,
+    confirm_body: &'a str,
     wait_body: &'a str,
     wait_err: &'a str,
 }
 
-/// A set that succeeded and stored version `1.2.3` of `hello`, and a wait that was not run.
+/// A set that succeeded and stored version `1.2.3` of `hello`, and a wait and a confirm that were
+/// not run.
 const SET: Left<'static> = Left {
     service: "hello",
     version: "1.2.3",
     wait: "true",
     set_outcome: "success",
     wait_outcome: "skipped",
+    confirm_outcome: "skipped",
     set_body: "{\"desired\":{\"version\":\"1.2.3\",\"maxUpdating\":1},\"record\":{\"generation\":\"4\"}}\n",
     set_err: "",
+    confirm_body: "",
     wait_body: "",
     wait_err: "",
 };
@@ -63,6 +68,23 @@ fn waited<'a>(outcome: &'a str, body: &'a str, err: &'a str) -> Left<'a> {
         wait_body: body,
         wait_err: err,
         ..SET
+    }
+}
+
+/// hk's diagnostics of a set that got no answer: no `refused:` line.
+const NO_ANSWER: &str =
+    "hk: no answer from https://coordinator.example (connection reset by peer)\n";
+
+/// What `hk releases converge` writes when the coordinator holds version `1.2.3` of `hello`.
+const HOLDS_SET: &str =
+    "{\"convergence\":{\"desired\":\"1.2.3\",\"state\":\"CONVERGENCE_STATE_CONVERGED\"}}\n";
+
+/// A set that got no answer, and a confirm that answered `body`; the wait was not run.
+fn confirmed(body: &str) -> Left<'_> {
+    Left {
+        confirm_outcome: "success",
+        confirm_body: body,
+        ..set_failed(NO_ANSWER)
     }
 }
 
@@ -98,8 +120,10 @@ fn outputs_of(left: &Left, print_the_halt: bool) -> Ran {
                 "wait" => left.wait,
                 "set_outcome" => left.set_outcome,
                 "wait_outcome" => left.wait_outcome,
+                "confirm_outcome" => left.confirm_outcome,
                 "set_body" => left.set_body,
                 "set_err" => left.set_err,
+                "confirm_body" => left.confirm_body,
                 "wait_body" => left.wait_body,
                 "wait_err" => left.wait_err,
                 other => panic!("the test binds no variable {other}"),
@@ -497,4 +521,170 @@ fn every_pattern_of_the_outputs_program_ends_at_the_end_of_the_text() {
         assert!(pattern.starts_with('^'), "{pattern}");
         assert!(pattern.ends_with("\\\\z"), "{pattern}");
     }
+}
+
+#[test]
+fn a_set_with_no_answer_that_the_coordinator_holds_goes_on_as_a_stored_set() {
+    // The set was not answered, and the confirm read the version asked for as the desired one.
+    // Catches: that read taken for a failure (the job red on a version that is set), the version
+    // not written, a wait that is not read, and a message that does not say the set was not
+    // answered.
+    let no_wait = Left {
+        wait: "false",
+        ..confirmed(HOLDS_SET)
+    };
+    assert_eq!(outputs(&no_wait), want("1.2.3", false, "not_waited", false));
+    let converged = Left {
+        wait_outcome: "success",
+        wait_body: "{\"outcome\":\"WAIT_OUTCOME_CONVERGED\"}\n",
+        ..confirmed(HOLDS_SET)
+    };
+    assert_eq!(outputs(&converged), want("1.2.3", true, "converged", false));
+    let deadline = Left {
+        wait_outcome: "success",
+        wait_body: "{\"outcome\":\"WAIT_OUTCOME_DEADLINE\"}\n",
+        wait_err: "hk: releases wait: hello 1.2.3: did not converge\n",
+        ..confirmed(HOLDS_SET)
+    };
+    assert_eq!(
+        said(&deadline),
+        (
+            vec![
+                "desired_version=1.2.3".to_owned(),
+                "converged=false".to_owned(),
+                "reason=not_converged".to_owned(),
+                "::error::the version 1.2.3 of hello is set (the set was not answered, but the coordinator holds the version); the wait ended with not_converged\nhk: releases wait: hello 1.2.3: did not converge\n".to_owned(),
+            ],
+            Ended::Done
+        )
+    );
+    let refused_wait = Left {
+        wait_outcome: "failure",
+        wait_err: "hk: the coordinator answered FAILED_PRECONDITION\nrefused: too_many_waits\n",
+        ..confirmed(HOLDS_SET)
+    };
+    assert_eq!(
+        outputs(&refused_wait),
+        want("1.2.3", false, "too_many_waits", true)
+    );
+}
+
+#[test]
+fn a_set_with_no_answer_that_the_coordinator_does_not_hold_is_not_stored() {
+    // The confirm answered another version. Catches: the older version read as the asked one, the
+    // job going on to wait for a version that is not desired, and a message that does not name
+    // the version the coordinator holds and say the asked one is not set.
+    let older = confirmed("{\"convergence\":{\"desired\":\"1.2.2\"}}\n");
+    assert_eq!(outputs(&older), want("1.2.2", false, "not_stored", true));
+    assert_eq!(
+        said(&older),
+        (
+            vec![
+                "desired_version=1.2.2".to_owned(),
+                "converged=false".to_owned(),
+                "reason=not_stored".to_owned(),
+                format!(
+                    "::error::no answer to the set of hello 1.2.3; the coordinator holds the version 1.2.2 of hello, so 1.2.3 is not set\n{NO_ANSWER}"
+                ),
+            ],
+            Ended::Done
+        )
+    );
+}
+
+#[test]
+fn a_set_with_no_answer_and_a_confirm_with_no_desired_version_is_not_stored() {
+    // The confirm answered, and the coordinator holds none, or the answer holds no version of
+    // the asked kind. Catches: an absent `desired` (the coordinator holds none), another JSON
+    // shape or a value that is not a version read as the asked one, and such a value written to
+    // the job's outputs.
+    for body in [
+        "{\"convergence\":{\"state\":\"CONVERGENCE_STATE_UNSPECIFIED\"}}\n",
+        "{\"convergence\":{}}\n",
+        "{}\n",
+        "{\"convergence\":{\"desired\":7}}\n",
+        "{\"desired\":\"1.2.3\"}\n",
+        "{\"convergence\":{\"desired\":\"1.2.3\\n\"}}\n",
+        "{\"convergence\":{\"desired\":\"1.2.2\\nreason=converged\"}}\n",
+        "not json\n",
+        "",
+    ] {
+        let left = confirmed(body);
+        assert_eq!(
+            outputs(&left),
+            want("", false, "not_stored", true),
+            "{body:?}"
+        );
+        assert_eq!(
+            said(&left).0.last().map(String::as_str),
+            Some(
+                format!(
+                    "::error::no answer to the set of hello 1.2.3; the coordinator holds no version of hello, so 1.2.3 is not set\n{NO_ANSWER}"
+                )
+                .as_str()
+            ),
+            "{body:?}"
+        );
+    }
+}
+
+#[test]
+fn a_set_with_no_answer_and_a_confirm_with_no_answer_is_no_answer() {
+    // Neither call was answered: whether the version is set is not known, as before the confirm.
+    // Catches: a confirm that failed, was skipped or was cancelled read as an answer, and a
+    // body it left behind trusted.
+    for outcome in ["failure", "skipped", "cancelled", ""] {
+        let left = Left {
+            confirm_outcome: outcome,
+            confirm_body: HOLDS_SET,
+            ..set_failed(NO_ANSWER)
+        };
+        assert_eq!(
+            outputs(&left),
+            want("", false, "no_answer", true),
+            "{outcome:?}"
+        );
+    }
+    assert_eq!(
+        said(&Left {
+            confirm_outcome: "failure",
+            ..set_failed(NO_ANSWER)
+        }),
+        (
+            vec![
+                "desired_version=".to_owned(),
+                "converged=false".to_owned(),
+                "reason=no_answer".to_owned(),
+                format!(
+                    "::error::no answer to the set of hello 1.2.3; whether it is set is not known: read releases status before you retry\n{NO_ANSWER}"
+                ),
+            ],
+            Ended::Done
+        )
+    );
+}
+
+#[test]
+fn a_refused_set_stays_refused_whatever_the_confirm_reads() {
+    // Catches: a refusal (forbidden, not_in_host_group, ...) overridden by a confirm that reads
+    // the asked version, and a set that answered another version rescued by one.
+    let refused = Left {
+        confirm_outcome: "success",
+        confirm_body: HOLDS_SET,
+        ..set_failed(REFUSED_SET)
+    };
+    assert_eq!(outputs(&refused), want("", false, "not_in_channel", true));
+    let forbidden = Left {
+        confirm_outcome: "success",
+        confirm_body: HOLDS_SET,
+        ..set_failed("hk: the coordinator answered PERMISSION_DENIED\nrefused: forbidden\n")
+    };
+    assert_eq!(outputs(&forbidden), want("", false, "forbidden", true));
+    let other = Left {
+        set_body: "{\"desired\":{\"version\":\"1.2.2\"}}\n",
+        confirm_outcome: "success",
+        confirm_body: HOLDS_SET,
+        ..SET
+    };
+    assert_eq!(outputs(&other), want("1.2.2", false, "not_stored", true));
 }

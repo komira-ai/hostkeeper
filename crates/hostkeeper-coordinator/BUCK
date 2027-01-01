@@ -15,6 +15,7 @@ cargo_package(
     extra_srcs = [
         "tests/fixtures/audit",
         "tests/fixtures/enrollment_rows",
+        "tests/fixtures/passwords",
         "tests/fixtures/postgres_rows",
         "tests/fixtures/recorded",
         "tests/fixtures/xcode",
@@ -45,17 +46,29 @@ cargo_package(
         # The Rust file of the decision's golden tests, whose expected lines the Mojo package src/hostkeeper_decide
         # reads in its tests (`test_data`).
         "src/decide_golden_tests.rs",
+        # The routes the private listener answers, one a line, which the Mojo package src/hostkeeper_coordinator_api reads in its tests
+        # (`test_data`) to hold its routes to the same committed set.
+        "src/http_tests/private_routes.txt",
         # The two goldens of a JSON update answer, which the Mojo package src/hostkeeper_wire reads in its tests
         # (`test_data`): its `Answer` reads each and writes it back byte for byte.
         "tests/fixtures/api",
+        # The password hashes the Rust coordinator verifies as typed, which the Mojo package src/hostkeeper_coordinator_api reads in its
+        # tests (`test_data`): a hash one verifies, the other does.
+        "tests/fixtures/passwords",
         # The rollout file of kbf's entry, which the Mojo package src/hostkeeper_decide holds its builders to and
         # replays the recorded calls with.
         "tests/fixtures/recorded/kbf.services.toml",
         # The calls kbf's coordinator answered, which the Mojo packages src/hostkeeper_wire and src/hostkeeper_decide
         # read in their tests (`test_data`).
         "tests/fixtures/recorded/sequences",
+        # The rollout file of the recorded replays (kbf's entry, then tierstore's), which the Mojo package src/hostkeeper_coordinator_api
+        # replays the sequences with.
+        "tests/fixtures/recorded/services.toml",
         # The rollout file of tierstore's entry, read as kbf's is.
         "tests/fixtures/recorded/tierstore.services.toml",
+        # The copy of the Xcode list's 12 newest entries, which the Mojo package src/hostkeeper_coordinator_xcode parses in its tests
+        # (`test_data`).
+        "tests/fixtures/xcode/data.json",
     ]
 ]
 

@@ -10,9 +10,11 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from hostkeeper_coordinator_store.accounts import Accounts
 from hostkeeper_coordinator_store.audit import Filter, Query
 from hostkeeper_coordinator_store.backend import Health
-from hostkeeper_coordinator_store.commit import Commit, Pair
+from hostkeeper_coordinator_store.commit import Commit, Landing, Owned, Pair
+from hostkeeper_coordinator_store.decision import StageClaim
 from hostkeeper_coordinator_store.conformance_data import (
     Found,
     desired_at,
@@ -30,6 +32,7 @@ from hostkeeper_coordinator_store.conformance_data import (
     with_host_groups,
 )
 from hostkeeper_coordinator_store.desired import Held as DesiredHeld
+from hostkeeper_coordinator_store.edit import Part
 from hostkeeper_coordinator_store.errors_backend import BackendError
 from hostkeeper_coordinator_store.fake import Fake, audit_failure, store_failure
 from hostkeeper_coordinator_store.ops_state import HostOps, OpsState, ServiceOps
@@ -247,6 +250,125 @@ def test_the_builders_make_what_the_clauses_count_on() raises:
     assert_equal(String(Found(String("x"))), "x")
     assert_true(Found(String("x")) == Found(String("x")))
     assert_true(Found(String("x")) != Found(String("y")))
+
+
+# Proves: a claim of a plan's stage is won by default, lost once `lose_claims` says another coordinator entered the stage first,
+# refused with the error `refuse_claims` was given, and won again after `heal`.
+# Catches: a fake whose stage claim a test cannot make lose or fail (the plan's lost-claim and failed-claim paths unreachable).
+def test_a_claim_of_a_stage_is_won_lost_or_refused_as_the_test_says() raises:
+    """A claim of a stage is won, lost or refused as the test says."""
+    var fake = Fake()
+    var claim = StageClaim(Optional[String](), String("web"), String("1.0"), Optional[UInt64](), 1)
+    assert_true(fake.claim_stage(claim))
+    fake.lose_claims()
+    assert_false(fake.claim_stage(claim))
+    fake.refuse_claims(store_failure())
+    var refused = False
+    try:
+        _ = fake.claim_stage(claim)
+    except:
+        refused = True
+    assert_true(refused)
+    fake.heal()
+    assert_true(fake.claim_stage(claim))
+
+
+# Proves: a commit of unknown outcome the fake is told to settle is handed out once by `take_landings`, by the original and by a
+# copy alike, as the Postgres store hands out the commits it settled after a lost session.
+# Catches: a settled commit handed out twice, or lost to the copy of the fake that a coordinator started again holds.
+def test_a_commit_the_fake_settles_is_handed_out_once() raises:
+    """A commit the fake settles is handed out once."""
+    var fake = Fake()
+    assert_equal(len(fake.take_landings()), 0)
+    fake.copy().settle(Landing(String("tx-1"), True, Optional[Owned]()))
+    fake.settle(Landing(String("tx-2"), False, Optional[Owned]()))
+    var handed = fake.take_landings()
+    assert_equal(len(handed), 2)
+    assert_equal(handed[0].id, "tx-1")
+    assert_true(handed[0].landed)
+    assert_equal(handed[1].id, "tx-2")
+    assert_false(handed[1].landed)
+    assert_equal(len(fake.take_landings()), 0)
+
+
+# Proves: a commit that carries an operations state is refused after `refuse_ops` while one that carries a desired state is taken,
+# and the other way after `refuse_desired`; a refused commit keeps nothing and `heal` takes every commit again.
+# Catches: a switch that refuses a part the commit does not carry, or keeps what it refused.
+def test_a_commit_is_refused_by_the_part_it_carries() raises:
+    """A commit is refused by the part it carries."""
+    var fake = Fake()
+    fake.refuse_ops(store_failure())
+    var ops_only = _ops_commit(OpsState(), rich_ops())
+    var refused_ops = False
+    try:
+        fake.commit(ops_only)
+    except _:
+        refused_ops = True
+    assert_true(refused_ops)
+    assert_true(fake.ops() == OpsState())
+    var desired_only = Commit()
+    desired_only.desired = Optional[Pair[DesiredHeld]](Pair[DesiredHeld](DesiredHeld(), desired_at("1.0", "a")))
+    fake.commit(desired_only)
+    assert_true(fake.desired() == desired_at("1.0", "a"))
+    assert_equal(fake.commits(), 1)
+
+    fake.heal()
+    fake.refuse_desired(store_failure())
+    fake.commit(_ops_commit(OpsState(), rich_ops()))
+    assert_true(fake.ops() == rich_ops())
+    var refused_desired = False
+    try:
+        fake.commit(desired_only)
+    except _:
+        refused_desired = True
+    assert_true(refused_desired)
+    assert_equal(fake.commits(), 2)
+    fake.heal()
+    fake.commit(desired_only)
+    assert_equal(fake.commits(), 3)
+
+
+# Proves: a commit that carries accounts is refused after `refuse_accounts` while one that carries an operations state is taken, a refused
+# commit keeps nothing, and `heal` takes the accounts again.
+# Catches: a switch that refuses a commit with no accounts, or keeps the accounts it refused.
+def test_a_commit_that_carries_accounts_is_refused_by_refuse_accounts() raises:
+    var fake = Fake()
+    fake.refuse_accounts(store_failure())
+    var accounts_only = Commit()
+    accounts_only.accounts = Optional[Pair[Accounts]](Pair[Accounts](Accounts(), rich_accounts()))
+    var refused = False
+    try:
+        fake.commit(accounts_only)
+    except _:
+        refused = True
+    assert_true(refused)
+    assert_true(fake.accounts() == Accounts())
+    assert_equal(fake.commits(), 0)
+    fake.commit(_ops_commit(OpsState(), rich_ops()))
+    assert_equal(fake.commits(), 1)
+    fake.heal()
+    fake.commit(accounts_only)
+    assert_true(fake.accounts() == rich_accounts())
+    assert_equal(fake.commits(), 2)
+
+
+# Proves: `mark_stale` makes `stale` name a part (by name, in any case) until `reload` reads that part, `refreshed` says whether `reload` was asked
+# for a part, a name that is no part is ignored, and a part marked is named once for each mark.
+# Catches: a fake whose staleness cannot be set, so the invalidation of a store another coordinator wrote is never exercised.
+def test_mark_stale_names_a_part_until_it_is_reloaded() raises:
+    var fake = Fake()
+    assert_equal(len(fake.stale()), len(Fake().stale()))
+    var before = len(fake.stale())
+    assert_false(fake.refreshed("ACCOUNTS"))
+    fake.mark_stale("accounts")
+    fake.mark_stale("no such part")
+    var named = fake.stale()
+    assert_equal(len(named), before + 1)
+    assert_equal(named[before].index, Part.ACCOUNTS.index)
+    _ = fake.reload(Part.ACCOUNTS)
+    assert_equal(len(fake.stale()), before)
+    assert_true(fake.refreshed("ACCOUNTS"))
+    assert_false(fake.refreshed("OPS"))
 
 
 def main() raises:

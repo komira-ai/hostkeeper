@@ -106,7 +106,7 @@ fn a_wait_out_of_its_place_is_refused() {
         CLIENT,
         "      - id: reach\n",
         "      - id: request\n",
-        "      - id: wait\n",
+        "      - id: confirm\n",
     );
     assert_client(
         &after_set,

@@ -252,6 +252,50 @@ impl TestDatabase {
     }
 }
 
+/// A loss that lasts ([`TestDatabase::cut`]): a session of the test's own holds the coordinator's
+/// lock exclusively, on a thread of its own, until the cut is healed.
+pub(crate) struct Cut {
+    heal: std::sync::mpsc::Sender<()>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl Cut {
+    /// Lets go of the lock, and returns once it is free: a revival can open the sessions again.
+    pub(crate) fn heal(self) {
+        self.heal.send(()).expect("the holder waits");
+        self.thread.join().expect("the holder ends");
+    }
+}
+
+impl TestDatabase {
+    /// Ends every session of the store on it, as [`TestDatabase::end_sessions`] does, and holds
+    /// the coordinator's lock exclusively in a session of the test's own until the [`Cut`] is
+    /// healed: a writer that finds its session gone cannot open it again at once, so the store is
+    /// lost until a revival after the heal, as when the database stays unreachable.
+    pub(crate) fn cut(&self) -> Cut {
+        self.end_sessions();
+        let name = self.name.clone();
+        let (heal, healed) = std::sync::mpsc::channel::<()>();
+        let (held, taken) = std::sync::mpsc::channel::<()>();
+        let thread = std::thread::spawn(move || {
+            let mut client = admin(Some(&name));
+            client
+                .batch_execute(&format!(
+                    "SELECT pg_advisory_lock({})",
+                    super::writer::LOCK_KEY
+                ))
+                .expect("the lock is taken");
+            held.send(()).expect("the test waits");
+            healed.recv().expect("the test heals the cut");
+            client
+                .batch_execute("SELECT pg_advisory_unlock_all()")
+                .expect("the lock is let go");
+        });
+        taken.recv().expect("the lock is taken");
+        Cut { heal, thread }
+    }
+}
+
 impl Drop for TestDatabase {
     fn drop(&mut self) {
         let name = self.name.clone();
@@ -356,6 +400,7 @@ mod golden_rows;
 mod group_sets;
 mod hardware_rows;
 mod host_groups;
+mod idle_in_transaction;
 mod instance;
 mod jobs_rows;
 mod layout;

@@ -13,9 +13,12 @@ their stand-in coordinator in the test-only `src/hostkeeper_testkit`, section 4,
 4, "What step H19 settled"), step H28's package and program (`src/hostkeeper_hk` and the test-only
 `src/hostkeeper_hk_e2e`, section 4, "What step H28 settled"), step H6's package (`src/hostkeeper_decide`, section 4,
 "What step H6 settled"), step H8's packages (`src/hostkeeper_coordinator_store` and the test-only
-`src/hostkeeper_testdb`, section 4, "What step H8 settled"), step H10's (`src/hostkeeper_coordinator_enrollment`,
+`src/hostkeeper_testdb`, section 4, "What step H8 settled"), step H9's packages
+(`src/hostkeeper_coordinator_fleet` and `src/hostkeeper_coordinator_groups`, section 4, "What step H9 settled"), step H10's (`src/hostkeeper_coordinator_enrollment`,
 the enrollment store in `src/hostkeeper_enrollment` with its generated records `src/hostkeeper_enrollment_store`, and
-`PgRecords` in `src/hostkeeper_coordinator_store`, section 4, "What step H10 settled"), step H20's package
+`PgRecords` in `src/hostkeeper_coordinator_store`, section 4, "What step H10 settled"), step H11's package (`src/hostkeeper_coordinator_api`,
+section 4, "What step H11 settled"), step H12's packages (`src/hostkeeper_coordinator_xcode`,
+`src/hostkeeper_coordinator_maintenance` and `src/hostkeeper_coordinator_alerts`, section 4, "What step H12 settled"), step H20's package
 (`src/hostkeeper_daemon`, section 4, "What step H20 settled"), step H21's package (`src/hostkeeper_daemon_health`,
 section 4, "What step H21 settled"), step H22's (`src/hostkeeper_daemon_maintenance` and the maintenance turn in
 `src/hostkeeper_steps`, section 4, "What step H22 settled") and step H27's packages and program (`src/hostkeeper_pxe`,
@@ -60,7 +63,7 @@ measured on a running host.
   configuration files. It writes the same files on disk. It speaks the same wires. Section 5.1 lists them.
 - The daemon and the coordinator run on komira's work-stealing runtime (tierstore's step K24), with every thread in a
   lane of fixed size, set at start (section 3). No pool grows.
-- The reusable parts are komira packages. hostkeeper uses 45 komira packages: 22 as they are, 14 extended and 9 new,
+- The reusable parts are komira packages. hostkeeper uses 44 komira packages: 21 as they are, 14 extended and 9 new,
   of which 5 are new to the combined list (section 2.1 counts them).
 - hostkeeper keeps only hostkeeper logic, in 40 Mojo library packages and 7 programs under `src/` and `examples/` (section 2.3).
 - The operator web app (`ui/`) stays what it is: static HTML, CSS and JavaScript with no build step, served by the Mojo
@@ -118,7 +121,7 @@ The column **ts** is tierstore's letter, **js** is jobscheduler's (section 2.1 o
 means that repository does not use the package. **Steps** names the komira steps of the combined numbering (section 6.1)
 that hostkeeper needs for the package.
 
-**Used as they are (a): 22 packages.**
+**Used as they are (a): 21 packages.**
 
 | Package | ts | js | hk | What hostkeeper uses it for | Evidence |
 |---|---|---|---|---|---|
@@ -137,8 +140,11 @@ that hostkeeper needs for the package.
 | `supervisor` | b | b | a | every child the daemon and the coordinator start: hook steps through `systemd-run --wait`, `apt-get`, `launchctl`, `ipmitool`, `smartctl`, `sshd -t`, `gh`, with a deadline and an output cap (`run_with_timeout`, tierstore's K23, on main), a stdin pipe and its own process group | komira `supervisor/README.md`; six hand-written reader-and-watchdog loops today (`crates/hostkeeper-observe/src/command.rs:83`, `crates/hostkeeper-launchd/src/launchctl.rs:138`, `crates/hostkeeper-daemon/src/line_process.rs:67`, and others) |
 | `db` | – | a | a | the pool under `db_postgres`; hostkeeper keeps its own migration runner (one transaction per file, the `older-releases` header, the additive lint), which komira's `MigrationRunner` does not have | komira `db/migration.mojo:1-40`; `crates/hostkeeper-coordinator/src/store/postgres/migrate.rs:1-30` |
 | `compression`, `zlib` | – | a | a | gzip, zstd and xz payloads of a `.deb` in `pxe` (one-shot decode) | `crates/hostkeeper-pxe/src/deb.rs:105-131`; komira `compression/README.md` |
-| `rate_limit` | – | – | a | the login limiter (a fixed window per key) | `crates/hostkeeper-coordinator/src/login.rs` |
 | `db_sqlite` | – | a | a | tests only: making rasdaemon-shaped database files; the daemon itself keeps its lock-free reader (section 2.4) | `rusqlite` is a dev-dependency of `crates/hostkeeper-daemon` only |
+
+`rate_limit` is on the sibling pages' lists and not on this one: the coordinator's login limiter counts consecutive failures, a
+success clears the count and a lockout is read without spending a failure, which a fixed window does not do, so step H11 ports the
+limiter by hand in `hostkeeper_coordinator_api` (`crates/hostkeeper-coordinator/src/session.rs`, `LoginLimiter`).
 
 **Extended (b): 14 packages.**
 
@@ -173,7 +179,7 @@ that hostkeeper needs for the package.
 | `plist` | – | – | c | Apple property lists: the XML and the binary (`bplist00`) reader, the XML writer | jobscheduler (`version.plist`, `diskutil -plist`, the `.mobileconfig`), which its page reads over `xml` | K54 |
 | `unicode_norm` | – | – | c | NFKC normalisation, exact for the Unicode version of the Rust crate, applied to a password before it is hashed | any komira login that stores passwords | K49 |
 
-**Counts.** A row that names several packages counts each one. hostkeeper uses 45 komira packages: 22 as they are, 14
+**Counts.** A row that names several packages counts each one. hostkeeper uses 44 komira packages: 21 as they are, 14
 extended and 9 new. Of the 9 new ones, 4 are already on jobscheduler's list (`cli_flags`, `tar`, `hostkeeper_hook`,
 `macos_sys`) and 5 are new to the combined list (`websocket`, `ssh_keys`, `ssh_client`, `plist`, `unicode_norm`).
 
@@ -222,7 +228,7 @@ and the folder `<name>/` where there is one).
 | Ops and audit: `ops`, `ops_audit_only`, `ops_edit`, `ops_file`, `ops_hooks`, `ops_pending`, `audit_actions`, `audit_file` | 3,448 | d | `hostkeeper_coordinator_store` | The action strings are API (`audit_actions.rs`). `audit_file` and `ops_file` are file-store forms. |
 | `backup`, `transfer` | 1,225 | e | — | The file store's verbs and the move between backends (`transfer.rs:1-12`). They stay in the last Rust release (Decision D5). |
 | Lab layout: `layout`, `operator_layout` | 2,233 | d | `hostkeeper_coordinator_groups` | |
-| Login and accounts: `login`, `login_routes`, `login_support`, `session`, `password`, `accounts`, `operator_accounts`, `initial_admin`, `tokens`, `operator_keys` | 4,969 | b | `crypto` (b: Argon2id), `password` (b), `unicode_norm` (c), `rate_limit`; the rest in `hostkeeper_coordinator_api` | Argon2id PHC strings over NFKC (`password.rs:1-12,33,150`). An operator whose stored hash cannot be verified is locked out, so step H11's tests verify hashes the Rust coordinator wrote. |
+| Login and accounts: `login`, `login_routes`, `login_support`, `session`, `password`, `accounts`, `operator_accounts`, `initial_admin`, `tokens`, `operator_keys` | 4,969 | b | `crypto` (b), `password` (b: Argon2id), `unicode_norm` (c: NFKC); the limiter and the rest in `hostkeeper_coordinator_api` | Argon2id PHC strings over NFKC (`password.rs:1-12,33,150`). An operator whose stored hash cannot be verified is locked out, so step H11's tests verify hashes the Rust coordinator wrote. |
 | Outbound reads: `job_server`, `origin_https`, `placements` | 760 | d | `hostkeeper_coordinator_groups`; `http_client` (b) | The job server's `/metrics` page (four names) and a repository origin over HTTPS, whose credential never reaches a log line (`repository_origin.rs:2-13`). |
 | Decision: `decide`, `group_decision_support`, `group_scope`, `install_order`, `orderable` | 1,468 | d | `hostkeeper_decide`; `containers` (b) | Pure. The recorded sequences pin its answers (`tests/fixtures/recorded/sequences/`). |
 | Update plans: `stages`, `canary`, `bake`, `plan_memo`, `rollouts`, `rollouts_calls_support`, `group_rollouts` | 2,218 | d | `hostkeeper_decide` | |
@@ -748,6 +754,36 @@ no proto3 JSON codec in Mojo. The test-only package `src/hostkeeper_testdb` star
 program. A golden file of rows (`crates/hostkeeper-coordinator/tests/fixtures/postgres_rows/rows.sql`) holds the two
 stores to the same rows: each store's tests write it and read it back.
 
+**What step H9 settled.** `src/hostkeeper_coordinator_fleet` and `src/hostkeeper_coordinator_groups` port the coordinator's
+module rows of section 2.2 that step H9 names, as they are on main. The two stores of the operations and of the desired
+state, with the audit actions, are the store package's (`OpsStore`, `DesiredStore`). The fleet package holds `Core[B]`:
+the fleet state over the decision's `Fleet`, the two stores, the waits and the clock, and the heartbeat over a `Seams`
+trait whose default does nothing, for the stages later steps own (enrollment, maintenance, health, keys). The groups
+package holds `Coordinator[B]`: the `Core` with the layout store and the state only the groups read. Each `impl
+Coordinator` block of the Rust is a set of free functions over the parts it touches, including the operator handlers,
+which take the generated request and answer the generated response or refusal; their transport is step H11's. A Rust
+closure passed to a change is an open change and its landing, and a closure parameter is a trait. There are no threads:
+what the Rust does on a timer is a tick the caller drives, and every test runs on the manual clock over the fake store.
+The enrolled hosts (step H10) and the outbound reads are seams with fakes. Not ported: the files backend (Decision D5),
+the token table, status, the listeners and the streaming origin route (H11), alert text, maintenance and Xcode (H12),
+and ssh (H13); each test file names the Rust tests it leaves out and why.
+
+**What step H12 settled.** The komira pin is step H9's: its commit holds K51 (`http_server`'s `FileBody`, the ranged answer of a
+file). `src/hostkeeper_coordinator_xcode`, `src/hostkeeper_coordinator_maintenance` and `src/hostkeeper_coordinator_alerts`
+port the coordinator's Xcode, maintenance and alerts module rows of section 2.2 as they are on main, over step H9's `Core` and
+`Coordinator`; the layering is Xcode below maintenance below alerts, and maintenance reaches the hardware log only through its
+`HardwareNotes` trait, which the alerts package implements over the real log. The Xcode store is generic over its file calls
+(`StoreFs`; `RealFs` is komira's `libc`, a test's fake injects the failure a real directory cannot make), a partial upload's lock
+is refreshed by a write over the start of its file, and the token of an upload comes from komira's `crypto`. The upload and the
+download are functions over komira's `http_core` request and `FileBody`, so an upload resumed at a byte offset and a range read
+of a stored archive are tested without a listener. This step does not route them: `src/hostkeeper_coordinator_api` (step H11) still
+answers the operator methods of these packages from its table of methods not served, and the pull request that routes them shrinks
+it. The Postgres rows (`PgReleases`, `PgHardwareLog`, `PgBaselines`, `PgAlerts`) are ported and tested over `src/hostkeeper_testdb`.
+What the Rust does on a timer (the Xcode list's read, the store's prune, the lapse of uploads, the observation of the alerts) is a
+tick the caller drives, and the reports the maintenance decision reads are kept in `KeptReports`, which the heartbeat's
+handler fills. Not ported: the files backend (Decision D5) and the loops, the flags and the start (H14); each test file names the
+Rust tests it leaves out and why.
+
 **What step H19 settled.** `src/hostkeeper_observe` and `src/hostkeeper_openrc` port their crates; the deviations
 are in each module's header: the observer's ports are type parameters, the runner is komira's `run_with_timeout` (it
 kills the process group at the deadline and refuses an emptied environment), the health dial is IPv4 alone until K55,
@@ -893,6 +929,28 @@ makes `--output` with `O_EXCL` and renames its staging file over it, since komir
 forwards to, not a child process. `pxe` is a dynamic `mojo_binary`: K60 refuses a static program whose closure holds C
 libraries (aws-lc, s2n, zstd, liblzma), so the release keeps shipping the static Rust `pxe`. The update hook's cleanup
 does not handle a directory entry whose name is not UTF-8.
+
+**What step H11 settled.** `src/hostkeeper_coordinator_api` ports `grpc::route` of `crates/hostkeeper-coordinator` and what it reaches, over
+the coordinator of step H9 and the enrollment of step H10. The package's centre is a pure routed entry point, `route`, over an `ApiRequest`
+(a request read whole, the listener it came in on, the peer's certificate and address), so every route is tested without a socket. The
+listener (`listen`) reads HTTP/1.1 over TLS on komira's `ServerTls` and `PROXY` reader and feeds it, tested on loopback with counts and the
+manual clock, never time. **gRPC over HTTP/2 with the caller's certificate is not served on a socket by this step.** komira's `HttpServer`
+takes no client-certificate option (G1), hands a gRPC method no peer (G2), has no HTTP dispatch over TLS beside gRPC (G3), no TLS upgrade (G4),
+no accept hook for `PROXY` (G5), no certificate swap while serving (G6) and no age bound or held-call exemption for an h2 connection (G7);
+none of K19, K24, K32, K33, K48, K49 and K55 is that support. The gRPC methods of the agent and the operator services exist as functions that
+take the peer and are tested by calling them, the gateway (JSON over POST, by the table of `docs/gateway.md`) is served through `route`, and
+the h2 serve is a later komira step and H14's. The login limiter is ported by hand (`rate_limit` does not fit, section 2.1). The sessions and
+the failed logins are held in memory: a restart signs every operator out, where the Rust keeps them in Postgres (`PgLoginRows`, not ported).
+A password is hashed by komira's `password` (Argon2id) over `unicode_norm`'s NFKC; settings above komira's caps (262144 KiB, 16 passes, 16
+lanes) are refused when the coordinator is made, where the Rust takes any `u32`; the Argon2i, Argon2d and `v=16` hashes the Rust also reads
+are not read, and no release of the Rust coordinator wrote one (`password.rs` has hashed with `Algorithm::Argon2id, Version::V0x13` since its
+first version). The hashes run behind a bounded `HashSlots`; the lane they run on is H14's. The methods of the operator services of steps H12
+(alerts, maintenance, Xcode, hardware log) and H13 (SSH, console) answer `UNIMPLEMENTED` (gRPC) and `501` (gateway) from one table those
+steps shrink. `render_metrics`, the h2 age rule and `settle_maintenance` are not ported. The tests the step is held to include the 30
+recorded sequences replayed through `route` byte for byte (`crates/hostkeeper-coordinator/tests/frozen_routes.rs`), the gateway vectors, a
+password hash the Rust coordinator verifies (`crates/hostkeeper-coordinator/tests/fixtures/passwords/phc.tsv`, whose rows a Rust test
+recomputes with the `argon2` crate and verifies with `Passwords`, and the Mojo test reads) and a session cookie without its CSRF header
+refused.
 
 ## 5. The formats and the switch
 
