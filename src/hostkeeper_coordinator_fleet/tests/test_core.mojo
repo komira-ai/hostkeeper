@@ -37,7 +37,7 @@ from hostkeeper_coordinator_store.desired import Held as DesiredHeld
 from hostkeeper_coordinator_store.ops_state import OpsState
 from hostkeeper_coordinator_store.verdicts import Held as VerdictsHeld
 
-from hostkeeper_decide.consts import ORDER_AGE, SILENT_UPDATE_AFTER
+from hostkeeper_decide.consts import DOWN_AFTER, ORDER_AGE, SILENT_UPDATE_AFTER
 from hostkeeper_decide.testing import LEGACY, beat, id, last, role, updating, version
 
 from hostkeeper_coordinator_fleet.testing import Rig, WEB, ask, beat_of, kbf_rig, new_daemon, runs, set_native, web_rig, who
@@ -81,6 +81,20 @@ def test_with_no_desired_state_every_host_is_told_nothing_and_is_noted() raises:
     assert_true(Bool(node))
     assert_equal(node.value().role, "daemon")
     assert_equal(len(state.fleet.nodes()), 1)
+
+
+# Proves: a host is live from the heartbeat that noted it until `DOWN_AFTER` seconds later, and a host never heard is not live.
+# Catches: a liveness that counts a silent host as live, or one off by a second at the boundary.
+def test_a_host_is_live_for_down_after_seconds_from_its_heartbeat() raises:
+    """A host is live for `DOWN_AFTER` seconds from its heartbeat."""
+    var rig = kbf_rig()
+    assert_false(rig.core.node_live(id("d1"), rig.core.now()))
+    _ = ask(rig, "d1", "daemon", beat("1.0"))
+    var seen = rig.core.now()
+    assert_true(rig.core.node_live(id("d1"), seen))
+    assert_true(rig.core.node_live(id("d1"), seen + DOWN_AFTER - 1))
+    assert_false(rig.core.node_live(id("d1"), seen + DOWN_AFTER))
+    assert_false(rig.core.node_live(id("d2"), seen))
 
 
 # Proves: after the coordinator restarts, a host that was updating is still counted: the quiet start orders nothing, the host

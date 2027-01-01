@@ -65,6 +65,8 @@ from hostkeeper_testkit.loopback import SPIN_CAP, Stop, bind_loopback, lane
 from hostkeeper_testkit.tls_client import TlsClient, _reactor, _text as _body_text
 from hostkeeper_testkit.tls_pki import ServerIdentity, TestPki
 
+from hostkeeper_coordinator_fleet.stream_port import PollStream
+
 from hostkeeper_coordinator_api.graceful import Graceful
 from hostkeeper_coordinator_api.listen import (
     CLIENT_PATIENCE,
@@ -75,7 +77,7 @@ from hostkeeper_coordinator_api.listen import (
 )
 from hostkeeper_coordinator_api.proxy_protocol import Proxies, ProxySource
 from hostkeeper_coordinator_api.tls_source import Outcome, TlsSource
-from hostkeeper_coordinator_api.types import ApiRequest, ApiResponse, Handler, Header, Surface
+from hostkeeper_coordinator_api.types import ApiRequest, ApiResponse, Handler, Header, Surface, Upgrade
 
 comptime _RT = PerCoreAsyncRuntime[NoopSink]
 
@@ -133,10 +135,14 @@ struct Seen(Copyable, Movable):
 struct _Cell(Movable):
     var lock: SpinMutex
     var seen: List[Seen]
+    var upgrades: List[UInt64]
+    var written: List[Bool]
 
     def __init__(out self):
         self.lock = SpinMutex()
         self.seen = List[Seen]()
+        self.upgrades = List[UInt64]()
+        self.written = List[Bool]()
 
 
 struct Recorder(Handler, Copyable, Movable):
@@ -153,9 +159,34 @@ struct Recorder(Handler, Copyable, Movable):
         self._cell[].lock.lock()
         self._cell[].seen.append(Seen(request, self._graceful.count()))
         self._cell[].lock.unlock()
+        if request.path == "/upgrade":
+            var switching = ApiResponse(101, List[Header](), List[UInt8](), Optional[Upgrade](Upgrade(Upgrade.CONSOLE, 7)))
+            switching.headers.append(Header("upgrade", "websocket"))
+            switching.headers.append(Header("connection", "Upgrade"))
+            return switching^
         var answer = ApiResponse.json(200, '{"ok":true}')
         answer.headers.append(Header("connection", "close"))
         return answer^
+
+    def upgraded[
+        P: PollStream & Deinitable
+    ](mut self, var stream: P, upgrade: Upgrade, var ahead: List[UInt8], written: Bool):
+        self._cell[].lock.lock()
+        self._cell[].upgrades.append(upgrade.ticket)
+        self._cell[].written.append(written)
+        self._cell[].lock.unlock()
+
+    def upgrades(self) -> List[UInt64]:
+        self._cell[].lock.lock()
+        var out = self._cell[].upgrades.copy()
+        self._cell[].lock.unlock()
+        return out^
+
+    def writes(self) -> List[Bool]:
+        self._cell[].lock.lock()
+        var out = self._cell[].written.copy()
+        self._cell[].lock.unlock()
+        return out^
 
     def seen(self) -> List[Seen]:
         self._cell[].lock.lock()
@@ -352,6 +383,25 @@ def test_serve_answers_a_connection_its_accept_yields() raises:
     assert_equal(len(seen), 1)
     assert_equal(seen[0].method, "GET")
     assert_equal(seen[0].path, "/v1/status")
+
+
+# Catches: an upgraded connection that the listener serves to its end as a plain request, or one it never hands to the handler.
+def test_a_connection_the_handler_upgrades_is_handed_to_it_after_the_101() raises:
+    """Proves: the handler's `101` carrying an upgrade is written, and the handler is then given the connection with the ticket and `written` true."""
+    var pki = TestPki()
+    var running = Running(pki.server_identity(_localhost()), Optional[String](), _config(False))
+    running.begin()
+    var client = TlsClient(pki.ca_pem())
+    try:
+        _ = client.get(running.url("/upgrade"))
+    except:
+        pass
+    running.end()
+    running.finish()
+    var tickets = running.recorder.upgrades()
+    assert_equal(len(tickets), 1)
+    assert_equal(tickets[0], 7)
+    assert_true(running.recorder.writes()[0])
 
 
 # Catches: a body cut at the first TLS record, or a certificate invented for a client that presented none.

@@ -18,6 +18,7 @@ cargo_package(
         "tests/fixtures/passwords",
         "tests/fixtures/postgres_rows",
         "tests/fixtures/recorded",
+        "tests/fixtures/ssh_cert",
         "tests/fixtures/xcode",
         "tests/support/readers.rs",
         "//:README.md",
@@ -55,6 +56,9 @@ cargo_package(
         # The password hashes the Rust coordinator verifies as typed, which the Mojo package src/hostkeeper_coordinator_api reads in its
         # tests (`test_data`): a hash one verifies, the other does.
         "tests/fixtures/passwords",
+        # The CA key file, the operators' public keys, the inputs and the certificates the Rust CA writes from them, which the Mojo
+        # package src/hostkeeper_coordinator_ssh reads in its tests (`test_data`): a certificate of one equals the other's.
+        "tests/fixtures/ssh_cert",
         # The rollout file of kbf's entry, which the Mojo package src/hostkeeper_decide holds its builders to and
         # replays the recorded calls with.
         "tests/fixtures/recorded/kbf.services.toml",

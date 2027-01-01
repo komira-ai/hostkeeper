@@ -6,6 +6,7 @@
 #
 #   one_look_of_the_tick_reads_the_tokens_file_again                   -> same name
 #   one_look_of_the_tick_reads_the_operator_keys_file_again            -> same name
+#   (the console's `reload` at the end of `reload_all`)                  -> one_look_of_the_tick_reads_the_console_files_again
 #   the_tick_loop_reads_the_files_again_each_interval                   -> a_second_look_at_files_that_did_not_change_reads_nothing_new (difference, below)
 #
 # and tests of its own for what the Rust `reload_all` did with `let _ = ...await` and what the Mojo report says: each TLS source is looked at in order,
@@ -15,9 +16,11 @@
 #
 # - The periodic driver (`reload_every`: the first tick passes at once, then one look per interval) is step H14's, with the lane that runs it; this
 #   package has the look. The Rust test of the loop waited on the files changing under a paused clock; here a second look is the second call.
-# - The look of the host prerequisites file, of the console files and of the enrollment's server certificate are not in `reload_all` of this package:
-#   `HostPrerequisites` is a value of the program (steps H14 and H13) and the enrollment renews its own file (its tests are in
-#   src/hostkeeper_coordinator_enrollment). Their tests are in those packages (`test_prerequisites_file`, `test_renew`).
+# - The look of the host prerequisites file and of the enrollment's server certificate are not in `reload_all` of this package:
+#   `HostPrerequisites` is a value of the program (step H14) and the enrollment renews its own file (its tests are in
+#   src/hostkeeper_coordinator_enrollment). Their tests are in those packages (`test_prerequisites_file`, `test_renew`). The look of the
+#   console files is (`one_look_of_the_tick_reads_the_console_files_again`; what a look does with each file is hostkeeper_coordinator_console's
+#   test_files).
 # - The log lines of a look (`the tokens file changed: its tokens are in use`, ...) are not read: the logger has no capture here; the `Reload`
 #   each look reports is what is held.
 # =============================================================================
@@ -30,12 +33,14 @@ from libc.at_calls import OpenFlags, at_cwd, openat
 from libc.fd_write_all import write_all_fd
 from runtime_paths import test_tmpdir
 
+from hostkeeper_console.operators import Need
 from hostkeeper_coordinator_groups.prerequisites import Reload
 from hostkeeper_testkit.tls_pki import ServerIdentity, TestPki
 
 from hostkeeper_coordinator_api.operator_keys import OperatorKeys
 from hostkeeper_coordinator_api.reload import reload_all
 from hostkeeper_coordinator_api.testing import ApiRig
+from hostkeeper_coordinator_api.testing_attach import attach_console
 from hostkeeper_coordinator_api.tls_source import Outcome, TlsSource
 from hostkeeper_coordinator_api.tokens import OperatorTokens
 
@@ -216,6 +221,35 @@ def test_a_second_look_at_files_that_did_not_change_reads_nothing_new() raises:
     assert_equal(nothing.tokens, Reload.UNCHANGED)
     assert_equal(nothing.keys, Reload.UNCHANGED)
     assert_equal(len(nothing.tls), 0)
+
+
+
+# Proves: one look of the tick reads the console files again: an operator added to the console operators file is granted console access after `reload_all`, and
+# was refused before it; a look with no console files given changes nothing.
+# Catches: a tick that reads the tokens and the keys and leaves the console's operators as they were at start, so that a change of who may use a console reaches
+# no one until the coordinator restarts.
+def test_one_look_of_the_tick_reads_the_console_files_again() raises:
+    """Proves: `carol` is refused, then named in the file, then granted after one look."""
+    var rig = ApiRig()
+    var sources = List[TlsSource]()
+    _ = reload_all(rig.api, sources)
+    var none_given = False
+    try:
+        _ = rig.api.console.files.grant("carol", Need.CONSOLE)
+    except:
+        none_given = True
+    assert_true(none_given, "no console files are given to a default console")
+    var world = attach_console(rig, "reload-console")
+    var refused = False
+    try:
+        _ = rig.api.console.files.grant("carol", Need.CONSOLE)
+    except:
+        refused = True
+    assert_true(refused)
+    _write(world.files.operators, '[[operator]]\nname = "alice"\n\n[[operator]]\nname = "carol"\n', 0o644)
+    _ = reload_all(rig.api, sources)
+    _ = rig.api.console.files.grant("carol", Need.CONSOLE)
+    _ = world^
 
 
 def main() raises:

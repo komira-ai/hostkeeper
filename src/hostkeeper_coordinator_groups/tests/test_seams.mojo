@@ -11,7 +11,7 @@
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_coordinator_groups.metrics_url import MetricsUrl
-from hostkeeper_coordinator_groups.seams import EnrolledError, EnrolledHost, NoEnrollment
+from hostkeeper_coordinator_groups.seams import EnrolledError, EnrolledHost, KeptBmc, NoEnrollment
 from hostkeeper_coordinator_groups.testing import FakeEnrolled, GroupsRig, entries, operator
 
 
@@ -42,6 +42,27 @@ def test_an_enrollment_lists_what_it_holds_and_none_without() raises:
         unplaced = Optional[String](String(e))
     assert_equal(unplaced.value(), "there is no enrollment")
     none.forget_updating("n1", "svc")
+
+
+# Proves: a host's kept BMC is part of its row: a host has none until one is kept, the fake keeps one only for an enrolled host,
+# two rows differ by it, and a BMC reads as its address, its MAC and the second it was accepted.
+# Catches: the console's discovery finding no BMC, or a row that compares equal with another BMC.
+def test_an_enrolled_host_carries_the_bmc_kept_for_it() raises:
+    var held = FakeEnrolled()
+    held.enroll("n1", "daemon", "lab")
+    assert_false(Bool(held.enrolled_host("n1").value().bmc))
+    held.keep_bmc("n1", "127.0.0.9", "0c:c4:7a:00:00:02", 1_800_000_007)
+    held.keep_bmc("nobody", "127.0.0.10", "0c:c4:7a:00:00:03", 1)
+    assert_false(Bool(held.enrolled_host("nobody")))
+    var kept = held.enrolled_host("n1").value().bmc.copy()
+    assert_true(Bool(kept))
+    assert_equal(kept.value().ip, "127.0.0.9")
+    assert_equal(kept.value().mac, "0c:c4:7a:00:00:02")
+    assert_equal(kept.value().at_unix, 1_800_000_007)
+    assert_true(held.enrolled_host("n1").value() != EnrolledHost("n1", "daemon", "lab"))
+    assert_true(kept.value() == KeptBmc("127.0.0.9", "0c:c4:7a:00:00:02", 1_800_000_007))
+    assert_true(kept.value() != KeptBmc("127.0.0.9", "0c:c4:7a:00:00:02", 1_800_000_008))
+    assert_equal(String(kept.value()), "127.0.0.9 0c:c4:7a:00:00:02 @1800000007")
 
 
 # Proves: an enrollment store that is lost fails both reads with its reason.

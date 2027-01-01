@@ -574,3 +574,108 @@ fn a_certificate_has_a_fresh_nonce_and_needs_random_bytes() {
     assert_ne!(a.nonce, b.nonce);
     assert_eq!((a.serial, a.key_id), (b.serial, b.key_id));
 }
+
+/// The directory of the fixture the Mojo port `src/hostkeeper_coordinator_ssh` reads as well.
+fn shared_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ssh_cert")
+}
+
+/// A value of the fixture's `inputs.txt`.
+fn shared_input(name: &str) -> String {
+    let text = std::fs::read_to_string(shared_dir().join("inputs.txt")).expect("inputs.txt");
+    text.lines()
+        .find_map(|line| line.strip_prefix(&format!("{name}=")))
+        .expect("an input of that name")
+        .to_owned()
+}
+
+fn hex_bytes(text: &str) -> Vec<u8> {
+    (0..text.len() / 2)
+        .map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).expect("hex"))
+        .collect()
+}
+
+/// Holds `actual` to the fixture file `name`: a file that is missing or differs fails the test and prints what
+/// the file should hold, so that the file is that output.
+fn held_to(name: &str, actual: &str, wrong: &mut Vec<String>) {
+    let held = std::fs::read_to_string(shared_dir().join(name)).unwrap_or_default();
+    if held != actual {
+        wrong.push(format!(
+            "tests/fixtures/ssh_cert/{name} is {}; it should hold exactly:\n<<<{name}\n{actual}>>>",
+            if held.is_empty() {
+                "missing"
+            } else {
+                "different"
+            }
+        ));
+    }
+}
+
+/// Proves: the public key line of the CA key drawn from bytes 1..=32 and the check number from 33..=36 (read
+/// back from the private key file `ssh-ca init` writes for it), and the certificate that key signs for each
+/// operator key type from the inputs of `tests/fixtures/ssh_cert/inputs.txt` (a fixed nonce), are the bytes
+/// of the committed files there; the Mojo package `src/hostkeeper_coordinator_ssh` holds its own writer,
+/// reader and signer to the same files. No private key is committed: each test derives it from those bytes.
+///
+/// Catches: a certificate or key file either coordinator writes that the other does not read as the same
+/// bytes (a change of a field, its order, a padding or a line length without the fixture moving).
+#[test]
+fn a_certificate_equals_the_shared_fixture_for_each_key_type() {
+    let mut wrong = Vec::new();
+    let (made, pem) = CaKey::generate("hostkeeper-ssh-user-ca", &counting(1)).expect("a key");
+    let ca = CaKey::parse_secret(&pem)
+        .ok()
+        .and_then(|keys| keys.into_iter().next())
+        .unwrap_or(made);
+    held_to(
+        "ssh_user_ca.pub",
+        &format!("{}\n", ca.public_line()),
+        &mut wrong,
+    );
+    let serial: u64 = shared_input("serial").parse().expect("a serial");
+    let operator = shared_input("operator");
+    let host = shared_input("host_id");
+    let issued: u64 = shared_input("issued_unix").parse().expect("a time");
+    let ttl: u64 = shared_input("ttl_secs").parse().expect("a ttl");
+    let nonce = hex_bytes(&shared_input("nonce_hex"));
+    assert_eq!(nonce.len(), 32);
+    let give = |buffer: &mut [u8]| {
+        buffer.copy_from_slice(&nonce);
+        true
+    };
+    let key_id = format!("{operator}/{serial}");
+    let principal = format!("hk-host-{host}");
+    for (public, expected, kind) in [
+        (
+            "operator_ed25519.pub",
+            "expected_ed25519.cert",
+            concat!("ssh-ed25519-cert-v01", "\u{40}", "openssh.com"),
+        ),
+        (
+            "operator_ecdsa.pub",
+            "expected_ecdsa.cert",
+            concat!("ecdsa-sha2-nistp256-cert-v01", "\u{40}", "openssh.com"),
+        ),
+        (
+            "operator_rsa.pub",
+            "expected_rsa.cert",
+            concat!("ssh-rsa-cert-v01", "\u{40}", "openssh.com"),
+        ),
+    ] {
+        let line = std::fs::read_to_string(shared_dir().join(public)).expect("a public key");
+        let user = UserKey::parse(line.trim()).expect("a key");
+        let spec = Spec {
+            key: &user.key,
+            serial,
+            key_id: &key_id,
+            principal: &principal,
+            valid_after: issued - 60,
+            valid_before: issued + ttl + 1,
+        };
+        let made = ca.sign_user(&spec, &give).expect("signed");
+        let (name, blob) = made.split_once(' ').expect("a type name and a blob");
+        assert_eq!(name, kind);
+        held_to(expected, &format!("{blob}\n"), &mut wrong);
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

@@ -30,6 +30,7 @@ unpacked_postgres(
     size_bytes = _SIZE,
     visibility = [
         "//src/hostkeeper_coordinator_enrollment:",
+        "//src/hostkeeper_coordinator_ssh:",
         "//src/hostkeeper_coordinator_store:",
     ],
 )
@@ -96,6 +97,7 @@ mojo_library(
     visibility = [
         "//:mojo",
         "//src/hostkeeper_coordinator_enrollment:",
+        "//src/hostkeeper_coordinator_ssh:",
         "//src/hostkeeper_coordinator_store:",
     ],
 )
