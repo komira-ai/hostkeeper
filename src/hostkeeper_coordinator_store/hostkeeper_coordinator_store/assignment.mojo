@@ -7,9 +7,10 @@
 # uninstall intents and their generation; `deny_unknown_fields`, every field with a default and left out when empty).
 # It also holds `read_version`, the reader of a `Version` from a JSON value that the records of this package share.
 #
-# Not ported, because the store does not call them: `MAX_ENTRIES`, `none`, `len`, `forget_host`, `uninstall_order`,
+# `entry_count` (`len`), `forget_host` and `uninstall_order` are here too, for the changes of the fleet's assignment
+# (hostkeeper_coordinator_fleet, which tests them). Not ported, because the store does not call them: `MAX_ENTRIES`, `none`,
 # `Placement`, `by_rollout`, `assigned`, `effective_min_version`, `Scope`, `Known`, `Change`, `NotAssigned`, `apply`,
-# `set_min_version` and `roles_of` (the service layer's logic over a rollout file's `ServiceDef`).
+# `set_min_version` and `roles_of` (the service layer's logic over a rollout file's `ServiceDef`; the fleet package's).
 # =============================================================================
 
 from json import JsonValue
@@ -207,6 +208,31 @@ struct ServiceAssignments(Copyable, Equatable, Movable, Writable):
     def is_empty(self) -> Bool:
         """Whether it holds nothing, so the ops state need not keep it."""
         return self == Self()
+
+    def entry_count(self) -> Int:
+        """How many entries it holds, as `MAX_ENTRIES` counts them (`len`): the roles, hosts, minimum versions and
+        uninstall intents; the generation is not one."""
+        return (
+            len(self.roles)
+            + len(self.hosts)
+            + len(self.role_min_versions)
+            + len(self.host_min_versions)
+            + len(self.uninstall)
+        )
+
+    def forget_host(mut self, node_id: String):
+        """Drops every entry of the host `node_id`: its own assignment or exclusion, its minimum version, and an
+        uninstall it is ordered; a role's entries, which the host's role matches, stay (`Hosts.Retire`)."""
+        _ = self.hosts.remove(node_id)
+        _ = self.host_min_versions.remove(node_id)
+        _ = self.uninstall.remove(node_id)
+
+    def uninstall_order(self, node_id: String) -> Optional[String]:
+        """The order id of the uninstall the host `node_id` is ordered, if it is: `uninstall-<generation>`."""
+        var generation = self.uninstall.get(node_id)
+        if not generation:
+            return Optional[String]()
+        return Optional[String](String("uninstall-", generation.value()))
 
     @staticmethod
     def from_json(value: JsonValue, strict: Bool = True) raises JsonError -> Self:

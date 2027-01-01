@@ -7,7 +7,8 @@
 # as the string `fleet`, reads and is written back as it was) and the force record of host_groups_tests.rs
 # `every_mark` (`hosts` targets, `include_held`). The other Rust tests of force.rs, force_tests.rs,
 # force_targets_tests.rs, force_rollback_tests.rs, auto_force_tests.rs and group_force_tests.rs drive the call, the
-# plan and the orders (service logic that is not ported) and are not ported.
+# plan and the orders (service logic that is not ported) and are not ported, but `force_targets_are_described_as_the_audit_says_them`
+# (`ForceTargets.describe`, here without the call) and the id of the orders a record makes (`ForceRecord.order_id`).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -257,6 +258,27 @@ def test_a_record_is_read_strictly() raises:
     )
     var non_strict = ForceRecord.from_json(parse_document(_base(extra='"generation":2')), False)
     assert_equal(non_strict.generation, 2)
+
+
+# Proves: the targets of a force are described as the audit says them: `fleet`, `role <name>` and `hosts <a>,<b>`.
+# Catches: a reason that leaves out which hosts a force went to.
+def test_force_targets_are_described_as_the_audit_says_them() raises:
+    assert_equal(ForceTargets.fleet().describe(), "fleet")
+    assert_equal(ForceTargets.of_role("storage").describe(), "role storage")
+    var hosts = List[String]()
+    hosts.append("d1")
+    hosts.append("d2")
+    assert_equal(ForceTargets.of_hosts(hosts^).describe(), "hosts d1,d2")
+    assert_equal(ForceTargets.of_hosts(List[String]()).describe(), "hosts ")
+
+
+# Proves: the orders of a force carry the id `force-<generation>`.
+# Catches: two forces of a service whose orders could not be told apart.
+def test_the_orders_of_a_force_are_named_by_its_generation() raises:
+    var record = ForceRecord.from_json(parse_document(_base()))
+    assert_equal(record.order_id(), "force-" + String(record.generation))
+    record.generation = 12
+    assert_equal(record.order_id(), "force-12")
 
 
 def main() raises:

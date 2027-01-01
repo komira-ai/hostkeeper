@@ -8,12 +8,17 @@
 # replaced; the write id of the last write). The Postgres store keeps them in the columns `generation`, `write_id`,
 # `replaced_version` and `replaced_min_up` of `desired`.
 #
-# Not ported (service logic the store does not call): `WriteRecord::after` (the record after one more accepted write),
-# `WriteAsk` and `WriteError`.
+# Also ported, for the desired-state store: `WriteRecord.after` (the record after one more accepted write), `WriteAsk`
+# (what a write asks of the record: `if_generation` and a write id) and `WriteError`.
+#
+# Difference from the Rust code: `WriteRecord::after` takes the old state as `Option<&Desired>` and the new one as
+# `&Desired`; `Desired` is in desired.mojo, which imports this module, so `after` takes what it reads of them: the
+# version and minimums the old state held (`Replaced`, none for a service never set) and the new version.
 # =============================================================================
 
 from hostkeeper_wire.version import Version
 
+from hostkeeper_coordinator_store.errors import StoreError
 from hostkeeper_coordinator_store.role_limits import RoleLimits
 
 comptime MAX_WRITE_ID: Int = 128
@@ -125,6 +130,111 @@ struct WriteRecord(Copyable, Equatable, Movable):
         if self.write_id and self.write_id.value() != other.write_id.value():
             return False
         return True
+
+    def __ne__(self, other: Self) -> Bool:
+        return not (self == other)
+
+    def after(self, old: Optional[Replaced], to: Version, var id: Optional[WriteId]) -> WriteRecord:
+        """The record after one more accepted write of the version `to` over the state `old` (its version and minimums;
+        none for a service never set), with the write id `id`: the generation one more (it saturates), the replaced
+        version and minimums those of `old` when the version changed, and otherwise as they were."""
+        var replaced = self.replaced.copy()
+        if old and old.value().version != to:
+            replaced = Optional[Replaced](old.value().copy())
+        var generation = self.generation
+        if generation != UInt64.max:
+            generation += 1
+        return WriteRecord(generation, replaced^, id^)
+
+
+struct WriteError(Copyable, Equatable, Movable, Writable):
+    """Why a write is refused (`WriteError`): `CONFLICT` (the generation is not the one asked), `UNRECORDED` (the store
+    keeps no write records) or `STORE` (the store failed)."""
+
+    comptime CONFLICT: UInt8 = 0
+    comptime UNRECORDED: UInt8 = 1
+    comptime STORE: UInt8 = 2
+
+    var kind: UInt8
+    var asked: UInt64
+    var now: UInt64
+    var store: StoreError
+
+    def __init__(out self, kind: UInt8):
+        self.kind = kind
+        self.asked = 0
+        self.now = 0
+        self.store = StoreError(StoreError.IO)
+
+    @staticmethod
+    def conflict(asked: UInt64, now: UInt64) -> Self:
+        """`generation_conflict: the service's generation is <now>, not <asked>`."""
+        var e = Self(Self.CONFLICT)
+        e.asked = asked
+        e.now = now
+        return e^
+
+    @staticmethod
+    def unrecorded() -> Self:
+        """`the desired-state store keeps no generation or write id`."""
+        return Self(Self.UNRECORDED)
+
+    @staticmethod
+    def of_store(why: StoreError) -> Self:
+        """`Store(#[from] StoreError)`: transparent."""
+        var e = Self(Self.STORE)
+        e.store = why.copy()
+        return e^
+
+    def __eq__(self, other: Self) -> Bool:
+        return (
+            self.kind == other.kind
+            and self.asked == other.asked
+            and self.now == other.now
+            and self.store == other.store
+        )
+
+    def __ne__(self, other: Self) -> Bool:
+        return not (self == other)
+
+    def write_to(self, mut writer: Some[Writer]):
+        if self.kind == Self.CONFLICT:
+            writer.write("generation_conflict: the service's generation is ", self.now, ", not ", self.asked)
+        elif self.kind == Self.UNRECORDED:
+            writer.write("the desired-state store keeps no generation or write id")
+        else:
+            writer.write(self.store)
+
+
+struct WriteAsk(Copyable, Equatable, Movable):
+    """What a write asks of the service's record: to be made only over a generation, and its own write id."""
+
+    var if_generation: Optional[UInt64]
+    """The generation the write is made over: refused when the service's is another."""
+    var write_id: Optional[WriteId]
+    """The writer's id for the write, kept as the last write's."""
+
+    def __init__(out self):
+        """A write that asks nothing."""
+        self.if_generation = Optional[UInt64]()
+        self.write_id = Optional[WriteId]()
+
+    def __init__(out self, var if_generation: Optional[UInt64], var write_id: Optional[WriteId]):
+        self.if_generation = if_generation^
+        self.write_id = write_id^
+
+    def needs_records(self) -> Bool:
+        """Whether the write asks for what only a store that keeps write records can give."""
+        return Bool(self.if_generation) or Bool(self.write_id)
+
+    def admits(self, now: UInt64) raises WriteError:
+        """Whether the write may be made over the service's generation `now`: `CONFLICT` naming both numbers when it
+        asked for another."""
+        if self.if_generation and self.if_generation.value() != now:
+            raise WriteError.conflict(self.if_generation.value(), now)
+
+    def __eq__(self, other: Self) -> Bool:
+        return self.if_generation == other.if_generation and self.write_id == other.write_id
 
     def __ne__(self, other: Self) -> Bool:
         return not (self == other)

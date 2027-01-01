@@ -24,6 +24,24 @@ comptime MAX_INSTALLER_NAME: Int = 32
 """The longest name of an installer, in bytes."""
 
 
+struct EntryReadiness(Copyable, Equatable, Movable):
+    """What the manifest of an entry asks of the readiness restart (`readiness_of` of hostkeeper-release): the seconds a
+    service must be seen unready before it is restarted, and the most restarts an hour."""
+
+    var restart_after_secs: UInt64
+    var max_per_hour: UInt32
+
+    def __init__(out self, restart_after_secs: UInt64, max_per_hour: UInt32):
+        self.restart_after_secs = restart_after_secs
+        self.max_per_hour = max_per_hour
+
+    def __eq__(self, other: Self) -> Bool:
+        return self.restart_after_secs == other.restart_after_secs and self.max_per_hour == other.max_per_hour
+
+    def __ne__(self, other: Self) -> Bool:
+        return not (self == other)
+
+
 struct PickEntry(Copyable, Movable):
     """An entry of a release's list: what `Target` carries that a pick or an order reads."""
 
@@ -35,13 +53,20 @@ struct PickEntry(Copyable, Movable):
     """The channel of a repository entry; none for an artifact entry."""
     var stores: List[String]
     """The store of each location of an artifact entry."""
+    var readiness: Optional[EntryReadiness]
+    """What the manifest asks of the readiness restart, when it has a `readiness` (coordinator readiness_restart.rs)."""
+    var target_json: String
+    """The entry as proto3 JSON, whole (its locations, its manifest), for the order that carries it to a daemon
+    (`PickedTarget` of orders.rs); empty for an entry built with no such text."""
 
     def __init__(out self, installer: String, digest: String):
-        """An artifact entry of `installer` with `digest` and no location."""
+        """An artifact entry of `installer` with `digest`, no location, no readiness policy and no JSON text."""
         self.installer = installer.copy()
         self.digest = digest.copy()
         self.repository = Optional[String]()
         self.stores = List[String]()
+        self.readiness = Optional[EntryReadiness]()
+        self.target_json = String()
 
     def is_native(self) -> Bool:
         """Whether the entry is a native entry: a repository entry, or one of the installers `apt` and `macos-pkg`

@@ -4,7 +4,9 @@
 #
 # The Rust crate has no test of this serde form on its own: crates/hostkeeper-coordinator/src/holds_calls_tests.rs reads a
 # hold through the ops file (one hold, a mark with `deny_unknown_fields`). These tests assert what that file relies on:
-# the written form, the round trip, and serde's words for each refusal. Not ported, because it tests logic that is not
+# the written form, the round trip, and serde's words for each refusal. Also ported, with `HoldScope.covers` and `describe`:
+# the scopes' cover and the audit's words for them (`holds_tests.rs`'s `a_fleet_hold_covers_every_host_until_it_is_released`
+# and `a_hold_on_a_role_covers_a_host_that_joins_later` are its calls; the scope itself is what these two prove). Not ported, because it tests logic that is not
 # ported: the hold calls (`holds_tests.rs`, `holds_calls_tests.rs`: Holds.Set, Holds.Clear, the gate).
 # =============================================================================
 
@@ -111,6 +113,31 @@ def test_a_mark_reads_in_its_array_form() raises:
     var mark = HoldMark.from_json(parse_document('["web",{"host":"d1"},"why","op",5]'))
     assert_equal(mark, HoldMark("web", HoldScope.host("d1"), "why", "op", 5))
     assert_equal(_mark_refusal('["web"]'), "invalid length 1, expected struct HoldMark with 5 elements")
+
+
+# Proves: a host scope covers the one host named whatever its role, a role scope every host whose role is now that role (a host
+# that joins it later included, one that leaves it not), and the fleet scope every host.
+# Catches: a role hold that keeps covering a host that moved to another role, and a fleet hold that skips a host.
+def test_a_scope_covers_the_hosts_it_names() raises:
+    var host = HoldScope.host("d1")
+    assert_true(host.covers("d1", "storage"))
+    assert_true(host.covers("d1", "frontend"))
+    assert_false(host.covers("d2", "storage"))
+    var role = HoldScope.role("storage")
+    assert_true(role.covers("d1", "storage"))
+    assert_true(role.covers("d9", "storage"))
+    assert_false(role.covers("d1", "frontend"))
+    var fleet = HoldScope.fleet()
+    assert_true(fleet.covers("d1", "storage"))
+    assert_true(fleet.covers("anything", ""))
+
+
+# Proves: the scope is described as the audit says it: `host d1`, `role storage` or `fleet`.
+# Catches: an audit reason that names a role as a host.
+def test_a_scope_is_described_as_the_audit_says_it() raises:
+    assert_equal(HoldScope.host("d1").describe(), "host d1")
+    assert_equal(HoldScope.role("storage").describe(), "role storage")
+    assert_equal(HoldScope.fleet().describe(), "fleet")
 
 
 def main() raises:

@@ -6,7 +6,8 @@
 # force targets, as the call named them: the whole fleet, a role or a list of hosts; snake case, externally tagged) and
 # `ForceRecord` (the force that stands: `deny_unknown_fields`, `release_index` left out when none).
 #
-# Not ported, because the store does not call them: `ForceTargets::describe`, `ForceRecord::order_id`, `Plan`, `plan`,
+# Also ported: `ForceTargets::describe` (the audit's reason of a force) and `ForceRecord::order_id` (the id of the orders it
+# makes). Not ported, because the store does not call them: `Plan`, `plan`,
 # `settled_at`, `end_by_ci`, `end_by_setter` and the rest of force.rs (the call, its audit entries and the orders: service
 # logic over the fleet).
 # =============================================================================
@@ -118,6 +119,14 @@ struct ForceTargets(Copyable, Equatable, Movable, Writable):
             w.put_strings("hosts", self.hosts)
         return w^.build()
 
+    def describe(self) -> String:
+        """The targets as the audit says them: `fleet`, `role storage` or `hosts d1,d2`."""
+        if self.kind == Self.FLEET:
+            return String("fleet")
+        if self.kind == Self.ROLE:
+            return "role " + self.role
+        return "hosts " + String(",").join(self.hosts)
+
     def __eq__(self, other: Self) -> Bool:
         return self.kind == other.kind and self.role == other.role and self.hosts == other.hosts
 
@@ -180,6 +189,10 @@ struct ForceRecord(Copyable, Equatable, Movable, Writable):
         self.targets = targets^
         self.include_held = include_held
         self.hosts = hosts^
+
+    def order_id(self) -> String:
+        """The id of the orders the force makes: `force-<generation>`."""
+        return "force-" + String(self.generation)
 
     @staticmethod
     def from_json(value: JsonValue, strict: Bool = True) raises JsonError -> Self:

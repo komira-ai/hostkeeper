@@ -164,5 +164,33 @@ def test_a_version_is_read_from_a_json_string() raises:
     assert_equal(refused, "invalid type: integer `1`, expected a string")
 
 
+# Proves the entries of an assignment are counted as the ops file caps them (roles, hosts, both kinds of minimum version and the
+# uninstall intents, not the generation), a host's own entries are forgotten and a role's stay, and the order id of an uninstall
+# is `uninstall-` and its generation.
+# Catches a retired host whose minimum version or uninstall is left behind, a role entry dropped with a host, and an order id
+# that does not carry the generation of its `Unassign`.
+def test_the_entries_of_a_host_are_counted_forgotten_and_ordered_by_generation() raises:
+    var held = ServiceAssignments()
+    for node in ["s1", "s2"]:
+        _ = held.hosts.insert(String(node), Entry.INCLUDE)
+        _ = held.host_min_versions.insert(String(node), _version("1.0"))
+        _ = held.uninstall.insert(String(node), 2)
+    _ = held.roles.insert(String("storage"), Entry.INCLUDE)
+    _ = held.role_min_versions.insert(String("storage"), _version("1.5"))
+    held.uninstall_generation = 2
+    assert_equal(held.entry_count(), 8)
+    assert_equal(held.uninstall_order("s1").value(), "uninstall-2")
+    assert_false(Bool(held.uninstall_order("s3")))
+    held.forget_host("s1")
+    assert_equal(held.entry_count(), 5)
+    assert_false(held.hosts.contains("s1"))
+    assert_false(held.host_min_versions.contains("s1"))
+    assert_false(held.uninstall.contains("s1"))
+    assert_true(held.hosts.contains("s2"))
+    assert_true(held.roles.contains("storage"))
+    assert_true(held.role_min_versions.contains("storage"))
+    assert_equal(held.uninstall_generation, UInt64(2))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

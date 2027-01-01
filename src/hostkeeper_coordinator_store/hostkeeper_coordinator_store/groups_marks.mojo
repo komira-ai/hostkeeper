@@ -8,9 +8,10 @@
 # at its default) and `GroupsMarks` (every (group, package)'s marks by group and then by package, written without the
 # entries at their default) with `is_empty`, `without_defaults` and `check`.
 #
-# Not ported, because the store does not call them: the per-group accessors of `OpsState` (`group_marks`,
-# `drop_group_packages`, `drop_group`, `marks_in`, `halt_in`, `halt_acked_in`, `edit_marks_in`, `rollout_in`,
-# `set_rollout_in`), which are the service layer's.
+# The per-group accessors of `OpsState` (`group_marks`, `drop_group_packages`, `drop_group`, `marks_in`, `halt_in`,
+# `halt_acked_in`, `halt_seen_in`, `halt_generation_in`, `edit_marks_in`, `put_marks_in`, `rollout_in`, `set_rollout_in`) are
+# ported, as methods of `OpsState`, in ops_state.mojo (a Mojo struct's methods are in the struct's own file). A halt or the
+# reports are copies, not references; `edit_marks_in` takes a `MarksEdit` in place of the closure; `put_marks_in` is public.
 # =============================================================================
 
 from json import JsonValue

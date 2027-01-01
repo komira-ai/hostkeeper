@@ -22,7 +22,7 @@ from hostkeeper_decide.fleet import Fleet
 from hostkeeper_decide.host import Node
 from hostkeeper_decide.ordered import SMap, SSet
 from hostkeeper_decide.picks import Pick, index_platform, order_of, pick, picked, skip, unpicked
-from hostkeeper_decide.picks_state import Heard, MAX_INSTALLERS, PickEntry, Picks, Release
+from hostkeeper_decide.picks_state import EntryReadiness, Heard, MAX_INSTALLERS, PickEntry, Picks, Release
 from hostkeeper_decide.testing import apt_entry, beat, digest, id, version
 
 comptime NOW: Int = 1_000
@@ -500,6 +500,26 @@ def test_the_digest_builder_spells_a_byte_in_lower_case_hex() raises:
         var text = digest(n)
         assert_equal(text.byte_length(), 64)
         assert_true(Bool(PackageDigest.parse(text)), String(n))
+
+
+# Proves: an entry has no readiness policy until one is set, and the policy it carries survives the copy a pick makes of
+# the entry into its `Ordered`; two policies are equal exactly when both numbers are.
+# Catches: a readiness restart that reads the policy of the manifest of another entry, or no policy for an order the pick
+# found.
+def test_an_entry_carries_the_readiness_policy_of_its_manifest_through_the_pick() raises:
+    """picks_state.mojo `EntryReadiness`: set on an entry, kept by `order_of`."""
+    var fleet = _daemon(Platform.LINUX_X86_64, _features(True, False), True, ["apt"], "", False)
+    var plain = apt_entry(1)
+    assert_false(Bool(plain.readiness))
+    var entry = apt_entry(1)
+    entry.readiness = Optional[EntryReadiness](EntryReadiness(300, 2))
+    _kept(fleet, _release("linux-x86_64", _one(entry^)))
+    var ordered = order_of(fleet, String(SERVICE), version("2.0"), id("d1"))
+    assert_true(Bool(ordered))
+    assert_true(Bool(ordered.value().entry.readiness))
+    assert_true(ordered.value().entry.readiness.value() == EntryReadiness(300, 2))
+    assert_true(EntryReadiness(300, 2) != EntryReadiness(300, 3))
+    assert_true(EntryReadiness(300, 2) != EntryReadiness(60, 2))
 
 
 def main() raises:
