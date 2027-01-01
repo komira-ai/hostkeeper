@@ -16,6 +16,7 @@ use super::code_signing::{
 use super::lint::lint;
 use super::mac_farm::{CALLER_JOB as FARM_JOB, FARM_IF, HOSTED_IF};
 use super::pkg_signing::{CHECK_JOB, CHECK_STEPS, SIGN_ENV, SIGN_JOB, SUMS_IF, Step};
+use super::release_macos::run_flag;
 use super::signing_run::{MACOS_SIGN_IF, SIGN_JOB_IF};
 use super::{with_in, workflows};
 
@@ -885,7 +886,7 @@ fn the_mojo_steps_run_only_where_the_farm_built_the_programs_and_say_why_elsewhe
 #[test]
 fn a_signed_mojo_program_not_made_executable_or_not_run_under_an_empty_environment_is_refused() {
     // Proves: after the four signings the job makes the programs executable, then runs each with
-    // `env -i <dir>/<name> --version` before the upload of the signed directories; a run that is
+    // `env -i <dir>/<name>` and its `run_flag` (`--help` for hostkeeper-bootstrap) before the upload of the signed directories; a run that is
     // missing, keeps the runner's environment, comes after the upload or is not conditioned on
     // the farm is refused, as is a missing chmod.
     // Catches: a release that signs a program the dynamic loader then refuses (a library of
@@ -896,7 +897,7 @@ fn a_signed_mojo_program_not_made_executable_or_not_run_under_an_empty_environme
     for (i, (name, command)) in RUN_MOJO.iter().enumerate() {
         assert_eq!(
             *command,
-            format!("env -i mojo-unsigned/{name}/{name} --version")
+            format!("env -i mojo-unsigned/{name}/{name} {}", run_flag(name))
         );
         let missing = format!(
             "artifacts.yml: job {SIGN_CODE_JOB} does not run the signed Mojo {name} with `{command}` after signing it and before uploading {SIGNED_MOJO}"

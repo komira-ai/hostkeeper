@@ -68,20 +68,33 @@ pub const CHMOD_DEVICE: &str = "chmod 0755 mojo/launchd_device/launchd_device";
 /// through the real launchctl, boots it out, probes its own process and reads the boot id.
 pub const DEVICE_RUN: &str = "sudo mojo/launchd_device/launchd_device";
 
-/// The ad hoc signing of the Mojo program `name` in [`TEST_JOB`]: every dylib of its `lib/`, then
-/// the program, with no `--options runtime` and no entitlement.
+/// The ad hoc signing of the Mojo program `name` in [`TEST_JOB`]: every library of its `lib/` (the
+/// runtime's `.dylib`s and its one `.so`, each a Mach-O), then the program, with no
+/// `--options runtime` and no entitlement.
 pub fn sign_adhoc(name: &str) -> String {
-    format!("codesign --force --sign - {MOJO_DIR}/{name}/lib/*.dylib {MOJO_DIR}/{name}/{name}")
+    format!("codesign --force --sign - {MOJO_DIR}/{name}/lib/* {MOJO_DIR}/{name}/{name}")
 }
 
 /// The verification of what [`sign_adhoc`] signed.
 pub fn verify_signed(name: &str) -> String {
-    format!("codesign --verify --strict {MOJO_DIR}/{name}/lib/*.dylib {MOJO_DIR}/{name}/{name}")
+    format!("codesign --verify --strict {MOJO_DIR}/{name}/lib/* {MOJO_DIR}/{name}/{name}")
+}
+
+/// The flag a run of the Mojo program `name` passes: `--version`, but `--help` for
+/// hostkeeper-bootstrap, which, as the Rust one, has no `--version` (a flag it does not know exits
+/// 2; `--help` exits 0). Either way the program starts, so the dynamic loader has taken its
+/// libraries.
+pub fn run_flag(name: &str) -> &'static str {
+    if name == "hostkeeper-bootstrap" {
+        "--help"
+    } else {
+        "--version"
+    }
 }
 
 /// The run of the Mojo program `name` under an empty environment.
 pub fn run_empty(name: &str) -> String {
-    format!("env -i {MOJO_DIR}/{name}/{name} --version")
+    format!("env -i {MOJO_DIR}/{name}/{name} {}", run_flag(name))
 }
 
 /// What the Mojo job and the Mac jobs say when the farm built none.

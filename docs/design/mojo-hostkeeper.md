@@ -1168,7 +1168,7 @@ Each question has the recommended answer.
    runtime libraries `@rpath/...`, its one run path is `@loader_path/lib`, and `lib/` beside it holds them), so a Mojo
    program runs on a Mac with no Mojo installed. Signing and the `.pkg` stay in this repository's release, as for the Rust
    programs: `sign-code` signs every Mach-O of a runnable directory, `lib/` included, with the Developer ID Application
-   identity and the hardened runtime, and runs each signed program (`--version`, empty environment) before anything is
+   identity and the hardened runtime, and runs each signed program (`--version`, `--help` for hostkeeper-bootstrap, which has no `--version`; empty environment) before anything is
    packaged; the `.pkg` lays the program and its `lib/` out together. No entitlement: library validation under the
    hardened runtime loads only libraries of the program's own Team ID, which one Developer ID gives every file. Measured
    on a farm Mac (macOS 27.2) with a Mojo program: (A) as linked, ad hoc, it runs; (B) signed ad hoc without the runtime,

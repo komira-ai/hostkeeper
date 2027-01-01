@@ -2425,40 +2425,40 @@ jobs:
         run: chmod 0755 mojo/hostkeeper/hostkeeper mojo/hk/hk mojo/hello/hello mojo/hostkeeper-bootstrap/hostkeeper-bootstrap
       - name: Sign the Mojo hostkeeper ad hoc, without the hardened runtime
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
-        run: codesign --force --sign - mojo/hostkeeper/lib/*.dylib mojo/hostkeeper/hostkeeper
+        run: codesign --force --sign - mojo/hostkeeper/lib/* mojo/hostkeeper/hostkeeper
       - name: Verify the signature of the Mojo hostkeeper
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
-        run: codesign --verify --strict mojo/hostkeeper/lib/*.dylib mojo/hostkeeper/hostkeeper
+        run: codesign --verify --strict mojo/hostkeeper/lib/* mojo/hostkeeper/hostkeeper
       - name: Run the Mojo hostkeeper under an empty environment
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
         run: env -i mojo/hostkeeper/hostkeeper --version
       - name: Sign the Mojo hk ad hoc, without the hardened runtime
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
-        run: codesign --force --sign - mojo/hk/lib/*.dylib mojo/hk/hk
+        run: codesign --force --sign - mojo/hk/lib/* mojo/hk/hk
       - name: Verify the signature of the Mojo hk
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
-        run: codesign --verify --strict mojo/hk/lib/*.dylib mojo/hk/hk
+        run: codesign --verify --strict mojo/hk/lib/* mojo/hk/hk
       - name: Run the Mojo hk under an empty environment
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
         run: env -i mojo/hk/hk --version
       - name: Sign the Mojo hello ad hoc, without the hardened runtime
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
-        run: codesign --force --sign - mojo/hello/lib/*.dylib mojo/hello/hello
+        run: codesign --force --sign - mojo/hello/lib/* mojo/hello/hello
       - name: Verify the signature of the Mojo hello
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
-        run: codesign --verify --strict mojo/hello/lib/*.dylib mojo/hello/hello
+        run: codesign --verify --strict mojo/hello/lib/* mojo/hello/hello
       - name: Run the Mojo hello under an empty environment
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
         run: env -i mojo/hello/hello --version
       - name: Sign the Mojo hostkeeper-bootstrap ad hoc, without the hardened runtime
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
-        run: codesign --force --sign - mojo/hostkeeper-bootstrap/lib/*.dylib mojo/hostkeeper-bootstrap/hostkeeper-bootstrap
+        run: codesign --force --sign - mojo/hostkeeper-bootstrap/lib/* mojo/hostkeeper-bootstrap/hostkeeper-bootstrap
       - name: Verify the signature of the Mojo hostkeeper-bootstrap
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
-        run: codesign --verify --strict mojo/hostkeeper-bootstrap/lib/*.dylib mojo/hostkeeper-bootstrap/hostkeeper-bootstrap
+        run: codesign --verify --strict mojo/hostkeeper-bootstrap/lib/* mojo/hostkeeper-bootstrap/hostkeeper-bootstrap
       - name: Run the Mojo hostkeeper-bootstrap under an empty environment
         if: ${{ needs.mojo-macos.outputs.built == 'true' }}
-        run: env -i mojo/hostkeeper-bootstrap/hostkeeper-bootstrap --version
+        run: env -i mojo/hostkeeper-bootstrap/hostkeeper-bootstrap --help
 
   # macos-device: the stage above, privileged.yml's job of that name as it ran after a merge to
   # main until this stage took it over. It saves the cargo cache (its key holds the hashes of

@@ -35,6 +35,7 @@ use super::pkg_signing::{
     ALWAYS, SIGN_ENV, SUMS_IF, Step, artifact, job_problems, pairs, steps_problems, uses_of,
 };
 use super::release::{job, names, steps, text_of};
+use super::release_macos::run_flag;
 use super::signing_run::{self, MACOS_SIGN_IF, SIGN_JOB_IF};
 use super::yaml::Node;
 
@@ -227,7 +228,7 @@ pub const SIGN_MOJO_BOOTSTRAP: &str =
 pub const CHMOD_MOJO: &str = "chmod 0755 mojo-unsigned/hostkeeper/hostkeeper mojo-unsigned/hk/hk mojo-unsigned/hello/hello mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap";
 
 /// The runs of the signed Mojo programs in [`SIGN_CODE_JOB`], one for each program of
-/// [`PROGRAMS`], before anything is uploaded or packaged: each runs `--version` under an empty
+/// [`PROGRAMS`], before anything is uploaded or packaged: each runs its [`run_flag`] under an empty
 /// environment (`env -i`) on the runner, so that a refusal of the dynamic loader (a library of
 /// another team under the hardened runtime) fails the release here, in the words of the loader.
 pub const RUN_MOJO: [(&str, &str); 4] = [
@@ -239,7 +240,7 @@ pub const RUN_MOJO: [(&str, &str); 4] = [
     ("hello", "env -i mojo-unsigned/hello/hello --version"),
     (
         "hostkeeper-bootstrap",
-        "env -i mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap --version",
+        "env -i mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap --help",
     ),
 ];
 
@@ -455,7 +456,7 @@ fn sign_code_problems(doc: &Node) -> Vec<String> {
                 "artifacts.yml: job {SIGN_CODE_JOB} does not sign the Mojo {name} with `{mojo}`"
             ));
         }
-        let run = format!("env -i {MOJO_DIR}/{name}/{name} --version");
+        let run = format!("env -i {MOJO_DIR}/{name}/{name} {}", run_flag(name));
         let sign_at = steps(j)
             .iter()
             .position(|s| text_of(Some(s), "run").is_some_and(|r| r.ends_with(&mojo)));

@@ -968,7 +968,7 @@ The signing is in `.github/workflows/artifacts.yml`, on a push to `main` and in 
    hardened runtime a program loads only libraries of its own team), and uploads them as `mojo-signed-macos-arm64`;
    `launchd_device` is no released program and is not signed. No entitlement is added: every Mach-O of a
    program carries the one Team ID, so library validation passes. Before anything is uploaded or packaged,
-   each signed program runs `--version` under an empty environment (`env -i`) on the runner, so a refusal of the
+   each signed program runs `--version` (`--help` for hostkeeper-bootstrap, which has no `--version`) under an empty environment (`env -i`) on the runner, so a refusal of the
    dynamic loader fails the release. Where the farm built none, a step says so.
 3. `build-macos` downloads the unsigned programs, then (on a push to `main` or in a signing run)
    the signed ones over them, and sets their modes (an artifact does not keep them); the tarballs

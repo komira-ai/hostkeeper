@@ -698,7 +698,7 @@ jobs:
       # hardened runtime the program loads only libraries of its own team. `launchd_device`, which
       # release.yml's macos-device runs as root, is no released program and is not signed. No entitlement
       # is added: all carry one Team ID, so library validation passes. Each signed program then runs
-      # `--version` under an empty environment (`env -i`) before anything is uploaded or packaged, so a
+      # `--version` (`--help` for hostkeeper-bootstrap, which has no `--version`) under an empty environment (`env -i`) before anything is uploaded or packaged, so a
       # refusal of the dynamic loader fails the release here. When the farm is down (or the file runs
       # in a fork) there are no Mojo programs, and a step says so.
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -732,7 +732,7 @@ jobs:
         run: env -i mojo-unsigned/hello/hello --version
       - name: Run the signed Mojo hostkeeper-bootstrap under an empty environment, so a refusal of the loader fails here
         if: ${{ vars.FARM_ADDRESS != '' && github.repository == 'komira-ai/hostkeeper' && vars.RELEASE_FARM_DOWN != 'true' }}
-        run: env -i mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap --version
+        run: env -i mojo-unsigned/hostkeeper-bootstrap/hostkeeper-bootstrap --help
       - name: Say why no Mojo program is signed
         if: ${{ vars.FARM_ADDRESS == '' || github.repository != 'komira-ai/hostkeeper' || vars.RELEASE_FARM_DOWN == 'true' }}
         run: echo "The Mojo programs are not signed because the farm did not build them in this run (the variable FARM_ADDRESS of the organisation is not set, the repository is not komira-ai/hostkeeper, or RELEASE_FARM_DOWN is true), as docs/farm.md says of a farm outage."

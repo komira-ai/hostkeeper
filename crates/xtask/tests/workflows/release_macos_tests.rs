@@ -521,7 +521,7 @@ type Command = fn(&str) -> String;
 fn the_mac_jobs_run_the_mojo_programs_only_as_the_stage_says_and_say_so_when_there_are_none() {
     // Proves: the committed release.yml passes; macos-test, for each program of the release's
     // table, signs its dylibs and itself ad hoc without the hardened runtime, verifies the
-    // signatures and runs it with `--version` under an empty environment, each as a one-line step
+    // signatures and runs it with its `run_flag` under an empty environment, each as a one-line step
     // under the Mojo condition and calling no `cargo xtask` verb, macos-device runs the launchd
     // device program with exactly one more `sudo`, and each says why when the farm built none.
     // Catches: a Mojo step that runs where there is no artifact (a farm outage failing the Mac's
