@@ -135,8 +135,9 @@ def test_no_item_is_shown_while_the_store_cannot_be_read() raises:
 
 
 # Proves: the hosts `xcode` is due on are the Macs of the fleet with a kept report whose group (read from the enrollment) keeps a
-# release they lack, in id order; a Mac enrolled in no group, or in one that keeps none, is not among them; none while the coordinator
-# holds no host group, and none while the store cannot be read. Catches: the alert `updates_due` counting a Linux host or a Mac
+# release they lack; a Mac of the fleet with no kept report (`m0`), a Mac in a group that keeps none (`m2` in `bare`) and a Linux
+# host of a group that keeps one (`l1`) are not among them; none while the coordinator holds no host group, and none while the store
+# cannot be read. Catches: the alert `updates_due` counting a Linux host or a Mac
 # of a group that leaves Xcode alone, or a coordinator with no groups that counts every Mac.
 def test_the_hosts_xcode_is_due_on_are_the_macs_whose_group_keeps_a_release_they_lack() raises:
     var farm = Farm()

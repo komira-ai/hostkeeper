@@ -312,12 +312,12 @@ def test_a_sweep_that_cannot_examine_or_remove_is_an_error() raises:
     written_ago(dir.at(name), 2 * DAY)
     var stuck = _lapse_error(store)
     assert_true(Bool(stuck))
-    assert_true(Bool(String(stuck.value()).find(name)))
+    assert_true(name in String(stuck.value()))
     var gone = dir.path.copy()
     remove_tree(gone)
     var unlisted = _lapse_error(store)
     assert_true(Bool(unlisted))
-    assert_true(Bool(String(unlisted.value()).find(gone)))
+    assert_true(gone in String(unlisted.value()))
 
 
 # Proves: an upload whose record cannot be read (the record's path is a directory) or whose file cannot be examined (it is a link to
@@ -349,10 +349,10 @@ def test_an_upload_that_cannot_be_started_or_opened_is_an_error() raises:
     remove_tree(dir.path)
     var not_started = _begin_error(store, sha("a"))
     assert_true(Bool(not_started))
-    assert_true(Bool(String(not_started.value()).find(sha("a"))))
+    assert_true(sha("a") in String(not_started.value()))
     var not_opened = _append_error(store, sha("a"))
     assert_true(Bool(not_opened))
-    assert_true(Bool(String(not_opened.value()).find(sha("a"))))
+    assert_true(sha("a") in String(not_opened.value()))
 
 
 # Proves: an upload's record is the object `serde_json::json!` writes (the members in the order of their names, on one line),

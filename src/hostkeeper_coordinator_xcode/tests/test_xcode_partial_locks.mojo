@@ -347,7 +347,7 @@ def test_a_refresh_that_cannot_write_the_lock_is_a_store_failure_and_is_tried_ag
     assert_equal(_refresh_kind(mine, store), Int(LockError.STORE))
     store.fs.refuse_write_at_start = False
     mine.refresh(store)
-    assert_true(Bool(read_text(path).find(zero_padded(START + 20, 20))))
+    assert_true(zero_padded(START + 20, 20) in read_text(path))
     mine^.release(store)
 
 
