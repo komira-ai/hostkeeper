@@ -5,7 +5,7 @@
 # What a listener (listen.mojo) does with a socket, each step a bounded spin on a non-blocking call (the model is the testkit's `JsonStandIn`, which cannot be
 # imported here: `hostkeeper_testkit.loopback` is test-only): `accept_tcp` takes one waiting connection and names its peer, `FdBytes` reads exactly the bytes a
 # PROXY header asks for from the raw socket (no byte past them), `handshake_tls` drives the server handshake, `TlsStream` reads and writes the connection's
-# bytes (`ByteStream`), `peer_of` reads the leaf of the client's certificate. Every wait ends at a deadline of komira's monotonic clock (`CLIENT_PATIENCE` of
+# bytes (`ByteStream`; and, for a connection upgraded to a WebSocket, `PollStream`: reads and writes that never wait), `peer_of` reads the leaf of the client's certificate. Every wait ends at a deadline of komira's monotonic clock (`CLIENT_PATIENCE` of
 # listen.mojo, one deadline for the header and the handshake) or at a spin cap, and no wait sleeps.
 #
 # Differences from the Rust, stated:
@@ -28,6 +28,8 @@ from http_core.tls import (
     client_cert_chain,
 )
 from net.dns import IpAddr, SockAddr
+
+from hostkeeper_coordinator_fleet.stream_port import POLL_WOULD_BLOCK, PollError, PollStream
 
 from hostkeeper_coordinator_api.deadline import Deadline
 from hostkeeper_coordinator_api.proxy_protocol import ByteSource, ProxyRefused
@@ -200,16 +202,60 @@ def peer_of(conn: TlsConnection) raises -> Peer:
     return Peer(Optional[List[UInt8]](chain[0].copy()), Optional[String]())
 
 
-struct TlsStream(ByteStream, Movable):
+struct TlsStream(ByteStream, Movable, PollStream):
     """The bytes of a TLS connection whose handshake is done. A read waits at most `patience_ns` for a byte; a write gives up when the peer has taken none for
-    `patience_ns` (`Deadline`)."""
+    `patience_ns` (`Deadline`). It is also the `PollStream` an upgraded connection runs on: `try_read` and `try_write` never wait, and a connection
+    that was upgraded has no deadline (the Rust's `Patience.release`: the stream is the one thing that is allowed to wait on the peer)."""
 
     var _conn: TlsConnection
     var _patience_ns: UInt64
+    var _closed: Bool
+    var _shut: Bool
 
     def __init__(out self, var conn: TlsConnection, patience_ns: UInt64):
         self._conn = conn^
         self._patience_ns = patience_ns
+        self._closed = False
+        self._shut = False
+
+    def try_read(mut self, mut dst: List[UInt8], max: Int) raises PollError -> Int:
+        if max < 1:
+            raise PollError("a read must ask for at least one byte")
+        if self._closed:
+            raise PollError("the stream is closed")
+        var buf = List[UInt8](capacity=_CHUNK)
+        var r = self._conn.recv(buf, min(max, _CHUNK))
+        if r[0] == TLS_OUTCOME_DONE:
+            for i in range(r[1]):
+                dst.append(buf[i])
+            return r[1]
+        if r[0] == TLS_OUTCOME_BLOCKED_ON_READ or r[0] == TLS_OUTCOME_BLOCKED_ON_WRITE:
+            return POLL_WOULD_BLOCK
+        raise PollError("the connection failed while it was read")
+
+    def try_write(mut self, data: Span[UInt8, _]) raises PollError -> Int:
+        if self._closed or self._shut:
+            raise PollError("the stream is closed")
+        if len(data) == 0:
+            return 0
+        var r = self._conn.send(data)
+        if r[0] == TLS_OUTCOME_DONE:
+            return r[1]
+        if r[0] == TLS_OUTCOME_BLOCKED_ON_WRITE or r[0] == TLS_OUTCOME_BLOCKED_ON_READ:
+            return 0
+        raise PollError("the connection failed while it was written")
+
+    def shutdown_write(mut self):
+        if self._shut or self._closed:
+            return
+        self._shut = True
+        _ = self._conn.shutdown()
+
+    def close(mut self):
+        if self._closed:
+            return
+        self._closed = True
+        self.shutdown()
 
     def read_some(mut self, mut dst: List[UInt8]) raises StreamError -> Int:
         var clock = MonotonicClock()

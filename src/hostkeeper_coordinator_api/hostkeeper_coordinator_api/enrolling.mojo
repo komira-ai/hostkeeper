@@ -81,6 +81,11 @@ trait Enrolling(EnrolledHosts, Copyable, Movable, Deinitable):
         """Makes the deny row of the retiring `host` final (`Enrollment.retire`); `retire` of `EnrolledHosts` frees a slot."""
         ...
 
+    def note_bmc(mut self, host: HostId, ip: String, mac: String):
+        """Records that a heartbeat of `host` reported its BMC at `ip` with `mac` (each in its one spelling): kept with the host when it differs
+        from the one the host record holds. A coordinator with no enrollment keeps nothing."""
+        pass
+
     def list_pending(
         mut self, request: ListPendingRequest, records: List[InventoryRecord], now: UInt64, by_group: Bool
     ) raises Refused -> ListPendingResponse:

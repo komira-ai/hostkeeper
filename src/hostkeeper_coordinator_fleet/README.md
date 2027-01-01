@@ -58,6 +58,9 @@ defines it (`from hostkeeper_coordinator_fleet.caller import Caller`).
   certificate, clock and trusted root), `seams` (`Seams`, `NoSeams`: what a heartbeat asks of enrollment, the host groups, the
   move and the maintenance turns, which later steps build), `wait` and `waits` (`Releases.WaitConverged`: the slots, the read,
   and the loop over a `Parker`).
+- What the tunnels and the consoles share (step H13): `credential` (`Credential`, what an operator acts under, and `CredentialCheck`, the port the api
+  package implements to say whether it still holds) and `stream_port` (`PollStream`, the byte stream a WebSocket runs on after its `101`
+  that never waits, and `DuplexConn`, its in-memory pair of bounded queues for tests).
 - Time and tests: `clock` (the monotonic and wall clocks the coordinator reads, and the manual one a test drives),
   `testing`, `testing_calls`, `testing_halts`, `testing_forces`, `testing_groups`, `testing_releases` and `testing_rollouts` (the builders the tests
   share, among them the rig: a `Core` over a fake backend on the manual clock; `testing_calls` holds what the tests that answer

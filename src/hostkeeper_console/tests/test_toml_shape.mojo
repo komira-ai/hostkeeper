@@ -87,7 +87,7 @@ def test_the_refusal_of_a_key_lists_what_is_expected() raises:
 # sequence, a map and a datetime, each by its own words.
 # Catches: a refusal that names the wrong type of a value, which sends the operator looking at the wrong key.
 def test_a_value_of_the_wrong_type_is_described_by_its_type() raises:
-    var text = String('s = "x"\ni = 7\nb = true\nf = 1.5\na = [1]\nt = { k = 1 }\nd = 1979-05-27T07:32:00Z\nn = false\n')
+    var text = String('s = "x"\ni = 7\nb = true\nf = 1.5\na = [1]\nt = { k = 1 }\nd = 2026-09-27T07:32:00Z\nn = false\n')
     assert_equal(_described(text, "s"), 'invalid type: string "x", expected a string')
     assert_equal(_described(text, "i"), "invalid type: integer `7`, expected a string")
     assert_equal(_described(text, "b"), "invalid type: boolean `true`, expected a string")

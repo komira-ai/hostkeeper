@@ -126,6 +126,29 @@ trait Origin:
         ...
 
 
+struct KeptBmc(Copyable, Equatable, Movable, Writable):
+    """A host's BMC as its daemon last reported it and the enrollment store kept it (the Rust `KeptBmc`): the address and the
+    MAC each in their one spelling, and when the coordinator accepted the report, in unix seconds."""
+
+    var ip: String
+    var mac: String
+    var at_unix: UInt64
+
+    def __init__(out self, ip: String, mac: String, at_unix: UInt64):
+        self.ip = ip.copy()
+        self.mac = mac.copy()
+        self.at_unix = at_unix
+
+    def __eq__(self, other: Self) -> Bool:
+        return self.ip == other.ip and self.mac == other.mac and self.at_unix == other.at_unix
+
+    def __ne__(self, other: Self) -> Bool:
+        return not (self == other)
+
+    def write_to(self, mut writer: Some[Writer]):
+        writer.write(self.ip, " ", self.mac, " @", self.at_unix)
+
+
 struct EnrolledHost(Copyable, Equatable, Movable, Writable):
     """A host the enrollment store holds, as the groups' rows read it."""
 
@@ -145,6 +168,9 @@ struct EnrolledHost(Copyable, Equatable, Movable, Writable):
     """When the coordinator accepted the host's first heartbeat since that approval."""
     var first_serving_unix: Optional[UInt64]
     """When the coordinator accepted the host's first heartbeat since that approval that reported a managed service serving."""
+    var bmc: Optional[KeptBmc]
+    """The host's BMC as its daemon last reported it (what the console's discovery reads); none until a heartbeat after the
+    approval carries one."""
 
     def __init__(out self, node_id: String, role: String, host_group: String):
         """A host that is not moving, with no claim."""
@@ -156,6 +182,7 @@ struct EnrolledHost(Copyable, Equatable, Movable, Writable):
         self.approved_unix = 0
         self.first_heartbeat_unix = Optional[UInt64]()
         self.first_serving_unix = Optional[UInt64]()
+        self.bmc = Optional[KeptBmc]()
 
     def __init__(out self, node_id: String, role: String, host_group: String, var moving_from: Optional[String]):
         self.node_id = node_id.copy()
@@ -166,6 +193,7 @@ struct EnrolledHost(Copyable, Equatable, Movable, Writable):
         self.approved_unix = 0
         self.first_heartbeat_unix = Optional[UInt64]()
         self.first_serving_unix = Optional[UInt64]()
+        self.bmc = Optional[KeptBmc]()
 
     def __eq__(self, other: Self) -> Bool:
         return (
@@ -177,6 +205,7 @@ struct EnrolledHost(Copyable, Equatable, Movable, Writable):
             and self.approved_unix == other.approved_unix
             and self.first_heartbeat_unix == other.first_heartbeat_unix
             and self.first_serving_unix == other.first_serving_unix
+            and self.bmc == other.bmc
         )
 
     def __ne__(self, other: Self) -> Bool:

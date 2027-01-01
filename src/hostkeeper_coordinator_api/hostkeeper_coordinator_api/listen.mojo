@@ -5,16 +5,19 @@
 # The port of the connection half of crates/hostkeeper-coordinator/src/listen.rs, over HTTP/1.1. `Listener.serve_one` takes the connection that waits (none:
 # false, at once), counts it open, reads the PROXY header from the raw socket when its peer is one of the proxies the listener trusts, drives the TLS handshake
 # (one deadline of `CLIENT_PATIENCE` for the header and the handshake together), reads the leaf of the client's certificate (a listener that requires one closes
-# a connection that gave none) and hands every request of the connection to the `Handler` through `serve_connection` until the stream ends, a request is refused or
-# an answer says `connection: close`. The caller loops `while not graceful.is_stopped(): listener.serve_one()` on its lane and sleeps nowhere. Before each accept
+# a connection that gave none) and hands every request of the connection to the `Handler` through `serve_upgrading` until the stream ends, a request is refused, an
+# answer says `connection: close` or an answer is a `101` with an `Upgrade` (the connection then goes to `Handler.upgraded`). The caller loops `while not graceful.is_stopped(): listener.serve_one()` on its lane and sleeps nowhere. Before each accept
 # the listener swaps the pair its `TlsSource` applied into its `ServerTls` (a renewed certificate is served to the next connection; an open one keeps its own).
 #
 # Differences from the Rust, stated:
 #   * HTTP/1.1 only. komira's `HttpServer` hands an HTTP request over TLS to no dispatcher and a gRPC method no peer (the design page, "What step H11 settled", gaps G1 to G7), so a connection
 #     that negotiates `h2` is closed, the gRPC dispatch functions are tested by calling them, and the h2 rules (16 streams, the age of a connection, a held
 #     `WaitConverged`) are not ported; `MAX_STREAMS` is named and unused.
-#   * One connection is served at a time by the thread that calls `serve_one`; the cap `ListenerConfig.max_connections`, the lanes that serve several, `Hold` and
-#     `Patience` (the upgraded console streams of step H13) and the drain delay are step H14's.
+#   * One connection is served at a time by the thread that calls `serve_one`; the cap `ListenerConfig.max_connections`, the lanes that serve several and the
+#     drain delay are step H14's.
+#   * An answer of `101` carrying an `Upgrade` ends the connection's requests: the listener writes it and hands the connection (a `PollStream`, the TLS stream
+#     with its reads and writes that never wait) and the bytes it read past the request to `Handler.upgraded`, which returns when the stream is over; the
+#     connection is counted open until then, as the Rust's `Hold` keeps the slot, and it has no write deadline (`Patience.release`).
 #   * The patience is komira's monotonic clock read by the accept (the Rust reads tokio's), so a test never waits on it: the cases of the tests end by the peer's
 #     own act (a refusal, a close), and the rule of the write is `Deadline` over a manual clock in test_deadline.
 # =============================================================================
@@ -38,7 +41,7 @@ from hostkeeper_coordinator_api.graceful import Graceful
 from hostkeeper_coordinator_api.proxy_protocol import Proxies, ProxyRefused, address_text, read_header
 from hostkeeper_coordinator_api.serve_http import ReadRefused, read_request_buffered, write_response
 from hostkeeper_coordinator_api.tls_source import TlsSource
-from hostkeeper_coordinator_api.types import ApiRequest, ApiResponse, Handler, Header, Peer, Surface
+from hostkeeper_coordinator_api.types import ApiRequest, ApiResponse, Handler, Header, Peer, Surface, Upgrade
 
 comptime CLIENT_PATIENCE: UInt64 = 10_000_000_000
 """How long a client has to send its PROXY header and finish its handshake, and to send the next byte of a request, and how long a response may wait unread:
@@ -101,10 +104,33 @@ def _says_close(value: Optional[String]) -> Bool:
     return Bool(value) and value.value().lower() == "close"
 
 
+struct Served(Movable):
+    """How a connection was served: the requests answered and, when the last answer was a `101`, the upgrade it carried, the bytes read past
+    its request and whether the answer could be written."""
+
+    var answered: Int
+    var upgrade: Optional[Upgrade]
+    var ahead: List[UInt8]
+    var written: Bool
+
+    def __init__(out self, answered: Int, var upgrade: Optional[Upgrade], var ahead: List[UInt8], written: Bool):
+        self.answered = answered
+        self.upgrade = upgrade^
+        self.ahead = ahead^
+        self.written = written
+
+
 def serve_connection[H: Handler, S: ByteStream](mut handler: H, mut stream: S, peer: Peer, surface: Surface) -> Int:
+    """`serve_upgrading`, for a caller that hands no connection over: how many requests were answered."""
+    return serve_upgrading(handler, stream, peer, surface).answered
+
+
+def serve_upgrading[H: Handler, S: ByteStream](mut handler: H, mut stream: S, peer: Peer, surface: Surface) -> Served:
     """Reads requests from `stream` and hands each to `handler` with `peer` and `surface`, writing its answer, until the stream ends or fails, a request is
     refused (answered with its status and `{"error":"<code>"}`, then the connection is closed: its framing is lost), or an answer or a request says
-    `connection: close`. How many requests were answered. Whether the peer presented the client certificate a listener requires is the caller's to check."""
+    `connection: close`. The answer of an upgrade (`101` with its `Upgrade`) ends the loop too: it is written, and the caller is given the upgrade and the
+    bytes already read past the request, to hand the connection over. Whether the peer presented the client certificate a listener requires is the caller's
+    to check."""
     var answered = 0
     var pending = List[UInt8]()
     while True:
@@ -131,12 +157,16 @@ def serve_connection[H: Handler, S: ByteStream](mut handler: H, mut stream: S, p
             stream.write_all(Span(bytes))
         except:
             written = False
+        if response.upgrade:
+            if written:
+                answered += 1
+            return Served(answered, response.upgrade.copy(), pending^, written)
         if not written:
             break
         answered += 1
         if close:
             break
-    return answered
+    return Served(answered, Optional[Upgrade](), List[UInt8](), True)
 
 
 struct Listener[H: Handler & Deinitable](Movable):
@@ -249,6 +279,10 @@ struct Listener[H: Handler & Deinitable](Movable):
             warn["a client negotiated HTTP/2, which this listener does not speak; the connection is closed", _MODULE](Field("remote", ArgStr(text)))
             stream.shutdown()
             return
-        _ = serve_connection(self.handler, stream, peer, self.config.surface)
+        var served = serve_upgrading(self.handler, stream, peer, self.config.surface)
+        if served.upgrade:
+            # The connection is the upgraded stream's from here: it closes it, and the listener counts it open until it does.
+            self.handler.upgraded(stream^, served.upgrade.value(), served.ahead.copy(), served.written)
+            return
         stream.shutdown()
         _ = stream^
