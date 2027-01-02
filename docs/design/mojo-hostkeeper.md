@@ -977,7 +977,7 @@ warning of a dial that times out (it needs a wait on the clock).
 **What step H14 settled.** `src/hostkeeper_coordinator` is the program: the port of `config.rs` and its flag groups (over komira's
 `cli_flags`, every flag of `serve` with the Rust names, defaults, ranges and refusals, `serve --config <file>` as `config_file.rs`
 reads it), the start in the Rust order, the stop of `config_stop.rs`, the periodic jobs of `jobs.rs` and `store/postgres/periodic.rs`
-(their SQL byte for byte), and the verbs `ssh-ca` and `check-ca`; `//src/hostkeeper_coordinator:hostkeeper-coordinator` is its
+(their SQL the Rust's text, but the periods of the claim, bound as text and cast), and the verbs `ssh-ca` and `check-ca`; `//src/hostkeeper_coordinator:hostkeeper-coordinator` is its
 binary. The program serves PostgreSQL only (D5): a flag of the file store, the verbs `backup`, `restore` and `export`, the Xcode
 store's flags, the alert thresholds and the jobs `alerts` and `xcode-feed` (whose parts the api does not route) are refused by name,
 exit 2. Every thread is made at the start and none later (section 3.2): `workers` (`hk-conn`, the CPUs the process may use) serves a

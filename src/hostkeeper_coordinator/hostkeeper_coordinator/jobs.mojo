@@ -17,8 +17,8 @@
 #     so they are not rows to prune: `Pruned` has `instances` and `fleet_orders` only, and `PgJobs` holds no login rules.
 #   * The job's write is a `TxWork` run on a writer of the store's pool (`on_writer`), as the Rust `store.write(|tx| ..)`; a failure is a `JobsError` whose text
 #     is the write's (`WriteFail.why`), the Rust `Err(String)`.
-#   * The periods reach `claim` as two text arrays and `want` casts the period to `bigint` (`w.period::bigint`), where the Rust sends a `bigint[]`: komira's client
-#     binds a parameter by its own type and has no `bigint[]` value. The rest of every statement is the Rust's text.
+#   * The periods reach `claim` as a second text array and `want` selects `name, period::bigint AS period` from the two, where the Rust selects `*` of a `text[]`
+#     and a `bigint[]`: komira's client binds a parameter by its own type and has no `bigint[]` value. The rest of every statement is the Rust's text.
 #   * `run_claimed` runs the claimed jobs one after another on the calling thread (the jobs thread of the lane table), and the request expiry through a
 #     `RequestExpiry` (the shared api, which takes its lock for it). The job `xcode-feed` and the job `alerts` are not run (no period of them is given).
 #   * `job_periods` takes the `--job-every` list, not the flags, so that it does not depend on the flag parser; `--xcode-feed-url` is never set in this build, so
@@ -264,7 +264,7 @@ def _claim_sql() -> String:
     return (
         "WITH t AS (SELECT "
         + _now_of(4)
-        + ' AS now), want AS (SELECT w.name, w.period::bigint AS period FROM unnest($1::text[], $2::text[]) AS w(name, period)),'
+        + ' AS now), want AS (SELECT name, period::bigint AS period FROM unnest($1::text[], $2::text[]) AS w(name, period)),'
         ' due AS (SELECT j."name" FROM periodic_jobs j, t WHERE j."name" IN (SELECT name FROM want) AND j.next_run_unix <= t."now"'
         ' ORDER BY j.next_run_unix, j."name" FOR UPDATE OF j SKIP LOCKED) UPDATE periodic_jobs j SET next_run_unix = t."now" + want.period,'
         ' last_run_unix = t."now", last_instance = $3 FROM due, want, t WHERE j."name" = due."name" AND want."name" = j."name"'
