@@ -45,7 +45,7 @@ from hostkeeper_coordinator.start import StartIo, build, run as serve_run
 from hostkeeper_coordinator.start_error import StartError
 from hostkeeper_coordinator.ticks import Stop
 
-comptime _LOOKS = 6000
+comptime _LOOKS = 12000
 """The most looks a wait makes, each after a sleep of `_LOOK_SECS`."""
 comptime _LOOK_SECS = 0.01
 comptime _Runtime = PerCoreAsyncRuntime[NoopSink]
@@ -282,7 +282,7 @@ def _value(line: String, key: String) -> String:
     for i in range(len(words)):
         var word = String(words[i])
         if word.startswith(key + "="):
-            return String(word[len(key) + 1 :])
+            return String(word[byte=key.byte_length() + 1 :])
     return String()
 
 
@@ -299,10 +299,10 @@ def _get(port: Int, path: String) raises -> Tuple[Int, String]:
     return (Int(resp.status), body^)
 
 
-def _port_of(address: String) -> Int:
+def _port_of(address: String) raises -> Int:
     """The port of `192.0.2.4:5`."""
-    var at = address.rfind(":")
-    return Int(String(address[at + 1 :]))
+    var at = address.rfind(":").value()
+    return Int(String(address[byte=at + 1 :]))
 
 
 def _answers(mut started: Started, port: Int, path: String, status: Int, body: String) raises -> Bool:

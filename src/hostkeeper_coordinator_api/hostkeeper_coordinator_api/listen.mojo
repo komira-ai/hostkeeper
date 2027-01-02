@@ -2,19 +2,22 @@
 # listen.mojo -- a listener: the accept, the PROXY header, the TLS handshake, and the requests of a connection fed to a handler.
 # =============================================================================
 #
-# The port of the connection half of crates/hostkeeper-coordinator/src/listen.rs, over HTTP/1.1. `Listener.serve_one` takes the connection that waits (none:
-# false, at once), counts it open, reads the PROXY header from the raw socket when its peer is one of the proxies the listener trusts, drives the TLS handshake
-# (one deadline of `CLIENT_PATIENCE` for the header and the handshake together), reads the leaf of the client's certificate (a listener that requires one closes
-# a connection that gave none) and hands every request of the connection to the `Handler` through `serve_upgrading` until the stream ends, a request is refused, an
-# answer says `connection: close` or an answer is a `101` with an `Upgrade` (the connection then goes to `Handler.upgraded`). The caller loops `while not graceful.is_stopped(): listener.serve_one()` on its lane and sleeps nowhere. Before each accept
+# The port of the connection half of crates/hostkeeper-coordinator/src/listen.rs, over HTTP/1.1. `open_tls` is what becomes of a connection that was accepted, up to its first
+# request: it reads the PROXY header from the raw socket when its peer is one of the proxies the listener trusts, makes the connection's TLS from the listener's `ServerTls`, drives the
+# handshake (one deadline of `CLIENT_PATIENCE` for the header and the handshake together), reads the leaf of the client's certificate (a listener that requires one closes a
+# connection that gave none) and refuses a connection that negotiated `h2`; what it gives (`Opened`) is the TLS stream and the peer. `open_made` is the same for a caller that made the
+# connection's TLS itself (the program's connection lane makes it under the lock that guards the `ServerTls`, and drives the handshake outside it). `Listener.serve_one` takes the
+# connection that waits (none: false, at once), counts it open, opens it and hands every request of the connection to the `Handler` through `serve_upgrading` until the stream ends, a request is
+# refused, an answer says `connection: close` or an answer is a `101` with an `Upgrade` (the connection then goes to `Handler.upgraded`). The caller loops `while not graceful.is_stopped(): listener.serve_one()` on its lane and sleeps nowhere. Before each accept
 # the listener swaps the pair its `TlsSource` applied into its `ServerTls` (a renewed certificate is served to the next connection; an open one keeps its own).
 #
 # Differences from the Rust, stated:
 #   * HTTP/1.1 only. komira's `HttpServer` hands an HTTP request over TLS to no dispatcher and a gRPC method no peer (the design page, "What step H11 settled", gaps G1 to G7), so a connection
 #     that negotiates `h2` is closed, the gRPC dispatch functions are tested by calling them, and the h2 rules (16 streams, the age of a connection, a held
 #     `WaitConverged`) are not ported; `MAX_STREAMS` is named and unused.
-#   * One connection is served at a time by the thread that calls `serve_one`; the cap `ListenerConfig.max_connections`, the lanes that serve several and the
-#     drain delay are step H14's.
+#   * `Listener.serve_one` serves one connection at a time, on the thread that calls it. The lanes that serve several connections at once, with the cap of connections and the drain, are the
+#     program's (hostkeeper_coordinator: conn_lane.mojo serves each accepted connection with `open_made` and `serve_upgrading` on a worker of its own); `ListenerConfig.max_connections` is
+#     named here and is not enforced by this listener.
 #   * An answer of `101` carrying an `Upgrade` ends the connection's requests: the listener writes it and hands the connection (a `PollStream`, the TLS stream
 #     with its reads and writes that never wait) and the bytes it read past the request to `Handler.upgraded`, which returns when the stream is over; the
 #     connection is counted open until then, as the Rust's `Hold` keeps the slot, and it has no write deadline (`Patience.release`).
@@ -169,6 +172,117 @@ def serve_upgrading[H: Handler, S: ByteStream](mut handler: H, mut stream: S, pe
     return Served(answered, Optional[Upgrade](), List[UInt8](), True)
 
 
+struct Opened(Movable):
+    """A connection that was opened: its TLS stream, with the handshake done and no `h2` negotiated, and the peer it names."""
+
+    var stream: TlsStream
+    var peer: Peer
+
+    def __init__(out self, var stream: TlsStream, var peer: Peer):
+        self.stream = stream^
+        self.peer = peer^
+
+    def into_stream(deinit self) -> TlsStream:
+        """The stream, once what it was opened with has been read."""
+        return self.stream^
+
+
+struct _Remote(Movable):
+    """The address of an accepted connection's peer, as its PROXY header names it when it has one; `refused` when the header of a trusted proxy was refused."""
+
+    var refused: Bool
+    var address: Optional[SockAddr]
+
+    def __init__(out self, refused: Bool, var address: Optional[SockAddr]):
+        self.refused = refused
+        self.address = address^
+
+
+def _remote_of(config: ListenerConfig, connection: Accepted, deadline: UInt64) -> _Remote:
+    """The address of the connection's peer: the socket's, or the one the PROXY header names when the peer is a proxy the listener trusts (the header is read
+    from the raw socket, no byte past it). A header that is refused is logged and gives a refused remote."""
+    var remote = connection.remote.copy()
+    if config.proxies.trusts(remote):
+        var bytes = FdBytes(connection.fd, deadline)
+        var named = Optional[SockAddr]()
+        var refused = Optional[ProxyRefused]()
+        try:
+            named = read_header(bytes)
+        except e:
+            refused = Optional[ProxyRefused](e.copy())
+        if refused:
+            warn["a connection from a trusted proxy was refused", _MODULE](
+                Field("why", ArgStr(refused.value().message())), Field("proxy", ArgStr(address_text(remote.value())))
+            )
+            return _Remote(True, Optional[SockAddr]())
+        remote = named^
+    return _Remote(False, remote^)
+
+
+def _handshaken(
+    var conn: TlsConnection, config: ListenerConfig, var remote: Optional[SockAddr], deadline: UInt64
+) -> Optional[Opened]:
+    """The handshake of `conn` (its descriptor bound), the peer's certificate, the certificate a listener requires and the refusal of `h2`: what is left of
+    `open_tls` once the TLS connection is made."""
+    var text = String()
+    if remote:
+        text = address_text(remote.value())
+    if not handshake_tls(conn, deadline):
+        debug["a TLS handshake failed or did not finish in time", _MODULE](Field("remote", ArgStr(text)))
+        return Optional[Opened]()
+    var peer = Peer()
+    try:
+        peer = peer_of(conn)
+    except e:
+        warn["the client's certificate could not be read", _MODULE](Field("error", ArgStr(String(e))))
+        return Optional[Opened]()
+    if config.require_client_cert and not peer.der:
+        return Optional[Opened]()
+    if remote:
+        peer.address = Optional[String](text.copy())
+    var stream = TlsStream(conn^, CLIENT_PATIENCE)
+    var protocol = stream.protocol()
+    if protocol and protocol.value() == "h2":
+        warn["a client negotiated HTTP/2, which this listener does not speak; the connection is closed", _MODULE](Field("remote", ArgStr(text)))
+        stream.shutdown()
+        return Optional[Opened]()
+    return Optional[Opened](Opened(stream^, peer^))
+
+
+def open_tls(server: ServerTls, config: ListenerConfig, mut connection: Accepted) -> Optional[Opened]:
+    """What becomes of an accepted connection up to its first request: the PROXY header of a trusted proxy, the TLS connection `server` makes for it, the
+    handshake within `CLIENT_PATIENCE` (one deadline for the header and the handshake together), the peer's certificate, the certificate `config` requires
+    and the refusal of `h2`. None when the connection was refused or failed (it is logged; the caller closes it)."""
+    var deadline = MonotonicClock().now_ns() + CLIENT_PATIENCE
+    var head = _remote_of(config, connection, deadline)
+    if head.refused:
+        return Optional[Opened]()
+    var started = Optional[TlsConnection]()
+    try:
+        var made = server.connection()
+        made.bind_fd(connection.fd)
+        started = Optional[TlsConnection](made^)
+    except e:
+        warn["a TLS connection could not be made", _MODULE](Field("error", ArgStr(String(e))))
+        return Optional[Opened]()
+    return _handshaken(started.take(), config, head.address.copy(), deadline)
+
+
+def open_made(var conn: TlsConnection, config: ListenerConfig, mut connection: Accepted) -> Optional[Opened]:
+    """`open_tls` for a caller that made the TLS connection `conn` itself (from a `ServerTls` it guards with its own lock): the connection is bound to the descriptor of
+    `connection` here, after the PROXY header is read."""
+    var deadline = MonotonicClock().now_ns() + CLIENT_PATIENCE
+    var head = _remote_of(config, connection, deadline)
+    if head.refused:
+        return Optional[Opened]()
+    try:
+        conn.bind_fd(connection.fd)
+    except e:
+        warn["a TLS connection could not be made", _MODULE](Field("error", ArgStr(String(e))))
+        return Optional[Opened]()
+    return _handshaken(conn^, config, head.address.copy(), deadline)
+
+
 struct Listener[H: Handler & Deinitable](Movable):
     """One listening socket with its TLS, its handler and the count of the connections it serves."""
 
@@ -226,63 +340,16 @@ struct Listener[H: Handler & Deinitable](Movable):
         except e:
             warn["the renewed TLS files could not be served; the previous ones stay", _MODULE](Field("error", ArgStr(String(e))))
 
-    def _connect(self, fd: Int32) raises -> TlsConnection:
-        var conn = self.server.connection()
-        conn.bind_fd(fd)
-        return conn^
-
     def _serve(mut self, mut connection: Accepted):
         """One accepted connection, from its PROXY header to its end."""
-        var clock = MonotonicClock()
-        var deadline = clock.now_ns() + CLIENT_PATIENCE
-        var remote = connection.remote.copy()
-        if self.config.proxies.trusts(remote):
-            var bytes = FdBytes(connection.fd, deadline)
-            var named = Optional[SockAddr]()
-            var refused = Optional[ProxyRefused]()
-            try:
-                named = read_header(bytes)
-            except e:
-                refused = Optional[ProxyRefused](e.copy())
-            if refused:
-                warn["a connection from a trusted proxy was refused", _MODULE](
-                    Field("why", ArgStr(refused.value().message())), Field("proxy", ArgStr(address_text(remote.value())))
-                )
-                return
-            remote = named^
-        var text = String()
-        if remote:
-            text = address_text(remote.value())
-        var started = Optional[TlsConnection]()
-        try:
-            started = Optional[TlsConnection](self._connect(connection.fd))
-        except e:
-            warn["a TLS connection could not be made", _MODULE](Field("error", ArgStr(String(e))))
+        var opened = open_tls(self.server, self.config, connection)
+        if not opened:
             return
-        var conn = started.take()
-        if not handshake_tls(conn, deadline):
-            debug["a TLS handshake failed or did not finish in time", _MODULE](Field("remote", ArgStr(text)))
-            return
-        var peer = Peer()
-        try:
-            peer = peer_of(conn)
-        except e:
-            warn["the client's certificate could not be read", _MODULE](Field("error", ArgStr(String(e))))
-            return
-        if self.config.require_client_cert and not peer.der:
-            return
-        if remote:
-            peer.address = Optional[String](text.copy())
-        var stream = TlsStream(conn^, CLIENT_PATIENCE)
-        var protocol = stream.protocol()
-        if protocol and protocol.value() == "h2":
-            warn["a client negotiated HTTP/2, which this listener does not speak; the connection is closed", _MODULE](Field("remote", ArgStr(text)))
-            stream.shutdown()
-            return
-        var served = serve_upgrading(self.handler, stream, peer, self.config.surface)
+        var made = opened.take()
+        var served = serve_upgrading(self.handler, made.stream, made.peer, self.config.surface)
         if served.upgrade:
             # The connection is the upgraded stream's from here: it closes it, and the listener counts it open until it does.
-            self.handler.upgraded(stream^, served.upgrade.value(), served.ahead.copy(), served.written)
+            self.handler.upgraded(made^.into_stream(), served.upgrade.value(), served.ahead.copy(), served.written)
             return
-        stream.shutdown()
-        _ = stream^
+        made.stream.shutdown()
+        _ = made^

@@ -63,7 +63,7 @@ from hostkeeper_testkit.tls_client import TlsClient
 from hostkeeper_testkit.tls_pki import PairFiles, ServerIdentity, TestPki
 
 from hostkeeper_coordinator_api.tls_digest import pair_digest
-from hostkeeper_coordinator_api.tls_source import Outcome, PemPair, TlsError, TlsSource
+from hostkeeper_coordinator_api.tls_source import Outcome, PemPair, TlsError, TlsSource, chain_pem_of, key_pem_of
 
 comptime _OK = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok"
 comptime _NOT_BASE64 = "-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n"
@@ -691,6 +691,26 @@ def test_text_that_does_not_make_a_configuration_is_refused() raises:
     assert_equal(_fixed_kind(server.cert_pem, server.key_pem, garbage), TlsError.PEM)
     assert_equal(_fixed_kind(server.cert_pem, other.key_pem, pki.ca_pem()), TlsError.CONFIG)
     assert_equal(_fixed_kind(garbage, server.key_pem, pki.ca_pem()), TlsError.PEM)
+
+
+# Catches: a server certificate file (the certificate, the CA's and the key in one file, as the enrollment writes it) that the source refuses for
+# having no key, because it read the label of the file's first block, or whose key block is handed to the TLS engine as part of the chain.
+def test_one_file_of_the_certificates_and_the_key_is_both_the_certificate_and_the_key() raises:
+    """Proves: a file holding the leaf, the CA's certificate and then the key makes a source when given as both the certificate and the key; its key is
+    the key block alone and its chain the two certificates, line for line; a file of one kind is taken as it is, and one with no key keeps its text."""
+    var pki = TestPki()
+    var leaf = pki.server_identity(_localhost())
+    var both = leaf.cert_pem + pki.ca_pem() + leaf.key_pem
+    var dir = _scratch("one-file")
+    var path = dir + "/server.pem"
+    _put(path, both)
+    _ = TlsSource.files("heartbeat", path, path, Optional[String](), False)
+    assert_equal(key_pem_of(both), leaf.key_pem)
+    assert_equal(chain_pem_of(both), leaf.cert_pem + pki.ca_pem())
+    assert_equal(key_pem_of(leaf.key_pem), leaf.key_pem)
+    assert_equal(chain_pem_of(leaf.cert_pem), leaf.cert_pem)
+    assert_equal(key_pem_of(leaf.cert_pem), leaf.cert_pem)
+    assert_equal(key_pem_of("nothing"), "nothing")
 
 
 def main() raises:

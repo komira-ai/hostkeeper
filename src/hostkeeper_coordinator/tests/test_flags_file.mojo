@@ -130,7 +130,7 @@ def _refused_expand(args: List[String], text: String) raises -> FlagsFileError:
     raise Error("the flags were expanded")
 
 
-def _parse(args: List[String]) raises -> ServeFlags:
+def _parse(args: List[String]) raises CliError -> ServeFlags:
     """The flags of `args`, which begin with `serve`."""
     var parsed = program().parse(args)
     return ServeFlags.from_parsed(parsed.subcommand())
@@ -326,8 +326,9 @@ def test_the_file_key_macos_update_via_takes_daemon_and_refuses_apple_business()
     var daemon = _parse(_expanded(args, String(PACKAGED) + 'macos-update-via = "daemon"\n'))
     assert_equal(daemon.macos_update_via, "daemon")
     var refused = CliError(CliErrorKind.MISUSE, String(), String(), 1)
+    var business = _expanded(args, String(PACKAGED) + 'macos-update-via = "apple-business"\n')
     try:
-        _ = _parse(_expanded(args, String(PACKAGED) + 'macos-update-via = "apple-business"\n'))
+        _ = _parse(business)
     except e:
         refused = e^
     assert_true(refused.kind == CliErrorKind.INVALID_VALUE)

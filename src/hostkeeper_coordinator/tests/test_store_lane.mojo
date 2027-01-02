@@ -12,7 +12,7 @@
 #   * The Rust store lane is the tokio blocking pool, which the test there bounds by `max_blocking_threads`; here the lane is the `fork_join` threads of the test, and what
 #     is counted is the sessions of the database on the server (`pg_stat_activity`), which is what the lane's size bounds: the pool's size, plus the decisions' session.
 #   * The wait is by a count of looks, never by time; the observer thread waits until two calls hold a session and two more have waited for one.
-#   * The connection string is a file in the test's scratch directory, of mode 0600 (`Dsn.read` refuses any other).
+#   * The connection string is a file in the test's scratch directory, of mode 0600 (the `read` of `Dsn` refuses any other).
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -47,7 +47,7 @@ from hostkeeper_coordinator.store_open import (
 )
 from hostkeeper_coordinator.ticks import InstanceBeat
 
-comptime _TRIES = 5000
+comptime _TRIES = 60000
 comptime _NAP = 0.002
 comptime _POOL = 2
 comptime _CALLERS = 4

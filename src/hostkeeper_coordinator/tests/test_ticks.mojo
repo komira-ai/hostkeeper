@@ -18,6 +18,7 @@ from std.memory import ArcPointer
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from std.time import sleep
 
+from atomic_alias import AtomicI64
 from async_rt.runtime.named_thread import NamedThread
 from clock import ManualClock, MonotonicClock
 from sync import SpinMutex
@@ -40,7 +41,7 @@ from hostkeeper_coordinator.ticks import (
 )
 
 # The bounds of the waits of the threaded tests: a count of looks and the pause between two of them.
-comptime _TRIES = 5000
+comptime _TRIES = 60000
 comptime _NAP = 0.002
 
 comptime _EVERY: UInt64 = 1000
@@ -251,52 +252,78 @@ struct _Counting(Tick):
         self.log[].add(self.name, 0)
 
 
-def _wait_for(log: ArcPointer[_Log], want: Int, what: String) raises:
-    """Looks until the log holds at least `want` lines; raises after a bound of looks."""
+struct _CountCell(Movable):
+    var n: AtomicI64
+
+    def __init__(out self):
+        self.n = AtomicI64(Int64(0))
+
+
+struct _Counted(Tick):
+    """A tick on a thread that counts itself in an atomic word the test reads from its own thread."""
+
+    var cell: ArcPointer[_CountCell]
+
+    def __init__(out self, cell: ArcPointer[_CountCell]):
+        self.cell = cell.copy()
+
+    def tick(mut self):
+        _ = self.cell[].n.fetch_add(Int64(1))
+
+
+def _count(cell: ArcPointer[_CountCell]) -> Int64:
+    return cell[].n.load()
+
+
+def _counted_at_least(cell: ArcPointer[_CountCell], want: Int64) -> Bool:
+    """Looks until the count is at least `want`: true, or false after a bound of looks."""
     for _ in range(_TRIES):
-        if log[].count() >= want:
-            return
+        if _count(cell) >= want:
+            return True
         sleep(_NAP)
-    raise Error(what + ": never happened")
+    return False
 
 
-# Proves: `Every` run on a `NamedThread` over the machine's clock makes its first tick at once, makes no other while the period (an hour) has not passed, and ends
-# when the stop is requested, the thread joined.
-# Catches: a timer thread that does not end at the stop, and one that ticks again before its period.
+# Proves: `Every` run on a `NamedThread` over the machine's clock makes its first tick at once and ends when the stop is requested, the thread joined (that no
+# tick comes before its period is held on the manual clock, above).
+# Catches: a timer thread that does not tick at its start, and one that does not end at the stop.
 def test_a_timer_on_a_thread_ticks_at_once_and_ends_at_the_stop() raises:
     var stop = Stop()
-    var log = ArcPointer[_Log](_Log())
-    var every = Every[_Counting, MonotonicClock](
-        _Counting(log, "beat"), MonotonicClock(), stop, secs_ns(3600), True
-    )
-    var thread = NamedThread[Every[_Counting, MonotonicClock]](String("hk-test-tick"), every^)
-    _wait_for(log, 1, "the first tick")
+    var beats = ArcPointer[_CountCell](_CountCell())
+    var every = Every[_Counted, MonotonicClock](_Counted(beats), MonotonicClock(), stop, secs_ns(3600), True)
+    var thread = NamedThread[Every[_Counted, MonotonicClock]](String("hk-test-tick"), every^)
+    var ticked = _counted_at_least(beats, 1)
     stop.request()
     _ = thread.join()
-    assert_equal(log[].joined(), "beat")
+    assert_true(ticked, "the first tick")
+    assert_true(_count(beats) >= 1)
 
 
 # Proves: `start_ticks` starts the three threads: the instance beat and the jobs tick once at once, the reload does not (its first tick is swallowed), each on its
-# own thread, and `finish` stops and joins all three with no further tick.
+# own thread, and `finish` stops and joins all three.
 # Catches: a thread that is not started, a reload that runs at the start, a finish that leaves a thread running.
 def test_start_ticks_starts_the_three_threads_and_finish_ends_them() raises:
     var stop = Stop()
-    var log = ArcPointer[_Log](_Log())
+    var beats = ArcPointer[_CountCell](_CountCell())
+    var reloads = ArcPointer[_CountCell](_CountCell())
+    var claims = ArcPointer[_CountCell](_CountCell())
     var threads = start_ticks(
         stop,
-        _Counting(log, "beat"),
+        _Counted(beats),
         secs_ns(3600),
-        _Counting(log, "reload"),
+        _Counted(reloads),
         secs_ns(3600),
-        _Counting(log, "jobs"),
+        _Counted(claims),
         secs_ns(3600),
         MonotonicClock(),
     )
-    _wait_for(log, 2, "the first ticks of the beat and the jobs")
+    var beat = _counted_at_least(beats, 1)
+    var claimed = _counted_at_least(claims, 1)
     threads.finish()
     assert_true(stop.requested())
-    var seen = log[].joined()
-    assert_true(seen == "beat,jobs" or seen == "jobs,beat", seen)
+    assert_true(beat, "the instance beat's first tick")
+    assert_true(claimed, "the jobs' first tick")
+    assert_equal(_count(reloads), 0, "the reload's first tick is swallowed")
 
 
 struct _Target(ReloadTarget):

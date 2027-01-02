@@ -17,6 +17,9 @@
 #     takes. The ALPN list and `ClientAuth` (required, optional, extra roots) are the listener's: komira has optional client auth only, and the listener's
 #     own check makes it required; the enrollment's CA is not an extra root of this source (step H14 writes the merged bundle to the client CA file).
 #   * `replace` (a fixed source takes a new pair in memory) and `render_metrics` (no caller outside its own tests) are not ported; a replacement is a new source.
+#   * A file may hold the certificates and the key together (the coordinator's server certificate file: the certificate, the CA's and the key), as the
+#     Rust reads it with rustls-pemfile: the key is the file's first `... PRIVATE KEY` block and the chain its other blocks (`key_pem_of`, `chain_pem_of`).
+#     A file of one kind is taken as it is.
 #   * The text of a refusal that comes from the TLS engine is s2n's and komira's where the Rust's was rustls's; the kind of the refusal and the texts of the
 #     Rust's own (`read <path>: <source>`, `<path>: <reason>`, the configuration and the expiry) are the Rust's.
 # =============================================================================
@@ -170,6 +173,65 @@ def _anchor(ca_pem: String, name: String) raises TlsError:
         raise TlsError(TlsError.PEM, name + ": no usable CA certificate: " + String(e))
 
 
+def _begin_label(line: String) -> Optional[String]:
+    """The label of a PEM `-----BEGIN <label>-----` line, or none."""
+    var text = String(line.strip())
+    if not text.startswith("-----BEGIN ") or not text.endswith("-----") or text.byte_length() < 16:
+        return Optional[String]()
+    return Optional[String](String(text[byte=11 : text.byte_length() - 5]))
+
+
+def _split_key(text: String) -> Tuple[String, String]:
+    """The first `... PRIVATE KEY` block of `text` (empty when it has none) and the text without it, line for line."""
+    var key = String()
+    var rest = String()
+    var inside = False
+    var taking = False
+    var taken = False
+    var lines = text.split("\n")
+    for i in range(len(lines)):
+        var line = String(lines[i])
+        if i + 1 < len(lines):
+            line += "\n"
+        if not inside:
+            var label = _begin_label(line)
+            if label:
+                inside = True
+                taking = not taken and label.value().endswith("PRIVATE KEY")
+        if taking:
+            key += line
+        else:
+            rest += line
+        if inside and String(line.strip()).startswith("-----END "):
+            inside = False
+            if taking:
+                taken = True
+            taking = False
+    return (key^, rest^)
+
+
+def key_pem_of(text: String) -> String:
+    """The key of a key file: the text itself when its first block is a key (or it holds no key, which the check then refuses), else its first
+    `... PRIVATE KEY` block."""
+    try:
+        if pem_label(text).endswith("PRIVATE KEY"):
+            return text.copy()
+    except:
+        return text.copy()
+    var parts = _split_key(text)
+    if parts[0].byte_length() == 0:
+        return text.copy()
+    return parts[0].copy()
+
+
+def chain_pem_of(text: String) -> String:
+    """The certificates of a certificate file: the text itself when it holds no key, else the text without its first `... PRIVATE KEY` block."""
+    var parts = _split_key(text)
+    if parts[0].byte_length() == 0:
+        return text.copy()
+    return parts[1].copy()
+
+
 def _build(
     cert_pem: String,
     key_pem: String,
@@ -286,8 +348,8 @@ struct _Look(Movable):
 def _read_files(cert: String, key: String, client_ca: Optional[String]) -> _Look:
     """The texts of the files of a source, or the first reason one cannot be read."""
     try:
-        var cert_pem = _read_text(cert)
-        var key_pem = _read_text(key)
+        var cert_pem = chain_pem_of(_read_text(cert))
+        var key_pem = key_pem_of(_read_text(key))
         var ca_pem = Optional[String]()
         if client_ca:
             ca_pem = Optional[String](_read_text(client_ca.value()))
@@ -308,8 +370,8 @@ struct TlsSource(Copyable, Movable):
     def files(listener: String, cert: String, key: String, client_ca: Optional[String], watch: Bool) raises TlsError -> TlsSource:
         """A source of the files `cert`, `key` and (for mutual TLS) `client_ca`, read now: an expired leaf is accepted, any other failure is returned (a
         server that cannot make its configuration does not start). With `watch` false the files are never looked at again."""
-        var cert_pem = _read_text(cert)
-        var key_pem = _read_text(key)
+        var cert_pem = chain_pem_of(_read_text(cert))
+        var key_pem = key_pem_of(_read_text(key))
         var ca_pem = Optional[String]()
         if client_ca:
             ca_pem = Optional[String](_read_text(client_ca.value()))

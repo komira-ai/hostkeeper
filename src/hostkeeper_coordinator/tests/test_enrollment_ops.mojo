@@ -148,7 +148,7 @@ def test_mark_used_marks_the_free_record_of_the_host_and_the_backend_holds_it() 
     assert_equal(read[0].used.value().request_id, request.to_hex())
     assert_equal(read[0].used.value().at_unix, 900)
     assert_false(Bool(read[1].used))
-    var stored = held.ops().inventory
+    var stored = held.ops().inventory.copy()
     assert_true(Bool(stored[0].used))
     assert_equal(stored[0].used.value().request_id, request.to_hex())
     assert_false(Bool(stored[1].used))

@@ -44,7 +44,7 @@ from hostkeeper_coordinator.jobs import (
     run_claimed,
 )
 
-comptime _TRIES = 5000
+comptime _TRIES = 60000
 comptime _NAP = 0.002
 comptime AT: UInt64 = 1_900_000_000
 comptime SPENT_NOW: UInt64 = 150

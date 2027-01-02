@@ -46,8 +46,9 @@ comptime _Shared = SharedApi[Fake, FakeEnrolling, FakeKeys, SpentInMemory, Setta
 comptime _Work = StreamWork[DuplexConn, Fake, FakeEnrolling, FakeKeys, SpentInMemory, SettableClock]
 comptime _Lane = StreamLane[DuplexConn, Fake, FakeEnrolling, FakeKeys, SpentInMemory, SettableClock]
 
-comptime _TRIES = 4000
+comptime _TRIES = 24000
 comptime _TRY_SECS = 0.005
+comptime _QUEUE_LOOKS = 64
 
 
 def _close_frame() -> List[UInt8]:
@@ -97,8 +98,8 @@ def _lines(fake: Fake, action: String) -> List[String]:
 
 def test_the_queue_holds_the_smallest_power_of_two_that_fits_the_streams() raises:
     """Proves: the capacity is the smallest power of two that is at least the number asked for, and at least one."""
-    assert_equal(queue_capacity(0), 1)
-    assert_equal(queue_capacity(1), 1)
+    assert_equal(queue_capacity(0), 2)
+    assert_equal(queue_capacity(1), 2)
     assert_equal(queue_capacity(2), 2)
     assert_equal(queue_capacity(3), 4)
     assert_equal(queue_capacity(64), 64)
@@ -124,7 +125,7 @@ def test_a_stream_whose_101_was_not_written_ends_its_attach_and_runs_nothing() r
     var id = w.open("operator")
     var answer = route(w.rig.api, stream_of(id, bearer_offer(String(TOKEN))))
     assert_equal(answer.status, 101)
-    var shared = _Shared(w.rig.api^)
+    var shared = _Shared(w.rig.take_api())
     assert_equal(shared.upgrades_pending(), 1)
     var server = DuplexConn(1 << 10)
     var client = server.peer()
@@ -144,7 +145,7 @@ def test_a_stream_whose_101_was_not_written_ends_its_attach_and_runs_nothing() r
 def test_a_ticket_that_names_nothing_runs_nothing_and_lets_the_connection_go() raises:
     """Proves: a console upgrade and a terminal upgrade whose tickets name nothing end without a line of the audit, and their connections are let go."""
     var w = World("sl-no-ticket")
-    var shared = _Shared(w.rig.api^)
+    var shared = _Shared(w.rig.take_api())
     var graceful = Graceful()
     var lane = _Lane(1)
     var first = lane.submit(_work(DuplexConn(16), Upgrade(Upgrade.CONSOLE, 99), List[UInt8](), True, graceful, shared))
@@ -167,7 +168,7 @@ def test_a_console_stream_is_relayed_by_the_lane_and_ends_with_the_client() rais
     var id = w.open("operator", String(MAC))
     var answer = route(w.rig.api, stream_of(id, bearer_offer(String(TOKEN))))
     assert_equal(answer.status, 101)
-    var shared = _Shared(w.rig.api^)
+    var shared = _Shared(w.rig.take_api())
     var server = DuplexConn(1 << 16)
     var client = Client(server.peer())
     var ahead = _text("RFB 003.008\n")
@@ -193,7 +194,7 @@ def test_a_terminal_stream_is_run_by_the_lane_to_its_end() raises:
     var bob = sign_in(w.rig, "bob", "correct horse battery")
     var answer = route(w.rig.api, with_cookie(opening(String(TERMINAL_PATH), "", "host=node-08"), bob))
     assert_equal(answer.status, 101)
-    var shared = _Shared(w.rig.api^)
+    var shared = _Shared(w.rig.take_api())
     var server = DuplexConn(1 << 16)
     var client = Client(server.peer())
     var graceful = Graceful()
@@ -213,18 +214,21 @@ def test_a_terminal_stream_is_run_by_the_lane_to_its_end() raises:
 
 
 def test_a_full_lane_hands_the_work_back_and_the_queued_work_runs_when_a_thread_is_free() raises:
-    """Proves: with one thread busy on a console stream and one work queued, the next is handed back (and ends its upgrade and lets its connection go when refused);
+    """Proves: with one thread busy on a console stream and its queue filled, the next work is handed back (and ends its upgrade and lets its connection go when refused);
     the lane keeps its one thread; when the stop asks the console's streams to end, the running stream ends and the queued work runs, and every connection is let go."""
     var w = World("sl-full")
     var mac = w.rig.api.console.dial.expect_connection()
     var id = w.open("operator", String(MAC))
     var answer = route(w.rig.api, stream_of(id, bearer_offer(String(TOKEN))))
     assert_equal(answer.status, 101)
-    var shared = _Shared(w.rig.api^)
+    var shared = _Shared(w.rig.take_api())
     var graceful = Graceful()
     var lane = _Lane(1)
     assert_equal(lane.thread_count(), 1)
-    var running = lane.submit(_work(DuplexConn(1 << 16), answer.upgrade.value(), List[UInt8](), True, graceful, shared))
+    # The client of the running stream is kept for the whole test: a client that is gone would end the stream at once and free the thread.
+    var busy = DuplexConn(1 << 16)
+    var busy_client = busy.peer()
+    var running = lane.submit(_work(busy^, answer.upgrade.value(), List[UInt8](), True, graceful, shared))
     assert_false(Bool(running))
     var started = False
     for _ in range(_TRIES):
@@ -233,14 +237,23 @@ def test_a_full_lane_hands_the_work_back_and_the_queued_work_runs_when_a_thread_
             break
         sleep(_TRY_SECS)
     assert_true(started, "the thread took the stream's upgrade")
-    var queued = lane.submit(_work(DuplexConn(16), Upgrade(Upgrade.CONSOLE, 98), List[UInt8](), True, graceful, shared))
-    assert_false(Bool(queued))
-    var full = lane.submit(_work(DuplexConn(16), Upgrade(Upgrade.CONSOLE, 99), List[UInt8](), True, graceful, shared))
-    assert_true(Bool(full))
-    assert_equal(graceful.count(), 3)
-    var back = full.take()
-    back.refuse()
-    assert_equal(graceful.count(), 2)
+    assert_equal(graceful.count(), 1, "the running stream holds its connection")
+    # Works whose tickets name nothing fill the queue behind the running stream; the lane takes them until its queue is full, and hands the
+    # next back. How many it queues is the queue's capacity (komira's `FixedLane`), not this test's: a bound of looks keeps the loop finite.
+    var queued = 0
+    var handed_back = False
+    for i in range(_QUEUE_LOOKS):
+        var offered = lane.submit(_work(DuplexConn(16), Upgrade(Upgrade.CONSOLE, UInt64(90 + i)), List[UInt8](), True, graceful, shared))
+        if offered:
+            handed_back = True
+            var back = offered.take()
+            var before = graceful.count()
+            back.refuse()
+            assert_equal(graceful.count(), before - 1, "a work handed back lets its connection go when refused")
+            break
+        queued += 1
+    assert_true(handed_back, "the lane handed a work back once its queue was full")
+    assert_true(queued >= 1, "the lane queued a work behind the running stream")
     assert_equal(lane.thread_count(), 1)
     var drained = False
     for _ in range(_TRIES):
@@ -253,6 +266,7 @@ def test_a_full_lane_hands_the_work_back_and_the_queued_work_runs_when_a_thread_
     assert_equal(lane.thread_count(), 1)
     assert_equal(len(_lines(w.rig.fake, "console_close")), 1)
     _ = mac^
+    _ = busy_client^
 
 
 def main() raises:

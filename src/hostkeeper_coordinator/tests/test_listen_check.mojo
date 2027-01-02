@@ -406,8 +406,9 @@ def test_the_checks_of_the_flags_of_serve_read_the_listen_flags() raises:
     check_listen(_serve("127.0.0.1:0", List[String]()))
 
     var refused = String()
+    var wildcard = _serve("0.0.0.0:2", List[String]())
     try:
-        check_listen(_serve("0.0.0.0:2", List[String]()))
+        check_listen(wildcard)
     except e:
         refused = e.text.copy()
     assert_equal(refused, _private_text("0.0.0.0:2"))
@@ -420,8 +421,9 @@ def test_the_checks_of_the_flags_of_serve_read_the_listen_flags() raises:
     health.append("--health-listen")
     health.append("[::]:9")
     refused = String()
+    var unopted = _serve("127.0.0.1:0", health)
     try:
-        check_listen(_serve("127.0.0.1:0", health))
+        check_listen(unopted)
     except e:
         refused = e.text.copy()
     assert_equal(refused, _health_text("[::]:9"))
@@ -466,7 +468,7 @@ def test_the_server_ips_are_the_lan_address_else_the_address_of_the_lan_listen_a
 
 # Catches: an address that is no address read as "none", so the certificate is made without the address the daemons dial.
 def test_an_address_text_that_is_no_address_is_an_error_not_an_empty_list() raises:
-    """Proves: a `--lan-address` that is no IP address and a `--lan-listen` that is no socket address are `StartError.io` with a text naming the flag."""
+    """Proves: a `--lan-address` that is no IP address and a `--lan-listen` that is no socket address are an io `StartError` with a text naming the flag."""
     var why = String()
     try:
         _ = server_ips(Optional[String]("not-an-ip"), Optional[String]())

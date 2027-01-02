@@ -19,6 +19,7 @@
 # updater's certificate is identified from its SAN prefixes alone and every heartbeat is admitted.
 # =============================================================================
 
+from std.builtin.swap import swap
 from hostkeeper_coordinator_store.accounts import Accounts
 from hostkeeper_coordinator_store.fake import Fake
 from hostkeeper_coordinator_store.inventory import InventoryRecord
@@ -294,6 +295,13 @@ struct ApiRig(Movable):
     def restart(mut self) raises:
         """A coordinator and an `Api` over what the fake holds, started now: sessions, failed logins and spent token ids are gone."""
         self.api = built(self.fake, self.time, self.unix, self.hosts, self.ci_clock, self.setup)
+
+    def take_api(mut self) raises -> TestApi:
+        """The rig's `Api`, for a test that hands it to another owner (a lane, a shared handle); the rig keeps a new one over what the fake holds, as
+        `restart` makes it, so its fake, clocks and hosts stay the test's."""
+        var api = built(self.fake, self.time, self.unix, self.hosts, self.ci_clock, self.setup)
+        swap(api, self.api)
+        return api^
 
     def request(
         self,

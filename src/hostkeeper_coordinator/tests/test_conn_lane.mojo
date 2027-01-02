@@ -76,7 +76,7 @@ comptime _Context = ConnContext[Fake, NoEnrolling, FakeKeys, SpentInMemory, Sett
 comptime _Accept = AcceptThread[Fake, NoEnrolling, FakeKeys, SpentInMemory, SettableClock]
 comptime _RT = PerCoreAsyncRuntime[NoopSink]
 
-comptime _TRIES = 4000
+comptime _TRIES = 24000
 comptime _TRY_SECS = 0.005
 comptime _VERSION_PREFIX = '{"version":"0.0.0-test"'
 

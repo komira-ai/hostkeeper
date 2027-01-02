@@ -157,7 +157,7 @@ def test_nothing_is_driven_before_the_signal_and_a_second_signal_changes_nothing
 # before it says so.
 def test_a_listener_that_failed_before_the_signal_ends_the_start_at_once_whatever_the_delay() raises:
     """Proves: a listener that failed before any signal ends the start with its reason as the error at the first step, with an hour's delay: the
-    health listener is not drained and the listeners are not told to stop; the error is `StartError.io`, whose text is the reason."""
+    health listener is not drained and the listeners are not told to stop; the error is an io `StartError`, whose text is the reason."""
     var drain = Drain(_Fake(), 3600)
     drain.stopping.failure = Optional[String]("no listener left")
     assert_equal(_why(drain, 0), "no listener left")

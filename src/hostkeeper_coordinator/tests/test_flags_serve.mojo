@@ -52,6 +52,16 @@ def _with(*extra: String) -> List[String]:
     return args^
 
 
+def _with_ca(*extra: String) -> List[String]:
+    """`_with(extra)` with the flags that turn enrollment on, which a flag of the CA requires."""
+    var args = _base()
+    for word in ["--ca-key-file", "/ca.key", "--server-cert-file", "/server.pem", "--server-name", "localhost"]:
+        args.append(String(word))
+    for word in extra:
+        args.append(word.copy())
+    return args^
+
+
 def _refusal(args: List[String]) raises -> CliError:
     try:
         _ = serve_flags(args)
@@ -246,9 +256,9 @@ def test_a_socket_address_is_read_and_written_as_rust_does() raises:
         "192.0.2.4:5 ",
     ]:
         assert_false(Bool(parse_socket_addr(text)), text)
-    var a = parse_socket_addr("[::1]:5").value()
-    assert_true(a == parse_socket_addr("[0::1]:5").value())
-    assert_true(a != parse_socket_addr("[::1]:6").value())
+    var a = parse_socket_addr("[::1]:5").value().copy()
+    assert_true(a == parse_socket_addr("[0::1]:5").value().copy())
+    assert_true(a != parse_socket_addr("[::1]:6").value().copy())
     assert_true(a != parse_socket_addr("[::2]:5").value())
 
 
@@ -343,10 +353,10 @@ def test_the_ranges_are_the_ones_of_the_rust_and_taken_at_both_ends() raises:
     assert_equal(serve_flags(_with("--live-rollouts", "16")).live_rollouts, 16)
 
     var validity = "--host-cert-validity-secs <HOST_CERT_VALIDITY_SECS>"
-    assert_equal(_refusal(_with("--host-cert-validity-secs", "59")).text, _invalid(validity, "59", "59 is not in 60..=604800"))
-    assert_equal(_refusal(_with("--host-cert-validity-secs", "604801")).text, _invalid(validity, "604801", "604801 is not in 60..=604800"))
-    assert_equal(serve_flags(_with("--host-cert-validity-secs", "60")).host_cert_validity_secs, 60)
-    assert_equal(serve_flags(_with("--host-cert-validity-secs", "604800")).host_cert_validity_secs, 604800)
+    assert_equal(_refusal(_with_ca("--host-cert-validity-secs", "59")).text, _invalid(validity, "59", "59 is not in 60..=604800"))
+    assert_equal(_refusal(_with_ca("--host-cert-validity-secs", "604801")).text, _invalid(validity, "604801", "604801 is not in 60..=604800"))
+    assert_equal(serve_flags(_with_ca("--host-cert-validity-secs", "60")).host_cert_validity_secs, 60)
+    assert_equal(serve_flags(_with_ca("--host-cert-validity-secs", "604800")).host_cert_validity_secs, 604800)
 
     var descriptor = "--repository-descriptor-max-bytes <REPOSITORY_DESCRIPTOR_MAX_BYTES>"
     assert_equal(_refusal(_with("--repository-descriptor-max-bytes", "0")).text, _invalid(descriptor, "0", "0 is not in 1..=65536"))

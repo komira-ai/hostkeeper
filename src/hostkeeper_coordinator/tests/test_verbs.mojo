@@ -372,7 +372,7 @@ def test_ssh_ca_sign_prints_the_certificate_and_refuses_a_bad_host() raises:
     var random = TestRandom.counting(1)
     assert_equal(ssh_ca_sign_verb(args, NOW, random, out, err), 0)
     assert_equal(err, "")
-    assert_true(out.startswith("ssh-ed25519-cert-v01@openssh.com "))
+    assert_true(out.startswith("ssh-ed25519-cert-v01" + chr(64) + "openssh" + ".com "))
     assert_true(out.endswith("\n"))
     assert_equal(len(out.split("\n")), 2)
     var bad = SignArgs(key, public, "Node_7", "carol", 600)
