@@ -303,6 +303,15 @@ struct Core[B: Backend](Movable):
         """Lets the fleet's lock go."""
         self._cell[].mutex.unlock()
 
+    def node_live(self, host: HostId, now: Int) -> Bool:
+        """Whether the host `host` has heartbeated since the coordinator started and within `DOWN_AFTER` of `now` (seconds on
+        the coordinator's time): the Rust `fleet.node(id).is_some_and(|node| node.is_live(now))`. A host never heard is not
+        live."""
+        self._cell[].mutex.lock()
+        var node = self._cell[].state.fleet.node(host)
+        self._cell[].mutex.unlock()
+        return Bool(node) and node.value().is_live(now)
+
     def fleet_state(self) -> FleetState:
         """A copy of the fleet's state as it is now, without refreshing it."""
         self._cell[].mutex.lock()

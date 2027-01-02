@@ -10,8 +10,11 @@
 # `/v1/desired` takes CI's token and `/v1/convergence` too; `/v1/status` and `/v1/operator` take an operator's credential, and
 # `/v1/operator` is judged before its body is read. A body past its limit (4096 bytes) is 400 `bad_request`.
 #
+# The web app's files come first; then, on the control surface, `GET /v1/ssh/terminal` and `GET /console/v1/stream/<session>`, the openings of
+# the two WebSockets (websocket_routes.mojo; another verb is 405 `method_not_allowed`), before the sign-in routes.
+#
 # Differences from the Rust: `/healthz` and `/readyz` are not routes of either surface here (the Rust serves them on a listener of their
-# own); the console stream and the ssh terminal are not built yet; the body is held whole in the request.
+# own); the body is held whole in the request.
 # =============================================================================
 
 """What this file holds: `handle`, the answer to a request that is neither gRPC, a gateway call nor a repository read."""
@@ -49,6 +52,12 @@ from hostkeeper_coordinator_api.types import ApiRequest, ApiResponse, Surface
 from hostkeeper_coordinator_api.ui import OsOpener, UiDir, ui_answer
 from hostkeeper_coordinator_api.utf8 import is_utf8, text_of
 from hostkeeper_coordinator_api.version_route import answer_for
+from hostkeeper_coordinator_api.websocket_routes import (
+    CONSOLE_PREFIX,
+    TERMINAL_PATH,
+    console_stream_answer,
+    ssh_terminal_answer,
+)
 
 comptime _SERVICE_QUERY: StaticString = "service="
 
@@ -198,6 +207,12 @@ def handle[
         var file = _files(api, request)
         if file:
             return file.take()
+        if path == String(TERMINAL_PATH):
+            return ssh_terminal_answer(api, request) if request.method == "GET" else error_answer(405, "method_not_allowed")
+        if path.startswith(String(CONSOLE_PREFIX)):
+            if request.method != "GET":
+                return error_answer(405, "method_not_allowed")
+            return console_stream_answer(api, request, String(path[byte = String(CONSOLE_PREFIX).byte_length() :]))
         if is_route(path):
             return login_route(api, request)
     if request.surface == Surface(Surface.HEARTBEAT) and path == String(HEARTBEAT_PATH):

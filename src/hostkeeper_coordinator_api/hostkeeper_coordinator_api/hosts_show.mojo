@@ -12,7 +12,7 @@
 # enrollment names (`unheard`); a host neither heard nor enrolled any more (denied after the ids were read) is left out.
 #
 # Differences from the Rust: `unheard` also names the host group the enrollment records; the shows of the facilities the Mojo coordinator does not hold yet are left out and listed here: the remote
-# login probe, full disk access, the ssh and the serial console reports, maintenance, the counted-due and xcode-due counts (steps H12 and H13), and the drift of an installer (the picks hold no
+# login probe, full disk access, the serial console report, maintenance, the counted-due and xcode-due counts (step H12), and the drift of an installer (the picks hold no
 # drift). The enrollment's own record of what a host ran (`EnrolledHost.running`) is not in the Mojo `EnrolledHost`, so an unheard host lists
 # no running service and a heard host takes its running services from the record the fleet kept alone.
 # =============================================================================
@@ -34,7 +34,7 @@ from hostkeeper_coordinator_store.backend import Backend
 from hostkeeper_coordinator_store.ops_state import OpsState
 from hostkeeper_oidc import Clock, KeySource, SpentJtis
 
-from hostkeeper_coordinator_fleet.consts import OPERATOR_KEYS_FEATURE, PREREQUISITES_FEATURE
+from hostkeeper_coordinator_fleet.consts import OPERATOR_KEYS_FEATURE, PREREQUISITES_FEATURE, SSH_FEATURE
 from hostkeeper_coordinator_fleet.fleet_state import FleetState
 from hostkeeper_coordinator_fleet.running import HostRunning
 from hostkeeper_coordinator_groups.hosts import MAX_HOSTS_PAGE
@@ -327,6 +327,20 @@ def _show_operator_keys[
     host.heartbeat = Optional[HeartbeatRequest](beat^)
 
 
+def _show_ssh_report[
+    B: Backend, E: Enrolling, K: KeySource, S: SpentJtis, C: Clock
+](api: Api[B, E, K, S, C], fleet: Fleet, id: HostId, mut host: Host):
+    """Fills in the last SSH report of the host's daemon, in its heartbeat, when the daemon announced the feature."""
+    if not fleet.announced(id, String(SSH_FEATURE)):
+        return
+    var report = api.ssh_reports.report_of(id)
+    if not report or not host.heartbeat:
+        return
+    var beat = host.heartbeat.take()
+    beat.ssh = report^
+    host.heartbeat = Optional[HeartbeatRequest](beat^)
+
+
 def _show_prerequisites[
     B: Backend, E: Enrolling, K: KeySource, S: SpentJtis, C: Clock
 ](api: Api[B, E, K, S, C], fleet: Fleet, id: HostId, mut host: Host):
@@ -416,6 +430,7 @@ def _heard_host[
     var seams = seams_of(api)
     show_repositories(api.coordinator, seams, state.fleet, id, host)
     _show_operator_keys(api, state.fleet, id, host)
+    _show_ssh_report(api, state.fleet, id, host)
     _show_prerequisites(api, state.fleet, id, host)
     return Optional[Host](host^)
 

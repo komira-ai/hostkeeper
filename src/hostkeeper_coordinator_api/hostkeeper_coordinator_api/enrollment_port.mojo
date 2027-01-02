@@ -26,7 +26,7 @@ from hostkeeper_enrollment.records import Records
 from hostkeeper_enrollment.rows import EnrolledHost as StoreHost, HostHeld as StoreHeld, RunningReport
 from hostkeeper_enrollment.store_errors import StoreError
 from hostkeeper_enrollment.store_running import set_membership as store_set_membership
-from hostkeeper_enrollment_store.store import Claims as StoreClaims
+from hostkeeper_enrollment_store.store import Claims as StoreClaims, RunningBmc
 from hostkeeper_enrollment.validity import UnixClock
 from hostkeeper_proto.enrollment import HostHeld
 from hostkeeper_proto.operator import HostsRefusal
@@ -47,7 +47,7 @@ from hostkeeper_coordinator_enrollment.random import RandomSource
 from hostkeeper_coordinator_enrollment.reject import deny_host as enrollment_deny_host
 from hostkeeper_coordinator_enrollment.rpc import Method
 from hostkeeper_coordinator_groups.claims import Claims
-from hostkeeper_coordinator_groups.seams import EnrolledError, EnrolledHost, EnrolledHosts
+from hostkeeper_coordinator_groups.seams import EnrolledError, EnrolledHost, EnrolledHosts, KeptBmc
 
 from hostkeeper_coordinator_api.enrolling import Enrolling
 
@@ -83,6 +83,8 @@ def _groups_host(host: StoreHost) -> EnrolledHost:
     out.approved_unix = host.approved_unix
     out.first_heartbeat_unix = host.first_heartbeat_unix.copy()
     out.first_serving_unix = host.first_serving_unix.copy()
+    if host.bmc:
+        out.bmc = Optional[KeptBmc](KeptBmc(host.bmc.value().ip, host.bmc.value().mac, host.bmc.value().at_unix))
     return out^
 
 
@@ -322,6 +324,11 @@ struct EnrollmentPort[R: Records, C: UnixClock, O: EnrollmentOps, G: RandomSourc
     def retire_host(mut self, host: HostId):
         self._cell[].mutex.lock()
         self._cell[].enrollment.retire(host)
+        self._cell[].mutex.unlock()
+
+    def note_bmc(mut self, host: HostId, ip: String, mac: String):
+        self._cell[].mutex.lock()
+        self._cell[].enrollment.note_bmc(host, Optional[RunningBmc](RunningBmc(ip, mac, UInt64(0))))
         self._cell[].mutex.unlock()
 
 

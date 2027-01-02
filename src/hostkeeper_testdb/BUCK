@@ -31,6 +31,7 @@ unpacked_postgres(
     visibility = [
         "//src/hostkeeper_coordinator_alerts:",
         "//src/hostkeeper_coordinator_enrollment:",
+        "//src/hostkeeper_coordinator_ssh:",
         "//src/hostkeeper_coordinator_store:",
         "//src/hostkeeper_coordinator_xcode:",
     ],
@@ -100,6 +101,7 @@ mojo_library(
         "//:mojo",
         "//src/hostkeeper_coordinator_alerts:",
         "//src/hostkeeper_coordinator_enrollment:",
+        "//src/hostkeeper_coordinator_ssh:",
         "//src/hostkeeper_coordinator_store:",
         "//src/hostkeeper_coordinator_xcode:",
     ],

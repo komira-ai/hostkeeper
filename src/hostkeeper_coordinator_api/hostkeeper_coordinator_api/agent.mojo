@@ -16,9 +16,13 @@
 # `Enroll`, `Poll` and `Renew` are the enrollment's own calls: a message over `MAX_ENROLLMENT_BYTES` is OUT_OF_RANGE, a coordinator with no
 # enrollment answers UNAVAILABLE with no message, and the enrollment's refusal is the status with no body. The peer's certificate goes to the enrollment, which reads it for `Renew`.
 #
+# The SSH facts (step H13) are heard from a host that is not retiring: its SSH report (`hear_ssh_report`), and where it was heard from with the
+# host keys it reports, for the tunnels (`hear_ssh`); the BMC (`hear_bmc`) after the heartbeat is taken; and the answer carries the SSH
+# access (`ssh_access_for`) when there is one to send.
+#
 # Differences from the Rust:
-#   * The heartbeat facts of steps H12 and H13 (the remote login probe, full disk access, the serial console, BMC, host health and SSH) are
-#     not heard and not answered: those fields of the response stay empty.
+#   * The heartbeat facts of step H12 (the remote login probe, full disk access, the serial console and host health) are not heard and not
+#     answered: those fields of the response stay empty.
 #   * The trusted root a heartbeat says is built here from the request's two fields (`_root_said`), where the Rust has `TrustedRootSaid::of`.
 #   * A message that does not decode is INTERNAL, as tonic answers it.
 # =============================================================================
@@ -36,6 +40,8 @@ from hostkeeper_proto.agent import (
     TrustedRootReason,
 )
 from hostkeeper_wire.identity import Identity
+from hostkeeper_coordinator_ssh.ssh_access import hear_ssh
+from hostkeeper_coordinator_ssh.ssh_heartbeat import hear_ssh_report, ssh_access_for
 from hostkeeper_wire.wire import MAX_HEARTBEAT_BYTES
 
 from hostkeeper_coordinator_enrollment.errors import RpcError
@@ -50,6 +56,7 @@ from hostkeeper_coordinator_groups.repository_push import hear_repositories, rep
 from hostkeeper_coordinator_groups.service_health_hear import hear_services
 
 from hostkeeper_coordinator_api.api import Api
+from hostkeeper_coordinator_api.bmc_report import hear_bmc
 from hostkeeper_coordinator_api.beat_map import INVALID_HEARTBEAT, beat_json
 from hostkeeper_coordinator_api.enrolled_seams import EnrolledSeams
 from hostkeeper_coordinator_api.enrolling import Enrolling
@@ -145,6 +152,11 @@ def _heartbeat[
         _hear_facts(api, seams, who, request)
         hear_operator_keys(api.coordinator, api.keys, who, request)
         hear_prerequisites(api.coordinator, api.prerequisites, who, request)
+        hear_ssh_report(api.ssh_reports, api.coordinator, who, request)
+        var keys = List[String]()
+        if request.ssh:
+            keys = request.ssh.value().host_key_fingerprints.copy()
+        hear_ssh(api.tunnels, who.host_id.as_str(), peer.address.copy(), keys^)
     var facts = Optional[HostFacts]()
     if not retiring:
         facts = host_facts(api.coordinator, seams, api.enrolled, who, request)
@@ -154,6 +166,7 @@ def _heartbeat[
     except why:
         return GrpcAnswer.refused(beat_status(why))
     if not retiring:
+        hear_bmc(api, who, request)
         hear_services(api.coordinator, who, request.services)
     var order = Optional[ProtoOrder]()
     if done.order:
@@ -164,6 +177,11 @@ def _heartbeat[
     var halts = Dict[String, UInt64]()
     for i in range(len(done.answer.halts)):
         halts[done.answer.halts.name_at(i)] = done.answer.halts.generation_at(i)
+    var ssh_access = Optional[SshAccess]()
+    if not retiring:
+        ssh_access = ssh_access_for(api.coordinator, api.ssh_reports, api.ssh, api.enrolled, who, request)
+    # `ssh-v1` is offered unnamed while the coordinator signs (the Rust's `self.ssh.is_some()`): the core's flag follows `api.ssh`.
+    api.coordinator.core.holds_ssh_ca = Bool(api.ssh)
     var response = HeartbeatResponse(
         order^,
         api.coordinator.core.offering(request.features, features),
@@ -173,7 +191,7 @@ def _heartbeat[
         facts^,
         operator_keys_for(api.coordinator, seams, api.keys, api.enrolled, who, request),
         prerequisites_for(api.coordinator, seams, api.prerequisites, api.enrolled, who, request),
-        Optional[SshAccess](),
+        ssh_access^,
         List[String](),
     )
     return answered(response)

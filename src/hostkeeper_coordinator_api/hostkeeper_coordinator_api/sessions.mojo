@@ -11,6 +11,10 @@
 # `UnixClock`: a test steps that clock back and forth (`rig.unix.set(...)`), and the elapsed time saturates at 0 as the Rust does
 # (a clock that stepped back keeps a session alive and never ends it). `must_change_until` is unix seconds too.
 #
+# A session's key (`key_of`, the Rust `Sessions::key_of`) is the digest the table keeps of its id: the handle a console stream or a terminal holds
+# to the session it runs under without holding the cookie value. `is_live` asks whether a key names a live session and changes nothing (it does
+# not push the idle deadline out, as asking is no use of the session); `touch` is a use of it, as a request of its cookie is.
+#
 # Differences from the Rust (stated in the design page, "What step H11 settled"): the sessions are held in memory, not in the Postgres rows (`PgLoginRows`), so a
 # restart signs every operator out. A session holds the digest of its cookie value, never the value.
 # =============================================================================
@@ -127,6 +131,12 @@ def session_digest(id: String) -> String:
     return sha256_hex(List[UInt8](id.as_bytes()))
 
 
+def key_of(id: String) -> String:
+    """The key of the session a cookie value names, whether or not one is live (the Rust `Sessions::key_of`): the digest the table
+    keeps."""
+    return session_digest(id)
+
+
 def _secret(mut random: ApiRandom) raises SessionError -> String:
     """32 random bytes as base64url without padding."""
     var bytes = List[UInt8](length=SECRET_BYTES, fill=0)
@@ -206,6 +216,33 @@ struct Sessions(Movable):
         )
         self.next_serial += 1
         return OpenedSession(id^, csrf.copy(), SessionView(username, csrf, must_change, must_change_until))
+
+    def is_live(self, key: String, now: UInt64) -> Bool:
+        """Whether the session `key` names is held and not past its idle or absolute deadline at `now`. It changes nothing: the idle
+        deadline is not pushed out and an expired row is left for the next `find` to forget."""
+        var at = self._index_of(key)
+        return at >= 0 and not self._expired(self.rows[at], now)
+
+    def touch(mut self, key: String, now: UInt64) -> Bool:
+        """Pushes out the idle deadline of the session `key` names, as a request of its cookie does; whether it lives. An expired one
+        is forgotten."""
+        var at = self._index_of(key)
+        if at < 0:
+            return False
+        if self._expired(self.rows[at], now):
+            _ = self.rows.pop(at)
+            return False
+        if now > self.rows[at].last_seen:
+            self.rows[at].last_seen = now
+        return True
+
+    def live_keys(self, now: UInt64) -> List[String]:
+        """The keys of the sessions that live at `now`, in the order they were made."""
+        var out = List[String]()
+        for i in range(len(self.rows)):
+            if not self._expired(self.rows[i], now):
+                out.append(self.rows[i].id_digest.copy())
+        return out^
 
     def find(mut self, id: String, now: UInt64) -> Optional[SessionView]:
         """The live session of a cookie value, its idle deadline pushed out; none for an unknown, ended or expired one (which is then

@@ -2,7 +2,9 @@
 
 The coordinator's listeners, agent service, JSON heartbeat route, gateway, operator services, login and accounts in Mojo: the port
 of `grpc::route` of the Rust crate `hostkeeper-coordinator` and what it reaches, over the coordinator of
-[`hostkeeper_coordinator_groups`](../hostkeeper_coordinator_groups), step H11 of [the design page](../../docs/design/mojo-hostkeeper.md).
+[`hostkeeper_coordinator_groups`](../hostkeeper_coordinator_groups), step H11 of [the design page](../../docs/design/mojo-hostkeeper.md); step H13
+wires the SSH user CA and tunnels ([`hostkeeper_coordinator_ssh`](../hostkeeper_coordinator_ssh)) and the consoles
+([`hostkeeper_coordinator_console`](../hostkeeper_coordinator_console)) into it.
 The Rust crate stays the one a release ships; this package is built and tested beside it. Each name is imported from the module
 that defines it (`from hostkeeper_coordinator_api.types import ApiRequest`).
 
@@ -18,8 +20,13 @@ What the package serves, and what it does not:
 - Start, the lanes, drain, the flags and the binding of the ports are step H14's. The password hashes run behind a cap of hashes at
   once (`HashSlots`) sized at start; the lane they run on is H14's.
 - The sessions and the failed logins are held in memory: a restart signs every operator out (the Rust's Postgres rows
-  `PgLoginRows` are not ported). The alerts, the maintenance and Xcode calls (step H12) and the SSH and console calls (step H13)
-  answer `UNIMPLEMENTED` (gRPC) and `501` (gateway) from one table that those steps shrink.
+  `PgLoginRows` are not ported). The alerts, the maintenance and Xcode calls and the hardware log (step H12) answer `UNIMPLEMENTED`
+  (gRPC) and `501` (gateway) from one table that step shrinks. `Ssh/Tunnel`, a stream, is in no table and has no gateway method: it answers
+  `UNIMPLEMENTED` on its gRPC path only, and its first half is `ssh_tunnel_open_call`.
+- The two WebSockets are opened here: `GET /console/v1/stream/<session>` and `GET /v1/ssh/terminal?host=` answer their refusals or the
+  `101`, and the listener, once it has written a `101` that carries an `Upgrade`, hands the connection (the TLS stream as a `PollStream`,
+  with the bytes it read past the request) to `Handler.upgraded`, which runs the console stream or the terminal to its end
+  (`run_upgrade`). The lanes that would run several at once are step H14's.
 
 The modules, by what they serve:
 
@@ -40,18 +47,24 @@ The modules, by what they serve:
   the services of `hostkeeper.operator.v1`, held to the `rpc` lines of the protos by a test), `gateway_request`, `gateway_response`
   (the body limit of each method and one typed decode and encode per method), `gateway_status` (the table of docs/gateway.md).
 - The operator services: `operator_admit` (who may call a method: the operator token, a session with its CSRF header, CI's token),
-  `operator_table` and `operator_pending` (the method table and the methods of later steps), `operator_set_desired`,
+  `operator_table` and `operator_pending` (the method table and the methods of step H12), `operator_ssh` and `operator_console`
+  (`Ssh` and `Console` over the signing, the tunnels and the console the `Api` holds), `operator_set_desired`,
   `operator_releases`, `operator_services`, `operator_rollouts`, `operator_trusted`, `operator_enrollment`, `operator_layout_rpc`,
   `operator_repositories_rpc`, `operator_host_groups_rpc`, `operator_audit`, `operator_hosts`, `operator_users`,
   `operator_api_tokens`, `operator_support`, `hosts_show`, `report_status`, `report_plan`, `report_host`, `report_enums`, `not_yet`.
+- SSH, the terminal and the consoles: `credentials` (`ApiCredentials`: whether the credential an operator began under still holds, over the
+  tokens, the accounts and the sessions), `ssh_tick` (the ticks of the tunnels and the terminal's step), `websocket_routes` (the openings of the
+  console stream and of the terminal), `upgrades` (what a `101` hands the listener), `run_upgrade` (the connection after the `101`), `bmc_report` (the
+  BMC a heartbeat reports).
 - Login and accounts: `login`, `login_routes` (`POST /v1/login`, `POST /v1/logout`, `GET /v1/session`, `POST /v1/password`, the cookie
   and CSRF rules), `sessions`, `login_limiter`, `passwords` (komira's Argon2id over NFKC, behind `HashSlots`), `bearer`, `tokens`,
   `operator_keys`, `account_store`, `account_builders`, `account_change`, `initial_admin`.
 - The listeners: `listen` (`Listener`, `ListenerConfig`: HTTP/1.1 over TLS, an optional client certificate, the trusted proxies, a cap of
   connections), `accept`, `serve_http`, `proxy_protocol` (the PROXY v1 and v2 reader and the trusted ranges), `graceful`, `deadline`,
-  `tls_source`, `tls_digest`, `reload` (`reload_all`: the TLS files, then the tokens file, then the keys file).
+  `tls_source`, `tls_digest`, `reload` (`reload_all`: the TLS files, then the tokens file, then the keys file, then the console files).
 - For tests: `api` (`Api`, `ApiConfig`), `random` (`ApiRandom` and the counting and failing ones of a test), `testing` (`ApiRig`,
-  `BareRig`, `FakeEnrolling`), `login_testing`, `replay` and `testing_replay` (the recorded-sequence engine of the frozen routes).
+  `BareRig`, `FakeEnrolling`), `testing_attach` (a signing, tunnels and a console attached to a rig), `testing_upgrade` (a rig with users and a console, and the
+  requests that open a stream), `login_testing`, `replay` and `testing_replay` (the recorded-sequence engine of the frozen routes).
 
 Differences from the Rust, each pinned by a test of this package:
 
@@ -68,8 +81,11 @@ Differences from the Rust, each pinned by a test of this package:
   number is INTERNAL `unspecified`.
 - The text of a tokens file that is not TOML is komira's parser's words, without the line and column frame of the Rust `toml` crate.
 - `initial_admin` has no Postgres rows adapter (`PgAdmin`); the expired file is removed with `unlinkat`.
-- The hosts' view leaves out what the Mojo coordinator does not hold yet: the remote login probe, full disk access, the ssh and
-  console reports, maintenance, the counted-due and Xcode-due counts (steps H12 and H13) and an installer's drift.
+- The hosts' view leaves out what the Mojo coordinator does not hold yet: the remote login probe, full disk access, the serial console
+  report, maintenance, the counted-due and Xcode-due counts (step H12) and an installer's drift; it shows the SSH report.
+- A `Console.Probe` is stepped to its end on the calling thread (and ends at a step cap with the close `coordinator_stopping` when the clock
+  does not close its window), where the Rust's probe is dropped with its caller; the table of upgrades that wait for their connection holds
+  at most 16 (a full table answers 503 `unavailable`, which the Rust has no counterpart for).
 
 A request is built with the rig and carries its bearer and its body:
 
@@ -84,3 +100,29 @@ assert_equal(request.header("authorization").value(), "Bearer token")
 assert_equal(rig.api.now(), UInt64(1000))
 ```
 
+
+The tunnels and the consoles ask whether the credential an operator began under still holds; `ApiCredentials` answers over the tokens, the
+accounts and the sessions as they were when it was made (`credentials_of` makes one from an `Api`). A token of the tokens file holds while
+the file names the operator, and a session while its key is among the live ones; an API token also needs its stored record and an enabled
+owner (`account_builders` builds the accounts):
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from hostkeeper_coordinator_fleet.credential import Credential
+from hostkeeper_coordinator_store.accounts import Accounts
+
+from hostkeeper_coordinator_api.account_builders import with_user
+from hostkeeper_coordinator_api.credentials import ApiCredentials
+from hostkeeper_coordinator_api.login_testing import cheap_user
+from hostkeeper_coordinator_api.tokens import OperatorTokens
+
+var held = with_user(Accounts(), cheap_user("alice"))
+var live = List[String]()
+live.append("digest-1")
+var view = ApiCredentials(OperatorTokens.single("a-token"), held^, live^)
+assert_true(view.credential_holds("operator", Credential.token()))
+assert_false(view.credential_holds("alice", Credential.token()))
+assert_false(view.credential_holds("alice", Credential.api_token("gone")))
+assert_true(view.credential_holds("alice", Credential.session("digest-1")))
+assert_false(view.credential_holds("alice", Credential.session("digest-2")))
+```

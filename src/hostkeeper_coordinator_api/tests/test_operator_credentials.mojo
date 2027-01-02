@@ -15,8 +15,8 @@
 # an_authorization_header_that_is_not_a_bearer_is_no_token, admitted_debug_never_prints_the_bearer as a stated difference) and in
 # test_operator_set_desired (set_desired_of_a_service_off_the_allow_list_is_forbidden).
 # Differences:
-#   - the Rust serves Alerts, Console, Hardware, Maintenance, Ssh and Xcode; this branch answers their methods UNIMPLEMENTED before any
-#     credential is read (`operator_table.PENDING_METHODS`, steps H12 and H13), so the services the matrix covers are the eleven of
+#   - the Rust serves Alerts, Hardware, Maintenance and Xcode too; this branch answers their methods UNIMPLEMENTED before any
+#     credential is read (`operator_table.PENDING_METHODS`, step H12), so the services the matrix covers are the thirteen (Console and Ssh among them) of
 #     `every_operator_method_admits_exactly_its_credential` below;
 #   - `heartbeat_refuses_an_operator_token` calls `grpc_call` (G10), and `a stranger's certificate` is a DER that is no certificate;
 #   - `Admitted`'s debug text has no Mojo counterpart (see test_operator_admit).
@@ -178,7 +178,7 @@ def _set_request(service: String, version: String) -> SetDesiredRequest:
 # Proves: for every served method of the operator API the credentials admitted are exactly these: the operator token for every method,
 # CI's token for `SetDesired`, `Converge`, `WaitConverged` and `GetRelease` only, no credential for any; the others are refused with
 # `unauthorized` (nothing) or `forbidden` (a CI token at a method that takes the operator's only); and the methods the matrix covers are
-# the eleven services this branch serves.
+# the thirteen services this branch serves.
 # Catches: a method added to the table with no credential rule, one that admits CI where it must not, or one that admits no one.
 def test_every_operator_method_admits_exactly_its_credential() raises:
     """Proves: the three credentials on every served path give admitted/forbidden/unauthorized as the matrix says."""
@@ -190,7 +190,7 @@ def test_every_operator_method_admits_exactly_its_credential() raises:
         if method.service != "Mdm" and not is_pending(method.path) and not _has(services, method.service):
             services.append(method.service.copy())
     var expected = List[String]()
-    for name in ["ApiTokens", "Audit", "Enrollment", "HostGroups", "Hosts", "Layout", "Releases", "Repositories", "Rollouts", "Services", "Users"]:
+    for name in ["ApiTokens", "Audit", "Console", "Enrollment", "HostGroups", "Hosts", "Layout", "Releases", "Repositories", "Rollouts", "Services", "Ssh", "Users"]:
         expected.append(String(name))
     assert_equal(len(services), len(expected))
     for i in range(len(expected)):

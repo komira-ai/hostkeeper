@@ -1,0 +1,121 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The coordinator's SSH certificate authority (docs/design/mojo-hostkeeper.md, step H13, the half that signs): the port of
+# crates/hostkeeper-coordinator's ssh_cert, ssh_operators, ssh_ledger (with its Postgres rows), ssh_sign, ssh_ca and config_ssh
+# (README.md lists the modules). A certificate it writes equals the Rust one for the same inputs: the fixture
+# crates/hostkeeper-coordinator/tests/fixtures/ssh_cert holds the bytes both are tested against. It also holds the tunnel half: the port of
+# ssh_book, ssh_tunnel, ssh_access and ssh_heartbeat (README.md lists the modules), and the terminal half: the port of
+# ssh_client, ssh_terminal and ssh_terminal_route, with a scripted sshd for their tests.
+#
+# `buck2 build //src/hostkeeper_coordinator_ssh:hostkeeper_coordinator_ssh` runs every test of `test_srcs` and the examples of
+# README.md, and makes the package only once they all pass.
+
+_POSTGRES = {"postgres": "//src/hostkeeper_testdb:postgres"}
+
+mojo_library(
+    name = "hostkeeper_coordinator_ssh",
+    srcs = glob(["hostkeeper_coordinator_ssh/*.mojo"]),
+    # Nothing publishes this package: it is built into the programs of this repository.
+    conda = False,
+    # The full transitive closure of the Mojo libraries this package builds on: the coordinator's store (with its db_postgres
+    # client, crypto and encoding), fleet, groups and enrollment, the wire and proto packages, and what they build on.
+    deps = [
+        "komira//src/arrow:arrow",
+        "komira//src/arrow_ipc:arrow_ipc",
+        "komira//src/async_api:async_api",
+        "komira//src/async_rt:async_rt",
+        "komira//src/atomic_alias:atomic_alias",
+        "komira//src/awslc:awslc",
+        "komira//src/byte_buffer:byte_buffer",
+        "komira//src/cgroup:cgroup",
+        "komira//src/clock:clock",
+        "komira//src/column_kernels:column_kernels",
+        "komira//src/compression:compression",
+        "komira//src/containers:containers",
+        "komira//src/counters:counters",
+        "komira//src/crypto:crypto",
+        "komira//src/db:db",
+        "komira//src/db_postgres:db_postgres",
+        "komira//src/dynamic_filter:dynamic_filter",
+        "komira//src/encoding:encoding",
+        "komira//src/fork_join:fork_join",
+        "komira//src/hashing:hashing",
+        "komira//src/host_probe:host_probe",
+        "komira//src/http_client:http_client",
+        "komira//src/http_core:http_core",
+        "komira//src/join_assembly:join_assembly",
+        "komira//src/json:json",
+        "komira//src/libc:libc",
+        "komira//src/log:log",
+        "komira//src/lz4:lz4",
+        "komira//src/metrics:metrics",
+        "komira//src/name_registry:name_registry",
+        "komira//src/net:net",
+        "komira//src/plan_expr:plan_expr",
+        "komira//src/plan_ir:plan_ir",
+        "komira//src/plan_stats:plan_stats",
+        "komira//src/proto_codec:proto_codec",
+        "komira//src/protobuf:protobuf",
+        "komira//src/retry:retry",
+        "komira//src/scalar_arithmetic:scalar_arithmetic",
+        "komira//src/scan_source:scan_source",
+        "komira//src/simd_ops:simd_ops",
+        "komira//src/spsc_ring:spsc_ring",
+        "komira//src/ssh_client:ssh_client",
+        "komira//src/ssh_keys:ssh_keys",
+        "komira//src/supervisor:supervisor",
+        "komira//src/sync:sync",
+        "komira//src/toml:toml",
+        "komira//src/trace:trace",
+        "komira//src/uuid:uuid",
+        "komira//src/websocket:websocket",
+        "komira//src/zlib:zlib",
+        "komira//tools/build/mojo/runtime_paths:runtime_paths",
+        "//src/hostkeeper_config:hostkeeper_config",
+        "//src/hostkeeper_coordinator_enrollment:hostkeeper_coordinator_enrollment",
+        "//src/hostkeeper_coordinator_fleet:hostkeeper_coordinator_fleet",
+        "//src/hostkeeper_coordinator_groups:hostkeeper_coordinator_groups",
+        "//src/hostkeeper_coordinator_store:hostkeeper_coordinator_store",
+        "//src/hostkeeper_decide:hostkeeper_decide",
+        "//src/hostkeeper_enrollment:hostkeeper_enrollment",
+        "//src/hostkeeper_enrollment_store:hostkeeper_enrollment_store",
+        "//src/hostkeeper_oidc:hostkeeper_oidc",
+        "//src/hostkeeper_proto:hostkeeper_proto",
+        "//src/hostkeeper_release:hostkeeper_release",
+        "//src/hostkeeper_wire:hostkeeper_wire",
+    ],
+    test_deps = [
+        "//src/hostkeeper_testdb:hostkeeper_testdb",
+    ],
+    test_data = {
+        "tests/test_cert_rust_fixture.mojo": {
+            "fixtures/ssh_cert": "//crates/hostkeeper-coordinator:tests/fixtures/ssh_cert",
+        },
+        "tests/test_pg_ssh_book.mojo": _POSTGRES,
+        "tests/test_pg_ssh_ledger.mojo": _POSTGRES,
+    },
+    test_srcs = [
+        "tests/test_cert_rust_fixture.mojo",
+        "tests/test_config_ssh.mojo",
+        "tests/test_pg_ssh_book.mojo",
+        "tests/test_pg_ssh_ledger.mojo",
+        "tests/test_ssh_access.mojo",
+        "tests/test_ssh_book.mojo",
+        "tests/test_ssh_ca.mojo",
+        "tests/test_ssh_cert.mojo",
+        "tests/test_ssh_client.mojo",
+        "tests/test_ssh_heartbeat.mojo",
+        "tests/test_ssh_host_port.mojo",
+        "tests/test_ssh_ledger.mojo",
+        "tests/test_ssh_operators.mojo",
+        "tests/test_ssh_sign.mojo",
+        "tests/test_ssh_sign_callers.mojo",
+        "tests/test_ssh_terminal.mojo",
+        "tests/test_ssh_terminal_life.mojo",
+        "tests/test_ssh_terminal_parts.mojo",
+        "tests/test_ssh_terminal_route.mojo",
+        "tests/test_ssh_tunnel.mojo",
+        "tests/test_tunnel_bytes.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

@@ -12,7 +12,9 @@
 #   - the response: the status line and reason, a `content-length` of the body, and the one a response already carries (the file server's `HEAD` answer says
 #     the length of a body it does not send) kept;
 #   - `serve_connection`: requests answered in order, the peer and the surface handed to the handler, a refusal answered and the connection closed, a stream that
-#     ends or fails between requests ending the loop quietly, and the count it returns.
+#     ends or fails between requests ending the loop quietly, and the count it returns;
+#   - `serve_upgrading`: an answer of `101` that carries an upgrade is written, ends the loop, and gives the caller the upgrade and the bytes read past the
+#     request (the client's first WebSocket frames), or says it could not be written.
 #
 # Differences from the Rust, stated: the Rust bounds are hyper's (its default head limit, and each route's own `read_body` limit, which answers `400 bad_request`
 # when the body is too long); here the reader has one head cap and one body cap for the whole listener (`MAX_HEAD_BYTES`, `MAX_BODY_BYTES`) and a route's own
@@ -23,9 +25,11 @@
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from hostkeeper_coordinator_api.accept import ByteStream, StreamError
-from hostkeeper_coordinator_api.listen import serve_connection
+from hostkeeper_coordinator_fleet.stream_port import PollStream
+
+from hostkeeper_coordinator_api.listen import serve_connection, serve_upgrading
 from hostkeeper_coordinator_api.serve_http import MAX_BODY_BYTES, MAX_HEAD_BYTES, ReadRefused, read_request, write_response
-from hostkeeper_coordinator_api.types import ApiRequest, ApiResponse, Handler, Header, Peer, Surface
+from hostkeeper_coordinator_api.types import ApiRequest, ApiResponse, Handler, Header, Peer, Surface, Upgrade
 
 
 def _bytes(text: String) -> List[UInt8]:
@@ -49,12 +53,14 @@ struct ScriptedStream(ByteStream, Movable):
     var chunks: List[List[UInt8]]
     var next: Int
     var fails_when_dry: Bool
+    var write_fails: Bool
     var written: List[UInt8]
 
-    def __init__(out self, var chunks: List[List[UInt8]], fails_when_dry: Bool = False):
+    def __init__(out self, var chunks: List[List[UInt8]], fails_when_dry: Bool = False, write_fails: Bool = False):
         self.chunks = chunks^
         self.next = 0
         self.fails_when_dry = fails_when_dry
+        self.write_fails = write_fails
         self.written = List[UInt8]()
 
     @staticmethod
@@ -83,6 +89,8 @@ struct ScriptedStream(ByteStream, Movable):
         return len(chunk)
 
     def write_all(mut self, data: Span[UInt8, _]) raises StreamError:
+        if self.write_fails:
+            raise StreamError("the peer reset the connection")
         for i in range(len(data)):
             self.written.append(data[i])
 
@@ -253,8 +261,24 @@ def test_a_response_is_written_with_its_status_line_length_and_body() raises:
         assert_true(written.startswith("HTTP/1.1 " + String(entry[0]) + " " + entry[1] + "\r\n"), written)
     var empty = _text(write_response(ApiResponse(204)))
     assert_true(empty.startswith("HTTP/1.1 204 "), empty)
-    assert_true(empty.find("content-length: 0\r\n").or_else(-1) >= 0, empty)
-    assert_true(empty.endswith("\r\n\r\n"), empty)
+    assert_equal(empty, "HTTP/1.1 204 No Content\r\n\r\n")
+    var none = _text(write_response(ApiResponse(200)))
+    assert_true(none.find("content-length: 0\r\n").or_else(-1) >= 0, none)
+
+
+# Catches: a `101 Switching Protocols` or a `204` that carries a `content-length`, which RFC 9110 forbids on them (hyper sends none), so a strict client or proxy
+# refuses the upgrade.
+def test_an_answer_of_101_or_204_carries_no_content_length() raises:
+    """Proves: the whole head of the `101` answer is the status line and the blank line, and a `204` the same with its own reason."""
+    assert_equal(_text(write_response(ApiResponse(101))), "HTTP/1.1 101 Switching Protocols\r\n\r\n")
+    assert_equal(_text(write_response(ApiResponse(204))), "HTTP/1.1 204 No Content\r\n\r\n")
+    var headers = List[Header]()
+    headers.append(Header("upgrade", "websocket"))
+    headers.append(Header("connection", "Upgrade"))
+    assert_equal(
+        _text(write_response(ApiResponse(101, headers^))),
+        "HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\n\r\n",
+    )
 
 
 # Catches: a writer that writes `content-length: 0` for a `HEAD` answer, so a client that sizes its cache by it believes the file is empty.
@@ -300,15 +324,31 @@ struct Recorder(Handler, Movable):
     """A handler that notes each request and answers `200 {"ok":true}`, `404` for `/missing`."""
 
     var seen: List[Seen]
+    var handed: List[Upgrade]
+    """The upgrades `upgraded` was called with, and for each the bytes it was given to read first and whether the answer was written."""
+    var handed_ahead: List[List[UInt8]]
+    var handed_written: List[Bool]
 
     def __init__(out self):
         self.seen = List[Seen]()
+        self.handed = List[Upgrade]()
+        self.handed_ahead = List[List[UInt8]]()
+        self.handed_written = List[Bool]()
 
     def handle(mut self, var request: ApiRequest) -> ApiResponse:
         self.seen.append(Seen(request))
         if request.path == "/missing":
             return ApiResponse.json(404, '{"error":"not_found"}')
+        if request.path == "/upgrade":
+            return ApiResponse(101, List[Header](), List[UInt8](), Optional[Upgrade](Upgrade(Upgrade.CONSOLE, 7)))
         return ApiResponse.json(200, '{"ok":true}')
+
+    def upgraded[
+        P: PollStream & Deinitable
+    ](mut self, var stream: P, upgrade: Upgrade, var ahead: List[UInt8], written: Bool):
+        self.handed.append(upgrade.copy())
+        self.handed_ahead.append(ahead^)
+        self.handed_written.append(written)
 
 
 def _serve(mut recorder: Recorder, mut stream: ScriptedStream, peer: Peer = Peer()) -> Int:
@@ -402,6 +442,47 @@ def test_a_stream_that_ends_or_fails_between_requests_ends_the_loop_quietly() ra
     var idle = Recorder()
     assert_equal(_serve(idle, nothing), 0)
     assert_equal(len(nothing.written), 0)
+
+
+# Catches: an upgrade answer that is written as a plain one (the loop reading the WebSocket's frames as a request), and the client's first frames lost
+# between the request and the stream.
+def test_an_answer_that_upgrades_is_written_and_ends_the_loop_with_the_bytes_read_past_the_request() raises:
+    """Proves: the answer of `101` that carries an upgrade is written with its reason, ends the loop (a request sent after it is not answered) and gives the
+    caller the upgrade, the bytes read past the request and that it was written."""
+    var stream = ScriptedStream.of(_head("GET", "/upgrade") + "abc" + _head("GET", "/v1/status"))
+    var recorder = Recorder()
+    var served = serve_upgrading(recorder, stream, Peer(), Surface(Surface.CONTROL))
+    assert_equal(served.answered, 1)
+    assert_true(served.written)
+    assert_true(served.upgrade.value() == Upgrade(Upgrade.CONSOLE, 7))
+    assert_equal(_text(served.ahead), "abc" + _head("GET", "/v1/status"))
+    assert_true(stream.written_text().startswith("HTTP/1.1 101 Switching Protocols\r\n"), stream.written_text())
+    assert_equal(len(recorder.seen), 1)
+
+
+# Catches: an upgrade whose answer never reached the client handed over as a live connection, and a console session left attached to nothing.
+def test_an_upgrade_whose_answer_cannot_be_written_is_handed_over_as_not_written() raises:
+    """Proves: a stream that cannot take the `101` still gives the caller the upgrade, flagged as not written, and counts no answer."""
+    var chunks = List[List[UInt8]]()
+    chunks.append(_bytes(_head("GET", "/upgrade")))
+    var stream = ScriptedStream(chunks^, False, True)
+    var recorder = Recorder()
+    var served = serve_upgrading(recorder, stream, Peer(), Surface(Surface.CONTROL))
+    assert_equal(served.answered, 0)
+    assert_false(served.written)
+    assert_true(Bool(served.upgrade))
+    assert_equal(len(served.ahead), 0)
+
+
+# Catches: a loop that treats a connection that did not upgrade as one that did.
+def test_a_connection_that_does_not_upgrade_gives_no_upgrade() raises:
+    """Proves: a connection of plain requests gives no upgrade and the count of the requests answered."""
+    var stream = ScriptedStream.of(_head("GET", "/v1/status") + _head("GET", "/missing"))
+    var recorder = Recorder()
+    var served = serve_upgrading(recorder, stream, Peer(), Surface(Surface.CONTROL))
+    assert_equal(served.answered, 2)
+    assert_false(Bool(served.upgrade))
+    assert_true(served.written)
 
 
 def main() raises:

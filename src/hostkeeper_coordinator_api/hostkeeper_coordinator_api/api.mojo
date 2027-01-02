@@ -21,6 +21,16 @@
 #     the Rust's `Login` and `Sessions` read their `UnixClock`; the CI verifier reads its own clock `C`, as the Rust's `Verifier` does.
 # =============================================================================
 
+from hostkeeper_console.ipmi import Settings
+from hostkeeper_console.scripted import Scripted
+from hostkeeper_console.session import Sessions as ConsoleSessions
+from hostkeeper_coordinator_console.console import Console, default_bounds
+from hostkeeper_coordinator_console.files import ConsoleFiles
+from hostkeeper_coordinator_console.tool import AnyTool
+from hostkeeper_coordinator_ssh.ssh_heartbeat import SshReports
+from hostkeeper_coordinator_ssh.ssh_ledger_any import AnyLedger
+from hostkeeper_coordinator_ssh.ssh_sign import Signing
+from hostkeeper_coordinator_ssh.ssh_tunnel import Tunnels
 from hostkeeper_coordinator_store.backend import Backend
 from hostkeeper_oidc import Clock, KeySource, SpentJtis, Verifier
 
@@ -37,6 +47,7 @@ from hostkeeper_coordinator_api.passwords import HashSlots, Passwords
 from hostkeeper_coordinator_api.random import ApiRandom
 from hostkeeper_coordinator_api.sessions import Sessions
 from hostkeeper_coordinator_api.tokens import OperatorTokens
+from hostkeeper_coordinator_api.upgrades import Upgrades
 
 
 struct ApiConfig(Copyable, Movable):
@@ -87,6 +98,17 @@ struct Api[B: Backend, E: Enrolling, K: KeySource, S: SpentJtis, C: Clock](Movab
     counting or failing one and keeps a copy to read its draws."""
     var initial_admin: Optional[InitialAdmin]
     """`--initial-admin-file`, when given: what `delete_if_adopted` reads after a password change or reset."""
+    var ssh: Optional[Signing[AnyLedger, ApiRandom]]
+    """What the coordinator signs SSH certificates with (`--ssh-ca-secret-file`); none: it holds no SSH user CA and answers `not_configured`."""
+    var tunnels: Optional[Tunnels]
+    """The SSH tunnels the coordinator relays (`--ssh-tunnel-*`); none: it relays none. A program sets both together (ssh_signing, ssh_tunnels)."""
+    var ssh_reports: SshReports
+    """The last SSH report of each host's daemon, in memory (copies share the table)."""
+    var console: Console
+    """The console's files, tool, sessions and dial. A coordinator started without console files holds the default: its operators file
+    names nobody, so every call of the console is refused `no_console_access` before the tool is reached."""
+    var upgrades: Upgrades
+    """What the routes of the WebSockets made ready for the connections they upgrade."""
 
     def __init__(
         out self,
@@ -120,6 +142,11 @@ struct Api[B: Backend, E: Enrolling, K: KeySource, S: SpentJtis, C: Clock](Movab
         self.serving = serving^
         self.random = random^
         self.initial_admin = initial_admin^
+        self.ssh = Optional[Signing[AnyLedger, ApiRandom]]()
+        self.tunnels = Optional[Tunnels]()
+        self.ssh_reports = SshReports()
+        self.console = Console(ConsoleFiles(), AnyTool(Scripted()), Settings.default(), ConsoleSessions(default_bounds()))
+        self.upgrades = Upgrades()
 
     def now(self) -> UInt64:
         """The coordinator's seconds since it started (`Core.now()`, monotonic): what the heartbeat path and the fleet read. Sessions, the

@@ -17,6 +17,7 @@
 
 from hostkeeper_oidc import Clock, KeySource, SpentJtis
 
+from hostkeeper_coordinator_fleet.stream_port import PollStream
 from hostkeeper_coordinator_groups.repository_origin import NoOrigin
 from hostkeeper_coordinator_store.backend import Backend
 from hostkeeper_coordinator_store.edit import Part
@@ -28,7 +29,8 @@ from hostkeeper_coordinator_api.gateway_methods import is_method
 from hostkeeper_coordinator_api.grpc_route import grpc_call
 from hostkeeper_coordinator_api.plain_routes import handle
 from hostkeeper_coordinator_api.repository_route import PREFIX as REPOSITORY_PREFIX, repository_answer
-from hostkeeper_coordinator_api.types import ApiRequest, ApiResponse, Handler, Header, Surface
+from hostkeeper_coordinator_api.run_upgrade import run_upgrade
+from hostkeeper_coordinator_api.types import ApiRequest, ApiResponse, Handler, Header, Surface, Upgrade
 
 comptime GRPC_CONTENT_PREFIX: StaticString = "application/grpc"
 """What the content type of a gRPC call begins with."""
@@ -108,3 +110,8 @@ struct ApiHandler[B: Backend, E: Enrolling, K: KeySource, S: SpentJtis, C: Clock
 
     def handle(mut self, var request: ApiRequest) -> ApiResponse:
         return route(self.api, request^)
+
+    def upgraded[
+        P: PollStream & Deinitable
+    ](mut self, var stream: P, upgrade: Upgrade, var ahead: List[UInt8], written: Bool):
+        run_upgrade(self.api, stream^, upgrade, ahead^, written)

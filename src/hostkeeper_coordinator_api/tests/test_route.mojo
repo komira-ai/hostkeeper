@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # What this file proves: the private (control) surface answers exactly the routes of `routes/private_routes.txt` less the ones
-# this build does not have (the file server `/ui/*`, the console stream and the ssh terminal are H12/H13/H14 and answer 404), and the heartbeat
+# this build does not have (the file server `/ui/*`: the Mojo `Api` has no UI directory; the console stream and the ssh terminal are rows of the file and are answered since step H13), and the heartbeat
 # surface answers `POST /v1/heartbeat` alone; every other path is 404 `{"error":"not_found"}` and a known path with another verb is 405
 # `{"error":"method_not_allowed"}`; the operator API is POST-only on the control surface; a gRPC call is dispatched before the gateway, the gateway
 # before the repository route, and the plain routes last; `refresh_caches` runs first and re-reads each part the backend says another coordinator
@@ -14,7 +14,7 @@
 # and `refresh_caches` (`route.mojo`).
 #
 # Differences from the Rust: the Rust asks a router with a UI directory, one without, and one without a sign-in; the Mojo `Api` always has a sign-in and
-# no UI, so the set is the file's rows less `/ui/*`, `/console/v1/stream/*` and `/v1/ssh/terminal`. `PROBES` are the Rust's.
+# no UI, so the set is the file's rows less `/ui/*`. `PROBES` are the Rust's.
 # =============================================================================
 
 from std.pathlib import Path
@@ -31,7 +31,7 @@ from hostkeeper_coordinator_api.types import ApiRequest, ApiResponse, Header, Pe
 comptime OPERATOR: StaticString = "operator-token-0123456789abcdef0123456789"
 comptime ROUTES_FILE: StaticString = "routes/private_routes.txt"
 comptime ABORT: StaticString = "/hostkeeper.operator.v1.Hosts/Abort"
-comptime NOT_BUILT: StaticString = "/ui/ /console/v1/stream/ /v1/ssh/terminal"
+comptime NOT_BUILT: StaticString = "/ui/"
 
 
 def kbf_rig() raises -> ApiRig:
@@ -61,12 +61,12 @@ def committed_routes() raises -> List[String]:
 
 
 def built(rows: List[String]) -> List[String]:
-    """The rows this build answers: the file's less `/ui/*`, the console stream and the ssh terminal."""
+    """The rows this build answers: the file's less `/ui/*` (the Mojo `Api` has no UI directory), each with its `*` (every path below) read as the prefix."""
     var out = List[String]()
     for row in rows:
-        if "/ui/" in row or "/console/" in row or "/ssh/" in row:
+        if "/ui/" in row:
             continue
-        out.append(row.copy())
+        out.append(row.replace("*", ""))
     return out^
 
 

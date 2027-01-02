@@ -239,6 +239,8 @@ def read_request[S: ByteStream](mut stream: S, surface: Surface, var peer: Peer)
 
 def _reason(status: Int) -> String:
     """The reason phrase of a status the routes answer."""
+    if status == 101:
+        return "Switching Protocols"
     if status == 200:
         return "OK"
     if status == 201:
@@ -306,7 +308,7 @@ def _plain(text: String) -> String:
 
 def write_response(response: ApiResponse) -> List[UInt8]:
     """The bytes of `response` on the wire: the status line with its reason, its headers (a `content-length` of its body when it names none, as the file
-    server's `HEAD` answer does for a body it does not send), a blank line and the body."""
+    server's `HEAD` answer does for a body it does not send, but none on a `1xx` or a `204`, which RFC 9110 forbids it on, as hyper sends none), a blank line and the body."""
     var head = "HTTP/1.1 " + String(response.status) + " " + _reason(response.status) + "\r\n"
     var has_length = False
     for i in range(len(response.headers)):
@@ -314,7 +316,7 @@ def write_response(response: ApiResponse) -> List[UInt8]:
         if name == "content-length":
             has_length = True
         head += name + ": " + _plain(response.headers[i].value) + "\r\n"
-    if not has_length:
+    if not has_length and response.status >= 200 and response.status != 204:
         head += "content-length: " + String(len(response.body)) + "\r\n"
     head += "\r\n"
     var out = List[UInt8](head.as_bytes())

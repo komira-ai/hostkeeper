@@ -5,9 +5,11 @@
 # The port of `PENDING` of crates/hostkeeper-coordinator/src/grpc/mod.rs: the gRPC path of every method of the operator API that no
 # handler serves, each answered `UNIMPLEMENTED` with an empty message before any credential is read (`operator_admit.admit_via`).
 #
-# Differences from the Rust: the Rust list is empty (every method has its handler there). This one lists the 23 methods of the services
-# that later steps port: Alerts, Maintenance, Xcode and Hardware (step H12), Ssh and Console (step H13). Those steps take their rows out
-# of `_methods_of`. The retired `Mdm` service is not listed: it is no service this listener serves, and answers the same without a row.
+# Differences from the Rust: the Rust list is empty (every method has its handler there). This one lists the 12 methods of the services
+# that a later step ports: Alerts, Maintenance, Xcode and Hardware (step H12); that step takes its rows out of `_methods_of`. Step H13 took
+# out the rows of Ssh and Console (operator_ssh.mojo, operator_console.mojo); `Ssh/Tunnel`, the stream, was a row of the Ssh service and is
+# in no method table of this package (gateway_methods.mojo), so on a gRPC path it is answered `UNIMPLEMENTED` as a method the listener
+# does not serve. The retired `Mdm` service is not listed: it is no service this listener serves, and answers the same without a row.
 # The table is here, and not in operator_table.mojo, so that the credential step and the dispatch both read it without importing
 # each other.
 # =============================================================================
@@ -35,19 +37,6 @@ def _methods_of(service: String) -> List[String]:
         out.append(String("Remove"))
     elif service == "Hardware":
         out.append(String("Log"))
-    elif service == "Ssh":
-        out.append(String("SignUserCert"))
-        out.append(String("HostKeys"))
-        out.append(String("PinHostKeys"))
-        out.append(String("Revoke"))
-        out.append(String("Tunnel"))
-    elif service == "Console":
-        out.append(String("Open"))
-        out.append(String("Power"))
-        out.append(String("SetBootDevice"))
-        out.append(String("List"))
-        out.append(String("Close"))
-        out.append(String("Probe"))
     return out^
 
 
@@ -58,8 +47,6 @@ def pending_services() -> List[String]:
     out.append(String("Maintenance"))
     out.append(String("Xcode"))
     out.append(String("Hardware"))
-    out.append(String("Ssh"))
-    out.append(String("Console"))
     return out^
 
 
