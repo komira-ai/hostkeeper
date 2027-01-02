@@ -1,4 +1,13 @@
-load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
+
+# A Mojo program that prints `runnable probe` and exits 0 (H33): what tests/test_runnable_versions.mojo stages, as its
+# runnable directory (the program and the `lib/` of its runtime libraries), into a binary directory and runs. It has no
+# dependency, so the only libraries it needs are the runtime's.
+mojo_binary(
+    name = "runnable_probe",
+    srcs = ["probe/probe_main.mojo"],
+    main = "probe/probe_main.mojo",
+)
 
 # The update engine's package in Mojo (docs/design/mojo-hostkeeper.md, step H16): the port of crates/hostkeeper-steps. It holds
 # the step runner (`runner`, `runner_after`, `runner_window`, `order`, `switch`), the step record and its store (`record`,
@@ -9,6 +18,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # the test support clock and launcher, and `rig`, the runner's rig). `_sys` is the package's file layer over komira's `libc` (the
 # one owner of its external calls), `_json` is serde_json's pretty layout and field readers over komira's `json`, and `_text`
 # is Rust's `str` helpers that Mojo's `String` does not have.
+#
+# A version of the updater's binary directory is an executable file or a runnable directory (`runnable`; step H33): the program
+# and the `lib/` of its libraries beside it. `runnable_probe` is the small program the test of that stages and runs.
 #
 # The maintenance run record, its JSON and its store (`maintenance_record`, `maintenance_json`, `maintenance_store`; step H22) are
 # ported too. Not ported: the systemd launcher (src/systemd.rs, `spawn.rs`, the daemon's launchers, H19 and H20); the port of the
@@ -112,6 +124,9 @@ mojo_library(
         "tests/test_record_ops.mojo",
         "tests/test_resume.mojo",
         "tests/test_rollback_window.mojo",
+        "tests/test_runnable_follow.mojo",
+        "tests/test_runnable_layout.mojo",
+        "tests/test_runnable_versions.mojo",
         "tests/test_runner.mojo",
         "tests/test_runner_boot_id.mojo",
         "tests/test_runner_faults.mojo",
@@ -185,6 +200,11 @@ mojo_library(
         },
         "tests/test_runner_record.mojo": {
             "golden/kbf-v0.0.64": "//crates/hostkeeper-steps:tests/fixtures/kbf-v0.0.64",
+        },
+        # The runnable directory of a built Mojo program (the program and its `lib/`), staged as a version of a binary
+        # directory and run (H33; the header of the test says what it measures).
+        "tests/test_runnable_versions.mojo": {
+            "probe": ":runnable_probe[runnable]",
         },
     },
     visibility = ["PUBLIC"],

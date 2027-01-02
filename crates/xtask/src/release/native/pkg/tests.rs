@@ -1,9 +1,10 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::{COMPONENT, IDENTIFIER, Request, build, check, payload, pkg_name};
+use super::{COMPONENT, IDENTIFIER, Request, build, check, files_with_libs, payload, pkg_name};
 use crate::release::Error;
 use crate::release::contract::Version;
 use crate::release::fakes::{FakePkgbuild, scratch, tree_of};
+use crate::release::macos_pkg::libs::Lib;
 use crate::release::macos_pkg::tests::{dir_entry, gzip, odc, odc_entry};
 use crate::release::native::hello::pkg_files;
 
@@ -98,6 +99,7 @@ fn the_pkg_is_built_with_no_scripts_from_exactly_hellos_payload() {
         version: version(),
         fail_ready: true,
         binary: binary(&d),
+        libs: None,
         stage: d.join("stage"),
         out: d.join("out"),
     };
@@ -165,7 +167,7 @@ fn a_good_expanded_pkg_of_each_build_passes_with_group_wheel_or_admin() {
             &entries(fail_ready, gid),
             &package_info(text, ""),
         );
-        let lines = check(&at, &version(), fail_ready, &bin).expect("passes");
+        let lines = check(&at, &version(), fail_ready, &bin, None).expect("passes");
         assert!(
             lines[0].contains(&format!("{IDENTIFIER} {text}")),
             "{lines:?}"
@@ -185,7 +187,7 @@ fn a_component_with_scripts_or_a_package_info_naming_one_is_refused() {
     let at = expanded(&d, "0.1.5", &entries(false, 0), &info);
     std::fs::create_dir(at.join(COMPONENT).join("Scripts")).expect("Scripts");
     assert_eq!(
-        problems(check(&at, &version(), false, &bin)),
+        problems(check(&at, &version(), false, &bin, None)),
         [
             "Scripts: an expanded component of a service's pkg holds only the files Bom, PackageInfo and Payload: no Scripts, since it has no script",
             "PackageInfo names a postinstall script: a service's pkg has no script",
@@ -228,7 +230,7 @@ fn a_plist_not_disabled_an_entry_outside_the_paths_and_a_wrong_owner_are_refused
         b"",
     ));
     let at = expanded(&d, "0.1.5", &list, &package_info("0.1.5", ""));
-    let found = problems(check(&at, &version(), false, &bin));
+    let found = problems(check(&at, &version(), false, &bin, None));
     assert_eq!(
         found,
         [
@@ -249,7 +251,7 @@ fn another_version_identifier_or_a_missing_entry_is_refused() {
     let mut list = entries(false, 0);
     list.pop();
     let at = expanded(&d, "0.1.5", &list, &package_info("0.1.5", ""));
-    let found = problems(check(&at, &version(), true, &bin));
+    let found = problems(check(&at, &version(), true, &bin, None));
     let fail_ready = pkg_files(BINARY.to_vec(), true).expect("files");
     let plist_b = &fail_ready.last().expect("a file").path;
     assert_eq!(
@@ -290,7 +292,7 @@ fn a_wanted_entry_of_another_owner_type_or_mode_is_refused_naming_each() {
     list[at] = dir_entry(plist);
     let at = expanded(&d, "0.1.5", &list, &package_info("0.1.5", ""));
     assert_eq!(
-        problems(check(&at, &version(), false, &bin)),
+        problems(check(&at, &version(), false, &bin, None)),
         [
             "/Library/Application Support/hello/bin/hello: owned by uid 501 and gid 20, not root and wheel or admin",
             "/Library/LaunchDaemons/hello.a.plist: mode 755, not 644",
@@ -331,7 +333,7 @@ fn a_plist_that_does_not_parse_is_no_dictionary_has_another_label_or_runs_a_prog
         let at = index_of(&list, name);
         list[at] = odc_entry(name, 0o100_644, 0, 0, text.as_bytes());
         let at = expanded(&d, "0.1.5", &list, &package_info("0.1.5", ""));
-        let found = problems(check(&at, &version(), false, &bin));
+        let found = problems(check(&at, &version(), false, &bin, None));
         assert_eq!(
             found[0],
             "/Library/LaunchDaemons/hello.a.plist: not the bytes release macos-pkg writes"
@@ -352,7 +354,7 @@ fn a_package_info_without_its_element_or_an_attribute_or_with_a_preinstall_and_a
     let bin = binary(&d);
     let at = expanded(&d, "0.1.5", &entries(false, 0), "<nothing/>");
     std::fs::write(at.join(COMPONENT).join("Payload"), b"not gzip").expect("write");
-    let found = problems(check(&at, &version(), false, &bin));
+    let found = problems(check(&at, &version(), false, &bin, None));
     assert_eq!(found.len(), 2, "{found:?}");
     assert_eq!(found[0], "PackageInfo has no readable <pkg-info> element");
     assert!(
@@ -372,7 +374,7 @@ fn a_package_info_without_its_element_or_an_attribute_or_with_a_preinstall_and_a
     );
     let at = expanded(&d, "0.1.5", &entries(false, 0), &info);
     assert_eq!(
-        problems(check(&at, &version(), false, &binary(&d))),
+        problems(check(&at, &version(), false, &binary(&d), None)),
         [
             "PackageInfo: identifier is \"dev.other\", not \"dev.hostkeeper.hello\"",
             "PackageInfo has no install-location",
@@ -392,7 +394,7 @@ fn an_expanded_product_without_its_parts_names_each_missing_one() {
     std::fs::remove_file(at.join(COMPONENT).join("PackageInfo")).expect("remove");
     std::fs::remove_file(at.join(COMPONENT).join("Payload")).expect("remove");
     assert_eq!(
-        problems(check(&at, &version(), false, &bin)),
+        problems(check(&at, &version(), false, &bin, None)),
         [
             "missing Distribution",
             "missing PackageInfo",
@@ -401,7 +403,7 @@ fn an_expanded_product_without_its_parts_names_each_missing_one() {
     );
     std::fs::remove_dir_all(at.join(COMPONENT)).expect("remove");
     assert_eq!(
-        problems(check(&at, &version(), false, &bin)),
+        problems(check(&at, &version(), false, &bin, None)),
         ["missing Distribution", "missing hello.pkg"]
     );
 }
@@ -417,9 +419,264 @@ fn an_entry_of_root_with_a_group_other_than_wheel_or_admin_is_refused() {
     list[at] = odc_entry(program, 0o100_755, 0, 20, BINARY);
     let at = expanded(&d, "0.1.5", &list, &package_info("0.1.5", ""));
     assert_eq!(
-        problems(check(&at, &version(), false, &bin)),
+        problems(check(&at, &version(), false, &bin, None)),
         [
             "/Library/Application Support/hello/bin/hello: owned by uid 0 and gid 20, not root and wheel or admin"
         ]
+    );
+}
+
+/// The program's directory in the payload, as the entries name it.
+const BIN_DIR: &str = "Library/Application Support/hello/bin";
+
+/// A `lib/` of two dylibs in `dir`, which the Mojo hello's runnable directory would hold.
+fn lib_dir(dir: &Path) -> PathBuf {
+    let lib = dir.join("lib");
+    std::fs::create_dir(&lib).expect("lib/");
+    std::fs::write(lib.join("libB.dylib"), b"b").expect("a dylib");
+    std::fs::write(lib.join("libA.dylib"), b"a").expect("a dylib");
+    lib
+}
+
+/// A new directory `in-<fail_ready>` of `dir`, to hold one build's `lib/`.
+fn in_dir(dir: &Path, fail_ready: bool) -> PathBuf {
+    let at = dir.join(format!("in-{fail_ready}"));
+    std::fs::create_dir(&at).expect("a directory");
+    at
+}
+
+/// The entries of the build with the two dylibs of [`lib_dir`] beside the program, as `pkgbuild`
+/// writes them (mode `mode` for each dylib).
+fn entries_with_libs(fail_ready: bool, mode: u32) -> Vec<Vec<u8>> {
+    let libs = [("libA.dylib", b"a"), ("libB.dylib", b"b")].map(|(name, bytes)| Lib {
+        name: name.to_owned(),
+        bytes: bytes.to_vec(),
+    });
+    let files = files_with_libs(BINARY.to_vec(), fail_ready, libs.to_vec()).expect("files");
+    let mut list = Vec::new();
+    for (path, want) in payload(files) {
+        let name = if path.is_empty() {
+            ".".to_owned()
+        } else {
+            format!("./{path}")
+        };
+        list.push(match want {
+            super::Want::Dir => odc_entry(&name, 0o040_755, 0, 0, b""),
+            super::Want::File {
+                mode: wanted,
+                bytes,
+            } => {
+                let mode = if path.ends_with(".dylib") {
+                    mode
+                } else {
+                    wanted
+                };
+                odc_entry(&name, 0o100_000 | mode, 0, 0, &bytes)
+            }
+        });
+    }
+    list
+}
+
+#[test]
+fn the_pkg_installs_the_libs_of_a_runnable_directory_beside_the_program() {
+    // Proves: with `libs` (of either build) the stage holds each dylib at
+    // `Library/Application Support/hello/bin/lib/<name>` (the run path @loader_path/lib of a Mojo
+    // program), mode 0755, with its bytes, under a 0755 lib directory, and pkgbuild is handed that
+    // tree; without `libs` the tree is the same minus the lib directory and its files.
+    // Catches: libraries dropped from the pkg (the program would not start), put anywhere but
+    // beside the program, left unreadable by the loader, or added to a pkg built without `libs`.
+    let d = scratch("native-pkg-libs-build");
+    let dir = BIN_DIR;
+    for fail_ready in [false, true] {
+        let stage = d.join(format!("stage-{fail_ready}"));
+        let request = Request {
+            version: version(),
+            fail_ready,
+            binary: binary(&d),
+            libs: Some(lib_dir(&in_dir(&d, fail_ready))),
+            stage: stage.clone(),
+            out: d.join("out"),
+        };
+        let fakes = FakePkgbuild::default();
+        build(&fakes, &request).expect("built");
+        let tree = fakes.trees.borrow()[0].clone();
+        assert_eq!(
+            tree,
+            [
+                "Library/".to_owned(),
+                "Library/Application Support/".to_owned(),
+                "Library/Application Support/hello/".to_owned(),
+                format!("{dir}/"),
+                format!("{dir}/hello"),
+                format!("{dir}/lib/"),
+                format!("{dir}/lib/libA.dylib"),
+                format!("{dir}/lib/libB.dylib"),
+                "Library/LaunchDaemons/".to_owned(),
+                "Library/LaunchDaemons/hello.a.plist".to_owned(),
+                "Library/LaunchDaemons/hello.b.plist".to_owned(),
+            ],
+            "fail_ready {fail_ready}"
+        );
+        let mode = |p: &str| {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::metadata(stage.join("root").join(p))
+                .expect(p)
+                .permissions()
+                .mode()
+                & 0o7777
+        };
+        assert_eq!(
+            [
+                mode(&format!("{dir}/lib")),
+                mode(&format!("{dir}/lib/libA.dylib")),
+                mode(&format!("{dir}/lib/libB.dylib")),
+                mode(&format!("{dir}/hello")),
+            ],
+            [0o755; 4]
+        );
+        assert_eq!(
+            std::fs::read(stage.join("root").join(dir).join("lib/libB.dylib")).expect("a dylib"),
+            b"b"
+        );
+    }
+
+    let plain = scratch("native-pkg-libs-none");
+    let fakes = FakePkgbuild::default();
+    build(
+        &fakes,
+        &Request {
+            version: version(),
+            fail_ready: false,
+            binary: binary(&plain),
+            libs: None,
+            stage: plain.join("stage"),
+            out: plain.join("out"),
+        },
+    )
+    .expect("built");
+    assert!(
+        fakes.trees.borrow()[0]
+            .iter()
+            .all(|p| !p.contains("bin/lib")),
+        "{:?}",
+        fakes.trees.borrow()[0]
+    );
+    assert_eq!(fakes.trees.borrow()[0].len(), 8);
+}
+
+#[test]
+fn a_lib_directory_that_cannot_be_read_stops_the_build_and_the_check() {
+    // Proves: an empty or missing `lib/` is the verb's error, before pkgbuild runs.
+    // Catches: a pkg built or checked with no libraries because the directory was wrong.
+    let d = scratch("native-pkg-libs-bad");
+    let fakes = FakePkgbuild::default();
+    let request = |libs: PathBuf| Request {
+        version: version(),
+        fail_ready: false,
+        binary: binary(&d),
+        libs: Some(libs),
+        stage: d.join("stage"),
+        out: d.join("out"),
+    };
+    assert!(matches!(
+        build(&fakes, &request(d.join("absent"))),
+        Err(Error::Io { .. })
+    ));
+    assert!(fakes.calls.borrow().is_empty());
+    let empty = d.join("empty");
+    std::fs::create_dir(&empty).expect("dir");
+    assert_eq!(
+        build(&fakes, &request(empty.clone())),
+        Err(Error::Failed(format!("{}: holds no file", empty.display())))
+    );
+    let at = expanded(&d, "0.1.5", &entries(false, 0), &package_info("0.1.5", ""));
+    assert_eq!(
+        check(&at, &version(), false, &binary(&d), Some(&empty)),
+        Err(Error::Failed(format!("{}: holds no file", empty.display())))
+    );
+}
+
+#[test]
+fn the_check_reads_the_libs_back_by_path_mode_and_bytes() {
+    // Proves: a payload with each lib beside the program at 0755 passes with `libs` (for either
+    // build); a lib missing, a lib whose mode is 0644, an unlisted lib, a lib of other bytes and
+    // a payload with libs checked without `libs` are each named.
+    // Catches: a check that does not see what a pkg of a Mojo hello lacks or adds.
+    let d = scratch("native-pkg-libs-check");
+    let lib = lib_dir(&d);
+    let program = binary(&d);
+    let info = package_info("0.1.5", "");
+    let with =
+        |n: usize, list: &[Vec<u8>]| expanded(&d.join(format!("case-{n}")), "0.1.5", list, &info);
+    let lib_path = format!("/{BIN_DIR}/lib");
+    let dot = format!("./{BIN_DIR}/lib");
+
+    let at = with(0, &entries_with_libs(false, 0o755));
+    let lines = check(&at, &version(), false, &program, Some(&lib)).expect("passes");
+    assert!(
+        lines[0].contains(&format!("{IDENTIFIER} 0.1.5")),
+        "{lines:?}"
+    );
+    let fail_ready = expanded(
+        &d.join("fail-ready"),
+        "0.1.5-fail-ready",
+        &entries_with_libs(true, 0o755),
+        &package_info("0.1.5-fail-ready", ""),
+    );
+    check(&fail_ready, &version(), true, &program, Some(&lib)).expect("passes");
+
+    let not_in = "is in the payload: not a file of hello's pkg";
+    assert_eq!(
+        problems(check(&at, &version(), false, &program, None)),
+        [
+            format!("{lib_path} (\"{dot}\") {not_in}"),
+            format!("{lib_path}/libA.dylib (\"{dot}/libA.dylib\") {not_in}"),
+            format!("{lib_path}/libB.dylib (\"{dot}/libB.dylib\") {not_in}"),
+        ]
+    );
+
+    let at = with(1, &entries_with_libs(false, 0o644));
+    assert_eq!(
+        problems(check(&at, &version(), false, &program, Some(&lib))),
+        [
+            format!("{lib_path}/libA.dylib: mode 644, not 755"),
+            format!("{lib_path}/libB.dylib: mode 644, not 755"),
+        ]
+    );
+
+    let mut short = entries_with_libs(false, 0o755);
+    short.remove(index_of(&short, &format!("{dot}/libB.dylib")));
+    let at = with(2, &short);
+    assert_eq!(
+        problems(check(&at, &version(), false, &program, Some(&lib))),
+        [format!("missing {lib_path}/libB.dylib in the payload")]
+    );
+
+    let mut extra = entries_with_libs(false, 0o755);
+    extra.push(odc_entry(
+        &format!("{dot}/libC.dylib"),
+        0o100_755,
+        0,
+        0,
+        b"c",
+    ));
+    let at = with(3, &extra);
+    assert_eq!(
+        problems(check(&at, &version(), false, &program, Some(&lib))),
+        [format!(
+            "{lib_path}/libC.dylib (\"{dot}/libC.dylib\") {not_in}"
+        )]
+    );
+
+    let mut changed = entries_with_libs(false, 0o755);
+    let at_lib = index_of(&changed, &format!("{dot}/libB.dylib"));
+    changed[at_lib] = odc_entry(&format!("{dot}/libB.dylib"), 0o100_755, 0, 0, b"other");
+    let at = with(4, &changed);
+    assert_eq!(
+        problems(check(&at, &version(), false, &program, Some(&lib))),
+        [format!(
+            "{lib_path}/libB.dylib: not the bytes release macos-pkg writes"
+        )]
     );
 }
