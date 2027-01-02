@@ -57,7 +57,7 @@ hostkeeper updates itself by a hand-over (design section 4.3 of
 [two programs](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/two-programs.md)): the daemon stages the new binary as `versions/<N>`
 (a release whose program is a runnable directory, the program and the `lib/` of libraries it loads from
 beside it, as the Mojo programs are, as the directory `versions/<N>/` holding `hostkeeper` and `lib/`:
-step H33 of [the Mojo design](design/mojo-hostkeeper.md)), points the link `next` of the binary directory at it, writes the record as waiting for the
+step H33 of [the Mojo design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/mojo-hostkeeper.md)), points the link `next` of the binary directory at it, writes the record as waiting for the
 restart into `N` with a start count of 0, and exits 0. `current` is not moved. launchd starts the
 job's program again (`KeepAlive`), and the binary `current` names, the old one, execs `next`
 while the count lasts, raising it at each exec; the new binary's start finishes the switch and

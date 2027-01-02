@@ -881,8 +881,9 @@ program by its real path, `versions/<N>` or `versions/<N>/hostkeeper`, never a p
 `next`'s program so (`Layout::program_path`, and `handover.mojo`), the packaged start execs `current`'s program so
 (`hostkeeper_daemon::packaged::exec_path`, and `packaged.mojo`), and the observer takes that file's digest as the
 version's executable. A release is staged as a runnable directory when its tree has `lib/` beside its binary
-(`Staged::check_libs`, which refuses a `lib/` that is not a directory of regular files as `ArtifactError::NotLibraries`,
-a halt of the update), and as a file otherwise; nothing in this is Mac-only, and a Linux release of one file stays one
+(`Staged::check_libs`, which the follow-on runs before it stages anything and which refuses a `lib/` that is not a
+directory of regular files as `ArtifactError::NotLibraries`, so the update is refused as `package_failed` with nothing
+staged and no link moved), and as a file otherwise; nothing in this is Mac-only, and a Linux release of one file stays one
 file. Each path that reads the directory takes both kinds: the stage (a leftover `.<N>.stage` of either kind is
 removed, and a version not in place is replaced whatever its kind), the check (`Layout::check_binary` refuses a
 directory version that is not a runnable directory, a link in it included, as a version that does not start, so the
@@ -899,7 +900,8 @@ handed one; a directory version an older daemon finds (a rollback to it) is left
 `the_released_binary_started_beside_a_runnable_directory_version_runs_on_and_updates` runs against the pinned previous
 release. Whether the loader resolves `@loader_path` through the links is measured by
 `src/hostkeeper_steps/tests/test_runnable_versions.mojo`, which a darwin build of `hostkeeper_steps` runs on a farm Mac
-and the Linux build runs for `$ORIGIN`. Measured on a farm Mac (macOS 27.2) and on Linux x86_64, with a probe program of komira's `mojo_binary` staged by `Layout.stage_runnable` and run with a closed environment: it runs by its program path, and it runs through `current` and `next` too, since the loader takes `@loader_path` and `$ORIGIN` from the path the kernel resolved, the real version directory; staged as one file (`Layout.stage`) it does not start (dyld: "Library not loaded: @rpath/libKGENCompilerRTShared.dylib"; Linux: exit 127). The exec by the real path is kept all the same, so that no start depends on that. hello's `.pkg` takes `--libs` as hostkeeper's does, laying them
+and the Linux build runs for `$ORIGIN`. Measured on a farm Mac (macOS 27.2) and on Linux x86_64 by that test's runs in the darwin and the Linux farm builds of
+`//src/hostkeeper_steps:hostkeeper_steps`, with a probe program of komira's `mojo_binary` staged by `Layout.stage_runnable` and run with a closed environment: it runs by its program path, and it runs through `current` and `next` too, since the loader takes `@loader_path` and `$ORIGIN` from the path the kernel resolved, the real version directory; staged as one file (`Layout.stage`) it does not start (dyld: "Library not loaded: @rpath/libKGENCompilerRTShared.dylib"; Linux: exit 127). The exec by the real path is kept all the same, so that no start depends on that. hello's `.pkg` takes `--libs` as hostkeeper's does, laying them
 at `/Library/Application Support/hello/bin/lib/`, so the Mojo hello can be packaged for a Mac.
 
 **What step H23 settled.** `src/hostkeeper_daemon_ssh` ports the SSH host setup row whole, the Mac's modules included,

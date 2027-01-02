@@ -14,7 +14,9 @@
 # a_current_linked_to_an_executable_elsewhere_is_started_in_place,
 # an_image_with_lib_beside_it_is_seeded_as_a_runnable_directory_and_its_program_execed,
 # a_current_that_is_a_runnable_directory_starts_and_is_not_seeded_over and
-# an_image_lib_holding_what_is_not_a_file_is_refused_by_name (the runnable directory of docs/design/mojo-hostkeeper.md, step H33).
+# an_image_lib_holding_what_is_not_a_file_is_refused_by_name and
+# what_the_packaged_start_execs_is_current_when_it_names_no_runnable_directory (the runnable directory of
+# docs/design/mojo-hostkeeper.md, step H33).
 #
 # Not ported: none. `OWN` is the version of this binary, `stamp.VERSION`. The exec of a test is a fake that records what it was
 # given (the path, then the arguments joined by a space, as one line) and answers `NOT_RUN`; the one real exec is the failing one
@@ -461,6 +463,25 @@ def test_an_image_lib_holding_what_is_not_a_file_is_refused_by_name() raises:
     var layout = host.layout()
     assert_false(Bool(layout.current()))
     assert_false(Bool(lstat(layout.version_path(String(VERSION)))))
+    _ = host^
+
+
+# Proves the packaged start execs `current` itself when it names no runnable directory: with no binary directory, a `current` that
+# names a version that is gone, one that is a file and not a link, and one that names a version of one file. Catches an exec of a
+# path that is not there, in place of `current`, whose exec answers why it does not start.
+def test_what_the_packaged_start_execs_is_current_when_it_names_no_runnable_directory() raises:
+    var host = _Host("seed-exec-path")
+    var layout = host.layout()
+    assert_equal(exec_path(layout), layout.current_path(), msg="no directory")
+    mkdir_p(join(layout.dir(), "versions"))
+    symlink("versions/9.9.9", layout.current_path())
+    assert_equal(exec_path(layout), layout.current_path(), msg="gone")
+    unlink(layout.current_path())
+    write_atomic(layout.dir(), "current", String("not a link").as_bytes())
+    assert_equal(exec_path(layout), layout.current_path(), msg="a file")
+    unlink(layout.current_path())
+    host.switched("2.0.0", "a binary of one file")
+    assert_equal(exec_path(layout), layout.current_path(), msg="one file")
     _ = host^
 
 

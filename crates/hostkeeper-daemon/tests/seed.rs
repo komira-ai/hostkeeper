@@ -517,3 +517,35 @@ fn an_image_lib_holding_what_is_not_a_file_is_refused_by_name() {
     assert_eq!(layout.current().expect("current"), None);
     assert!(!layout.version_path(OWN).exists());
 }
+
+/// Catches a packaged start that execs a path that is not there when `current` names no runnable
+/// directory: with no binary directory, a `current` that names a version that is gone, one that
+/// is a file and not a link, and one that names a version of one file, what it execs is `current`
+/// itself, whose exec then answers why it does not start.
+#[test]
+fn what_the_packaged_start_execs_is_current_when_it_names_no_runnable_directory() {
+    let host = Host::new("seed-exec-path");
+    let layout = host.layout();
+    assert_eq!(
+        packaged::exec_path(&layout),
+        layout.current_path(),
+        "no directory"
+    );
+    fs::create_dir_all(layout.dir().join("versions")).expect("the binary directory");
+    symlink("versions/9.9.9", layout.current_path()).expect("current to a version gone");
+    assert_eq!(packaged::exec_path(&layout), layout.current_path(), "gone");
+    fs::remove_file(layout.current_path()).expect("unlink current");
+    fs::write(layout.current_path(), b"not a link").expect("a file");
+    assert_eq!(
+        packaged::exec_path(&layout),
+        layout.current_path(),
+        "a file"
+    );
+    fs::remove_file(layout.current_path()).expect("remove the file");
+    host.switched("2.0.0", b"a binary of one file");
+    assert_eq!(
+        packaged::exec_path(&layout),
+        layout.current_path(),
+        "one file"
+    );
+}
