@@ -501,21 +501,27 @@ fn a_current_that_is_a_runnable_directory_starts_and_is_not_seeded_over() {
 }
 
 /// Catches an image whose `lib/` holds what is not a file seeded as a runnable directory that
-/// cannot load, or as its file alone: the seed fails naming the `lib/`, stages nothing and points
-/// no `current`, so the start does not exec.
+/// cannot load, or as its file alone: a directory in `lib/`, and a link that leads nowhere, which
+/// cannot even be read as an entry; for each the seed fails naming the `lib/`, stages nothing and
+/// points no `current`, so the start does not exec.
 #[test]
 fn an_image_lib_holding_what_is_not_a_file_is_refused_by_name() {
-    let host = Host::new("seed-runnable-odd");
-    let lib = runnable_image(&host);
-    fs::create_dir(lib.join("sub")).expect("a directory in lib/");
-    let started = host.start();
-    let refused = matches!(&started.error,
-        Some(PackagedError::Seed(SeedError::Io { path, .. })) if *path == lib);
-    assert!(refused, "{:?}", started.error);
-    assert_eq!(started.execs, []);
-    let layout = host.layout();
-    assert_eq!(layout.current().expect("current"), None);
-    assert!(!layout.version_path(OWN).exists());
+    for case in ["directory", "dangling"] {
+        let host = Host::new(&format!("seed-runnable-odd-{case}"));
+        let lib = runnable_image(&host);
+        match case {
+            "directory" => fs::create_dir(lib.join("sub")).expect("a directory in lib/"),
+            _ => symlink("missing", lib.join("dangling")).expect("a link to nothing in lib/"),
+        }
+        let started = host.start();
+        let refused = matches!(&started.error,
+            Some(PackagedError::Seed(SeedError::Io { path, .. })) if *path == lib);
+        assert!(refused, "{case}: {:?}", started.error);
+        assert_eq!(started.execs, [], "{case}");
+        let layout = host.layout();
+        assert_eq!(layout.current().expect("current"), None, "{case}");
+        assert!(!layout.version_path(OWN).exists(), "{case}");
+    }
 }
 
 /// Catches a packaged start that execs a path that is not there when `current` names no runnable

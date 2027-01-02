@@ -10,7 +10,7 @@
 #
 # A program built as a runnable directory (the program, and `lib/` beside it holding the shared
 # libraries it loads through its one run path, `@loader_path/lib` on macOS and `$ORIGIN/lib` on Linux)
-# cannot run from a copy of its file alone. So the binary directory (`Layout.new`) holds a version either
+# cannot run from a copy of its file alone. So the binary directory (a `Layout` of binaries) holds a version either
 # as one executable file, as every release before this one staged it, or as a directory:
 #
 #     <dir>/versions/<version>                 one executable (a program of one file)

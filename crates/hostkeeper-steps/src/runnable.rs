@@ -113,7 +113,7 @@ impl Layout {
     pub fn holds(&self, version: &str, program: &Path, libs: &[PathBuf]) -> io::Result<bool> {
         let at = self.version_path(version);
         let is_dir = fs::symlink_metadata(&at)?.is_dir();
-        if is_dir != !libs.is_empty() {
+        if is_dir == libs.is_empty() {
             return Ok(false);
         }
         if fs::read(self.program_path(version)?)? != fs::read(program)? {

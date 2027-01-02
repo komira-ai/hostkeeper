@@ -448,22 +448,29 @@ def test_a_current_that_is_a_runnable_directory_starts_and_is_not_seeded_over() 
     _ = host^
 
 
-# Proves an image whose `lib/` holds what is not a file is refused by the name of the `lib/`: the seed fails naming it, stages
-# nothing and points no `current`, so the start does not exec. Catches such an image seeded as a runnable directory that cannot
-# load, or as its file alone.
+# Proves an image whose `lib/` holds what is not a file is refused by the name of the `lib/`: a directory in it, and a link that
+# leads nowhere; for each the seed fails naming it, stages nothing and points no `current`, so the start does not exec. Catches
+# such an image seeded as a runnable directory that cannot load, or as its file alone.
 def test_an_image_lib_holding_what_is_not_a_file_is_refused_by_name() raises:
-    var host = _Host("seed-runnable-odd")
-    var lib = _runnable_image(host)
-    mkdir_p(join(lib, "sub"))
-    var started = host.start()
-    assert_true(Bool(started.error), msg=started.why())
-    ref error = started.error.value()
-    assert_true(error.kind == PackagedError.SEED and error.seed.kind == SeedError.IO and error.seed.path == lib, msg=started.why())
-    assert_equal(len(started.execs), 0)
-    var layout = host.layout()
-    assert_false(Bool(layout.current()))
-    assert_false(Bool(lstat(layout.version_path(String(VERSION)))))
-    _ = host^
+    for kase in [String("directory"), String("dangling")]:
+        var host = _Host("seed-runnable-odd-" + kase)
+        var lib = _runnable_image(host)
+        if kase == "directory":
+            mkdir_p(join(lib, "sub"))
+        else:
+            symlink("missing", join(lib, "dangling"))
+        var started = host.start()
+        assert_true(Bool(started.error), msg=kase + ": " + started.why())
+        ref error = started.error.value()
+        assert_true(
+            error.kind == PackagedError.SEED and error.seed.kind == SeedError.IO and error.seed.path == lib,
+            msg=kase + ": " + started.why(),
+        )
+        assert_equal(len(started.execs), 0, msg=kase)
+        var layout = host.layout()
+        assert_false(Bool(layout.current()), msg=kase)
+        assert_false(Bool(lstat(layout.version_path(String(VERSION)))), msg=kase)
+        _ = host^
 
 
 # Proves the packaged start execs `current` itself when it names no runnable directory: with no binary directory, a `current` that

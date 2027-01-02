@@ -478,7 +478,7 @@ fn the_released_binary_started_on_versions_of_another_installer_runs_on_and_leav
 /// build starts on it and leaves it too.
 #[test]
 fn the_released_binary_started_beside_a_runnable_directory_version_runs_on_and_updates() {
-    let rig = Rig::installed("x1runnable");
+    let rig = Rig::installed("x1rundir");
     let released = rig.released.clone();
     rig.wait_running(&released);
     let laid = newer(&released, 9);
