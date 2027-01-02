@@ -98,6 +98,15 @@ def test_the_sealed_executable_of_hostkeeper_is_its_file_in_the_binary_directory
     Layout.new(binary_dir(rig.state)).stage(BEFORE, join(rig.dir.path, "before"))
     var staged_digest = _digest_of(_version_file(rig, BEFORE))
     assert_true(_is(exe.digest(HK, BEFORE), staged_digest))
+    # A runnable directory (docs/design/mojo-hostkeeper.md, step H33): its program's digest, not the directory's.
+    write_atomic(rig.dir.path, "liba.dylib", String("a library").as_bytes())
+    write_atomic(rig.dir.path, "program", String("a program").as_bytes())
+    var libs = List[String]()
+    libs.append(join(rig.dir.path, "liba.dylib"))
+    var layout = Layout.new(binary_dir(rig.state))
+    layout.stage_runnable("0.1.300", join(rig.dir.path, "program"), libs)
+    var runnable = _digest_of(join(layout.version_path("0.1.300"), "hostkeeper"))
+    assert_true(_is(exe.digest(HK, "0.1.300"), runnable))
     # Its package sealed, and no file of it in the binary directory: none.
     _ = rig.stage(HK, "0.1.200")
     rig.store.seal(HK, "0.1.200", d())

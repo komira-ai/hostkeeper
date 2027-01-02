@@ -652,15 +652,15 @@ impl StepRunner {
             // The hook cannot be started: a failed step, and for `rollback` the one case to go
             // to the previous release's hook (3.3).
             Err(ArtifactError::BadHookPath(_) | ArtifactError::HookMissing(_)) => Ran::NoStart,
-            // The tree could not be read (out of descriptors, an I/O error): that passes, and it
-            // says nothing about the tree. Nothing runs, nothing is written: the step is still
-            // pending, and the next run checks again.
+            // The tree could not be read (out of descriptors, an I/O error), which says nothing of
+            // the tree: nothing runs or is written, and the step stays pending for the next run.
             Err(error @ ArtifactError::Io(_)) => return Err(RunError::Unreadable(error)),
             // The tree is not what was verified: nothing from it runs.
             Err(
                 ArtifactError::Changed { .. }
                 | ArtifactError::Untrusted(_)
-                | ArtifactError::Unsupported(_),
+                | ArtifactError::Unsupported(_)
+                | ArtifactError::NotLibraries(_),
             ) => {
                 rec.state = State::Finished {
                     verdict: Verdict::Halt,

@@ -208,7 +208,8 @@ entry after it"; A25 drops the archive half.
 2. Judge it by its floor: the entry's `min_hostkeeper`, which the release builder takes from `OLDEST_READER`, and the
    backward rule, as today (two-programs.md section 4.2).
 3. No hook: hostkeeper's package has none, and its steps are the built-in ones it runs today (section 4.4 there).
-4. `follow_on` copies the binary to `bin/versions/<N>`, links `next`, writes the wait and exits 0; the restart and the
+4. `follow_on` copies the binary to `bin/versions/<N>` (with the `lib/` beside it in the tree, as a runnable directory
+   `bin/versions/<N>/{hostkeeper,lib/}`: step H33 of [mojo-hostkeeper.md](mojo-hostkeeper.md)), links `next`, writes the wait and exits 0; the restart and the
    hand-over's three steps follow.
 5. `N`, once it has confirmed itself, runs `activate` of its own version: `apt-get install hostkeeper=<V>` and the
    hold, or `installer -pkg`, and records it. Only now do the package database and `/usr/bin/hostkeeper` change. The

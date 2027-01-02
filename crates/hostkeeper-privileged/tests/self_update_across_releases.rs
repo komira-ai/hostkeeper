@@ -47,6 +47,9 @@
 //!   `hostkeeper-archive` (a `target.json`, an `artifact` and a `tree/`, as a later daemon stages
 //!   them), sealed and not sealed, runs on, reports itself and hostkeeper, updates the host to
 //!   this build, which starts on them too, and leaves those versions byte for byte as they were;
+//! - the released binary started on a binary directory whose `previous` is a runnable directory
+//!   version (a program and its `lib/`, as a rollback from a release built so leaves it) runs
+//!   on, reports itself and updates the host to this build, and neither touches that version;
 //! - a service an earlier release installed from hostkeeper's archive, whose unit runs its program
 //!   from its version in the packages directory as its own user (`DynamicUser=yes`, as
 //!   `hello@.service` did), and which cannot start while a release before this build keeps that
@@ -464,6 +467,47 @@ fn the_released_binary_started_on_versions_of_another_installer_runs_on_and_leav
             .mode();
         assert_eq!(mode & 0o7777, 0o711, "{service}");
     }
+}
+
+/// Catches a binary directory the pinned release cannot start on once a later daemon left a
+/// runnable directory version in it (docs/design/mojo-hostkeeper.md, step H33: a program and the
+/// `lib/` it loads, `versions/<v>/hostkeeper` and `versions/<v>/lib/<name>`), as a rollback from
+/// such a version to a release of one file leaves it: the released binary, started on a binary
+/// directory whose `previous` names one, runs on, reports itself, leaves the directory version
+/// byte for byte as it was laid down, and updates the host to this build by the hand-over; this
+/// build starts on it and leaves it too.
+#[test]
+fn the_released_binary_started_beside_a_runnable_directory_version_runs_on_and_updates() {
+    let rig = Rig::installed("x1rundir");
+    let released = rig.released.clone();
+    rig.wait_running(&released);
+    let laid = newer(&released, 9);
+    let layout = rig.layout();
+    let dir = layout.version_path(&laid);
+
+    rig.host.stop();
+    directory(&dir.join("lib"), 0o755);
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).expect("its mode");
+    put(&dir.join("hostkeeper"), b"#!/bin/sh\nexit 70\n", 0o755);
+    put(
+        &dir.join("lib/libKGENCompilerRTShared.so"),
+        b"a library",
+        0o755,
+    );
+    symlink(format!("versions/{laid}"), layout.previous_path()).expect("previous");
+    let before = snapshot(&dir);
+    assert_eq!(before.len(), 3, "{before:?}");
+    rig.host.start_again();
+
+    rig.wait_running(&released);
+    rig.wait_host_reports(&released, &released);
+    assert_eq!(rig.links(), (Some(released.clone()), Some(laid.clone())));
+    assert_eq!(snapshot(&dir), before, "{}", rig.host.logs());
+
+    let next = newer(&released, 1);
+    update_to_this_build(&rig, &released, &next);
+    rig.wait_host_reports(&next, &next);
+    assert_eq!(snapshot(&dir), before, "{}", rig.host.logs());
 }
 
 /// `entries` of a service directory ([`snapshot`]) with each version directory in it mode 0700

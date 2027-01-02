@@ -3,7 +3,8 @@
 # =============================================================================
 #
 # The port of crates/hostkeeper-steps/tests/selfupdate.rs: the binary directory's staging
-# and links, and the follow-on that hands over (the settlement is test_selfupdate_settle.mojo).
+# and links, and the follow-on that hands over (the settlement is test_selfupdate_settle.mojo; a version that is a runnable
+# directory is test_runnable_layout.mojo, test_runnable_follow.mojo and test_runnable_versions.mojo).
 #
 # Where the Rust test looks for a system binary to name a path outside the release
 # (`system_binary("true")`), this port names `/usr/bin/true` without looking for it: the
@@ -481,8 +482,8 @@ def test_the_follow_on_to_a_version_in_place_stages_nothing() raises:
 
 
 # Proves the staging copy is made under a name no version has, so staging `v1` leaves the live `v1.tmp` and both links as they
-# were, a copy a crash left is replaced, and a directory in its place is an error. Catches a staging copy written over the file of
-# another version, which left the link dangling.
+# were, a copy a crash left is replaced, a file or the directory a runnable directory's staging left. Catches a staging copy written
+# over the file of another version, which left the link dangling.
 def test_staging_one_version_never_writes_over_another() raises:
     var lives = List[String]()
     lives.append("current")
@@ -513,9 +514,11 @@ def test_staging_one_version_never_writes_over_another() raises:
     layout.stage("v2", _binary(s, "b", "b"))
     assert_equal(_version_text(layout, "v2"), "b")
     assert_true(_gone(leftover))
-    mkdir(join(layout.dir(), "versions/.v3.stage"))
-    assert_true(Bool(_stage_err(layout, "v3", _binary(s, "c", "c"))))
-    assert_true(_gone(join(layout.dir(), "versions/v3")))
+    # A directory there is what a staging of a runnable directory left: it goes too.
+    mkdir_p(join(layout.dir(), "versions/.v3.stage/lib"))
+    layout.stage("v3", _binary(s, "c", "c"))
+    assert_equal(_version_text(layout, "v3"), "c")
+    assert_true(_gone(join(layout.dir(), "versions/.v3.stage")))
 
 
 def _clear(path: String) raises:
@@ -728,21 +731,21 @@ def test_the_follow_on_to_a_dangling_version_in_place_fails() raises:
     assert_true(_record(store) == _steps_ran("v9"))
 
 
-# Proves a follow-on whose staging fails (a directory is where the staging copy goes) is an I/O error with no `next` made and the
-# record as it was. Catches a staging failure that still points `next` or writes the wait.
+# Proves a follow-on whose staging fails (`versions` is a file, so nothing can be staged into it) is an I/O error with no `next`
+# made and the record as it was. Catches a staging failure that still points `next` or writes the wait. (The Rust crate has no
+# such test: here the failure was a directory at the staging copy's name, which a staging now replaces.)
 def test_the_follow_on_stops_when_the_staging_fails() raises:
     var s = _dir("follow_stage")
     if _place_is_open(s):
         return
     var layout = Layout.new(join(s, "bin"))
-    layout.stage("v1", _binary(s, "a", "a"))
-    layout.switch("v1")
-    mkdir(join(layout.dir(), "versions/.v2.stage"))
+    mkdir_p(layout.dir())
+    _put(join(layout.dir(), "versions"), "not a directory")
     var store = _updating(s, "v2")
     var err = _follow_err(_ok(), store, layout, "v1", "v2", _release(s, "v2", "b"), UPDATER)
     assert_true(Bool(err))
     assert_equal(err.value().kind, SelfUpdateError.IO)
-    assert_true(_gone(join(layout.dir(), "versions/v2")))
+    assert_equal(read_text(join(layout.dir(), "versions")), "not a directory")
     assert_true(_gone(layout.next_path()))
     assert_true(_record(store) == _steps_ran("v2"))
 

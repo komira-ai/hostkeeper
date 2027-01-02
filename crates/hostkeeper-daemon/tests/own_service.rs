@@ -366,6 +366,19 @@ fn the_sealed_executable_of_hostkeeper_is_its_file_in_the_binary_directory() {
     let file = fs::File::open(version_file(&rig, BEFORE)).expect("the binary");
     let staged = digest_open_file(&file).expect("its digest");
     assert_eq!(exe.digest(HK, BEFORE), Some(staged));
+    // A runnable directory (docs/design/mojo-hostkeeper.md, step H33): its program's digest, not
+    // the directory's.
+    let lib = rig.scratch.path().join("liba.dylib");
+    fs::write(&lib, "a library").expect("a library");
+    let program = rig.scratch.path().join("program");
+    fs::write(&program, "a program").expect("a program");
+    let layout = Layout::new(&binary_dir(&rig.state));
+    layout
+        .stage_runnable("0.1.300", &program, &[lib])
+        .expect("staged");
+    let file = fs::File::open(layout.version_path("0.1.300").join("hostkeeper")).expect("it");
+    let runnable = digest_open_file(&file).expect("its digest");
+    assert_eq!(exe.digest(HK, "0.1.300"), Some(runnable));
     // Its package sealed, and no file of it in the binary directory: none.
     rig.stage(HK, "0.1.200");
     rig.store.seal(HK, "0.1.200", &d());

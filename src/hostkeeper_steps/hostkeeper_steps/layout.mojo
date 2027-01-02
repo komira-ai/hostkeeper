@@ -9,7 +9,8 @@
 #
 # Binary directory (`Layout.new(dir)`):
 #
-#     <dir>/versions/<version>            one executable (mode 0755) per staged version
+#     <dir>/versions/<version>            one executable (mode 0755) per staged version, or a runnable directory
+#                                         (its program and `lib/`, `runnable.mojo`)
 #     <dir>/versions/.<version>.stage     the version being staged (no version starts with `.`)
 #     <dir>/current  -> versions/<version>
 #     <dir>/previous -> versions/<version>
@@ -44,6 +45,9 @@
 #   * `check`, `check_binary`, `check_tree`, `in_place`, `expect_package` and
 #     `check_name` are public: `prune.mojo` and `selfupdate.mojo` call them where the
 #     Rust has `pub(crate)` or private methods of the same type.
+#   * `stage_runnable`, `program_path`, `holds` and `rename_in` are the methods that Rust's
+#     `runnable.rs` adds to `Layout`; they are here, where the type is (`runnable.mojo` has the
+#     rest of that file). The libraries are a `List[String]`.
 # =============================================================================
 
 from libc.path_calls import FileKind
@@ -52,11 +56,15 @@ from hostkeeper_config import MAX_NAME, is_version
 
 from hostkeeper_steps._sys import (
     IoError,
+    chmod,
     copy_new_file,
     fsync_dir,
     join,
+    list_names,
     lstat,
+    mkdir,
     mkdir_p,
+    read_file,
     readlink,
     remove_tree,
     rename,
@@ -66,6 +74,7 @@ from hostkeeper_steps._sys import (
 from hostkeeper_steps.artifact import ArtifactError, HostOwner, OwnerOf, trusted_owners, walk
 from hostkeeper_steps.bad import BadVersionsError
 from hostkeeper_steps.record_store import RecordError
+from hostkeeper_steps.runnable import LIBS, MODE, PROGRAM, check_runnable, lib_names
 from hostkeeper_steps.seal import Seal, read_seal
 
 comptime NEXT_LINK = "next"
@@ -246,6 +255,21 @@ def _link_version(link: String) raises IoError -> Optional[String]:
     return Optional[String](name^)
 
 
+def _is_real_dir(path: String) -> Bool:
+    """Whether `path` is a directory, not a link to one; nothing there, or what cannot be looked at, is not."""
+    try:
+        var found = lstat(path)
+        return Bool(found) and found.value().kind == FileKind.DIRECTORY
+    except:
+        return False
+
+
+def _make_dir(path: String) raises IoError:
+    """Makes the directory `path`, mode 0755 whatever the umask."""
+    mkdir(path)
+    chmod(path, MODE)
+
+
 def _trusts(trusted: List[UInt32], uid: UInt32) -> Bool:
     """Whether `uid` is one of `trusted`."""
     for t in trusted:
@@ -267,7 +291,8 @@ struct Layout(Copyable, Movable):
 
     @staticmethod
     def new(dir: String) -> Self:
-        """The updater's binary directory: each version one executable in `versions/`."""
+        """The updater's binary directory: each version one executable in `versions/`, or a runnable directory there
+        (`runnable.mojo`)."""
         return Self(dir, False)
 
     @staticmethod
@@ -321,8 +346,8 @@ struct Layout(Copyable, Movable):
         return _link_version(self.next_path())
 
     def set_next(self, version: String) raises IoError:
-        """Points `next` at the staged `version`, the link a hand-over starts the binary of. The version must be an
-        executable file (`check_binary`). Running it again changes nothing. For the binary directory only."""
+        """Points `next` at the staged `version`, the link a hand-over starts the binary of. The version must start
+        (`check_binary`). Running it again changes nothing. For the binary directory only."""
         self._expect_kind(False)
         self.check(version)
         self._set_link(String(NEXT_LINK), version)
@@ -346,11 +371,96 @@ struct Layout(Copyable, Movable):
         var versions = join(self._dir, "versions")
         mkdir_p(versions)
         var tmp = join(versions, "." + version + ".stage")
-        # What an earlier staging of this version left when it crashed; a directory there is not one, and is an error.
-        _ = unlink_if_there(tmp)
+        # What an earlier staging of this version left when it crashed: a file, or the directory of a runnable directory
+        # (`stage_runnable`).
+        remove_tree(tmp)
         copy_new_file(binary, tmp, 0o755)
-        rename(tmp, self.version_path(version))
-        fsync_dir(versions)
+        self.rename_in(version, tmp)
+
+    def stage_runnable(self, version: String, program: String, libs: List[String]) raises IoError:
+        """Puts the runnable directory of `program` and its libraries `libs` beside the others as version `version`,
+        durably: `versions/<version>/hostkeeper` and `versions/<version>/lib/<name>` for each library under its own file
+        name, every file and directory mode 0755. Changes no link. For the binary directory only (`InvalidInput`
+        otherwise).
+
+        The refusals of `stage` hold: the version `current` or `previous` points at is refused (`AlreadyExists`) and left
+        as it is. The directory is made under a name no version can have (`.<version>.stage`), afresh, and renamed in;
+        whatever was at `versions/<version>` before (a file or a directory staged before and never switched to) is
+        removed first. No library (`libs` empty), or two of one name, or a name that is not a plain file name, is
+        `InvalidInput`, before anything is written: a program alone is staged as a file."""
+        self._expect_kind(False)
+        self._check_stageable(version)
+        var names = lib_names(libs)
+        var versions = join(self._dir, "versions")
+        mkdir_p(versions)
+        var tmp = join(versions, "." + version + ".stage")
+        remove_tree(tmp)
+        _make_dir(tmp)
+        copy_new_file(program, join(tmp, String(PROGRAM)), MODE)
+        var lib = join(tmp, String(LIBS))
+        _make_dir(lib)
+        for i in range(len(libs)):
+            copy_new_file(libs[i], join(lib, names[i]), MODE)
+        fsync_dir(lib)
+        fsync_dir(tmp)
+        self.rename_in(version, tmp)
+
+    def rename_in(self, version: String, tmp: String) raises IoError:
+        """Renames the staged `tmp` in as `versions/<version>`, removing first what is there when either is a directory (a
+        rename replaces a file by a file only), then syncs `versions/`."""
+        var at = self.version_path(version)
+        if _is_real_dir(tmp) or _is_real_dir(at):
+            remove_tree(at)
+        rename(tmp, at)
+        fsync_dir(join(self._dir, "versions"))
+
+    def program_path(self, version: String) raises IoError -> String:
+        """What runs of version `version` of the binary directory: `versions/<version>` when it is a file,
+        `versions/<version>/hostkeeper` when it is a directory. Read without following a link; whether the program starts
+        is `check_binary`'s. An error when nothing is there (`NotFound`) or it cannot be read."""
+        var at = self.version_path(version)
+        var found = lstat(at)
+        if not found:
+            raise IoError.os(2)
+        if found.value().kind == FileKind.DIRECTORY:
+            return join(at, String(PROGRAM))
+        return at^
+
+    def holds(self, version: String, program: String, libs: List[String]) raises IoError -> Bool:
+        """Whether version `version` of the binary directory holds exactly `program` and `libs`: a file with the bytes of
+        `program` when `libs` is empty, and a runnable directory whose program has the bytes of `program` and whose `lib/`
+        holds the libraries of `libs`, by name and bytes, and no other, when it is not. An I/O error as it came."""
+        var at = self.version_path(version)
+        var found = lstat(at)
+        if not found:
+            raise IoError.os(2)
+        var is_dir = found.value().kind == FileKind.DIRECTORY
+        if is_dir != (len(libs) != 0):
+            return False
+        if read_file(self.program_path(version)) != read_file(program):
+            return False
+        if not is_dir:
+            return True
+        var names: List[String]
+        try:
+            names = lib_names(libs)
+        except:
+            return False
+        var lib = join(at, String(LIBS))
+        var there = list_names(lib)
+        if len(there) != len(names):
+            return False
+        for name in there:
+            var listed = False
+            for wanted in names:
+                if wanted == name:
+                    listed = True
+            if not listed:
+                return False
+        for i in range(len(libs)):
+            if read_file(join(lib, names[i])) != read_file(libs[i]):
+                return False
+        return True
 
     def stage_tree(self, version: String, tree: String) raises IoError:
         """Moves the directory `tree` in as version `version` of a package directory, durably, and changes no link. For a
@@ -438,7 +548,7 @@ struct Layout(Copyable, Movable):
 
     def switch(self, version: String) raises IoError:
         """Points `current` at the staged `version` and `previous` at what `current` was. Running it again changes
-        nothing. The version must be an executable file (binary directory) or a sealed tree that still has its seal's
+        nothing. The version must start (binary directory, `check_binary`) or a sealed tree that still has its seal's
         digest (`check_tree`)."""
         self.check(version)
         var before = self.current()
@@ -456,13 +566,19 @@ struct Layout(Copyable, Movable):
             self.check_binary(version)
 
     def check_binary(self, version: String) raises IoError:
-        """`versions/<version>` is a regular file with an execute bit, not a link (dangling or not) and not a directory:
-        what staging makes. `NotFound` when there is nothing, `InvalidData` when it is something else."""
+        """Version `version` of the binary directory starts: `versions/<version>` is a regular file with an execute bit, or a
+        real directory that is a runnable directory (its program an executable regular file, `lib/` a real directory of
+        regular files, nothing else: `check_runnable`), not a link (dangling or not): what staging makes. `NotFound` when
+        there is nothing, `InvalidData` when it is something else."""
         check_version(version)
-        var found = lstat(self.version_path(version))
+        var at = self.version_path(version)
+        var found = lstat(at)
         if not found:
             raise IoError.os(2)
         var st = found.value()
+        if st.kind == FileKind.DIRECTORY:
+            check_runnable(at, version)
+            return
         if st.kind != FileKind.REGULAR or (st.mode & 0o111) == 0:
             raise IoError.own(IoError.INVALID_DATA, "versions/" + version + " is not an executable file")
 

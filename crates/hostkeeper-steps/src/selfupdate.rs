@@ -32,7 +32,8 @@
 //! The updater's binary directory ([`Layout::new`]):
 //!
 //! ```text
-//! <dir>/versions/<version>    one executable per staged version
+//! <dir>/versions/<version>    one executable per staged version, or a runnable directory
+//!                              (its program and lib/, crate::runnable)
 //! <dir>/versions/.<version>.stage   a version being staged (no version starts with `.`)
 //! <dir>/current  -> versions/<version>   what the unit runs
 //! <dir>/previous -> versions/<version>   what it ran before the last switch
@@ -81,7 +82,8 @@ pub struct Layout {
 /// What a version of a layout is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
-    /// One executable, `versions/<version>`.
+    /// One executable, `versions/<version>`, or a runnable directory there
+    /// ([`crate::runnable`]).
     Binary,
     /// A sealed tree, `<version>/` with `<version>.seal`.
     Package,
@@ -129,7 +131,8 @@ pub enum SelfUpdateError {
 }
 
 impl Layout {
-    /// The updater's binary directory: each version one executable in `versions/`.
+    /// The updater's binary directory: each version one executable in `versions/`, or a
+    /// runnable directory there ([`crate::runnable`]).
     pub fn new(dir: &Path) -> Layout {
         Layout {
             dir: dir.to_path_buf(),
@@ -202,7 +205,7 @@ impl Layout {
     }
 
     /// Points `next` at the staged `version`, the link a hand-over starts the binary of
-    /// ([`crate::handover`]). The version must be an executable file ([`Layout::check_binary`]).
+    /// ([`crate::handover`]). The version must start ([`Layout::check_binary`]).
     /// Running it again changes nothing. For the binary directory only.
     pub fn set_next(&self, version: &str) -> io::Result<()> {
         self.expect_kind(Kind::Binary)?;
@@ -236,12 +239,9 @@ impl Layout {
         let versions = self.dir.join("versions");
         fs::create_dir_all(&versions)?;
         let tmp = versions.join(format!(".{version}.stage"));
-        // What an earlier staging of this version left when it crashed; a directory there is
-        // not one, and is an error.
-        match fs::remove_file(&tmp) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => {}
-        }
+        // What an earlier staging of this version left when it crashed: a file, or the
+        // directory of a runnable directory ([`Layout::stage_runnable`]).
+        remove_tree(&tmp)?;
         let mut out = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -250,8 +250,7 @@ impl Layout {
         io::copy(&mut File::open(binary)?, &mut out)?;
         out.set_permissions(Permissions::from_mode(0o755))?;
         out.sync_all()?;
-        fs::rename(&tmp, self.version_path(version))?;
-        File::open(&versions)?.sync_all()
+        self.rename_in(version, &tmp)
     }
 
     /// Moves the directory `tree` in as version `version` of a package directory, durably, and
@@ -287,7 +286,7 @@ impl Layout {
     }
 
     /// The version is a plain name that `current` and `previous` do not point at.
-    fn check_stageable(&self, version: &str) -> io::Result<()> {
+    pub(crate) fn check_stageable(&self, version: &str) -> io::Result<()> {
         self.check_name(version)?;
         if self.in_place(version)? {
             return Err(io::Error::new(
@@ -339,6 +338,11 @@ impl Layout {
         self.expect_kind(Kind::Package)
     }
 
+    /// [`io::ErrorKind::InvalidInput`] unless this is the binary directory.
+    pub(crate) fn expect_binary(&self) -> io::Result<()> {
+        self.expect_kind(Kind::Binary)
+    }
+
     fn expect_kind(&self, kind: Kind) -> io::Result<()> {
         if self.kind != kind {
             return Err(io::Error::new(
@@ -350,7 +354,7 @@ impl Layout {
     }
 
     /// Points `current` at the staged `version` and `previous` at what `current` was. Running it
-    /// again changes nothing. The version must be an executable file (binary directory) or a
+    /// again changes nothing. The version must start (binary directory, [`Layout::check_binary`]) or a
     /// sealed tree that still has its seal's digest ([`Layout::check_tree`]).
     pub fn switch(&self, version: &str) -> io::Result<()> {
         self.check(version)?;
@@ -372,12 +376,19 @@ impl Layout {
         }
     }
 
-    /// `versions/<version>` is a regular file with an execute bit, not a link (dangling or not)
-    /// and not a directory: what staging makes. [`io::ErrorKind::NotFound`] when there is
-    /// nothing, [`io::ErrorKind::InvalidData`] when it is something else.
-    pub(crate) fn check_binary(&self, version: &str) -> io::Result<()> {
+    /// Version `version` of the binary directory starts: `versions/<version>` is a regular file
+    /// with an execute bit, or a real directory that is a runnable directory (its program an
+    /// executable regular file, `lib/` a real directory of regular files, nothing else:
+    /// [`crate::runnable`]), not a link (dangling or not): what staging makes.
+    /// [`io::ErrorKind::NotFound`] when there is nothing, [`io::ErrorKind::InvalidData`] when it
+    /// is something else.
+    pub fn check_binary(&self, version: &str) -> io::Result<()> {
         check_version(version)?;
-        let meta = fs::symlink_metadata(self.version_path(version))?;
+        let at = self.version_path(version);
+        let meta = fs::symlink_metadata(&at)?;
+        if meta.is_dir() {
+            return crate::runnable::check_runnable(&at, version);
+        }
         if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -465,7 +476,7 @@ impl Layout {
 
 /// Removes `path` and everything below it, never following a link; nothing there is fine. A
 /// directory is opened to its owner first, so that a read-only tree (0555) can be emptied.
-fn remove_tree(path: &Path) -> io::Result<()> {
+pub(crate) fn remove_tree(path: &Path) -> io::Result<()> {
     // What cannot be looked at is left to the rename that follows, which then reports it.
     let Ok(meta) = fs::symlink_metadata(path) else {
         return Ok(());
@@ -520,7 +531,9 @@ fn check_version(version: &str) -> io::Result<()> {
 /// the update to it is finished `Succeeded` here.
 ///
 /// `binary` is the binary's path inside the release, relative and of plain names; it is taken
-/// only through [`Staged::check`], so a release that changed since it was sealed, or a path that
+/// only through [`Staged::check`] and [`Staged::check_libs`]: when the release has `lib/` beside
+/// it, the program is a runnable directory, staged as one ([`Layout::stage_runnable`]), and a
+/// file otherwise ([`Layout::stage`]). So a release that changed since it was sealed, or a path that
 /// leaves it, stages nothing, writes nothing and points no link. There is no way to give this a
 /// file of no verified release.
 ///
@@ -528,8 +541,9 @@ fn check_version(version: &str) -> io::Result<()> {
 /// ([`AwaitingRestart::order_id`]) so that the binary that settles it can report its verdict.
 ///
 /// A version `current` or `previous` already names (a return to the binary before) is not staged
-/// again: it is handed over to when its file holds the bytes of the verified binary, and
-/// refused, with nothing changed, when it does not.
+/// again: it is handed over to when it holds the verified binary and its libraries
+/// ([`Layout::holds`]: a file for a program of one file, a runnable directory of the same bytes
+/// for one with libraries), and refused, with nothing changed, when it does not.
 ///
 /// The record must hold the update to `version` unfinished: the step runner held its success
 /// back ([`crate::StepRunner::with_held_success`]), so the restart interrupts nothing and no
@@ -560,18 +574,20 @@ pub fn follow_on(
         return Ok(FollowOn::NotNeeded);
     }
     let new_binary = release.check(binary)?;
+    let libs = release.check_libs(binary)?;
     unfinished_update(store, version)?;
     if layout.in_place(version)? {
-        let same = fs::read(layout.version_path(version))? == fs::read(&new_binary)?;
-        if !same {
+        if !layout.holds(version, &new_binary, &libs)? {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
                 "the version in place holds another binary than the verified release",
             )
             .into());
         }
-    } else {
+    } else if libs.is_empty() {
         layout.stage(version, &new_binary)?;
+    } else {
+        layout.stage_runnable(version, &new_binary, &libs)?;
     }
     layout.set_next(version)?;
     let awaiting = AwaitingRestart {

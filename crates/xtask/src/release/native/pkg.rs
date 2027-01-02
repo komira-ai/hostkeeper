@@ -12,7 +12,11 @@
 //!
 //! The payload is exactly [`super::hello::pkg_files`] and the directories above them, each 0755:
 //! the program in `/Library/Application Support/hello/`, and the two jobs' plists in
-//! `/Library/LaunchDaemons/`, each with `Disabled` true.
+//! `/Library/LaunchDaemons/`, each with `Disabled` true. With `--libs <dir>`, the program is a Mojo
+//! program's runnable directory: each file of `<dir>` (its `lib/`) is also installed at
+//! `/Library/Application Support/hello/bin/lib/<name>`, mode 0755, beside the program
+//! ([`crate::release::macos_pkg::libs`], which hostkeeper's pkg and the bootstrap pkg use too),
+//! under the directory `lib` (0755); without it the payload is the program alone.
 //!
 //! The check takes the directory `pkgutil --expand` made of the product: it holds exactly the
 //! file `Distribution`, naming the one component under the identifier and the version with no
@@ -33,6 +37,7 @@ use crate::release::Error;
 use crate::release::contract::{Platform, Version};
 use crate::release::file_sha256;
 use crate::release::macos_pkg::distribution::product_problems;
+use crate::release::macos_pkg::libs;
 use crate::release::macos_pkg::{
     CpioEntry, layer, payload_path, pkg_info_attributes, read_payload,
 };
@@ -101,12 +106,31 @@ fn payload(files: Vec<File>) -> BTreeMap<String, Want> {
     want
 }
 
+/// The files of hello's pkg with the program `binary` and the libraries `lib_files` of its
+/// runnable directory beside it (none for a program that is one file).
+fn files_with_libs(
+    binary: Vec<u8>,
+    fail_ready: bool,
+    lib_files: Vec<libs::Lib>,
+) -> Result<Vec<File>, Error> {
+    let mut files = hello::pkg_files(binary, fail_ready)?;
+    files.extend(lib_files.into_iter().map(|lib| File {
+        path: libs::path_beside(hello::PKG_PROGRAM, &lib.name),
+        mode: libs::LIB_MODE,
+        data: lib.bytes,
+    }));
+    Ok(files)
+}
+
 /// What `release macos-pkg --service hello` builds the pkg from.
 pub(crate) struct Request {
     pub(crate) version: Version,
     pub(crate) fail_ready: bool,
     /// The macos-arm64 hello program.
     pub(crate) binary: PathBuf,
+    /// The `lib/` of the program's runnable directory (a Mojo program), installed beside the
+    /// program; none for a program that is one file.
+    pub(crate) libs: Option<PathBuf>,
     /// A directory to lay the payload out in (`root`) and to write the component to; it must not
     /// exist.
     pub(crate) stage: PathBuf,
@@ -119,7 +143,8 @@ pub(crate) struct Request {
 pub(crate) fn build(pkgbuild: &dyn BuildPkg, request: &Request) -> Result<Vec<String>, Error> {
     let binary = std::fs::read(&request.binary)
         .map_err(Error::io(format!("read {}", request.binary.display())))?;
-    let files = hello::pkg_files(binary, request.fail_ready)?;
+    let lib_files = request.libs.as_deref().map(libs::read).transpose()?;
+    let files = files_with_libs(binary, request.fail_ready, lib_files.unwrap_or_default())?;
     let stage = &request.stage;
     if std::fs::symlink_metadata(stage).is_ok() {
         return Err(Error::Failed(format!(
@@ -282,17 +307,19 @@ fn payload_problems(
 }
 
 /// The `release check-macos-pkg --service hello` verb: checks the product `pkgutil --expand`
-/// expanded into `expanded` against the build `version` (with `fail_ready`) and the program
-/// `binary`, listing every problem.
+/// expanded into `expanded` against the build `version` (with `fail_ready`), the program
+/// `binary` and, for a Mojo program, the `lib/` beside it, listing every problem.
 pub(crate) fn check(
     expanded: &Path,
     version: &Version,
     fail_ready: bool,
     binary: &Path,
+    lib_dir: Option<&Path>,
 ) -> Result<Vec<String>, Error> {
     let version = version_text(version, fail_ready);
     let bytes = std::fs::read(binary).map_err(Error::io(format!("read {}", binary.display())))?;
-    let want = payload(hello::pkg_files(bytes, fail_ready)?);
+    let lib_files = lib_dir.map(libs::read).transpose()?.unwrap_or_default();
+    let want = payload(files_with_libs(bytes, fail_ready, lib_files)?);
     let mut problems = Vec::new();
     let only = format!(
         "an expanded product of hello's pkg holds only the file {DISTRIBUTION} and the directory \

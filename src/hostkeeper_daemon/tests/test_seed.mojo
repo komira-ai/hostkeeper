@@ -4,14 +4,19 @@
 # `current` that starts a binary.
 # =============================================================================
 #
-# The port of crates/hostkeeper-daemon/tests/seed.rs, all nine tests:
+# The port of crates/hostkeeper-daemon/tests/seed.rs, every test of it:
 # the_first_start_puts_the_installed_binary_in_current_and_the_next_writes_nothing,
 # the_start_never_moves_a_current_the_update_switched, the_start_repairs_a_dangling_current,
 # a_start_cut_short_after_staging_is_finished_by_the_next,
 # a_start_that_cannot_seed_writes_nothing_execs_nothing_and_says_why,
 # a_binary_that_is_not_the_packaged_one_never_execs_current, the_command_line_of_the_packaged_binary_reaches_the_start,
 # an_exec_that_fails_returns_its_error_and_the_start_names_current and
-# a_current_linked_to_an_executable_elsewhere_is_started_in_place.
+# a_current_linked_to_an_executable_elsewhere_is_started_in_place,
+# an_image_with_lib_beside_it_is_seeded_as_a_runnable_directory_and_its_program_execed,
+# a_current_that_is_a_runnable_directory_starts_and_is_not_seeded_over and
+# an_image_lib_holding_what_is_not_a_file_is_refused_by_name and
+# what_the_packaged_start_execs_is_current_when_it_names_no_runnable_directory (the runnable directory of
+# docs/design/mojo-hostkeeper.md, step H33).
 #
 # Not ported: none. `OWN` is the version of this binary, `stamp.VERSION`. The exec of a test is a fake that records what it was
 # given (the path, then the arguments joined by a space, as one line) and answers `NOT_RUN`; the one real exec is the failing one
@@ -23,7 +28,7 @@ from hostkeeper_daemon._sys import stat_follow
 from hostkeeper_daemon.cli import run_from
 from hostkeeper_daemon.cli_notify import SystemdVars
 from hostkeeper_daemon.exec import PackagedExec, RealExec, exec_program
-from hostkeeper_daemon.packaged import PACKAGED_DEB, PACKAGED_PKG, PackagedError, host_binaries, packaged_binaries
+from hostkeeper_daemon.packaged import PACKAGED_DEB, PACKAGED_PKG, PackagedError, exec_path, host_binaries, packaged_binaries
 from hostkeeper_daemon.packaged import start as packaged_start
 from hostkeeper_daemon.seed import SeedError, Seeded, seed
 from hostkeeper_daemon.selfupdate_consts import binary_dir
@@ -387,6 +392,103 @@ def test_a_current_linked_to_an_executable_elsewhere_is_started_in_place() raise
     assert_true(seed(host.state, host.binary, String(VERSION)) == Seeded.IN_PLACE)
     var started = host.start()
     assert_true(started.execed(host.layout().current_path(), host.state), msg=started.why())
+    _ = host^
+
+
+# The image of `host` made a runnable directory: `lib/` beside it with two libraries. Returns the `lib/`.
+def _runnable_image(host: _Host) raises -> String:
+    var lib = host.scratch.join("lib")
+    mkdir_p(lib)
+    write_atomic(lib, "libb.dylib", String("lib b").as_bytes())
+    write_atomic(lib, "liba.dylib", String("lib a").as_bytes())
+    return lib^
+
+
+# Proves a Mojo program installed by its package (the program and `lib/` beside it, docs/design/mojo-hostkeeper.md, step H33)
+# is seeded with its libraries and exec'd by its own path: the first start stages the image and the files of its `lib/` as a
+# runnable directory of this version, points `current` at it, and execs `versions/<version>/hostkeeper` by that path with its own
+# arguments; the next start finds `current` starting it, writes nothing and execs the same program. Catches a program seeded as
+# its file alone, which cannot load its libraries, or exec'd through `current`.
+def test_an_image_with_lib_beside_it_is_seeded_as_a_runnable_directory_and_its_program_execed() raises:
+    var host = _Host("seed-runnable")
+    _ = _runnable_image(host)
+    var program = join(host.layout().version_path(String(VERSION)), "hostkeeper")
+    for _ in range(2):
+        var started = host.start()
+        assert_true(started.execed(program, host.state), msg=started.why())
+    var layout = host.layout()
+    assert_equal(layout.current().value(), String(VERSION))
+    assert_equal(_read(program), "the installed binary")
+    var lib = join(layout.version_path(String(VERSION)), "lib")
+    assert_equal(_read(join(lib, "liba.dylib")), "lib a")
+    assert_equal(_read(join(lib, "libb.dylib")), "lib b")
+    layout.check_binary(String(VERSION))
+    assert_equal(exec_path(layout), program, msg="the start execs the program by its own path")
+    _ = host^
+
+
+# Proves a runnable directory `current` is taken for one that starts, and not seeded over on every start: with `current` naming a
+# runnable directory version the update switched to, the start from a packaged binary of one file writes nothing and execs that
+# version's program. Catches a runnable directory `current` taken for one that starts nothing.
+def test_a_current_that_is_a_runnable_directory_starts_and_is_not_seeded_over() raises:
+    var host = _Host("seed-runnable-current")
+    _ = host.start()
+    write_atomic(host.scratch.path, "source-2.0.0", String("the updated program").as_bytes())
+    write_atomic(host.scratch.path, "source-lib", String("a library").as_bytes())
+    var libs = List[String]()
+    libs.append(host.scratch.join("source-lib"))
+    var layout = host.layout()
+    layout.stage_runnable("2.0.0", host.scratch.join("source-2.0.0"), libs)
+    layout.switch("2.0.0")
+    var before = snapshot(host.scratch.path)
+    assert_true(seed(host.state, host.binary, String(VERSION)) == Seeded.IN_PLACE)
+    var started = host.start()
+    assert_true(started.execed(join(layout.version_path("2.0.0"), "hostkeeper"), host.state), msg=started.why())
+    assert_true(snapshot(host.scratch.path) == before)
+    _ = host^
+
+
+# Proves an image whose `lib/` holds what is not a file is refused by the name of the `lib/`: a directory in it, and a link that
+# leads nowhere; for each the seed fails naming it, stages nothing and points no `current`, so the start does not exec. Catches
+# such an image seeded as a runnable directory that cannot load, or as its file alone.
+def test_an_image_lib_holding_what_is_not_a_file_is_refused_by_name() raises:
+    for kase in [String("directory"), String("dangling")]:
+        var host = _Host("seed-runnable-odd-" + kase)
+        var lib = _runnable_image(host)
+        if kase == "directory":
+            mkdir_p(join(lib, "sub"))
+        else:
+            symlink("missing", join(lib, "dangling"))
+        var started = host.start()
+        assert_true(Bool(started.error), msg=kase + ": " + started.why())
+        ref error = started.error.value()
+        assert_true(
+            error.kind == PackagedError.SEED and error.seed.kind == SeedError.IO and error.seed.path == lib,
+            msg=kase + ": " + started.why(),
+        )
+        assert_equal(len(started.execs), 0, msg=kase)
+        var layout = host.layout()
+        assert_false(Bool(layout.current()), msg=kase)
+        assert_false(Bool(lstat(layout.version_path(String(VERSION)))), msg=kase)
+        _ = host^
+
+
+# Proves the packaged start execs `current` itself when it names no runnable directory: with no binary directory, a `current` that
+# names a version that is gone, one that is a file and not a link, and one that names a version of one file. Catches an exec of a
+# path that is not there, in place of `current`, whose exec answers why it does not start.
+def test_what_the_packaged_start_execs_is_current_when_it_names_no_runnable_directory() raises:
+    var host = _Host("seed-exec-path")
+    var layout = host.layout()
+    assert_equal(exec_path(layout), layout.current_path(), msg="no directory")
+    mkdir_p(join(layout.dir(), "versions"))
+    symlink("versions/9.9.9", layout.current_path())
+    assert_equal(exec_path(layout), layout.current_path(), msg="gone")
+    unlink(layout.current_path())
+    write_atomic(layout.dir(), "current", String("not a link").as_bytes())
+    assert_equal(exec_path(layout), layout.current_path(), msg="a file")
+    unlink(layout.current_path())
+    host.switched("2.0.0", "a binary of one file")
+    assert_equal(exec_path(layout), layout.current_path(), msg="one file")
     _ = host^
 
 

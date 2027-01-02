@@ -2,6 +2,10 @@
 
 mod support;
 
+/// A version of the binary directory that is a runnable directory (step H33).
+#[path = "selfupdate/runnable.rs"]
+mod runnable;
+
 use std::fs;
 use std::io;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -503,7 +507,7 @@ fn file_of(layout: &Layout, version: &str) -> (u64, String) {
 /// and when it is the one `current` or `previous` points at, staging `v1` wrote its copy over
 /// that file and renamed it away, leaving the link dangling. The copy is made under a name no
 /// version has, so the live binary and both links stay as they were; a copy a crash left is
-/// replaced, and a directory in its place is an error.
+/// replaced, a file or the directory a runnable directory's staging left.
 #[test]
 fn staging_one_version_never_writes_over_another() {
     for live in ["current", "previous"] {
@@ -534,9 +538,11 @@ fn staging_one_version_never_writes_over_another() {
     layout.stage("v2", &binary(s.path(), "b", "b")).unwrap();
     assert_eq!(version_text(&layout, "v2"), "b");
     assert!(!leftover.exists());
-    fs::create_dir(layout.dir().join("versions/.v3.stage")).unwrap();
-    assert!(layout.stage("v3", &binary(s.path(), "c", "c")).is_err());
-    assert!(!layout.dir().join("versions/v3").exists());
+    // A directory there is what a staging of a runnable directory left: it goes too.
+    fs::create_dir_all(layout.dir().join("versions/.v3.stage/lib")).unwrap();
+    layout.stage("v3", &binary(s.path(), "c", "c")).unwrap();
+    assert_eq!(version_text(&layout, "v3"), "c");
+    assert!(!layout.dir().join("versions/.v3.stage").exists());
 }
 
 /// Catches a version that is not a binary being taken for one: with `versions/<v1>` a dangling

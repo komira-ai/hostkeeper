@@ -12,15 +12,15 @@
 # binary `current` names, the old one. This module is what every binary's start reads
 # of it, before the daemon reads its configuration (`at_start`):
 #
-#  1. it is not `N`, the record waits for `N`, `next` names an executable `versions/<N>`,
-#     and the count is below `HAND_OVER_TRIES`: the count is raised, written and synced,
-#     and the caller execs `versions/<N>` with its own arguments (`AtStart.EXEC`);
+#  1. it is not `N`, the record waits for `N`, `next` names `versions/<N>` and it starts (an
+#     executable file, or a runnable directory: `runnable.mojo`), and the count is below
+#     `HAND_OVER_TRIES`: the count is raised, written and synced, and the caller execs the
+#     program of `versions/<N>` by its own path with its own arguments (`AtStart.EXEC`);
 #  2. it is `N`: nothing is written here (`AtStart.SETTLES`); its settlement under the
 #     state directory's lock finishes the switch, confirms `Succeeded`, and only then
 #     removes `next` (`selfupdate.settle_with`);
 #  3. it is not `N` and step 1 does not apply (the count has reached `HAND_OVER_TRIES`,
-#     `next` is missing, names another version, or `versions/<N>` is not an executable
-#     file): `N` goes on the local list of bad versions, the update is settled `Failed`
+#     `next` is missing, names another version, or `versions/<N>` does not start): `N` goes on the local list of bad versions, the update is settled `Failed`
 #     after the commit, of class release, `REASON_SELF_UPDATE_FALLBACK`, and `next` is
 #     removed (`AtStart.FELL_BACK`). An exec that returned is settled the same way
 #     (`exec_failed`). Nothing was switched, so nothing switches back, and no wait is
@@ -71,8 +71,9 @@ struct AtStart(Copyable, Equatable, Movable, Writable):
     comptime SETTLES: Int = 1
     """This binary is the version the hand-over waits for (step 2): its settlement confirms it. Nothing was written."""
     comptime EXEC: Int = 2
-    """Step 1: the count is raised to `starts` and written; the caller execs `binary` (`versions/<N>`) with its own
-    arguments, and calls `exec_failed` if the exec returns."""
+    """Step 1: the count is raised to `starts` and written; the caller execs `binary` (the program of `versions/<N>`,
+    `Layout.program_path`, by its own path, not through `next`) with its own arguments, and calls `exec_failed` if the exec
+    returns."""
     comptime FELL_BACK: Int = 3
     """Step 3: the update is settled `Failed`, its version is bad here, and `next` is removed."""
     var kind: Int
@@ -188,7 +189,11 @@ def _raise(layout: Layout, store: RecordStore, running: String) raises SelfUpdat
         return None
     starts += 1
     awaiting.starts = Optional[UInt32](starts)
-    var binary = layout.version_path(awaiting.version)
+    var binary: String
+    try:
+        binary = layout.program_path(awaiting.version)
+    except e:
+        raise SelfUpdateError.from_io(e)
     rec.progress.awaiting_restart = Optional[AwaitingRestart](awaiting^)
     try:
         store.save(rec)
@@ -199,7 +204,8 @@ def _raise(layout: Layout, store: RecordStore, running: String) raises SelfUpdat
 
 def _startable(layout: Layout, awaiting: AwaitingRestart) -> Bool:
     """Whether the hand-over of `awaiting` can start its binary: the wait and the link `next` both name its version, and
-    `versions/<version>` is an executable file. A link that cannot be read starts nothing."""
+    `versions/<version>` starts (an executable file or a runnable directory, `Layout.check_binary`). A link that cannot be
+    read starts nothing."""
     var named = Bool(awaiting.next) and awaiting.next.value() == awaiting.version
     var linked = False
     try:

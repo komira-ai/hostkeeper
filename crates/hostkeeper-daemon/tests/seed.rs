@@ -422,3 +422,136 @@ fn a_current_linked_to_an_executable_elsewhere_is_started_in_place() {
     let started = host.start();
     assert!(started.execed(&host), "{:?}", started.error);
 }
+
+/// The image of `host` made a runnable directory: `lib/` beside it with two libraries.
+fn runnable_image(host: &Host) -> PathBuf {
+    let lib = host.scratch.path().join("lib");
+    fs::create_dir(&lib).expect("lib/");
+    fs::write(lib.join("libb.dylib"), b"lib b").expect("a library");
+    fs::write(lib.join("liba.dylib"), b"lib a").expect("a library");
+    lib
+}
+
+/// Catches a Mojo program installed by its package (the program and `lib/` beside it,
+/// docs/design/mojo-hostkeeper.md, step H33) seeded as its file alone, which cannot load its
+/// libraries, or exec'd through `current`: the first start stages the image and the files of its
+/// `lib/` as a runnable directory of this version, points `current` at it, and execs
+/// `versions/<version>/hostkeeper` by that path with its own arguments; the next start finds
+/// `current` starting it, writes nothing and execs the same program.
+#[test]
+fn an_image_with_lib_beside_it_is_seeded_as_a_runnable_directory_and_its_program_execed() {
+    let host = Host::new("seed-runnable");
+    runnable_image(&host);
+    let program = host.layout().version_path(OWN).join("hostkeeper");
+    for _ in 0..2 {
+        let started = host.start();
+        let execed = matches!(&started.error, Some(PackagedError::Exec { path, source })
+            if (*path == program) & (source.to_string() == NOT_RUN));
+        assert!(execed, "{:?}", started.error);
+        assert_eq!(started.execs, [(program.clone(), daemon_args(&host.state))]);
+    }
+    let layout = host.layout();
+    assert_eq!(layout.current().expect("current").as_deref(), Some(OWN));
+    assert_eq!(
+        fs::read(&program).expect("the program"),
+        b"the installed binary"
+    );
+    let lib = layout.version_path(OWN).join("lib");
+    assert_eq!(
+        fs::read(lib.join("liba.dylib")).expect("a library"),
+        b"lib a"
+    );
+    assert_eq!(
+        fs::read(lib.join("libb.dylib")).expect("a library"),
+        b"lib b"
+    );
+    layout.check_binary(OWN).expect("it starts");
+    assert_eq!(
+        packaged::exec_path(&layout),
+        program,
+        "the start execs the program by its own path"
+    );
+}
+
+/// Catches a runnable directory `current` taken for one that starts nothing, and seeded over on
+/// every start: with `current` naming a runnable directory version the update switched to, the
+/// start from a packaged binary of one file writes nothing and execs that version's program.
+#[test]
+fn a_current_that_is_a_runnable_directory_starts_and_is_not_seeded_over() {
+    let host = Host::new("seed-runnable-current");
+    host.start();
+    let program = host.scratch.path().join("source-2.0.0");
+    fs::write(&program, b"the updated program").expect("a program");
+    let lib = host.scratch.path().join("source-lib");
+    fs::write(&lib, b"a library").expect("a library");
+    let layout = host.layout();
+    layout
+        .stage_runnable("2.0.0", &program, &[lib])
+        .expect("staged");
+    layout.switch("2.0.0").expect("switched");
+    let before = snapshot(host.scratch.path());
+    assert_eq!(
+        seed(&host.state, &host.binary, OWN).expect("in place"),
+        Seeded::InPlace
+    );
+    let started = host.start();
+    let want = layout.version_path("2.0.0").join("hostkeeper");
+    assert_eq!(started.execs, [(want, daemon_args(&host.state))]);
+    assert_eq!(snapshot(host.scratch.path()), before);
+}
+
+/// Catches an image whose `lib/` holds what is not a file seeded as a runnable directory that
+/// cannot load, or as its file alone: a directory in `lib/`, and a link that leads nowhere, which
+/// cannot even be read as an entry; for each the seed fails naming the `lib/`, stages nothing and
+/// points no `current`, so the start does not exec.
+#[test]
+fn an_image_lib_holding_what_is_not_a_file_is_refused_by_name() {
+    for case in ["directory", "dangling"] {
+        let host = Host::new(&format!("seed-runnable-odd-{case}"));
+        let lib = runnable_image(&host);
+        match case {
+            "directory" => fs::create_dir(lib.join("sub")).expect("a directory in lib/"),
+            _ => symlink("missing", lib.join("dangling")).expect("a link to nothing in lib/"),
+        }
+        let started = host.start();
+        let refused = matches!(&started.error,
+            Some(PackagedError::Seed(SeedError::Io { path, .. })) if *path == lib);
+        assert!(refused, "{case}: {:?}", started.error);
+        assert_eq!(started.execs, [], "{case}");
+        let layout = host.layout();
+        assert_eq!(layout.current().expect("current"), None, "{case}");
+        assert!(!layout.version_path(OWN).exists(), "{case}");
+    }
+}
+
+/// Catches a packaged start that execs a path that is not there when `current` names no runnable
+/// directory: with no binary directory, a `current` that names a version that is gone, one that
+/// is a file and not a link, and one that names a version of one file, what it execs is `current`
+/// itself, whose exec then answers why it does not start.
+#[test]
+fn what_the_packaged_start_execs_is_current_when_it_names_no_runnable_directory() {
+    let host = Host::new("seed-exec-path");
+    let layout = host.layout();
+    assert_eq!(
+        packaged::exec_path(&layout),
+        layout.current_path(),
+        "no directory"
+    );
+    fs::create_dir_all(layout.dir().join("versions")).expect("the binary directory");
+    symlink("versions/9.9.9", layout.current_path()).expect("current to a version gone");
+    assert_eq!(packaged::exec_path(&layout), layout.current_path(), "gone");
+    fs::remove_file(layout.current_path()).expect("unlink current");
+    fs::write(layout.current_path(), b"not a link").expect("a file");
+    assert_eq!(
+        packaged::exec_path(&layout),
+        layout.current_path(),
+        "a file"
+    );
+    fs::remove_file(layout.current_path()).expect("remove the file");
+    host.switched("2.0.0", b"a binary of one file");
+    assert_eq!(
+        packaged::exec_path(&layout),
+        layout.current_path(),
+        "one file"
+    );
+}

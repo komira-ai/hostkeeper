@@ -4,7 +4,8 @@
 //! start needs one. The packaged start of `hostkeeper daemon` seeds it with the binary the
 //! package installed before it execs `current` ([`crate::packaged`]).
 //!
-//! When `current` starts an executable file, the seed writes nothing and takes no lock:
+//! When `current` starts a binary (an executable file, or a runnable directory whose program is
+//! one: [`hostkeeper_steps::runnable`]), the seed writes nothing and takes no lock:
 //! after the first start, and after every self-update, `current` is the update's, and the seed
 //! never moves it. Otherwise, under the state directory's lock (a running daemon holds it, and
 //! the seed then writes nothing and fails with [`crate::start::EXIT_LOCKED`]):
@@ -13,8 +14,11 @@
 //!    0700 ([`Layout`]'s rule: root's and closed to group and others);
 //! 2. a `current` that is there and starts nothing (a link to a version that is gone, or to what
 //!    is not an executable file) is removed;
-//! 3. `binary` is staged as the version of this binary, `versions/<version>`
-//!    ([`Layout::stage`]), unless an executable file is there already;
+//! 3. `binary` is staged as the version of this binary, `versions/<version>`, unless a binary
+//!    that starts is there already: as a file ([`Layout::stage`]), or, when the image has a
+//!    directory `lib/` beside it (a program built as a runnable directory, which loads its
+//!    libraries from there: docs/design/mojo-hostkeeper.md, step H33), as a runnable directory
+//!    of the image and the files of that `lib/` ([`Layout::stage_runnable`]);
 //! 4. `current` is pointed at it ([`Layout::switch`]).
 //!
 //! Each step can run again, so a seed a crash cut short is finished by the next start. It is an
@@ -28,6 +32,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use hostkeeper_steps::Layout;
+use hostkeeper_steps::runnable::{LIBS, PROGRAM};
 
 use crate::files;
 use crate::selfupdate::binary_dir;
@@ -68,9 +73,37 @@ impl SeedError {
     }
 }
 
-/// Whether `path`, followed through its links, is a file with an execute bit.
+/// Whether `path`, followed through its links, starts a binary: it is a file with an execute
+/// bit, or a directory whose program ([`PROGRAM`]) is one.
 fn starts(path: &Path) -> bool {
-    fs::metadata(path).is_ok_and(|meta| meta.is_file() & (meta.permissions().mode() & 0o111 != 0))
+    let file = |path: &Path| {
+        fs::metadata(path)
+            .is_ok_and(|meta| meta.is_file() & (meta.permissions().mode() & 0o111 != 0))
+    };
+    file(path) | file(&path.join(PROGRAM))
+}
+
+/// The libraries of the image `binary` when it is a runnable directory: the entries of `lib/`
+/// beside it, in name order; none when it has no `lib/` (a program of one file). An entry that is
+/// not a regular file is [`io::ErrorKind::InvalidData`].
+fn image_libs(binary: &Path) -> io::Result<Vec<PathBuf>> {
+    let lib = binary.with_file_name(LIBS);
+    if !fs::metadata(&lib).is_ok_and(|meta| meta.is_dir()) {
+        return Ok(Vec::new());
+    }
+    let mut libs = Vec::new();
+    for entry in fs::read_dir(&lib)? {
+        let path = entry?.path();
+        if !fs::metadata(&path)?.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the lib/ beside the image holds what is not a file",
+            ));
+        }
+        libs.push(path);
+    }
+    libs.sort();
+    Ok(libs)
 }
 
 /// Seeds the binary directory under `state_dir` with `binary` as version `version` (the module's
@@ -96,7 +129,12 @@ pub fn seed(state_dir: &Path, binary: &Path, version: &str) -> Result<Seeded, Se
     }
     let staged = layout.version_path(version);
     if !starts(&staged) {
-        layout.stage(version, binary).map_err(at(&staged))?;
+        let libs = image_libs(binary).map_err(at(&binary.with_file_name(LIBS)))?;
+        match libs.is_empty() {
+            true => layout.stage(version, binary),
+            false => layout.stage_runnable(version, binary, &libs),
+        }
+        .map_err(at(&staged))?;
     }
     layout.switch(version).map_err(at(&current))?;
     Ok(Seeded::Seeded)

@@ -7,10 +7,12 @@
 # `/usr/local/bin/hostkeeper`), the start, before it reads its config or writes anything else:
 #
 #   1. seeds the binary directory of hostkeeper's own update with the running image (`seed`): nothing is written when `current`
-#      starts an executable file, and otherwise, under the state directory's lock (released before the next step), the image is
+#      starts a binary, and otherwise, under the state directory's lock (released before the next step), the image is
 #      put in as this binary's version and `current` points at it;
 #   2. `exec`s `current` with its own arguments, so the binary the self-update switched to runs as the daemon in this process: the
-#      process id stays, and with it what the service manager set (systemd's notify socket and watchdog).
+#      process id stays, and with it what the service manager set (systemd's notify socket and watchdog). When the version
+#      `current` names is a runnable directory (docs/design/mojo-hostkeeper.md, step H33), its program is exec'd by its own path,
+#      `versions/<version>/hostkeeper`, not through the link, so that the loader finds `lib/` beside the file it maps (`exec_path`).
 #
 # The trigger is the image's path and nothing else. A binary that runs from `versions/<version>` (through `current`, or by hand)
 # is never one of the two, so it never execs and the exec happens at most once. Either step that fails ends the start with the
@@ -98,6 +100,23 @@ struct PackagedError(Copyable, Movable, Writable):
             writer.write(self.path, " could not be run in place of the packaged binary: ", self.source)
 
 
+def exec_path(layout: Layout) -> String:
+    """What the packaged start execs of `layout`: the program of the version `current` names when that version is a runnable
+    directory, `current` itself otherwise (a version of one file, or a `current` that cannot be read, whose exec then answers
+    why)."""
+    var current = layout.current_path()
+    try:
+        var version = layout.current()
+        if not version:
+            return current^
+        var program = layout.program_path(version.value())
+        if program != layout.version_path(version.value()):
+            return program^
+    except:
+        pass
+    return current^
+
+
 def start[
     E: PackagedExec
 ](
@@ -116,6 +135,6 @@ def start[
         _ = seed(state_dir, image, version)
     except error:
         return Optional[PackagedError](PackagedError.of_seed(error))
-    var current = Layout.new(binary_dir(state_dir)).current_path()
-    var source = exec.exec(current, args)
-    return Optional[PackagedError](PackagedError.exec(current, source))
+    var path = exec_path(Layout.new(binary_dir(state_dir)))
+    var source = exec.exec(path, args)
+    return Optional[PackagedError](PackagedError.exec(path, source))

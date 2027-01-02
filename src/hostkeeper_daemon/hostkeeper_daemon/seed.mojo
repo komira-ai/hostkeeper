@@ -7,15 +7,17 @@
 # yet, and its first start needs one. The packaged start of `hostkeeper daemon` seeds it with the binary the package installed
 # before it execs `current` (`packaged`).
 #
-# When `current` starts an executable file, the seed writes nothing and takes no lock: after the first start, and after every
+# When `current` starts a binary (an executable file, or a runnable directory whose program is one: `hostkeeper_steps.runnable`), the seed writes nothing and takes no lock: after the first start, and after every
 # self-update, `current` is the update's, and the seed never moves it. Otherwise, under the state directory's lock (a running
 # daemon holds it, and the seed then writes nothing and fails with `EXIT_LOCKED`):
 #
 #   1. the state directory of the service `hostkeeper` and the binary directory are made, mode 0700;
 #   2. a `current` that is there and starts nothing (a link to a version that is gone, or to what is not an executable file) is
 #      removed;
-#   3. `binary` is staged as the version of this binary, `versions/<version>` (`Layout.stage`), unless an executable file is
-#      there already;
+#   3. `binary` is staged as the version of this binary, `versions/<version>`, unless a binary that starts is there already: as
+#      a file (`Layout.stage`), or, when the image has a directory `lib/` beside it (a program built as a runnable directory,
+#      which loads its libraries from there: docs/design/mojo-hostkeeper.md, step H33), as a runnable directory of the image and
+#      the files of that `lib/` (`Layout.stage_runnable`);
 #   4. `current` is pointed at it (`Layout.switch`).
 #
 # Each step can run again, so a seed a crash cut short is finished by the next start. It is an error, with the status
@@ -26,13 +28,16 @@
 #   * `SeedError` is a struct with a `kind`; the member of the kind not in use holds a placeholder. `exit_code` is an `Int`, as
 #     `StartError.exit_code` is. Paths are Strings.
 #   * The lock is released explicitly after the last step (`lock^.release()`): Mojo ends a value at its last use.
+#   * `image_libs` lists `lib/` with `hostkeeper_steps._sys.list_entries` (sorted by name, each entry described without following a
+#     link), and follows a link to a file as `fs::metadata` does.
 #   * "The binary can be read" is `_sys.open_read_check` (opens it and closes it again).
 # =============================================================================
 
 from libc.path_calls import FileKind
 
-from hostkeeper_steps._sys import IoError, join, lstat, unlink
+from hostkeeper_steps._sys import IoError, join, list_names, lstat, unlink
 from hostkeeper_steps.layout import Layout
+from hostkeeper_steps.runnable import LIBS, PROGRAM
 
 from hostkeeper_daemon._sys import open_read_check, stat_follow
 from hostkeeper_daemon.files import make_private
@@ -116,13 +121,49 @@ struct SeedError(Copyable, Movable, Writable):
             writer.write(self.path, ": ", self.source)
 
 
-def _starts(path: String) -> Bool:
+def _file_starts(path: String) -> Bool:
     """Whether `path`, followed through its links, is a file with an execute bit."""
     try:
         var meta = stat_follow(path)
         return Bool(meta) and meta.value().kind == FileKind.REGULAR and (meta.value().mode & 0o111) != 0
     except:
         return False
+
+
+def _starts(path: String) -> Bool:
+    """Whether `path`, followed through its links, starts a binary: it is a file with an execute bit, or a directory whose
+    program (`PROGRAM`) is one."""
+    return _file_starts(path) or _file_starts(join(path, String(PROGRAM)))
+
+
+def _sibling_lib(binary: String) -> String:
+    """`binary.with_file_name(LIBS)`: the `lib/` beside `binary`."""
+    var end = binary.byte_length()
+    while end > 1 and binary.as_bytes()[end - 1] == UInt8(ord("/")):
+        end -= 1
+    var cut = end
+    while cut > 0 and binary.as_bytes()[cut - 1] != UInt8(ord("/")):
+        cut -= 1
+    return String(binary[byte=0:cut]) + String(LIBS)
+
+
+def _image_libs(lib: String) raises IoError -> List[String]:
+    """The libraries of the image when it is a runnable directory: the entries of `lib/` (`lib`, the directory beside the
+    image), in name order; none when it has no `lib/` (a program of one file). An entry that is not a regular file is
+    `InvalidData`."""
+    var libs = List[String]()
+    var there = stat_follow(lib)
+    if not there or there.value().kind != FileKind.DIRECTORY:
+        return libs^
+    for name in list_names(lib):
+        var path = join(lib, name)
+        var meta = stat_follow(path)
+        if not meta:
+            raise IoError.os(2)
+        if meta.value().kind != FileKind.REGULAR:
+            raise IoError.own(IoError.INVALID_DATA, "the lib/ beside the image holds what is not a file")
+        libs.append(path^)
+    return libs^
 
 
 def seed(state_dir: String, binary: String, version: String) raises SeedError -> Seeded:
@@ -163,8 +204,17 @@ def seed(state_dir: String, binary: String, version: String) raises SeedError ->
             raise SeedError.io(current, e)
     var staged = layout.version_path(version)
     if not _starts(staged):
+        var lib = _sibling_lib(binary)
+        var libs: List[String]
         try:
-            layout.stage(version, binary)
+            libs = _image_libs(lib)
+        except e:
+            raise SeedError.io(lib, e)
+        try:
+            if len(libs) == 0:
+                layout.stage(version, binary)
+            else:
+                layout.stage_runnable(version, binary, libs)
         except e:
             raise SeedError.io(staged, e)
     try:

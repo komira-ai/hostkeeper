@@ -27,7 +27,8 @@ section 4, "What step H21 settled"), step H22's (`src/hostkeeper_daemon_maintena
 `src/hostkeeper_pxe_packets` and `src/hostkeeper_pxe_seed`, section 4, "What step H27 settled"),
 step H29's packages and programs (`src/hostkeeper_launchd`, `src/hostkeeper_daemon_mac` and `src/hostkeeper_bootstrap`,
 the `macos-pkg` installer in `src/hostkeeper_install` and the Mac's code in the daemon's packages, section 4, "What step
-H29 settled"); nothing else on this
+H29 settled"), and step H33's binary directory of runnable directories (in the Rust daemon and in
+`src/hostkeeper_steps` and `src/hostkeeper_daemon`, section 5.1 and "What step H33 settled"); nothing else on this
 page is built.** The owner approved
 this page (komira-ai/hostkeeper#665); the port goes one step per pull request. The Rust
 daemon keeps running every host, and the Rust coordinator keeps serving, until each host and each coordinator deployment
@@ -873,6 +874,38 @@ build configures; without one it is a rule that resolves no execution platform f
 `tools/build/mojo/proto.bzl`). komira is pinned past komira-ai/komira#3033, whose `http_server` tests otherwise hang on a
 Mac. `hostkeeper-bootstrap` has no `--version`, as the Rust one has none, so the release's runs of it pass `--help`.
 
+**What step H33 settled.** A version of hostkeeper's binary directory may be a runnable directory: a Mojo Mac program
+is its file and the `lib/` beside it that its one run path `@loader_path/lib` names (open question 6), so one file per
+version cannot run it. The format is additive (rule B8): `versions/<N>` is either an executable file, as every release
+wrote it, or a directory holding exactly the program `hostkeeper` (mode 0755) and `lib/` (mode 0755, regular files of
+mode 0755), and the links `current`, `previous` and `next` name `versions/<N>` for either. What runs of a version is its
+program by its real path, `versions/<N>` or `versions/<N>/hostkeeper`, never a path through a link: the hand-over execs
+`next`'s program so (`Layout::program_path`, and `handover.mojo`), the packaged start execs `current`'s program so
+(`hostkeeper_daemon::packaged::exec_path`, and `packaged.mojo`), and the observer takes that file's digest as the
+version's executable. A release is staged as a runnable directory when its tree has `lib/` beside its binary
+(`Staged::check_libs`, which the follow-on runs before it stages anything and which refuses a `lib/` that is not a
+directory of regular files as `ArtifactError::NotLibraries`, so the update is refused as `package_failed` with nothing
+staged and no link moved), and as a file otherwise; nothing in this is Mac-only, and a Linux release of one file stays one
+file. Each path that reads the directory takes both kinds: the stage (a leftover `.<N>.stage` of either kind is
+removed, and a version not in place is replaced whatever its kind), the check (`Layout::check_binary` refuses a
+directory version that is not a runnable directory, a link in it included, as a version that does not start, so the
+hand-over falls back from it), the return to a version in place (its shape and the bytes of its program and of every
+library must equal the verified release's, or nothing is handed over), the seed (the packaged start seeds a runnable
+directory when the installed binary has `lib/` beside it, and takes a `current` whose version is a runnable directory
+as one that starts), the rollback (a switch back to a file version, or on to a directory one, is the same hand-over)
+and the break-glass re-pointing of `current`
+([docs/operations/self-update-after-bootstrap.md](../operations/self-update-after-bootstrap.md), "Pointing `current`
+by hand"). There is no prune of the binary directory to change: the Rust daemon removes no version but a leftover of a
+staging. A release before this step takes a directory version for one that starts nothing; it never stages one, and the
+Mojo pkg's `min_hostkeeper` (step H30) is a release of this step, so no daemon that cannot read a directory version is
+handed one; a directory version an older daemon finds (a rollback to it) is left as it is, which
+`the_released_binary_started_beside_a_runnable_directory_version_runs_on_and_updates` runs against the pinned previous
+release. Whether the loader resolves `@loader_path` through the links is measured by
+`src/hostkeeper_steps/tests/test_runnable_versions.mojo`, which a darwin build of `hostkeeper_steps` runs on a farm Mac
+and the Linux build runs for `$ORIGIN`. Measured on a farm Mac (macOS 27.2) and on Linux x86_64 by that test's runs in the darwin and the Linux farm builds of
+`//src/hostkeeper_steps:hostkeeper_steps`, with a probe program of komira's `mojo_binary` staged by `Layout.stage_runnable` and run with a closed environment: it runs by its program path, and it runs through `current` and `next` too, since the loader takes `@loader_path` and `$ORIGIN` from the path the kernel resolved, the real version directory; staged as one file (`Layout.stage`) it does not start (dyld: "Library not loaded: @rpath/libKGENCompilerRTShared.dylib"; Linux: exit 127). The exec by the real path is kept all the same, so that no start depends on that. hello's `.pkg` takes `--libs` as hostkeeper's does, laying them
+at `/Library/Application Support/hello/bin/lib/`, so the Mojo hello can be packaged for a Mac.
+
 **What step H23 settled.** `src/hostkeeper_daemon_ssh` ports the SSH host setup row whole, the Mac's modules included,
 since they run over the tool runner (`hostkeeper_daemon_maintenance.tool_runner` since step H22) and need no
 `hostkeeper_launchd`. It builds on `hostkeeper_daemon` (`alerts.Log`, `file_replace`) and the tool runner, so the
@@ -986,7 +1019,7 @@ added by the step that ports the format.
 |---|---|---|
 | `hostkeeper.toml`: the keys, and the refusal of an unknown key | `crates/hostkeeper-config/src/daemon.rs` | `crates/hostkeeper-config/tests/daemon.rs`; `packaging/linux/hostkeeper.toml.template`; the seeds' goldens `crates/hostkeeper-pxe-seed/tests/golden/` |
 | The step record (`step-record.json`, schema 1) and `params.toml` | `crates/hostkeeper-steps/src/record.rs` | `crates/hostkeeper-steps/tests/fixtures/` (seven records, each with a README) |
-| The binary directory (`versions/<N>`, `current`, `previous`, `next`) and `bad-versions` | `crates/hostkeeper-steps/src/selfupdate.rs`, `handover.rs`, `bad.rs` | `crates/hostkeeper-steps/tests/{selfupdate,handover,package_layout}.rs` |
+| The binary directory (`versions/<N>`, a file or, since step H33, a runnable directory `versions/<N>/{hostkeeper,lib/}`; `current`, `previous`, `next`) and `bad-versions` | `crates/hostkeeper-steps/src/selfupdate.rs`, `runnable.rs`, `handover.rs`, `bad.rs` | `crates/hostkeeper-steps/tests/{selfupdate,handover,package_layout}.rs` and `tests/selfupdate/runnable.rs`; `crates/hostkeeper-privileged/tests/self_update_across_releases.rs` (the previous release on a directory version) |
 | Version directories, the seal and the tree digest | `crates/hostkeeper-steps/src/seal.rs`, `artifact.rs`; [tree-digest.md](../tree-digest.md) | the test that holds a literal digest of a fixed tree, run in both languages |
 | `target.json` in each version (proto3 canonical JSON of the release entry) | `crates/hostkeeper-daemon/src/target.rs` | each side reads the other's output (section 2.4) |
 | `placed.json` (schema 1, unknown keys kept) | `crates/hostkeeper-placed/src/store.rs` | `crates/hostkeeper-placed/tests/{store,installed,tombstone,save_rules}.rs` |
@@ -1053,7 +1086,8 @@ path knows the language of a binary: it execs a file by path. So:
 1. **The Mojo release is the next release of the same package `hostkeeper`,** with the same units, paths and package
    names. Its `bin/hostkeeper` is the Mojo program (Decision D3).
 2. **Rust to Mojo is an ordinary `update hostkeeper <V>`.** The Rust daemon checks the order, stages the package, copies
-   `tree/usr/bin/hostkeeper` to `versions/<N>` of its binary directory, points `next` at it, writes the step record as
+   `tree/usr/bin/hostkeeper` to `versions/<N>` of its binary directory (with the `lib/` beside it, when the release has
+   one, as the runnable directory `versions/<N>/{hostkeeper,lib/}` of step H33), points `next` at it, writes the step record as
    awaiting restart and exits. The unit starts it again; the binary named by `current` reads the record before anything
    else and execs `next`, keeping the process id, so `Type=notify` and the watchdog carry over
    (`crates/hostkeeper-steps/src/handover.rs`). The Mojo binary finds that it is `N`, takes the state lock, makes itself
@@ -1080,7 +1114,8 @@ path knows the language of a binary: it execs a file by path. So:
    (`Releases.SetDesired` with the group), then group by group by each group's plan; Linux first, the Mac last; Alpine
    hosts only once the static program of K60 runs there. The last Rust release stays in the apt suite as the way back.
 8. **Break-glass is unchanged:** root stops the daemon, re-points the binary directory's `current` and restarts the unit
-   ([docs/operations/self-update-after-bootstrap.md](../operations/self-update-after-bootstrap.md)). The Mojo program
+   ([docs/operations/self-update-after-bootstrap.md](../operations/self-update-after-bootstrap.md)); a runnable
+   directory version is pointed at as a file version is, `versions/<N>`, and run by its program's own path. The Mojo program
    keeps the local verbs `activate`, `pin`, `unpin` and `renew`.
 
 ### 5.5 How the coordinator switches, and how it switches back
@@ -1200,9 +1235,10 @@ numbering, so the three lists are one.
 | H27 | `hostkeeper_pxe`, `_packets`, `_seed` | K36, K56, K60, H17 | the packet goldens; the seeds' goldens; a boot set whose seal does not match is not served |
 | H28 | `hostkeeper_hk` and the `hk` program | K25, K31, K60, H1 | the command table and help equal the Rust golden; `hk` against a stand-in coordinator; a missing token file is refused by name |
 | H29 | The Mac: `hostkeeper_launchd`, the `macos-pkg` installer, `hostkeeper_daemon_mac`, `hostkeeper_bootstrap`, the Mac's enroll claims | K44, K54, K59, H20 | the plist goldens; release: `macos-test` and `macos-device` against the Mojo programs |
-| H30 | The macOS package and the first switch of one Mac: an operator step | H29, open question 6 | the gate of 5.3 on that release |
+| H30 | The macOS package and the first switch of one Mac: an operator step | H29, H33, open question 6 | the gate of 5.3 on that release |
 | H31 | All hosts and all coordinator deployments on Mojo: operator steps, one group at a time | H15, H25, H30 | the gate of 5.3 on each release |
 | H32 | Delete the Rust crates, after every host and deployment has run Mojo for a set time | H31 | a deletion with no test of its own: the gate of 5.3 passes with no Rust crate left but the gates, the generators and `xtask`, and the supersession check (rule B22) |
+| H33 | The binary directory holds a runnable directory per version (the program and its `lib/`), in the Rust daemon and in the Mojo port; hello's `.pkg` takes `--libs` | H16, H20, H29 | a runnable directory staged, checked, handed over to, returned to, rolled back from and seeded, each refusal by name; the previous release started beside a directory version; the loader runs a staged runnable directory through `current` and `next` on a farm Mac and on Linux |
 
 ## 7. Decisions this page makes
 
@@ -1267,6 +1303,8 @@ Each question has the recommended answer.
    mapped file (non-platform) have different Team IDs": an ad-hoc signature has no Team ID); (D) C with
    `com.apple.security.cs.disable-library-validation` runs, an entitlement refused here because it lets any library load
    into a daemon that runs as root. So the macOS runner checks B, and the signing run checks the hardened runtime.
+   A runnable directory cannot be one file of the binary directory, so step H33, which step H30 needs, makes each
+   version of it a file or a runnable directory ("What step H33 settled").
 7. Which capability words does the first Mojo daemon serve? **The fourteen of 5.4 item 6, on Linux with apt only.** The
    rest come with steps H21 to H23 and H29, each announced only when served; the canary group of H25 is one whose hosts
    need no maintenance turn, SSH setup or hardware reports.

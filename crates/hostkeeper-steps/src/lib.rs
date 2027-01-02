@@ -15,6 +15,9 @@
 //!   not settle is kept in [`bad`], the local list of bad versions. [`handover`] is what a
 //!   binary's start reads of a hand-over, the way a release updates the updater without moving
 //!   `current` first (docs/design/two-programs.md, 4.3), and the settlement confirms one.
+//! - [`runnable`] is a version of the binary directory that is a runnable directory (a program
+//!   and the `lib/` it loads its libraries from): staged, checked, compared and run by its own
+//!   path beside the versions of one file.
 //! - [`OLDEST_READER`] is the oldest release of hostkeeper that reads every file this one
 //!   writes: the floor of hostkeeper's own package, and what the daemon refuses an older release
 //!   of hostkeeper by ([`reader`]).
@@ -56,6 +59,7 @@ pub mod prune;
 pub mod reader;
 pub mod record;
 pub mod resume;
+pub mod runnable;
 pub mod runner;
 pub mod seal;
 pub mod selfupdate;

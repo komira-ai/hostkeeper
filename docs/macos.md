@@ -54,8 +54,10 @@ The token is `hostkeeper_hook::REASON_LEASES_LIVE`, beside `drain_bound`.
 ### Self-update hand-over
 
 hostkeeper updates itself by a hand-over (design section 4.3 of
-[two programs](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/two-programs.md)): the daemon stages the new binary as `versions/<N>`,
-points the link `next` of the binary directory at it, writes the record as waiting for the
+[two programs](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/two-programs.md)): the daemon stages the new binary as `versions/<N>`
+(a release whose program is a runnable directory, the program and the `lib/` of libraries it loads from
+beside it, as the Mojo programs are, as the directory `versions/<N>/` holding `hostkeeper` and `lib/`:
+step H33 of [the Mojo design](https://github.com/komira-ai/hostkeeper/blob/main/docs/design/mojo-hostkeeper.md)), points the link `next` of the binary directory at it, writes the record as waiting for the
 restart into `N` with a start count of 0, and exits 0. `current` is not moved. launchd starts the
 job's program again (`KeepAlive`), and the binary `current` names, the old one, execs `next`
 while the count lasts, raising it at each exec; the new binary's start finishes the switch and
@@ -78,7 +80,10 @@ derives from the daemon's state directory), the link a self-update switches to t
 with its own arguments (`hostkeeper_daemon::packaged`), at each start; so launchd's job runs the
 binary the last update chose. `KeepAlive` is plain `true`, the counterpart of the unit's
 `Restart=always`, because the daemon exits cleanly after switching to a new binary and must be
-started again, from what `current` names then. It sets no `ThrottleInterval`: launchd waits its
+started again, from what `current` names then. When that version is a runnable directory, the start
+execs its program by its own path, `versions/<version>/hostkeeper`, not through `current`, so the
+loader finds `lib/` beside the file it maps (`hostkeeper_daemon::packaged::exec_path`); the seed stages
+the installed binary as one when `/usr/local/bin/lib` is beside it. It sets no `ThrottleInterval`: launchd waits its
 default 10 seconds between two starts.
 
 launchd has no counterpart of the Linux package unit's `ExecStartPre=`, and needs none: the job's

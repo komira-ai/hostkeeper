@@ -76,6 +76,7 @@ from hostkeeper_steps._sys import (
     readlink,
     real_path,
 )
+from hostkeeper_steps.runnable import LIBS
 
 comptime _CHUNK: Int = 65536
 """How many bytes of a file are hashed at a time."""
@@ -96,6 +97,9 @@ struct ArtifactError(Copyable, Equatable, Movable, Writable):
     """The hook is not a relative path of plain names (`path`)."""
     comptime HOOK_MISSING: Int = 5
     """The hook is not a regular file of the tree, reached without a link (`path`)."""
+    comptime NOT_LIBRARIES: Int = 6
+    """The `lib` beside a program of the release (`Staged.check_libs`) is not a real directory of regular files (`path`,
+    absolute: the `lib`, or the entry of it that is not a file)."""
     var kind: Int
     """Which refusal this is."""
     var path: String
@@ -144,6 +148,11 @@ struct ArtifactError(Copyable, Equatable, Movable, Writable):
         """The hook `path` is not a regular file of the staged release."""
         return Self(Self.HOOK_MISSING, path, String(), String(), IoError.other(String()))
 
+    @staticmethod
+    def not_libraries(path: String) -> Self:
+        """The `lib` beside a program, or the entry `path` of it, is not what a runnable directory holds."""
+        return Self(Self.NOT_LIBRARIES, path, String(), String(), IoError.other(String()))
+
     def __eq__(self, other: Self) -> Bool:
         return self.kind == other.kind and String(self) == String(other)
 
@@ -172,8 +181,14 @@ struct ArtifactError(Copyable, Equatable, Movable, Writable):
             )
         elif self.kind == Self.BAD_HOOK_PATH:
             writer.write("the hook path ", debug_str(self.path), " is not a relative path of plain names")
-        else:
+        elif self.kind == Self.HOOK_MISSING:
             writer.write("the hook ", debug_str(self.path), " is not a regular file of the staged release")
+        else:
+            writer.write(
+                debug_str(self.path),
+                " of the staged release is not a library of a runnable directory: lib/ beside a program is a directory"
+                " of regular files only",
+            )
 
 
 struct EntryKind(Equatable, ImplicitlyCopyable, Movable):
@@ -466,6 +481,37 @@ struct Staged(Copyable, Equatable, Movable):
             if not _is_sound(at, i + 1 == len(parts)):
                 raise ArtifactError.hook_missing(hook)
         return at^
+
+    def check_libs(self, binary: String) raises ArtifactError -> List[String]:
+        """The libraries of the runnable directory whose program is `binary` (docs/design/mojo-hostkeeper.md, step H33): the
+        regular files of `lib/` beside the program in the tree, in name order, each its path in the tree. None when the tree
+        has nothing named `lib` there: the program is one file. The tree is checked first as `check` checks it, and `binary`
+        with it; a `lib` that is not a real directory (a link, a file), or that holds anything but regular files, is
+        `ArtifactError.not_libraries` naming it."""
+        var program = self.check(binary)
+        var cut = program.rfind("/").or_else(-1)
+        var lib = join(String(program[byte=:cut]), String(LIBS))
+        var found: Optional[FileStat]
+        try:
+            found = lstat(lib)
+        except e:
+            raise ArtifactError.from_io(e)
+        var libs = List[String]()
+        if not found:
+            return libs^
+        if found.value().kind != FileKind.DIRECTORY:
+            raise ArtifactError.not_libraries(lib)
+        var entries: List[DirEntry]
+        try:
+            entries = list_entries(lib)
+        except e:
+            raise ArtifactError.from_io(e)
+        for entry in entries:
+            var path = join(lib, entry.path)
+            if entry.stat.kind != FileKind.REGULAR:
+                raise ArtifactError.not_libraries(path)
+            libs.append(path^)
+        return libs^
 
     def check_tree(self) raises ArtifactError:
         """`check` without a hook: the place, every entry's trust and the digest, with the host's trusted owners. For a
