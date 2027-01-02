@@ -17,10 +17,11 @@
 #   Services.{ListTrustedPublishers, PutTrustedPublisher, RemoveTrustedPublisher}   trusted_call   (operator_trusted)
 #   Services.*                               services_call              (operator_services)
 #   Rollouts.* rollouts_call, Enrollment.* enrollment_call, Layout.* layout_call, Repositories.* repositories_call,
-#   HostGroups.* host_groups_call, Audit.List audit_call, Users.* users_call, ApiTokens.* api_tokens_call.
+#   HostGroups.* host_groups_call, Audit.List audit_call, Users.* users_call, ApiTokens.* api_tokens_call,
+#   Ssh.{SignUserCert, HostKeys, PinHostKeys, Revoke} ssh_call (operator_ssh), Console.* console_call (operator_console).
 #
 # Differences from the Rust: the Rust `PENDING` is empty; the pending table here (operator_pending.mojo) lists the methods of
-# steps H12 and H13, and the retired `Mdm` answers the same without a row. `WaitConverged` is not held (operator_releases.mojo: the
+# step H12, and the retired `Mdm` answers the same without a row. `WaitConverged` is not held (operator_releases.mojo: the
 # table answers at the first read, or at once with the deadline's answer). After a call the router tells the waits that a request
 # was answered (`Waits.changed`); that is route.mojo's.
 # =============================================================================
@@ -43,6 +44,7 @@ from hostkeeper_coordinator_api.grpc_status import (
 from hostkeeper_coordinator_api.operator_admit import Admitted, admit_via
 from hostkeeper_coordinator_api.operator_api_tokens import api_tokens_call
 from hostkeeper_coordinator_api.operator_audit import audit_call
+from hostkeeper_coordinator_api.operator_console import console_call
 from hostkeeper_coordinator_api.operator_enrollment import enrollment_call
 from hostkeeper_coordinator_api.operator_host_groups_rpc import host_groups_call
 from hostkeeper_coordinator_api.operator_hosts import hosts_call
@@ -53,6 +55,7 @@ from hostkeeper_coordinator_api.operator_releases import releases_call
 from hostkeeper_coordinator_api.operator_repositories_rpc import repositories_call
 from hostkeeper_coordinator_api.operator_rollouts import rollouts_call
 from hostkeeper_coordinator_api.operator_services import services_call
+from hostkeeper_coordinator_api.operator_ssh import ssh_call
 from hostkeeper_coordinator_api.operator_set_desired import set_desired_call, set_desired_ci_call
 from hostkeeper_coordinator_api.operator_support import unimplemented
 from hostkeeper_coordinator_api.operator_trusted import trusted_call
@@ -61,13 +64,13 @@ from hostkeeper_coordinator_api.report_status import releases_status_call
 from hostkeeper_coordinator_api.types import ApiRequest
 
 def is_pending(path: String) -> Bool:
-    """Whether `path` is a method of the operator API that this coordinator does not serve yet (steps H12 and H13): it answers
+    """Whether `path` is a method of the operator API that this coordinator does not serve yet (step H12): it answers
     `UNIMPLEMENTED` with an empty message before any credential is read."""
     return _is_pending(path)
 
 
 def pending_paths() -> List[String]:
-    """The path of every pending method: the one table those steps shrink."""
+    """The path of every pending method: the one table that step shrinks."""
     return _pending_paths()
 
 
@@ -120,6 +123,10 @@ def operator_call[
         return users_call(api, name, caller, message)
     if service == "ApiTokens":
         return api_tokens_call(api, name, caller, message)
+    if service == "Ssh":
+        return ssh_call(api, name, caller, message)
+    if service == "Console":
+        return console_call(api, name, caller, message)
     return unimplemented()
 
 

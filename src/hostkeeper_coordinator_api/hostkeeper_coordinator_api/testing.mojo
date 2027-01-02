@@ -129,6 +129,9 @@ struct FakeEnrolling(Enrolling, Copyable, Movable):
     def retire_host(mut self, host: HostId):
         pass
 
+    def note_bmc(mut self, host: HostId, ip: String, mac: String):
+        self.hosts.keep_bmc(host.as_str(), ip, mac, UInt64(0))
+
 
 comptime TestApi = Api[Fake, FakeEnrolling, FakeKeys, SpentInMemory, SettableClock]
 """The `Api` of the tests of the routes."""

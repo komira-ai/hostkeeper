@@ -3,14 +3,14 @@
 # =============================================================================
 #
 # What this file proves: every method of the table that this branch serves answers something other than UNIMPLEMENTED; the methods of steps
-# H12 and H13 (and the retired `Mdm`) answer UNIMPLEMENTED with an empty message and no response message, with and without a credential;
+# H12 (and the retired `Mdm`) answer UNIMPLEMENTED with an empty message and no response message, with and without a credential;
 # a method the listener does not serve answers the same; every served method refuses a call admitted for no one and a CI caller as the
 # credential rules say; and a served method answers its message.
 #
 # Ports (crates/hostkeeper-coordinator/src/grpc/tests/pending.rs, all seven tests):
 #   no_method_is_pending_and_the_served_methods_are_in_the_descriptor_set
-#       -> the_pending_table_lists_exactly_the_methods_of_steps_h12_and_h13_and_the_retired_mdm (decision 5: Rust's `PENDING` is empty,
-#          Mojo's is the transitional list of the methods of steps H12 and H13, which those steps shrink),
+#       -> the_pending_table_lists_exactly_the_methods_of_step_h12_and_the_retired_mdm (decision 5: Rust's `PENDING` is empty,
+#          Mojo's is the transitional list of the methods of step H12, which that step shrinks; the methods of Ssh and Console left it in step H13),
 #   every_rpc_answers_something_other_than_unimplemented (the operator methods; the agent's are in test_grpc_route),
 #   every_method_of_the_retired_mdm_service_answers_unimplemented, every_pending_method_answers_unimplemented,
 #   a_method_the_listener_does_not_serve_answers_unimplemented_with_nothing_else, the_check_finds_a_method_the_table_does_not_know,
@@ -19,8 +19,8 @@
 #   readme_unimplemented_methods_match_pending, only_methods_of_marked_sentences_are_read, unmarked_readme_names_nothing_and_last_sentence_counts,
 #   pending_paths_read_as_service_dot_method, comparison_fails_on_either_side_with_both_sets). The Rust README names as `UNIMPLEMENTED` exactly
 #   `PENDING`, which is empty in Rust (grpc/mod.rs:127), and the Rust test reads the repository README at compile time; the Mojo table is a
-#   superset the two later steps shrink, and the test that keeps the table honest is
-#   the_pending_table_lists_exactly_the_methods_of_steps_h12_and_h13_and_the_retired_mdm, which names every method.
+#   superset the later step (H12) shrinks, and the test that keeps the table honest is
+#   the_pending_table_lists_exactly_the_methods_of_step_h12_and_the_retired_mdm, which names every method.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -132,12 +132,12 @@ def _methods_of(service: String, *names: String) -> List[String]:
     return out^
 
 
-# Proves: the pending table lists exactly the 23 methods of steps H12 (Alerts, Maintenance, Xcode, Hardware) and H13 (Ssh, Console), each
-# a method of the table but the streaming `Ssh/Tunnel`, none of the 15 methods of the retired `Mdm` is listed (they answer UNIMPLEMENTED as a service the listener does
+# Proves: the pending table lists exactly the 12 methods of step H12 (Alerts, Maintenance, Xcode, Hardware), each a method of the table, the methods of Ssh and Console (served since step H13) are not listed,
+# `Ssh/Tunnel` (a stream the h2 serve of step H14 carries) is in no table, none of the 15 methods of the retired `Mdm` is listed (they answer UNIMPLEMENTED as a service the listener does
 # not serve), and the methods of `HostGroups` and `Hosts` are served, so a path misspelt here or a method the table drops cannot hide.
 # Catches: a method of a later step that is served by accident, a served method listed as pending, or a pending path that is no method.
-def test_the_pending_table_lists_exactly_the_methods_of_steps_h12_and_h13_and_the_retired_mdm() raises:
-    """Proves: the 23 pending paths are exactly those of six services, all in the method table but the streaming `Ssh/Tunnel`, and Mdm and HostGroups are not."""
+def test_the_pending_table_lists_exactly_the_methods_of_step_h12_and_the_retired_mdm() raises:
+    """Proves: the 12 pending paths are exactly those of four services, all in the method table, and Mdm, HostGroups, Ssh and Console are not."""
     var expected = List[String]()
     for path in _methods_of("Alerts", "List", "Acknowledge", "Rebaseline"):
         expected.append(path.copy())
@@ -147,20 +147,21 @@ def test_the_pending_table_lists_exactly_the_methods_of_steps_h12_and_h13_and_th
         expected.append(path.copy())
     for path in _methods_of("Hardware", "Log"):
         expected.append(path.copy())
-    for path in _methods_of("Ssh", "SignUserCert", "HostKeys", "PinHostKeys", "Revoke", "Tunnel"):
-        expected.append(path.copy())
-    for path in _methods_of("Console", "Open", "Power", "SetBootDevice", "List", "Close", "Probe"):
-        expected.append(path.copy())
-    assert_equal(len(expected), 23)
+    assert_equal(len(expected), 12)
     var pending = pending_paths()
-    assert_equal(len(pending), 23)
+    assert_equal(len(pending), 12)
     for i in range(len(expected)):
         assert_true(_has(pending, expected[i]), expected[i])
-        if expected[i] == String(PREFIX, "Ssh/Tunnel"):
-            assert_false(Bool(is_method(expected[i])), expected[i])
-        else:
-            assert_true(Bool(is_method(expected[i])), expected[i])
+        assert_true(Bool(is_method(expected[i])), expected[i])
         assert_true(is_pending(expected[i]), expected[i])
+    for path in _methods_of("Ssh", "SignUserCert", "HostKeys", "PinHostKeys", "Revoke"):
+        assert_true(Bool(is_method(path)), path)
+        assert_false(is_pending(path), path)
+    for path in _methods_of("Console", "Open", "Power", "SetBootDevice", "List", "Close", "Probe"):
+        assert_true(Bool(is_method(path)), path)
+        assert_false(is_pending(path), path)
+    assert_false(Bool(is_method(String(PREFIX, "Ssh/Tunnel"))))
+    assert_false(is_pending(String(PREFIX, "Ssh/Tunnel")))
     var mdm = 0
     for i in range(method_count()):
         var method = method_at(i)
@@ -208,13 +209,24 @@ def test_every_method_of_the_retired_mdm_service_answers_unimplemented() raises:
 # operator token and with none (the refusal comes before any credential is looked at).
 # Catches: a method served before its handler is listed out of the table, or one that answers a caller without a credential differently.
 def test_every_pending_method_answers_unimplemented() raises:
-    """Proves: each of the 23 pending methods is UNIMPLEMENTED alone with and without the operator token."""
+    """Proves: each of the 12 pending methods is UNIMPLEMENTED alone with and without the operator token."""
     var rig = _rig()
     var pending = pending_paths()
-    assert_equal(len(pending), 23)
+    assert_equal(len(pending), 12)
     for i in range(len(pending)):
         assert_true(_is_unimplemented_alone(_call(rig.api, pending[i], _operator())), pending[i])
         assert_true(_is_unimplemented_alone(_call(rig.api, pending[i], Optional[String]())), pending[i])
+
+
+# Proves: `Ssh/Tunnel`, a stream in no method table (its relay is `ssh_tunnel_open_call`, fed decoded frames; the h2 serve is step H14's), answers
+# UNIMPLEMENTED alone with the operator token and with none.
+# Catches: a tunnel answered as a unary call, or a caller without a credential told more than one with it.
+def test_the_ssh_tunnel_stream_answers_unimplemented_on_the_unary_listener() raises:
+    """Proves: `Ssh/Tunnel` is UNIMPLEMENTED alone with and without the operator token."""
+    var rig = _rig()
+    var path = String(PREFIX, "Ssh/Tunnel")
+    assert_true(_is_unimplemented_alone(_call(rig.api, path, _operator())))
+    assert_true(_is_unimplemented_alone(_call(rig.api, path, Optional[String]())))
 
 
 # Proves: a method of a service its listener does not serve answers UNIMPLEMENTED with an empty message and no response message, with

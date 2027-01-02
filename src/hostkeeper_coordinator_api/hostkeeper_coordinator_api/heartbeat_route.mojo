@@ -14,8 +14,8 @@
 #   * The seams a heartbeat is decided over are made from the `Api` at each call (`EnrolledSeams` over `seams_of`), where the Rust
 #     coordinator holds them.
 #   * `settle_maintenance` (the maintenance turn of a host) is a seam the fleet's heartbeat runs itself, so it is not called here.
-#   * `final_report` forgets the host's operator keys, host prerequisites and service health, the reports this package ports; the
-#     reports of hosts' SSH, serial console and health (steps H12 and H13) are not kept, so they are not forgotten.
+#   * `final_report` forgets the host's operator keys, host prerequisites, SSH report and service health, the reports this package ports; the
+#     reports of hosts' serial console and health (step H12) are not kept, so they are not forgotten.
 #   * A refusal is not logged here.
 # =============================================================================
 
@@ -203,6 +203,7 @@ def final_report[
         api.coordinator.core.running.forget(host)
         api.keys.forget(host)
         api.prerequisites.forget(host)
+        api.ssh_reports.forget(host)
         api.coordinator.service_health.reports.forget(host.as_str())
         api.enrolled.retire_host(host)
     return released

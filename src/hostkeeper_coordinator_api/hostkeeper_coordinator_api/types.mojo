@@ -8,12 +8,16 @@
 # `ApiRequest` from what it reads off a connection; a test builds one by hand; both go through `route` (route.mojo).
 #
 # Differences from the Rust:
+#   * An answer of `101` carries an `Upgrade` (the Rust hands hyper's `OnUpgrade` to a spawned task): after the listener wrote it, it gives
+#     the connection to `Handler.upgraded`.
 #   * A body is read whole before the call (`body`), so the Rust body-reading timeouts (`patience`) do not exist here: the
 #     listener bounds the read, and `route` sees bytes.
 #   * `http2` stands for `request.version() == HTTP_2`, which with a gRPC content type selects the gRPC arm of `route`.
 #   * A header name is lower case in `Header`, as `http` keeps it; `header` and `headers_named` compare without case, so a hand-built
 #     request may spell a name as it likes.
 # =============================================================================
+
+from hostkeeper_coordinator_fleet.stream_port import PollStream
 
 
 struct Surface(Copyable, Equatable, ImplicitlyCopyable, Movable, Writable):
@@ -147,17 +151,53 @@ struct ApiRequest(Copyable, Movable):
         return out^
 
 
+struct Upgrade(Copyable, Equatable, Movable, Writable):
+    """What an answer of `101` hands over once it is written: which stream takes the connection, and the ticket of what `route` made ready
+    for it (`Upgrades` of upgrades.mojo)."""
+
+    comptime CONSOLE: UInt8 = 1
+    """A console stream: a session attached to a WebSocket (`/console/v1/stream/<session>`)."""
+    comptime TERMINAL: UInt8 = 2
+    """The UI's SSH terminal (`/v1/ssh/terminal`)."""
+
+    var kind: UInt8
+    var ticket: UInt64
+
+    def __init__(out self, kind: UInt8, ticket: UInt64):
+        self.kind = kind
+        self.ticket = ticket
+
+    def __eq__(self, other: Self) -> Bool:
+        return self.kind == other.kind and self.ticket == other.ticket
+
+    def __ne__(self, other: Self) -> Bool:
+        return not (self == other)
+
+    def write_to(self, mut writer: Some[Writer]):
+        writer.write("upgrade ", "console" if self.kind == Self.CONSOLE else "terminal", " #", self.ticket)
+
+
 struct ApiResponse(Copyable, Movable):
-    """One answer: a status, its headers and its body."""
+    """One answer: a status, its headers and its body; an answer of `101` also says which stream takes the connection."""
 
     var status: Int
     var headers: List[Header]
     var body: List[UInt8]
+    var upgrade: Optional[Upgrade]
+    """Set with a `101`: after the answer is written the listener gives the connection, with the bytes it read past the request, to the
+    stream the ticket names (`Handler.upgraded`)."""
 
-    def __init__(out self, status: Int, var headers: List[Header] = List[Header](), var body: List[UInt8] = List[UInt8]()):
+    def __init__(
+        out self,
+        status: Int,
+        var headers: List[Header] = List[Header](),
+        var body: List[UInt8] = List[UInt8](),
+        var upgrade: Optional[Upgrade] = Optional[Upgrade](),
+    ):
         self.status = status
         self.headers = headers^
         self.body = body^
+        self.upgrade = upgrade^
 
     @staticmethod
     def of_text(status: Int, content_type: String, text: String) -> Self:
@@ -190,4 +230,12 @@ trait Handler(Movable):
 
     def handle(mut self, var request: ApiRequest) -> ApiResponse:
         """The answer to `request`. It never raises: a failure is an answer (`500`, or a gRPC status)."""
+        ...
+
+    def upgraded[
+        P: PollStream & Deinitable
+    ](mut self, var stream: P, upgrade: Upgrade, var ahead: List[UInt8], written: Bool):
+        """The connection after an answer that carried `upgrade` was written (`written`: false when it could not be): `stream` is the
+        connection (its bytes are the client's WebSocket frames and what the stream writes), `ahead` the bytes the listener had read past
+        the request. It returns when the stream is over; the connection is then closed."""
         ...

@@ -18,7 +18,9 @@ their stand-in coordinator in the test-only `src/hostkeeper_testkit`, section 4,
 the enrollment store in `src/hostkeeper_enrollment` with its generated records `src/hostkeeper_enrollment_store`, and
 `PgRecords` in `src/hostkeeper_coordinator_store`, section 4, "What step H10 settled"), step H11's package (`src/hostkeeper_coordinator_api`,
 section 4, "What step H11 settled"), step H12's packages (`src/hostkeeper_coordinator_xcode`,
-`src/hostkeeper_coordinator_maintenance` and `src/hostkeeper_coordinator_alerts`, section 4, "What step H12 settled"), step H20's package
+`src/hostkeeper_coordinator_maintenance` and `src/hostkeeper_coordinator_alerts`, section 4, "What step H12 settled"), step H13's
+packages (`src/hostkeeper_coordinator_ssh`, `src/hostkeeper_coordinator_console` and `src/hostkeeper_console`, section 4, "What step
+H13 settled"), step H20's package
 (`src/hostkeeper_daemon`, section 4, "What step H20 settled"), step H21's package (`src/hostkeeper_daemon_health`,
 section 4, "What step H21 settled"), step H22's (`src/hostkeeper_daemon_maintenance` and the maintenance turn in
 `src/hostkeeper_steps`, section 4, "What step H22 settled") and step H27's packages and program (`src/hostkeeper_pxe`,
@@ -155,7 +157,7 @@ limiter by hand in `hostkeeper_coordinator_api` (`crates/hostkeeper-coordinator/
 | `libc` | b | b | b | the trusted open (a regular file, no link, no FIFO wait, owner and mode checked on the descriptor), repeated today in many crates (`grep -rl O_NOFOLLOW crates/*/src`); `getxattr` (the Mac's quarantine check); `ioctl` for `/dev/ipmi0` | K4, K30, K57 | `crates/hostkeeper-config/src/trust.rs`, `crates/hostkeeper-wire/src/secret.rs`, `crates/hostkeeper-install/src/macos_pkg/signers.rs`; `crates/hostkeeper-daemon/src/ipmi.rs` |
 | `sync` | a | b | b | nothing beyond K28 (a timed wait) | K28 | `crates/hostkeeper-openrc`, `crates/hostkeeper-steps/src/deadman.rs` |
 | `containers` | b | b | b | nothing beyond K27: `SortedMap` and `SortedSet`; `BTreeMap` is used in almost every crate | K27 | `grep -rl BTreeMap crates/*/src` |
-| `http_server` | b | b | b | an upgrade hook that hands the connection to a handler after `101` (the WebSocket routes); a ranged answer from a file (the Xcode store) | K19, K33, K51 | komira `http_server/README.md` (`grep -in upgrade`: none); `crates/hostkeeper-coordinator/src/console/route.rs`, `xcode_get.rs` |
+| `http_server` | b | b | b | an upgrade hook that hands the connection to a handler after `101` (the WebSocket routes); a ranged answer from a file (the Xcode store) | K19, K33, K51 | komira `http_server/README.md` (`grep -in upgrade`: none when this page was written; K51 is `http_server/upgrade.mojo`, over plain TCP); `crates/hostkeeper-coordinator/src/console/route.rs`, `xcode_get.rs` |
 | `http_core` | a | b | b | nothing beyond K32: client authentication, the peer chain, a certificate swap for new handshakes (replaces `crates/hostkeeper-tls`) | K32 | `crates/hostkeeper-tls/src/source.rs`; komira `http_core/tls/s2n_shim.mojo` |
 | `http_client` | a | b | b | nothing beyond K31 and tierstore's streaming transport K13 (downloads of whole packages to a file, `hk xcode add`'s resumed upload) | K13, K31 | `crates/hostkeeper-package/src/net.rs`; `crates/hostkeeper-hk/src/xcode_push/` |
 | `crypto` | b | b | b | certificate issuing over aws-lc's own X.509 code: PKCS#10 parse and build, an X.509 certificate builder and signer, P-256 keys in SEC1 and PKCS#8 PEM, the check that a key matches a certificate; Argon2id over libsodium (section 2.5) | K32, K47, K48 | komira `crypto/src/crypto/cert/` (parse and verify only; `grep -rli 'csr\|pkcs10' src/crypto`: none); komira `third_party/aws-lc/files.bzl` (builds aws-lc's `crypto/x509/`, `crypto/pem/` and `crypto/pkcs8/`); `crates/hostkeeper-enrollment/src/ca/`, `crates/hostkeeper-enroll/src/key.rs` |
@@ -946,11 +948,31 @@ lanes) are refused when the coordinator is made, where the Rust takes any `u32`;
 are not read, and no release of the Rust coordinator wrote one (`password.rs` has hashed with `Algorithm::Argon2id, Version::V0x13` since its
 first version). The hashes run behind a bounded `HashSlots`; the lane they run on is H14's. The methods of the operator services of steps H12
 (alerts, maintenance, Xcode, hardware log) and H13 (SSH, console) answer `UNIMPLEMENTED` (gRPC) and `501` (gateway) from one table those
-steps shrink. `render_metrics`, the h2 age rule and `settle_maintenance` are not ported. The tests the step is held to include the 30
+steps shrink (step H13's methods have since left it). `render_metrics`, the h2 age rule and `settle_maintenance` are not ported. The tests the step is held to include the 30
 recorded sequences replayed through `route` byte for byte (`crates/hostkeeper-coordinator/tests/frozen_routes.rs`), the gateway vectors, a
 password hash the Rust coordinator verifies (`crates/hostkeeper-coordinator/tests/fixtures/passwords/phc.tsv`, whose rows a Rust test
 recomputes with the `argon2` crate and verifies with `Passwords`, and the Mojo test reads) and a session cookie without its CSRF header
 refused.
+
+**What step H13 settled.** `src/hostkeeper_console` ports `crates/hostkeeper-console` whole, its scripted `ipmitool` (`scripted.mojo`)
+an ordinary module the coordinator's tests import. `src/hostkeeper_coordinator_ssh` ports the SSH certificate authority, the tunnel and
+the UI's terminal (`ssh_*`, `config_ssh`, and the SQL of `store/postgres/ssh.rs` and `ssh_book.rs`), and
+`src/hostkeeper_coordinator_console` ports `console/`; `src/hostkeeper_coordinator_api` wires them in, and the Ssh and Console methods leave
+the table of step H11's `UNIMPLEMENTED` answers. There are no threads: the tunnel's relay, the terminal, the console's stream and its probe
+are values the caller steps on the coordinator's clock, over a non-blocking byte stream (`PollStream` in `src/hostkeeper_coordinator_fleet`,
+the api's TLS connection after a `101`); the lanes that step them are H14's. **`Ssh/Tunnel` is not served on a socket**, for the reason of
+step H11 (komira's gRPC server has no bidirectional stream): it is a function fed the client's frames. The api listener hands an upgraded
+connection over itself, with the bytes it read past the request, because komira's upgrade (K51) takes a plain TCP stream, not the TLS one;
+the table of upgraded connections waiting for their stream is bounded, and a full table answers `503`. The CA signs every operator key
+type the Rust signs (Ed25519, ECDSA P-256, RSA of 3072 bits or more): komira's `ssh_keys` writes Ed25519 certificates only, so the
+certificate bytes and the CA key file are hostkeeper's own encoding, the signature komira `crypto`'s Ed25519 (section 2.5); a certificate
+equals the Rust one for the same inputs, held by a shared fixture (`crates/hostkeeper-coordinator/tests/fixtures/ssh_cert`) that a Rust
+test and a Mojo test both assert. The terminal's SSH is komira's `ssh_client` over the tunnel. The console's child is `ipmitool` through
+komira's `supervisor` with a stdin pipe, its own process group and a closed environment holding only `IPMI_PASSWORD`; the session cases run
+on the scripted tool, the child on a `/bin/sh` stand-in. Stored state is one concrete type per port (a ledger and a book of memory or
+Postgres, a tool of script or process), so `Api` takes no new type parameter. Not ported: the `ssh-ca` program and the flag parser (H14's;
+the verbs and the flags' values, defaults and ranges are library functions), the tests that run a real `sshd` (`ssh_offer.rs`), and the
+warning of a dial that times out (it needs a wait on the clock).
 
 ## 5. The formats and the switch
 

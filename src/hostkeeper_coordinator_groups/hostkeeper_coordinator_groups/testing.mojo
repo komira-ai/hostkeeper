@@ -43,6 +43,7 @@ from hostkeeper_coordinator_groups.seams import (
     EnrolledHost,
     EnrolledHosts,
     Fetch,
+    KeptBmc,
     Memory,
     ReadError,
 )
@@ -174,6 +175,12 @@ struct FakeEnrolled(EnrolledHosts, Copyable, Movable):
     def enroll(self, node_id: String, role: String, host_group: String):
         """Enrolls the host `node_id` of `role`, approved into `host_group` (empty: none)."""
         self._cell[].hosts.append(EnrolledHost(node_id, role, host_group))
+
+    def keep_bmc(self, node_id: String, ip: String, mac: String, at_unix: UInt64):
+        """The enrolled host `node_id` has the BMC `ip`, `mac` kept since `at_unix` (a host not enrolled is left alone)."""
+        for i in range(len(self._cell[].hosts)):
+            if self._cell[].hosts[i].node_id == node_id:
+                self._cell[].hosts[i].bmc = Optional[KeptBmc](KeptBmc(ip, mac, at_unix))
 
     def break_reads(self):
         """From now on every read fails, as a lost store does."""

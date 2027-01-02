@@ -69,3 +69,20 @@ module that defines it (`from hostkeeper_coordinator_groups.coordinator import C
   and the run each admits), `testing_ci` (a world whose CI is trusted, the text of an index, a set that carries it).
 
 There is no cryptographic code here: the TLS client is komira's, over the roots `hostkeeper_oidc` names.
+
+A host the enrollment store holds carries the BMC its daemon last reported, once one was kept (`KeptBmc`: the address and the MAC each in
+their one spelling, and the second the coordinator accepted the report); the console's discovery reads it from the host's row:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from hostkeeper_coordinator_groups.seams import EnrolledHosts, KeptBmc
+from hostkeeper_coordinator_groups.testing import FakeEnrolled
+
+var held = FakeEnrolled()
+held.enroll("n1", "daemon", "lab")
+assert_false(Bool(held.enrolled_host("n1").value().bmc))
+held.keep_bmc("n1", "127.0.0.9", "0c:c4:7a:00:00:02", 1_800_000_007)
+var kept = held.enrolled_host("n1").value().bmc.copy()
+assert_true(Bool(kept) and kept.value() == KeptBmc("127.0.0.9", "0c:c4:7a:00:00:02", 1_800_000_007))
+assert_equal(String(kept.value()), "127.0.0.9 0c:c4:7a:00:00:02 @1800000007")
+```

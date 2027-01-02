@@ -12,6 +12,8 @@
 #   heartbeat.rs  a_denied_host_is_refused_denied_and_a_retiring_one_is_heard_for_its_final_report -> the same name
 #                 (the slot it also frees is the fleet's: `release_if_final`, tested at its own level and, through `final_report`,
 #                  by `test_heartbeat_route`; the Rust test's `body never read` flag is the refusal before the decode, below)
+#   bmc.rs        a_heartbeats_bmc_is_kept_with_the_hosts_enrollment       -> the same name (the report the heartbeat carries, kept by
+#                 `Enrolling.note_bmc`, which the port gives the enrollment's `note_bmc`)
 #
 # and what the Rust tests of crates/hostkeeper-coordinator/src/enrollment/tests/heartbeat.rs say of the coordinator's use of the
 # enrollment: `an_enrolled_certificate_names_its_host...`, `two_live_daemons_on_one_id_are_duplicate` (the marks), over the port.
@@ -41,11 +43,15 @@ from hostkeeper_enrollment.memory_records import MemoryRecords
 from hostkeeper_enrollment.names import Role, ServiceName
 from hostkeeper_enrollment.store_approve import Decision, approve as store_approve
 from hostkeeper_enrollment.store_core import EnrollmentStore
+from hostkeeper_enrollment.rows import RunningReport, ServiceReport
 from hostkeeper_enrollment.store_reject import deny
+from hostkeeper_enrollment.store_running import note_bmc as store_note_bmc, note_running as store_note_running
+from hostkeeper_enrollment_store.store import RunningBmc
 from hostkeeper_enrollment.testing import HostKey, NOW, SettableClock, decision, host_id
 from hostkeeper_oidc.testing import FakeKeys, SettableClock as CiClock, SpentInMemory
 from hostkeeper_proto.agent import (
     AgentInfo,
+    BmcReport,
     CommitState,
     EnrollResponse,
     EnrollState,
@@ -310,6 +316,25 @@ def test_the_port_lists_the_hosts_the_enrollment_approved() raises:
     assert_false(Bool(world.api.enrolled.enrolled_host("nobody")))
 
 
+def test_the_port_lists_the_bmc_the_enrollment_kept_for_a_host() raises:
+    """Proves: a host's kept BMC (address, MAC, when it was accepted) reaches the host groups' row of the host, and a host with none has none.
+    Catches: the console's discovery reading no BMC because the port dropped the field."""
+    var key = HostKey.new()
+    var certificate = List[UInt8]()
+    var world = _world_with_host(key, "machine-1", "s1", certificate)
+    assert_false(Bool(world.api.enrolled.enrolled_host("s1").value().bmc))
+    var store = world.store()
+    var id = host_id("s1")
+    store_note_running(store, id, RunningReport(String("hostkeeper"), String("0.2.0"), List[ServiceReport]()), NOW + 5)
+    var report = Optional[RunningBmc](RunningBmc(String("127.0.0.7"), String("0c:c4:7a:00:00:01"), UInt64(0)))
+    store_note_bmc(store, id, report, NOW + 9)
+    var kept = world.api.enrolled.enrolled_host("s1").value().bmc.copy()
+    assert_true(Bool(kept))
+    assert_equal(kept.value().ip, "127.0.0.7")
+    assert_equal(kept.value().mac, "0c:c4:7a:00:00:01")
+    assert_equal(kept.value().at_unix, NOW + 9)
+
+
 # -- the three calls through the agent adapter --------------------------------------------------
 
 
@@ -432,6 +457,43 @@ def test_a_denied_host_is_refused_denied_and_a_retiring_one_is_heard_for_its_fin
     var later = _call(world, who, heartbeat, unreadable^)
     assert_equal(later.status.code, GRPC_PERMISSION_DENIED)
     assert_equal(later.status.message, "denied")
+
+
+def _carrying(ip: String, mac: String) -> HeartbeatRequest:
+    """The heartbeat of a daemon that runs kbf 1.0 and reports its BMC at `ip` with `mac`."""
+    var request = _heartbeat_message("1.0")
+    request.bmc = Optional[BmcReport](BmcReport(ip.copy(), mac.copy()))
+    return request^
+
+
+def _kept_ip(world: _World) raises -> String:
+    var bmc = world.api.enrolled.enrolled_host("s1").value().bmc.copy()
+    return bmc.value().ip.copy() if bmc else String("none")
+
+
+# Proves: the BMC a gRPC heartbeat reports is kept with the host's enrollment from the host's first heartbeat; a later heartbeat with none leaves it kept; one with
+# another address replaces it; a report that breaks a rule is answered OK like any heartbeat, counted under `bmc`, and leaves the one kept before.
+# Catches: a report lost between the heartbeat handler and the store, a first heartbeat's report read before what the host runs is recorded and so dropped, a
+# report cleared by a heartbeat without one, a newer address that does not replace the older one, and a broken report kept or refusing the heartbeat.
+def test_a_heartbeats_bmc_is_kept_with_the_hosts_enrollment() raises:
+    """Proves: none, then 192.0.2.12, still it, then 192.0.2.40, and a broken report counted once and not kept."""
+    var key = HostKey.new()
+    var certificate = List[UInt8]()
+    var world = _world_with_host(key, "machine-1", "s1", certificate, String("storage"))
+    var who = _peer_of(certificate)
+    var heartbeat = String(HEARTBEAT)
+    var mac = String("0c:c4:7a:00:00:01")
+    assert_equal(_kept_ip(world), "none")
+    assert_equal(_call(world, who, heartbeat, encode_proto(_carrying("192.0.2.12", mac))).status.code, GRPC_OK)
+    assert_equal(_kept_ip(world), "192.0.2.12")
+    assert_equal(_call(world, who, heartbeat, encode_proto(_heartbeat_message("1.0"))).status.code, GRPC_OK)
+    assert_equal(_kept_ip(world), "192.0.2.12")
+    assert_equal(_call(world, who, heartbeat, encode_proto(_carrying("192.0.2.40", mac))).status.code, GRPC_OK)
+    assert_equal(_kept_ip(world), "192.0.2.40")
+    assert_equal(world.api.coordinator.core.extras_dropped("bmc"), UInt64(0))
+    assert_equal(_call(world, who, heartbeat, encode_proto(_carrying("0.0.0.0", mac))).status.code, GRPC_OK)
+    assert_equal(_kept_ip(world), "192.0.2.40")
+    assert_equal(world.api.coordinator.core.extras_dropped("bmc"), UInt64(1))
 
 
 def main() raises:

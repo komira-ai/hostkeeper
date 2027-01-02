@@ -8,7 +8,8 @@
 # stream asks it after each try to write.
 #
 # Differences from the Rust: the Rust wraps an `AsyncWrite` and forwards reads, flushes and shutdowns; this is the clock rule alone and wraps nothing, and
-# `Patience.release`, which turns the deadline off for an upgraded console stream, is step H13's.
+# `Patience.release`, which turns the deadline off for an upgraded console stream, is not a type here: an upgraded connection is handed over as a
+# `PollStream` (accept.mojo `TlsStream`), whose writes never wait, so it has no deadline to turn off.
 # =============================================================================
 
 from clock import Clock as MonoClock
