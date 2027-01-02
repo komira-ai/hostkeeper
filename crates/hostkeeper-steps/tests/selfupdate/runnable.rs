@@ -141,13 +141,13 @@ fn staging_a_runnable_directory_refuses_what_is_not_one() {
     assert!(!layout.dir().join("versions/2.0.0").exists());
 
     layout
-        .stage_runnable("1.0.0", &program, &[a.clone()])
+        .stage_runnable("1.0.0", &program, std::slice::from_ref(&a))
         .unwrap();
     layout.switch("1.0.0").unwrap();
     let before = entries(&layout.dir().join("versions"));
     let other = binary(s.path(), "new", "new");
     let err = layout
-        .stage_runnable("1.0.0", &other, &[a.clone()])
+        .stage_runnable("1.0.0", &other, std::slice::from_ref(&a))
         .unwrap_err();
     assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
     assert_eq!(
