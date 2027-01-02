@@ -76,3 +76,68 @@ assert_equal(names[2], "farm.example")
 var ips = server_ips(Optional[String]("::ffff:192.0.2.7"), Optional[String]("0.0.0.0:7443"))
 assert_equal(String(ips[0]), "192.0.2.7")
 ```
+
+The program's command line through `run_with`, with a serve of the caller's (`ServeRun`) and the two streams captured: a verb of the file store is
+refused by name with exit 2 (`file_store_verb`), and a `serve` whose flags parse is handed to the serve, whose status is the program's:
+
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
+
+from hostkeeper_coordinator.cli import EXIT_USAGE, ServeRun, file_store_verb, run_with
+from hostkeeper_coordinator.flags_serve import ServeFlags
+from hostkeeper_coordinator.start_error import StartError
+
+
+struct Stopped(Movable, ServeRun):
+    """A serve that stops at once, as a coordinator that was asked to stop does."""
+
+    var listen: String
+
+    def __init__(out self):
+        self.listen = String()
+
+    def serve(mut self, flags: ServeFlags) raises StartError -> Int:
+        self.listen = flags.heartbeat_listen.copy()
+        return 0
+
+
+def main() raises:
+    assert_true(file_store_verb("backup"))
+    assert_false(file_store_verb("serve"))
+
+    var serve = Stopped()
+    var out = String()
+    var err = String()
+    var backup: List[String] = ["backup"]
+    assert_equal(run_with(backup, serve, out, err), EXIT_USAGE)
+    assert_equal(out, "")
+    assert_equal(
+        err,
+        "hostkeeper-coordinator: backup is not served by this build: the file store and its verbs stay with the Rust release\n",
+    )
+
+    var served = String()
+    var quiet = String()
+    var args: List[String] = [
+        "serve",
+        "--heartbeat-listen",
+        "192.0.2.10:8443",
+        "--private-listen",
+        "127.0.0.1:8444",
+        "--tls-cert",
+        "/c",
+        "--tls-key",
+        "/k",
+        "--client-ca",
+        "/ca",
+        "--oidc-config",
+        "/o",
+        "--database-dsn-file",
+        "/dsn",
+        "--halt-marker-file",
+        "/halt",
+    ]
+    assert_equal(run_with(args, serve, served, quiet), 0)
+    assert_equal(serve.listen, "192.0.2.10:8443")
+    assert_equal(quiet, "")
+```

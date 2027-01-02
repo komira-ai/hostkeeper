@@ -5,8 +5,9 @@
 # The routes of hostkeeper_coordinator_api take `mut api: Api[...]` and are called one at a time. The program's threads (the connection lane's workers, the
 # stream lane's threads, the reload, jobs and instance threads, the stop) all need that one `Api`, so it lives in a heap cell behind a `SpinMutex`, and a
 # `SharedApi` is a handle to the cell (its copies share it). Each operation a thread needs is one method that takes the lock, makes the one call of the api
-# package it stands for and gives the lock back; none holds the lock across a wait (every call of the api package it wraps is a step that never waits for
-# the peer), and none calls another of these methods while it holds the lock (the mutex is not reentrant).
+# package it stands for and gives the lock back. The lock is held for that whole call: no call waits for a peer on a socket, but a call that reaches the store
+# waits, under the lock, for a session of the pool (see the first difference below). None calls another of these methods while it holds the lock (the mutex is
+# not reentrant).
 #
 # `LockedHandler` is the `Handler` a connection is served with: `handle` is `SharedApi.route`. The program's connection lane serves the connection itself
 # (conn_lane.mojo: it needs the TLS stream to hand an upgraded connection to the stream lane), so `upgraded` is never reached there; a caller that does

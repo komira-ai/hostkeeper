@@ -10,8 +10,10 @@
 # client over its TLS connector through `TlsClient`, and the streaming client of test_listen_loopback for the connection that is open at the stop. The health
 # client is the console's plain-TCP `Dial`. Every wait is a count of tries of a short sleep or the end of a thread: there is no clock and no elapsed-time bound here.
 #
-# Not tested here: a connection that asks for an upgrade is handed to the stream lane (its whole path over a real TLS stream is the integration test's; the lane
-# itself is test_stream_lane's over an in-memory stream), a listener whose socket breaks (`ServeFailure` is tested by calling it), and the IPv6 address of `bind`
+# A connection that asks for a console upgrade over TLS is handed to the stream lane and relayed there (the last test; the lane itself is test_stream_lane's over an
+# in-memory stream).
+#
+# Not tested here: a listener whose socket breaks (`ServeFailure` is tested by calling it), and the IPv6 address of `bind`
 # on a host with no IPv6 loopback (the test says so and ends).
 # =============================================================================
 
@@ -36,6 +38,8 @@ from net.dns import resolve_host_be
 from runtime_paths import test_tmpdir
 
 from hostkeeper_config.ip import IpAddr
+from hostkeeper_coordinator_console.testing import MAC
+from hostkeeper_coordinator_console.testing_stream import Frame, masked
 from hostkeeper_console.address import Address
 from hostkeeper_coordinator_console.dial import Dial
 from hostkeeper_coordinator_fleet.clock import Time
@@ -49,12 +53,15 @@ from hostkeeper_testkit.tls_pki import ServerIdentity, TestPki
 
 from hostkeeper_coordinator_api.accept import TlsStream
 from hostkeeper_coordinator_api.enrolling import NoEnrolling
+from hostkeeper_coordinator_api.login_testing import HOST
 from hostkeeper_coordinator_api.graceful import Graceful
 from hostkeeper_coordinator_api.listen import ListenerConfig
 from hostkeeper_coordinator_api.proxy_protocol import Proxies
-from hostkeeper_coordinator_api.testing import BareApi, RigSetup, built_bare
+from hostkeeper_coordinator_api.testing import BareApi, FakeEnrolling, RigSetup, built_bare
+from hostkeeper_coordinator_api.testing_upgrade import KEY, TOKEN, World, bearer_offer
 from hostkeeper_coordinator_api.tls_source import Outcome, TlsSource
 from hostkeeper_coordinator_api.types import Surface
+from hostkeeper_coordinator_api.websocket_routes import CONSOLE_PREFIX
 
 from hostkeeper_coordinator.conn_lane import (
     AcceptThread,
@@ -542,6 +549,120 @@ def test_bind_refuses_what_is_no_socket_address() raises:
     _refuses("[::1")
     _refuses("[::1]80")
     _refuses("")
+
+
+# ---- the tests: an upgrade over TLS ------------------------------------------------------------------------------------------
+
+
+def _pull[S: IoStream](mut stream: S, mut reactor: Reactor[NoopSink], mut got: List[UInt8]) raises:
+    """Reads what the client's stream has now onto `got`, or sleeps a try when it has nothing."""
+    var chunk = List[UInt8](length=4096, fill=UInt8(0))
+    var res = stream.try_read[_RT](reactor, Span[UInt8](chunk))
+    if res.is_ready():
+        for i in range(Int(res.n_bytes())):
+            got.append(chunk[i])
+    elif res.is_error():
+        raise Error("the client could not read, errno " + String(Int(res.errno())))
+    else:
+        sleep(_TRY_SECS)
+
+
+def _whole_frames(mut seen: List[UInt8]) -> List[Frame]:
+    """The whole server frames (payloads of under 126 bytes) at the start of `seen`, which loses them."""
+    var out = List[Frame]()
+    while len(seen) >= 2:
+        var length = Int(seen[1] & 0x7F)
+        if len(seen) < 2 + length:
+            break
+        var payload = List[UInt8]()
+        for i in range(2, 2 + length):
+            payload.append(seen[i])
+        out.append(Frame(seen[0] & 0x0F, payload^))
+        var rest = List[UInt8]()
+        for i in range(2 + length, len(seen)):
+            rest.append(seen[i])
+        seen = rest^
+    return out^
+
+
+def test_a_console_upgrade_over_tls_is_handed_to_the_stream_lane_and_relayed() raises:
+    """Proves: a client that asks a TLS listener for a console stream with a valid ticket is answered `101`, its connection stays counted open while the stream runs,
+    what the device sent reaches the client as a frame, what the client sent reaches the device, and the client's close ends the stream and lets the connection go.
+    Catches: a connection handed to the stream lane that is dropped, let go at once, or never relayed."""
+    var pki = TestPki()
+    tls_init()
+    var w = World("cl-console")
+    var mac = w.rig.api.console.dial.expect_connection()
+    _ = mac.try_write(Span(List[UInt8]("RFB 003.008\n".as_bytes())))
+    var id = w.open("operator", String(MAC))
+    var shared = SharedApi[Fake, FakeEnrolling, FakeKeys, SpentInMemory, SettableClock](w.rig.take_api())
+    var servers = ArcPointer[Servers](Servers())
+    var graceful = Graceful()
+    var lane = ConnLane[Fake, FakeEnrolling, FakeKeys, SpentInMemory, SettableClock](1)
+    var failure = ServeFailure()
+    var alpn: List[String] = ["h2", "http/1.1"]
+    var identity = pki.server_identity(_localhost())
+    var tls = ServerTls(identity.cert_pem, identity.key_pem, alpn)
+    var which = servers[].add(tls^, ListenerConfig(Surface(Surface.CONTROL), False, Proxies(), 1024), Optional[TlsSource]())
+    var bound = bind("127.0.0.1:0")
+    var port = bound.port
+    var context = ConnContext[Fake, FakeEnrolling, FakeKeys, SpentInMemory, SettableClock](
+        servers,
+        shared.copy(),
+        StreamLane[TlsStream, Fake, FakeEnrolling, FakeKeys, SpentInMemory, SettableClock](1),
+    )
+    var body = AcceptThread[Fake, FakeEnrolling, FakeKeys, SpentInMemory, SettableClock](
+        bound^.into_listener(), graceful, lane, context, which, False, failure
+    )
+    var thread = NamedThread[AcceptThread[Fake, FakeEnrolling, FakeKeys, SpentInMemory, SettableClock]](String(ACCEPT_CONTROL_NAME), body^)
+    var connector = ClientTlsConnector[KernelTcpConnector](KernelTcpConnector.new(), TlsTrust(pem=pki.ca_pem()))
+    connector.set_dial_host(String("localhost"))
+    var reactor = _reactor()
+    var stream = connector.connect[_RT](reactor, resolve_host_be("localhost", UInt16(port)), UInt16(port))
+    var request = String(
+        "GET ", CONSOLE_PREFIX, id, " HTTP/1.1\r\nhost: ", HOST, "\r\norigin: https://", HOST, "\r\nupgrade: websocket\r\nconnection: Upgrade\r\n",
+        "sec-websocket-version: 13\r\nsec-websocket-key: ", KEY, "\r\nsec-websocket-protocol: ", bearer_offer(String(TOKEN)), "\r\n\r\n",
+    )
+    _push(stream, reactor, List[UInt8](request.as_bytes()))
+    var got = List[UInt8]()
+    var head_end = -1
+    for _ in range(_TRIES):
+        head_end = _find(Span(got), "\r\n\r\n")
+        if head_end >= 0:
+            break
+        _pull(stream, reactor, got)
+    assert_true(head_end >= 0, "the client read the head of the answer")
+    assert_true(_span_text(Span(got)).startswith("HTTP/1.1 101"), _span_text(Span(got)))
+    var seen = List[UInt8]()
+    for i in range(head_end + 4, len(got)):
+        seen.append(got[i])
+    var relayed = String()
+    for _ in range(_TRIES):
+        var frames = _whole_frames(seen)
+        for i in range(len(frames)):
+            relayed += String(unsafe_from_utf8=Span(frames[i].payload))
+        if relayed.find("RFB 003.008").__bool__():
+            break
+        _pull(stream, reactor, seen)
+    assert_true(relayed.find("RFB 003.008").__bool__(), "the device's bytes reached the client: " + relayed)
+    assert_equal(graceful.count(), 1, "the open stream holds its connection")
+    assert_equal(shared.upgrades_pending(), 0)
+    _push(stream, reactor, masked(0x1, "hello device".as_bytes()))
+    var closing = List[UInt8]()
+    closing.append(0x03)
+    closing.append(0xE8)
+    _push(stream, reactor, masked(0x8, Span(closing)))
+    assert_true(_let_go(graceful), "the client's close ended the stream and its connection was let go")
+    var sent = List[UInt8]()
+    _ = mac.try_read(sent, 4096)
+    assert_equal(String(unsafe_from_utf8=Span(sent)), "hello device")
+    stream^.close()
+    _ = connector^
+    graceful.stop()
+    var joined = thread.join()
+    _ = joined^
+    _ = mac^
+    _ = w^
 
 
 def main() raises:

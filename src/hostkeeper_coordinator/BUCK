@@ -105,6 +105,7 @@ mojo_library(
     test_data = {
         "tests/test_jobs.mojo": _POSTGRES,
         "tests/test_start.mojo": _POSTGRES,
+        "tests/test_start_enroll.mojo": _POSTGRES,
         "tests/test_store_lane.mojo": _POSTGRES,
         "tests/test_verbs.mojo": {
             "fixtures/ca": "//crates/hostkeeper-enrollment:tests/fixtures/ca",
@@ -123,6 +124,7 @@ mojo_library(
         "tests/test_secs.mojo",
         "tests/test_shared_api.mojo",
         "tests/test_start.mojo",
+        "tests/test_start_enroll.mojo",
         "tests/test_start_line.mojo",
         "tests/test_store_lane.mojo",
         "tests/test_stream_lane.mojo",

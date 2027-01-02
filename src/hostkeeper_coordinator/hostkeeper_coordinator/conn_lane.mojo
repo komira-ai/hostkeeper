@@ -42,6 +42,7 @@ from async_rt.runtime.io_lane import IoWork
 from async_rt.runtime.named_thread import ThreadBody
 from async_rt.runtime.tcp_stream import TcpListener
 from clock import MonotonicClock
+from containers.slab import Slab
 from http_core.tls import ServerTls, TlsConnection
 from log import ArgStr, Field, warn
 from sync import SpinMutex
@@ -177,7 +178,7 @@ def bind(addr: String) raises -> Listening:
 # ---- the TLS of every listener -------------------------------------------------------------------------------------------------
 
 
-struct _Slot(Movable):
+struct _Slot(Movable, Deinitable):
     var tls: ServerTls
     var config: ListenerConfig
     var source: Optional[TlsSource]
@@ -193,11 +194,11 @@ struct Servers(Movable):
     shared between threads, so the workers take a connection from it, and the swap of a renewed pair is made, under the lock. Share it as `ArcPointer[Servers]`."""
 
     var _lock: SpinMutex
-    var _slots: List[_Slot]
+    var _slots: Slab[_Slot]
 
     def __init__(out self):
         self._lock = SpinMutex()
-        self._slots = List[_Slot]()
+        self._slots = Slab[_Slot]()
 
     def add(mut self, var tls: ServerTls, var config: ListenerConfig, var source: Optional[TlsSource]) -> Int:
         """Adds a listener (before any thread serves): the index the workers name it by."""

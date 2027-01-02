@@ -254,6 +254,7 @@ filegroup(
         "//src/hostkeeper_coordinator_alerts:hostkeeper_coordinator_alerts",
         "//src/hostkeeper_coordinator_api:hostkeeper_coordinator_api",
         "//src/hostkeeper_coordinator_console:hostkeeper_coordinator_console",
+        "//src/hostkeeper_coordinator_e2e:hostkeeper_coordinator_e2e",
         "//src/hostkeeper_coordinator_enrollment:hostkeeper_coordinator_enrollment",
         "//src/hostkeeper_coordinator_fleet:hostkeeper_coordinator_fleet",
         "//src/hostkeeper_coordinator_groups:hostkeeper_coordinator_groups",
