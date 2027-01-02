@@ -11,7 +11,8 @@
 #     daemon's.
 #   * `SealedExe` is the observer's `ExpectedExe` over the package tree: the digest of the executable the first `[units] run`
 #     unit of a version starts, found through its unit file in the extracted tree (`ExecStart=`); for the daemon's own
-#     service, `hostkeeper`, the file of the version in the binary directory its unit starts `current` of.
+#     service, `hostkeeper`, the program of the version in the binary directory its unit starts `current` of (the file, or `versions/<version>/hostkeeper` of a
+#     runnable directory; the version's path when neither can be read).
 #   * `OwnService` is how the daemon itself runs on the host: the unit it runs as and its binary directory.
 #   * `host_observer` builds the observer of a host over `systemctl`, `/proc` and TCP; `observer_with` takes the manager and
 #     the process probe, as the tests and the OpenRC host do.
@@ -180,7 +181,11 @@ struct SealedExe(ExpectedExe, Copyable, Movable):
         except:
             return Optional[String]()
         if self.binaries and service == SELF_SERVICE:
-            return Optional[String](Layout.new(self.binaries.value()).version_path(number.as_str()))
+            var layout = Layout.new(self.binaries.value())
+            try:
+                return Optional[String](layout.program_path(number.as_str()))
+            except:
+                return Optional[String](layout.version_path(number.as_str()))
         var expected = Expected(name^, number^, Platform.current())
         var service_dir = join(self.packages, service)
         var sealed = False

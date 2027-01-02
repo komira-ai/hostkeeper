@@ -68,6 +68,12 @@ pub enum ArtifactError {
     BadHookPath(PathBuf),
     #[error("the hook {0:?} is not a regular file of the staged release")]
     HookMissing(PathBuf),
+    /// The `lib` beside a program of the release ([`Staged::check_libs`]) is not a real
+    /// directory of regular files.
+    #[error(
+        "{0:?} of the staged release is not a library of a runnable directory: lib/ beside a program is a directory of regular files only"
+    )]
+    NotLibraries(PathBuf),
 }
 
 /// What an entry of a tree is.
@@ -201,6 +207,35 @@ impl Staged {
             }
         }
         Ok(at)
+    }
+
+    /// The libraries of the runnable directory whose program is `binary` (docs/design/mojo-hostkeeper.md,
+    /// step H33): the regular files of `lib/` beside the program in the tree, in name order, each
+    /// its path in the tree. None when the tree has nothing named `lib` there: the program is
+    /// one file. The tree is checked first as [`Staged::check`] checks it, and `binary` with it;
+    /// a `lib` that is not a real directory (a link, a file), or that holds anything but regular
+    /// files, is [`ArtifactError::NotLibraries`] naming it.
+    pub fn check_libs(&self, binary: &Path) -> Result<Vec<PathBuf>, ArtifactError> {
+        let program = self.check(binary)?;
+        let lib = program.with_file_name(crate::runnable::LIBS);
+        let meta = match fs::symlink_metadata(&lib) {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e.into()),
+        };
+        if !meta.is_dir() {
+            return Err(ArtifactError::NotLibraries(lib));
+        }
+        let mut libs = Vec::new();
+        for entry in fs::read_dir(&lib)? {
+            let entry = entry?;
+            if !entry.file_type()?.is_file() {
+                return Err(ArtifactError::NotLibraries(entry.path()));
+            }
+            libs.push(entry.path());
+        }
+        libs.sort();
+        Ok(libs)
     }
 
     /// [`Staged::check_as`] without a hook: the place, every entry's trust and the digest, with

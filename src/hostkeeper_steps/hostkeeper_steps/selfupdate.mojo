@@ -40,11 +40,15 @@
 #   * The record lock is taken with `RecordLock.lock` and `unlock` around the work the
 #     Rust does under `store.hold()`.
 #   * `Settled` and `SelfUpdateError` are in `layout.mojo` (see its header).
+#
+# Since step H33 (docs/design/mojo-hostkeeper.md) a version of the binary directory is an executable file or a runnable
+# directory (`runnable.mojo`): the follow-on stages a runnable directory when the release has `lib/` beside its binary, and
+# compares a version in place with `Layout.holds`.
 # =============================================================================
 
 from hostkeeper_hook import VerdictKind
 
-from hostkeeper_steps._sys import IoError, read_file
+from hostkeeper_steps._sys import IoError
 from hostkeeper_steps.artifact import Staged
 from hostkeeper_steps.bad import BadVersions
 from hostkeeper_steps.handover import hand_over_failed
@@ -204,14 +208,17 @@ def follow_on(
     unfinished record of the update to it is finished `Succeeded` here.
 
     `binary` is the binary's path inside the release, relative and of plain names; it is taken only through
-    `Staged.check`, so a release that changed since it was sealed, or a path that leaves it, stages nothing, writes nothing
-    and points no link. There is no way to give this a file of no verified release.
+    `Staged.check` and `Staged.check_libs`: when the release has `lib/` beside it, the program is a runnable directory, staged
+    as one (`Layout.stage_runnable`), and a file otherwise (`Layout.stage`). So a release that changed since it was sealed, or
+    a path that leaves it, stages nothing, writes nothing and points no link. There is no way to give this a file of no
+    verified release.
 
     `order_id` is the coordinator's id of the order the update runs for, kept in the wait (`AwaitingRestart.order_id`) so
     that the binary that settles it can report its verdict.
 
     A version `current` or `previous` already names (a return to the binary before) is not staged again: it is handed over
-    to when its file holds the bytes of the verified binary, and refused, with nothing changed, when it does not.
+    to when it holds the verified binary and its libraries (`Layout.holds`: a file for a program of one file, a runnable
+    directory of the same bytes for one with libraries), and refused, with nothing changed, when it does not.
 
     The record must hold the update to `version` unfinished: the step runner held its success back, so the restart
     interrupts nothing and no binary reads the update as succeeded before the new one has run (`SelfUpdateError.NO_UPDATE`
@@ -228,6 +235,11 @@ def follow_on(
         new_binary = release.check(binary)
     except e:
         raise SelfUpdateError.from_artifact(e)
+    var libs: List[String]
+    try:
+        libs = release.check_libs(binary)
+    except e:
+        raise SelfUpdateError.from_artifact(e)
     _ = _unfinished_update(store, version)
     var placed: Bool
     try:
@@ -235,14 +247,12 @@ def follow_on(
     except e:
         raise SelfUpdateError.from_io(e)
     if placed:
-        var held: List[UInt8]
-        var wanted: List[UInt8]
+        var same: Bool
         try:
-            held = read_file(layout.version_path(version))
-            wanted = read_file(new_binary)
+            same = layout.holds(version, new_binary, libs)
         except e:
             raise SelfUpdateError.from_io(e)
-        if held != wanted:
+        if not same:
             raise SelfUpdateError.from_io(
                 IoError.own(
                     IoError.ALREADY_EXISTS,
@@ -251,7 +261,10 @@ def follow_on(
             )
     else:
         try:
-            layout.stage(version, new_binary)
+            if len(libs) == 0:
+                layout.stage(version, new_binary)
+            else:
+                layout.stage_runnable(version, new_binary, libs)
         except e:
             raise SelfUpdateError.from_io(e)
     try:

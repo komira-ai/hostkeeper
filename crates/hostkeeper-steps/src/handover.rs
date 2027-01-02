@@ -8,14 +8,15 @@
 //! old one. This module is what every binary's start reads of it, before the daemon reads its
 //! configuration ([`at_start`]):
 //!
-//! 1. it is not `N`, the record waits for `N`, `next` names an executable `versions/<N>`, and
-//!    the count is below [`HAND_OVER_TRIES`]: the count is raised, written and synced, and the
-//!    caller execs `versions/<N>` with its own arguments ([`AtStart::Exec`]);
+//! 1. it is not `N`, the record waits for `N`, `next` names `versions/<N>` and it starts (an
+//!    executable file, or a runnable directory: [`crate::runnable`]), and the count is below
+//!    [`HAND_OVER_TRIES`]: the count is raised, written and synced, and the caller execs the
+//!    program of `versions/<N>` by its own path with its own arguments ([`AtStart::Exec`]);
 //! 2. it is `N`: nothing is written here ([`AtStart::Settles`]); its settlement under the state
 //!    directory's lock finishes the switch, confirms `Succeeded`, and only then removes `next`
 //!    ([`crate::selfupdate::settle_with`]);
 //! 3. it is not `N` and step 1 does not apply (the count has reached [`HAND_OVER_TRIES`], `next`
-//!    is missing, names another version, or `versions/<N>` is not an executable file): `N` goes
+//!    is missing, names another version, or `versions/<N>` does not start): `N` goes
 //!    on the local list of bad versions, the update is settled `Failed` after the commit, of
 //!    class release, [`crate::record::REASON_SELF_UPDATE_FALLBACK`], and `next` is removed
 //!    ([`AtStart::FellBack`]). An exec that returned is settled the same way ([`exec_failed`]).
@@ -48,7 +49,8 @@ pub enum AtStart {
     /// Nothing was written.
     Settles,
     /// Step 1: the count is raised to `starts` and written; the caller execs `binary`
-    /// (`versions/<N>`) with its own arguments, and calls [`exec_failed`] if the exec returns.
+    /// (the program of `versions/<N>`, [`Layout::program_path`], by its own path, not through
+    /// `next`) with its own arguments, and calls [`exec_failed`] if the exec returns.
     Exec { binary: PathBuf, starts: u32 },
     /// Step 3: the update is settled `Failed`, its version is bad here, and `next` is removed.
     FellBack,
@@ -106,14 +108,14 @@ fn raise(
     }
     let starts = starts + 1;
     awaiting.starts = Some(starts);
-    let binary = layout.version_path(&awaiting.version);
+    let binary = layout.program_path(&awaiting.version)?;
     store.save(&rec)?;
     Ok(Some(AtStart::Exec { binary, starts }))
 }
 
 /// Whether the hand-over of `awaiting` can start its binary: the wait and the link `next` both
-/// name its version, and `versions/<version>` is an executable file. A link that cannot be read
-/// starts nothing.
+/// name its version, and `versions/<version>` starts (an executable file or a runnable
+/// directory, [`Layout::check_binary`]). A link that cannot be read starts nothing.
 fn startable(layout: &Layout, awaiting: &AwaitingRestart) -> bool {
     let version = Some(awaiting.version.as_str());
     let linked = layout.next().ok().flatten();

@@ -7,7 +7,7 @@
 # (`hostkeeper_steps.handover`).
 #
 # When the record waits for a hand-over into another version than this binary's, the state directory's lock is taken
-# (`lock_state_dir`) and steps 1 to 3 run under it: this binary raises the start count and execs `versions/<N>` with its own
+# (`lock_state_dir`) and steps 1 to 3 run under it: this binary raises the start count and execs the program of `versions/<N>` (the file, or `versions/<N>/hostkeeper` of a runnable directory) with its own
 # arguments, the process id kept (`Exec`); or, when it cannot, settles the update `Failed`, marks `N` bad, removes `next` and goes
 # on to start as the daemon. The lock is a file opened close-on-exec, so the exec releases it, and the new binary takes it again.
 # A daemon that holds the lock is left alone (`Handed.BUSY`): this start then stops at the lock, as it always did. When the record

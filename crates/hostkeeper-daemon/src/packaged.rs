@@ -9,7 +9,10 @@
 //!    put in as this binary's version and `current` points at it;
 //! 2. `exec`s `current` with its own arguments, so the binary the self-update switched to runs
 //!    as the daemon in this process: the process id stays, and with it what the service manager
-//!    set (systemd's notify socket and watchdog).
+//!    set (systemd's notify socket and watchdog). When the version `current` names is a runnable
+//!    directory (docs/design/mojo-hostkeeper.md, step H33), its program is exec'd by its own path,
+//!    `versions/<version>/hostkeeper`, not through the link, so that the loader finds `lib/`
+//!    beside the file it maps ([`exec_path`]).
 //!
 //! The trigger is the image's path and nothing else. A binary that runs from
 //! `versions/<version>` (through `current`, or by hand) is never one of the two, so it never
@@ -86,12 +89,23 @@ pub fn start(
     if let Err(error) = seed(state_dir, image, version) {
         return Some(error.into());
     }
-    let current = Layout::new(&binary_dir(state_dir)).current_path();
-    let source = exec(&current, args);
-    Some(PackagedError::Exec {
-        path: current,
-        source,
-    })
+    let path = exec_path(&Layout::new(&binary_dir(state_dir)));
+    let source = exec(&path, args);
+    Some(PackagedError::Exec { path, source })
+}
+
+/// What the packaged start execs of `layout`: the program of the version `current` names when
+/// that version is a runnable directory, `current` itself otherwise (a version of one file, or a
+/// `current` that cannot be read, whose exec then answers why).
+pub fn exec_path(layout: &Layout) -> PathBuf {
+    let current = layout.current_path();
+    let Ok(Some(version)) = layout.current() else {
+        return current;
+    };
+    match layout.program_path(&version) {
+        Ok(program) if program != layout.version_path(&version) => program,
+        _ => current,
+    }
 }
 
 /// The process's own exec: `path` run with `args` in place of this process, which keeps its id

@@ -8,6 +8,8 @@ Rust crate `hostkeeper-steps` (crates/hostkeeper-steps), module by module, each 
 - `resume`: the resume table of the daemon's start. `deadman`: the bound of the running step.
 - `artifact`, `seal`: the verified staged tree, its digest and the seal of a package version.
 - `layout`, `selfupdate`, `handover`, `bad`: the updater's own update (links, follow-on, settlement, hand-over, bad versions).
+- `runnable`: a version of the binary directory that is a runnable directory (a program and its `lib/`), beside the versions of
+  one file: `PROGRAM`, `LIBS` and the check of one (`Layout` stages, runs and compares them).
 - `prune`: pruning a package directory to the versions a host keeps.
 - `launcher`: `StepLauncher`, the port a step is run through, with the values it takes and gives.
 - `step_log`: `Captured`, `StepLog` and `NoLog`: what a launcher hands its log after each run.

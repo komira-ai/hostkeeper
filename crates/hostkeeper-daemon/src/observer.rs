@@ -126,7 +126,8 @@ pub fn service_health(status: &ServiceStatus) -> Option<(Health, Option<String>)
 /// or the file cannot be read.
 ///
 /// Given the daemon's binary directory ([`SealedExe::with_binary_dir`]), a version of the
-/// service `hostkeeper` is instead the file `versions/<version>` of that directory: the copy of
+/// service `hostkeeper` is instead the program of `versions/<version>` of that directory (the
+/// file, or `versions/<version>/hostkeeper` of a runnable directory): the copy of
 /// the release's binary the self-update staged (or the first binary the deb or the pkg seeded),
 /// which the daemon's unit starts through the directory's `current` on both platforms, whether
 /// or not the package of that version is still installed. It has no digest when that file
@@ -164,7 +165,10 @@ impl SealedExe {
             platform: hostkeeper_config::platform::Platform::current(),
         };
         if let Some(binaries) = self.binaries.as_deref().filter(|_| service == SELF_SERVICE) {
-            return Some(Layout::new(binaries).version_path(expected.version.as_str()));
+            let layout = Layout::new(binaries);
+            let version = expected.version.as_str();
+            let program = layout.program_path(version);
+            return Some(program.unwrap_or_else(|_| layout.version_path(version)));
         }
         let service_dir = self.packages.join(service);
         let sealed = fs::metadata(service_dir.join(format!("{version}.seal")))

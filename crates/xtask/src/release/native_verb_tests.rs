@@ -161,42 +161,30 @@ fn macos_pkg_and_its_check_take_hello_without_gh_and_refuse_every_other_mix() {
     // or as a failing build, and a pkg of pxe.
     let gh = Some(PathBuf::from("g"));
     let root = Some(PathBuf::from("r"));
+    assert_eq!(macos_inputs(Service::Hello, true, None, None), Ok(None));
     assert_eq!(
-        macos_inputs(Service::Hello, true, None, None, false),
-        Ok(None)
-    );
-    assert_eq!(
-        macos_inputs(Service::Hostkeeper, false, gh.clone(), root.clone(), false),
+        macos_inputs(Service::Hostkeeper, false, gh.clone(), root.clone()),
         Ok(Some((PathBuf::from("g"), PathBuf::from("r"))))
     );
     let refused = |why: &str| Err(Error::Failed(why.to_owned()));
     assert_eq!(
-        macos_inputs(Service::Hello, false, gh.clone(), None, false),
+        macos_inputs(Service::Hello, false, gh.clone(), None),
         refused(HELLO_PKG_INPUTS)
     );
     assert_eq!(
-        macos_inputs(Service::Hello, false, None, root.clone(), false),
-        refused(HELLO_PKG_INPUTS)
-    );
-    // `--libs` is hostkeeper's (the Mojo programs' runnable directories); hello's pkg has none.
-    assert_eq!(
-        macos_inputs(Service::Hello, false, None, None, true),
+        macos_inputs(Service::Hello, false, None, root.clone()),
         refused(HELLO_PKG_INPUTS)
     );
     assert_eq!(
-        macos_inputs(Service::Hostkeeper, false, gh.clone(), root.clone(), true),
-        Ok(Some((PathBuf::from("g"), PathBuf::from("r"))))
-    );
-    assert_eq!(
-        macos_inputs(Service::Pxe, false, None, None, false),
+        macos_inputs(Service::Pxe, false, None, None),
         refused(PXE_NO_PKG)
     );
     assert_eq!(
-        macos_inputs(Service::Hostkeeper, true, gh.clone(), root.clone(), false),
+        macos_inputs(Service::Hostkeeper, true, gh.clone(), root.clone()),
         refused(package::FAIL_READY_ONLY_HELLO)
     );
     assert_eq!(
-        macos_inputs(Service::Hostkeeper, false, gh, None, false),
+        macos_inputs(Service::Hostkeeper, false, gh, None),
         refused(HOSTKEEPER_PKG_INPUTS)
     );
 
@@ -237,6 +225,62 @@ fn macos_pkg_and_its_check_take_hello_without_gh_and_refuse_every_other_mix() {
     ]));
     assert!(
         matches!(&out, Err(Error::Io { what, .. }) if what.contains("none")),
+        "{out:?}"
+    );
+    assert!(!connected);
+}
+
+#[test]
+fn macos_pkg_and_its_check_take_libs_for_hello() {
+    // Proves: `--libs` of hello's `macos-pkg` reaches the builder (the stage holds the dylib
+    // beside the program) and `--libs` of `check-macos-pkg --service hello` reaches the check (an
+    // unreadable directory is its error, with no connection made).
+    // Catches: a `--libs` that the verb parses but does not hand on for hello's pkg.
+    let d = scratch("release-macos-pkg-hello-libs-verb");
+    std::fs::write(d.join("hello"), b"bin").expect("write");
+    std::fs::create_dir(d.join("lib")).expect("lib/");
+    std::fs::write(d.join("lib/libA.dylib"), b"a").expect("a dylib");
+    let fakes = empty();
+    run_with(
+        verb(&[
+            "macos-pkg",
+            "--service",
+            "hello",
+            "--version",
+            "0.1.9",
+            "--binary",
+            text(&d.join("hello")),
+            "--libs",
+            text(&d.join("lib")),
+            "--stage",
+            text(&d.join("stage")),
+            "--out",
+            text(&d.join("out")),
+        ]),
+        &fakes.ports(),
+    )
+    .expect("built");
+    assert!(
+        fakes.pkgbuild.trees.borrow()[0]
+            .iter()
+            .any(|p| p == "Library/Application Support/hello/bin/lib/libA.dylib"),
+        "{:?}",
+        fakes.pkgbuild.trees.borrow()[0]
+    );
+    let (out, connected) = connects(verb(&[
+        "check-macos-pkg",
+        text(&d.join("none")),
+        "--service",
+        "hello",
+        "--version",
+        "0.1.9",
+        "--binary",
+        text(&d.join("hello")),
+        "--libs",
+        text(&d.join("absent")),
+    ]));
+    assert!(
+        matches!(&out, Err(Error::Io { what, .. }) if what.contains("absent")),
         "{out:?}"
     );
     assert!(!connected);

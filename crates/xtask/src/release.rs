@@ -295,7 +295,8 @@ pub(crate) enum Verb {
     /// With `--service hello`, hello's `.pkg` instead (`hello-<version>-macos-arm64.pkg`, or of
     /// its failing build with `--fail-ready`): the program under
     /// `/Library/Application Support/hello/`, the two slots' plists in `/Library/LaunchDaemons/`
-    /// with `Disabled` true, and no script; `--gh` and `--trusted-root` are refused.
+    /// with `Disabled` true, and no script; `--gh` and `--trusted-root` are refused, and `--libs`
+    /// installs a Mojo program's `lib/` beside the program.
     MacosPkg {
         /// The service: hostkeeper (the default) or hello.
         #[arg(long, value_enum, default_value_t)]
@@ -320,7 +321,8 @@ pub(crate) enum Verb {
         #[arg(long)]
         trusted_root: Option<PathBuf>,
         /// The `lib/` of the binary's runnable directory (a Mojo program), installed beside the
-        /// binary as `/usr/local/bin/lib/`. Refused for hello.
+        /// binary as `/usr/local/bin/lib/` (hostkeeper) or as
+        /// `/Library/Application Support/hello/bin/lib/` (hello).
         #[arg(long)]
         libs: Option<PathBuf>,
         /// A directory to lay the pkg's tree and its scripts out in, and to write the component
@@ -381,7 +383,7 @@ pub(crate) enum Verb {
     /// With `--service hello` (and `--fail-ready` for its failing build), check hello's `.pkg`
     /// instead: one component with no script, whose payload is exactly the program and the two
     /// slots' disabled plists at hello's paths, as its builder writes them; `--gh` and
-    /// `--trusted-root` are refused.
+    /// `--trusted-root` are refused, and `--libs` names the `lib/` of a Mojo program beside it.
     CheckMacosPkg {
         /// The directory `pkgutil --expand` wrote of the distribution pkg.
         expanded: PathBuf,
@@ -403,7 +405,7 @@ pub(crate) enum Verb {
         /// hello.
         #[arg(long)]
         trusted_root: Option<PathBuf>,
-        /// The `lib/` the pkg must hold beside the binary. Refused for hello.
+        /// The `lib/` the pkg must hold beside the binary (hostkeeper's or hello's).
         #[arg(long)]
         libs: Option<PathBuf>,
     },
@@ -655,8 +657,8 @@ pub(crate) fn run<A: Adapters>(
             gh,
             trusted_root,
             libs,
-        } => match native::macos_inputs(service, fail_ready, gh, trusted_root, libs.is_some())? {
-            None => native::pkg::check(&expanded, &version, fail_ready, &binary),
+        } => match native::macos_inputs(service, fail_ready, gh, trusted_root)? {
+            None => native::pkg::check(&expanded, &version, fail_ready, &binary, libs.as_deref()),
             Some((gh, trusted_root)) => macos_pkg::check(
                 &expanded,
                 &version,
@@ -726,13 +728,14 @@ fn run_with(verb: Verb, ports: &Ports<'_>) -> Result<Vec<String>, Error> {
             libs,
             stage,
             out,
-        } => match native::macos_inputs(service, fail_ready, gh, trusted_root, libs.is_some())? {
+        } => match native::macos_inputs(service, fail_ready, gh, trusted_root)? {
             None => native::pkg::build(
                 ports.pkgbuild,
                 &native::pkg::Request {
                     version,
                     fail_ready,
                     binary,
+                    libs,
                     stage,
                     out,
                 },

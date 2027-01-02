@@ -8,8 +8,9 @@
 //! maps and `codesign` seals, is 0755 too), and the directory `lib` with the program's other
 //! directories (0755).
 //!
-//! `macos-pkg`, `macos-bootstrap-pkg` and their checks take the runnable directory's `lib/`
-//! as `--libs <dir>`; without it the pkg holds the program alone, as the Rust programs' pkgs do.
+//! `macos-pkg` (hostkeeper's pkg, and hello's with `--service hello`), `macos-bootstrap-pkg` and
+//! their checks take the runnable directory's `lib/` as `--libs <dir>`; without it the pkg holds
+//! the program alone, as the Rust programs' pkgs do.
 //! No workflow passes `--libs` yet: the published pkgs keep the Rust programs until the Mojo
 //! programs replace them (step H30 of docs/design/mojo-hostkeeper.md).
 

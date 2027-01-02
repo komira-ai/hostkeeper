@@ -21,6 +21,15 @@ built and tested beside it, and the switch is a later step. Every module is impo
   `current`, `previous` and `next` links (the updater's binaries, or the unpacked versions of one package); `selfupdate`
   is the follow-on and the settlement; `handover` is what a binary's start reads of a hand-over (`at_start`); `bad` is the
   local list of bad versions of the updater.
+- `runnable`: a version of the updater's binary directory is one executable file, or a runnable directory
+  `versions/<version>/` holding exactly `hostkeeper` (the program, 0755) and `lib/` (regular files, 0755): a Mojo program and
+  the runtime libraries its one run path (`@loader_path/lib`, `$ORIGIN/lib` on Linux) finds. `PROGRAM` and `LIBS` are the
+  names, `Layout.stage_runnable` stages one, `Layout.program_path` is what runs of a version (the file, or
+  `versions/<version>/hostkeeper`, by that real path and never through a link), `Layout.holds` compares a version with a
+  verified release, `Layout.check_binary` accepts either kind, and `Staged.check_libs` reads the `lib/` beside a release's
+  binary (`ArtifactError.NOT_LIBRARIES` when it is not a directory of regular files); the follow-on stages a directory when
+  the release has `lib/` beside its binary. `runnable_probe` (probe/probe_main.mojo) is the small program
+  tests/test_runnable_versions.mojo stages and runs from a scratch binary directory, as a directory and as one file.
 - `prune`: pruning a package directory to the versions a host keeps (`prune_plan` is the rule, `prune` deletes).
 - `launcher`: `StepLauncher`, the port a step is run through, and the values it takes and gives (`StepCall`, `StepExit`,
   `Bound`, `ToolCall`, `ToolExit`, `LaunchError`, ...). The systemd launcher is not part of it.
