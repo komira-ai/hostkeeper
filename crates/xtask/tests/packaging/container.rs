@@ -6,6 +6,10 @@
 //! or client to run one; a probe outside the container asks `serve --health-listen`'s
 //! `GET /healthz`, docs/design/two-programs.md section 2.7). The file is read as text; nothing
 //! here builds an image.
+//!
+//! The Mojo coordinator's build file, `packaging/container/mojo/Dockerfile`, follows the same
+//! rules over the same base, with one more copy: the runtime libraries of the Mojo program, at
+//! `/usr/bin/lib`, beside the binary, where its run path (`$ORIGIN/lib`) finds them.
 
 use std::fs;
 use std::path::PathBuf;
@@ -23,16 +27,29 @@ const COPY: &str = "COPY --chmod=0555 hostkeeper-coordinator /usr/bin/hostkeeper
 /// context (a `--chmod` would set its directories' mode too, and no one could enter them).
 const COPY_UI: &str = "COPY ui /usr/share/hostkeeper-coordinator/ui";
 
+/// The Mojo program's runtime libraries copied in: beside the binary, which loads them from
+/// `$ORIGIN/lib`, keeping the modes of the context (0644 files in a 0755 directory), for the same
+/// reason as [`COPY_UI`].
+const COPY_LIB: &str = "COPY lib /usr/bin/lib";
+
 /// The user the coordinator runs as: distroless's `nonroot`.
 const USER: &str = "USER 65532:65532";
 
 /// The entrypoint: the binary, with no argument.
 const ENTRYPOINT: &str = "ENTRYPOINT [\"/usr/bin/hostkeeper-coordinator\"]";
 
-fn dockerfile() -> String {
-    let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packaging/container/Dockerfile");
-    fs::read_to_string(path).expect("read packaging/container/Dockerfile")
+/// The instructions after `FROM` of the Rust coordinator's file.
+const RUST: [&str; 4] = [COPY, COPY_UI, USER, ENTRYPOINT];
+
+/// The instructions after `FROM` of the Mojo coordinator's file.
+const MOJO: [&str; 5] = [COPY, COPY_LIB, COPY_UI, USER, ENTRYPOINT];
+
+/// The committed file at `relative`, a path under `packaging/container/`.
+fn dockerfile(relative: &str) -> String {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packaging/container")
+        .join(relative);
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }
 
 /// Whether `text` is 64 lowercase hex digits.
@@ -41,9 +58,8 @@ fn is_digest(text: &str) -> bool {
 }
 
 /// Passes when the instructions of `text` (its lines that are neither blank nor comments) are
-/// exactly: `FROM` the [`BASE`] with a digest, [`COPY`], [`COPY_UI`], [`USER`] and
-/// [`ENTRYPOINT`], in that order.
-fn check_dockerfile(text: &str) -> Result<(), String> {
+/// exactly: `FROM` the [`BASE`] with a digest, then `want` in that order.
+fn check_dockerfile(text: &str, want: &[&str]) -> Result<(), String> {
     let lines: Vec<&str> = text
         .lines()
         .map(str::trim)
@@ -59,7 +75,6 @@ fn check_dockerfile(text: &str) -> Result<(), String> {
     if !pinned {
         return Err(format!("`{from}` is not `FROM {BASE}<64 hex digits>`"));
     }
-    let want = [COPY, COPY_UI, USER, ENTRYPOINT];
     if rest != want {
         return Err(format!(
             "the instructions after FROM are {rest:?}, not {want:?}"
@@ -74,8 +89,8 @@ fn check_dockerfile(text: &str) -> Result<(), String> {
 /// entrypoint other than the binary.
 #[test]
 fn the_coordinator_image_is_the_binary_on_a_pinned_base_as_nonroot_with_flags_only() {
-    let text = dockerfile();
-    assert_eq!(check_dockerfile(&text), Ok(()));
+    let text = dockerfile("Dockerfile");
+    assert_eq!(check_dockerfile(&text, &RUST), Ok(()));
     let digest = "@sha256:08476c244888bfb425bae1ae4dd7c17f093e972aab8426883d97f3c6f280f7c1";
     let cases = [
         (altered(&text, digest, ""), "is not `FROM"),
@@ -146,13 +161,94 @@ fn the_coordinator_image_is_the_binary_on_a_pinned_base_as_nonroot_with_flags_on
         ),
     ];
     for (changed, words) in cases {
-        match check_dockerfile(&changed) {
+        match check_dockerfile(&changed, &RUST) {
             Ok(()) => panic!("accepted a file that must be refused for {words:?}:\n{changed}"),
             Err(message) => assert!(message.contains(words), "{message:?} lacks {words:?}"),
         }
     }
     assert_eq!(
-        check_dockerfile("# only a comment\n"),
+        check_dockerfile("# only a comment\n", &RUST),
         Err("the file has no instruction".to_owned())
+    );
+}
+
+/// Catches, in the Mojo coordinator's file, a base other than the Rust file's pinned one, the
+/// runtime libraries left out, copied elsewhere than beside the binary (where `$ORIGIN/lib` does
+/// not find them) or with a mode, a file copied in other than the binary, the libraries and the
+/// web app, a root user, an environment variable (such as a library path in place of the run
+/// path), default arguments, or an entrypoint other than the binary.
+#[test]
+fn the_mojo_coordinator_image_is_the_binary_and_its_libraries_on_the_same_pinned_base() {
+    let text = dockerfile("mojo/Dockerfile");
+    assert_eq!(check_dockerfile(&text, &MOJO), Ok(()));
+    let rust = dockerfile("Dockerfile");
+    let from = |t: &str| {
+        t.lines()
+            .find(|l| l.starts_with("FROM "))
+            .map(str::to_owned)
+    };
+    assert_eq!(
+        from(&text),
+        from(&rust),
+        "the two images start from one base"
+    );
+    let digest = "@sha256:08476c244888bfb425bae1ae4dd7c17f093e972aab8426883d97f3c6f280f7c1";
+    let cases = [
+        (altered(&text, digest, ""), "is not `FROM"),
+        (
+            altered(&text, "gcr.io/distroless/cc-debian13", "debian"),
+            "is not `FROM",
+        ),
+        (altered(&text, &format!("{COPY_LIB}\n"), ""), "not [\""),
+        (
+            altered(&text, COPY_LIB, "COPY lib /usr/lib/hostkeeper-coordinator"),
+            "\"COPY lib /usr/lib/hostkeeper-coordinator\"",
+        ),
+        (
+            altered(&text, COPY_LIB, "COPY --chmod=0555 lib /usr/bin/lib"),
+            "--chmod=0555 lib",
+        ),
+        (
+            altered(
+                &text,
+                COPY_LIB,
+                "COPY lib /usr/bin/lib\nCOPY secrets /etc/secrets",
+            ),
+            "COPY secrets",
+        ),
+        (altered(&text, USER, "USER 0:0"), "not [\""),
+        (
+            altered(
+                &text,
+                ENTRYPOINT,
+                "ENV LD_LIBRARY_PATH=/usr/bin/lib\nENTRYPOINT [\"/usr/bin/hostkeeper-coordinator\"]",
+            ),
+            "\"ENV LD_LIBRARY_PATH=/usr/bin/lib\"",
+        ),
+        (
+            altered(
+                &text,
+                ENTRYPOINT,
+                "ENTRYPOINT [\"/usr/bin/hostkeeper-coordinator\"]\nCMD [\"serve\"]",
+            ),
+            "CMD",
+        ),
+        (
+            altered(&text, ENTRYPOINT, "ENTRYPOINT [\"/usr/bin/lib/ld.so\"]"),
+            "ld.so",
+        ),
+    ];
+    for (changed, words) in cases {
+        match check_dockerfile(&changed, &MOJO) {
+            Ok(()) => panic!("accepted a file that must be refused for {words:?}:\n{changed}"),
+            Err(message) => assert!(message.contains(words), "{message:?} lacks {words:?}"),
+        }
+    }
+    assert_eq!(
+        check_dockerfile(&rust, &MOJO),
+        Err(format!(
+            "the instructions after FROM are {RUST:?}, not {MOJO:?}"
+        )),
+        "the Rust file, without the libraries, is not the Mojo file"
     );
 }

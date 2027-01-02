@@ -14,6 +14,7 @@ cargo_package(
         "//:.github/workflows/release.yml",
         "//:docs/deploy/verify-a-release.md",
         "//:packaging/container/Dockerfile",
+        "//:packaging/container/mojo/Dockerfile",
         "//:packaging/macos-bootstrap",
         "//:packaging/netboot/pins.toml",
         "//:packaging/pxe/deb/pxe.service",

@@ -20,7 +20,7 @@ the enrollment store in `src/hostkeeper_enrollment` with its generated records `
 section 4, "What step H11 settled"), step H12's packages (`src/hostkeeper_coordinator_xcode`,
 `src/hostkeeper_coordinator_maintenance` and `src/hostkeeper_coordinator_alerts`, section 4, "What step H12 settled"), step H13's
 packages (`src/hostkeeper_coordinator_ssh`, `src/hostkeeper_coordinator_console` and `src/hostkeeper_console`, section 4, "What step
-H13 settled"), step H20's package
+H13 settled"), step H14's package and program (`src/hostkeeper_coordinator`, section 4, "What step H14 settled"), step H20's package
 (`src/hostkeeper_daemon`, section 4, "What step H20 settled"), step H21's package (`src/hostkeeper_daemon_health`,
 section 4, "What step H21 settled"), step H22's (`src/hostkeeper_daemon_maintenance` and the maintenance turn in
 `src/hostkeeper_steps`, section 4, "What step H22 settled") and step H27's packages and program (`src/hostkeeper_pxe`,
@@ -973,6 +973,26 @@ on the scripted tool, the child on a `/bin/sh` stand-in. Stored state is one con
 Postgres, a tool of script or process), so `Api` takes no new type parameter. Not ported: the `ssh-ca` program and the flag parser (H14's;
 the verbs and the flags' values, defaults and ranges are library functions), the tests that run a real `sshd` (`ssh_offer.rs`), and the
 warning of a dial that times out (it needs a wait on the clock).
+
+**What step H14 settled.** `src/hostkeeper_coordinator` is the program: the port of `config.rs` and its flag groups (over komira's
+`cli_flags`, every flag of `serve` with the Rust names, defaults, ranges and refusals, `serve --config <file>` as `config_file.rs`
+reads it), the start in the Rust order, the stop of `config_stop.rs`, the periodic jobs of `jobs.rs` and `store/postgres/periodic.rs`
+(their SQL the Rust's text, but the periods of the claim, bound as text and cast), and the verbs `ssh-ca` and `check-ca`; `//src/hostkeeper_coordinator:hostkeeper-coordinator` is its
+binary. The program serves PostgreSQL only (D5): a flag of the file store, the verbs `backup`, `restore` and `export`, the Xcode
+store's flags, the alert thresholds and the jobs `alerts` and `xcode-feed` (whose parts the api does not route) are refused by name,
+exit 2. Every thread is made at the start and none later (section 3.2): `workers` (`hk-conn`, the CPUs the process may use) serves a
+connection's TLS handshake and requests, one accept thread per listener hands connections to it (a full queue leaves them in the
+kernel's backlog), `streams` (`hk-stream`, `--console-max-sessions`, plus `--ssh-max-tunnels` with the SSH CA) steps the upgraded
+console streams and terminals, the store lane is the session pool of `--database-pool` (a call waits for a session; the pool never
+grows), and one thread each beats the instance, claims the periodic jobs and reloads the files. The start line names each lane's size
+after the Rust line (`workers=.. accept=.. streams=.. store=.. instance=1 jobs=1 file=1`), which the gates read by key. The `Api` is one
+value the threads share and call one at a time, each call under its lock for that call alone; the password hashes run under it too, so
+the password lane of section 3.2 is the api's `HashSlots`, not threads of its own. The server certificate names `--server-name`, then
+each `--lan-name` not among them, and the one address of `--lan-address` (else `--lan-listen`'s); the TLS source reads a file that
+holds the certificates and the key together, as the Rust does. The image `packaging/container/mojo/Dockerfile` is the Rust image's
+file with the program's `lib/` copied beside it at `/usr/bin/lib` (its run path is `$ORIGIN/lib`), held by the test of
+`crates/xtask/tests/packaging/container.rs`; no release builds it yet. The listeners answer HTTP/1.1 only, for the komira gaps of step
+H11: gRPC is not served on a socket.
 
 ## 5. The formats and the switch
 
