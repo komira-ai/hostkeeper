@@ -149,6 +149,27 @@ needs nothing, since its job runs the installed binary, which does this at each 
 An older packaged binary has no seed in `daemon`; it answers the old verb `self-update-seed`
 instead. Run that verb (`/usr/bin/hostkeeper self-update-seed --state-dir /var/lib/updater/state --binary /usr/bin/hostkeeper`), or install a newer deb or rpm.
 
+## Pointing `current` by hand
+
+A version of the binary directory (`<state-dir>/hostkeeper/bin/versions/`) is one executable file,
+`versions/<version>`, or, for a release whose program is a runnable directory (the program and the
+`lib/` of libraries it loads from beside it, as a Mac's Mojo programs are), a directory
+`versions/<version>/` holding exactly the program `hostkeeper` and `lib/`. `current` names
+`versions/<version>` for either, so it is pointed at either the same way, as root, with the daemon
+stopped, and then the daemon is started again:
+
+```sh no_run
+cd /var/lib/updater/state/hostkeeper/bin
+ls -l versions/
+ln -sfn versions/<version> current
+```
+
+A file version runs as `current`; a directory version runs as `versions/<version>/hostkeeper`,
+which the packaged start execs by that path at each start, so run that path, not
+`current/hostkeeper`, when starting it by hand. Point `current` at a directory version only from a
+release of hostkeeper that reads one (docs/design/mojo-hostkeeper.md, step H33): an older release
+takes it for a version that starts nothing.
+
 ## Macs
 
 A Mac reaches the desired release of hostkeeper by itself, as a Linux host does, once two things
